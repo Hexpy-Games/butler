@@ -56,6 +56,10 @@ impl SuggestionContextBuilder {
         self.patterns.clone()
     }
 
+    pub(in crate::host) async fn clear(&self) {
+        *self.built.lock().await = None;
+    }
+
     pub(in crate::host) async fn context(
         &self,
         run_id: &str,

@@ -35,6 +35,7 @@ pub(super) async fn dependencies(
         service_shutdown: runtime.service_shutdown.clone(),
         updates: Arc::new(open_updates(data_root, installation)?),
         setup: Arc::new(setup),
+        conversation_purge: conversation_purge(context),
         skills: runtime.skills.clone(),
         mcp_client: runtime.mcp_client.clone(),
         native_ingress: Arc::new(AppIngress::new(
@@ -84,6 +85,23 @@ pub(super) async fn dependencies(
         session_title_generator: Arc::new(AppSessionTitleGeneratorAdapter::new(&runtime.models)),
         session_topic_classifier: Arc::new(AppSessionTopicClassifierAdapter::new(&runtime.models)),
         branch_summarizer: Arc::new(AppBranchSummarizerAdapter::new(&runtime.models)),
+    })
+}
+
+fn conversation_purge(context: Context<'_>) -> Arc<crate::host::purge::ConversationPurge> {
+    Arc::new(crate::host::purge::ConversationPurge {
+        turns: context.runtime.turn_purge.clone(),
+        conversations: context.runtime.conversations.clone(),
+        bindings: context.runtime.bindings.clone(),
+        inbound: context.runtime.inbound_queue.clone(),
+        work_streams: context.runtime.work_streams.clone(),
+        data_root: context.data_root.to_path_buf(),
+        rules: context.runtime.memory_writes.clone(),
+        daily: context.runtime.daily_cognition.clone(),
+        profile: context.runtime.profile.clone(),
+        continuity: context.runtime.continuity.clone(),
+        stop: context.runtime.service_shutdown.clone(),
+        deletions: context.runtime.daily_cognition.consumer.deletions(),
     })
 }
 

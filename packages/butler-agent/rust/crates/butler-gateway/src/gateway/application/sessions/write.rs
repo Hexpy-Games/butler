@@ -6,15 +6,16 @@ use crate::gateway::application::{AppIdentityClock, EventSubscribers, events};
 use butler_core::public_text::trim_js_whitespace;
 
 pub(super) fn identity(input: &AppCreateSessionInput, clock: &dyn AppIdentityClock) -> String {
-    match input
-        .session_hint
-        .as_deref()
+    hinted_identity(input.session_hint.as_deref())
+        .unwrap_or_else(|| format!("{}-{}", input.kind.as_str(), clock.new_uuid()))
+}
+
+/// The chat id a client's hint names, if it gives one.
+pub(super) fn hinted_identity(session_hint: Option<&str>) -> Option<String> {
+    session_hint
         .map(trim_js_whitespace)
         .filter(|hint| !hint.is_empty())
-    {
-        Some(hint) => safe_local_session_id(hint),
-        None => format!("{}-{}", input.kind.as_str(), clock.new_uuid()),
-    }
+        .map(safe_local_session_id)
 }
 
 fn safe_local_session_id(value: &str) -> String {

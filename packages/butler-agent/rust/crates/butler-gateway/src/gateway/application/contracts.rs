@@ -295,6 +295,7 @@ pub struct AppApplicationDependencies {
     pub session_topic_classifier: Arc<dyn AppSessionTopicClassifier>,
     pub branch_summarizer: Arc<dyn AppBranchSummarizer>,
     pub setup: Arc<dyn super::AppSetupPort>,
+    pub conversation_purge: Arc<dyn AppConversationPurge>,
 }
 
 #[derive(Clone, Debug)]
@@ -354,6 +355,8 @@ mod session_topics;
 pub use session_topics::{AppSessionTopicClassifier, AppSessionTopicInput};
 mod smart_group_prompt;
 pub use smart_group_prompt::SMART_GROUP_INSTRUCTIONS;
+mod conversation_purge;
+pub use conversation_purge::{AppConversationPurge, AppPurgeKeys};
 mod external_turns;
 pub use external_turns::{AppExternalTurnPort, UnavailableExternalTurns};
 mod subsessions;

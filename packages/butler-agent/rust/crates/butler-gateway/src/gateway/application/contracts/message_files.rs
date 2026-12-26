@@ -3,7 +3,8 @@ use super::{AppFileWrite, AppMessageFileSnapshot, ApplicationFuture, Materialize
 use bytes::Bytes;
 
 pub trait AppMessageFileStorage: Send + Sync + 'static {
-    fn remove_original(&self, id: String) -> ApplicationFuture<()>;
+    /// Removes these files and everything derived from them.
+    fn remove_originals(&self, ids: Vec<String>) -> ApplicationFuture<()>;
     fn replace_browser_still(
         &self,
         file: AppMessageFileSnapshot,

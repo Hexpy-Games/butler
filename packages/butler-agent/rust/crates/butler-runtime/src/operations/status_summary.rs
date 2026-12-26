@@ -25,7 +25,7 @@ pub async fn read_context_tool(
         .await
 }
 
-pub use usage::{UsageMonitor, UsageMonitorSources};
+pub use usage::{UsageMonitor, UsageMonitorSources, session_transcript_path};
 
 /// The `read_usage` tool: one runtime session's usage.
 pub async fn read_usage_tool(

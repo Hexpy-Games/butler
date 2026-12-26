@@ -1,6 +1,7 @@
 //! File bytes for App message uploads; AppApplication retains row and owner authority.
 
 use std::{
+    collections::HashSet,
     fs,
     path::{Path, PathBuf},
 };
@@ -186,16 +187,41 @@ pub(super) fn replace_still(
 }
 
 /// Metadata has already been conditionally deleted by the App writer lane.
-pub(super) fn remove(root: &Path, id: &str) -> Result<(), GatewayApplicationError> {
-    if !valid_id(id) {
+pub(super) fn remove(root: &Path, ids: &[String]) -> Result<(), GatewayApplicationError> {
+    if !ids.iter().all(|id| valid_id(id)) {
         return Err(GatewayApplicationError::internal());
     }
-    for suffix in ["", ".txt"] {
-        match fs::remove_file(root.join(format!("{id}{suffix}"))) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(internal(error)),
+    for id in ids {
+        for suffix in ["", ".txt"] {
+            remove_if_present(&root.join(format!("{id}{suffix}")))?;
+        }
+    }
+    remove_derivatives(root, ids)
+}
+
+/// Image derivatives are named `<file id>.visual.<digest>`; one listing of the
+/// folder finds those of every id.
+fn remove_derivatives(root: &Path, ids: &[String]) -> Result<(), GatewayApplicationError> {
+    let entries = match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(internal(error)),
+    };
+    let ids: HashSet<&str> = ids.iter().map(String::as_str).collect();
+    for entry in entries {
+        let entry = entry.map_err(internal)?;
+        let name = entry.file_name();
+        let owner = name.to_str().and_then(|name| name.split_once(".visual."));
+        if owner.is_some_and(|(id, _)| ids.contains(id)) {
+            remove_if_present(&entry.path())?;
         }
     }
     Ok(())
+}
+
+fn remove_if_present(path: &Path) -> Result<(), GatewayApplicationError> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(internal(error)),
+        _ => Ok(()),
+    }
 }

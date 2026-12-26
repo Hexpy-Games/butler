@@ -79,7 +79,7 @@ impl ConversationSourceReader {
         &self,
         id: &str,
     ) -> ConversationResult<Option<ConversationMessageWithParts>> {
-        read_message(self.connection()?, id)
+        self.shown(read_message(self.connection()?, id)?)
     }
 
     pub(crate) fn read_message_by_source_ref(
@@ -87,14 +87,45 @@ impl ConversationSourceReader {
         session_id: &str,
         source_ref: &str,
     ) -> ConversationResult<Option<ConversationMessageWithParts>> {
-        read_by_source_ref(self.connection()?, session_id, source_ref)
+        self.shown(read_by_source_ref(
+            self.connection()?,
+            session_id,
+            source_ref,
+        )?)
     }
 
     pub(crate) fn read_message_by_source_ref_any_session(
         &self,
         source_ref: &str,
     ) -> ConversationResult<Option<ConversationMessageWithParts>> {
-        read_by_source_ref_any_session(self.connection()?, source_ref)
+        self.shown(read_by_source_ref_any_session(
+            self.connection()?,
+            source_ref,
+        )?)
+    }
+
+    /// A message of a deleted conversation is read as gone, also while it still
+    /// waits for its removal.
+    fn shown(
+        &self,
+        message: Option<ConversationMessageWithParts>,
+    ) -> ConversationResult<Option<ConversationMessageWithParts>> {
+        let Some(message) = message else {
+            return Ok(None);
+        };
+        let deleted = self.deleted(&message.message.session_id)?;
+        Ok((!deleted).then_some(message))
+    }
+
+    fn deleted(&self, session: &str) -> ConversationResult<bool> {
+        self.connection()?
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM conversation_sessions \
+                 WHERE id=?1 AND status='deleted')",
+                [session],
+                |row| row.get(0),
+            )
+            .map_err(ConversationError::sqlite)
     }
 
     /// Ids of a session's recent public messages.
@@ -268,6 +299,17 @@ impl ConversationSourceReader {
                 session_row,
             )
             .optional()
+            .map_err(ConversationError::sqlite)
+    }
+
+    /// The sessions marked deleted.
+    pub fn deleted_sessions(&self) -> ConversationResult<Vec<String>> {
+        self.connection()?
+            .prepare("SELECT id FROM conversation_sessions WHERE status='deleted'")
+            .map_err(ConversationError::sqlite)?
+            .query_map([], |row| row.get(0))
+            .map_err(ConversationError::sqlite)?
+            .collect::<Result<Vec<_>, _>>()
             .map_err(ConversationError::sqlite)
     }
 

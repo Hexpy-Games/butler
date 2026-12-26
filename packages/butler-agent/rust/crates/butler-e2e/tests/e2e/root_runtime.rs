@@ -84,6 +84,8 @@ mod memory_scripts;
 mod memory_stubs;
 #[path = "support/outbound_http_support.rs"]
 mod outbound_http_support;
+#[path = "support/purged.rs"]
+mod purged;
 #[path = "support/schedule_cassette.rs"]
 mod schedule_cassette;
 #[path = "support/setup_local_models_support.rs"]

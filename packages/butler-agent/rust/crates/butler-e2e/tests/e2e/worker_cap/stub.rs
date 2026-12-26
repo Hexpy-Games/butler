@@ -55,6 +55,8 @@ pub(crate) struct Script {
     pub(crate) steward_close_release: Gate,
     pub(crate) worker_reporting: Gate,
     pub(crate) worker_report_release: Gate,
+    /// The parent only reports a delegated result instead of delegating again.
+    pub(crate) delegate_once: AtomicBool,
 }
 impl Script {
     pub(crate) fn release(&self, key: &str) {
@@ -93,6 +95,7 @@ pub(crate) async fn start(
         steward_close_release: Gate::new(),
         worker_reporting: Gate::new(),
         worker_report_release: Gate::new(),
+        delegate_once: AtomicBool::new(false),
     });
     let app = Router::new()
         .route("/codex/responses", post(reply))
@@ -229,6 +232,12 @@ async fn reply(
     } else {
         match role {
             "parent" if key.user_request.contains("Reply with one word") => message("Done."),
+            "parent"
+                if script.delegate_once.load(Ordering::SeqCst)
+                    && key.user_request.starts_with("Delegated result") =>
+            {
+                message("Done.")
+            }
             "parent" => parent(step, group),
             "steward" if steering && step == 5 && !script.steered.load(Ordering::SeqCst) => {
                 if script.followup.load(Ordering::SeqCst) {

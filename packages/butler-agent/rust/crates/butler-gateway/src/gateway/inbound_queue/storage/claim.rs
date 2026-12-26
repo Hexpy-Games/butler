@@ -10,6 +10,7 @@ use std::{
 use chrono::{DateTime, SecondsFormat, Utc};
 
 use super::{
+    finished,
     io::{atomic_write, ensure_dir, file_names, read},
     record_path,
 };
@@ -124,9 +125,7 @@ pub(in crate::gateway::inbound_queue) fn recover_stale(
         if !expired && !dead {
             continue;
         }
-        if record_path(root, "processed", &record.queue_id).exists()
-            || record_path(root, "failed", &record.queue_id).exists()
-        {
+        if finished(root, &record.queue_id) {
             continue;
         }
         let pending = record_path(root, "pending", &record.queue_id);

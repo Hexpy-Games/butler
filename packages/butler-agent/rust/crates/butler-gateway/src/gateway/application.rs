@@ -7,7 +7,9 @@ mod canon;
 mod canon_proposals;
 pub(crate) mod canon_queue;
 pub(crate) mod canon_sidebar;
+mod chat_tasks;
 mod data_reset;
+mod deletion_tasks;
 pub use assets::{AppAssetCommand, GeneratedAssetKind, composite, mask_bounds};
 mod admission;
 mod admission_identity;
@@ -175,7 +177,7 @@ pub use sessions::{
     AppCreateSessionResult, AppSessionActionResult, AppSessionBranchQuery, AppSessionReadResult,
     AppSessionSummary, AppSessionUpdate, AppSessionWorkProgress, AppSessionWorkspaceProvisioner,
     AppSessionWorkspaceSnapshot, AppWorkProgress, AppWorkStreamQuery, AppWorkStreamReader,
-    AppWorkStreamTurnOutcome, AppWorkspaceMode, remote_running_sessions,
+    AppWorkStreamTurnOutcome, AppWorkspaceMode, remote_running_sessions, unpurged_deletion,
 };
 pub use setup::{
     AppCredentialReplaceInput, AppOauthStartInput, AppProviderKeyInput, AppSetupPort,
@@ -225,8 +227,9 @@ pub struct AppApplication {
     session_creation: sessions::SessionCreationOwner,
     project_creation: projects::ProjectCreationOwner,
     session_branches: session_branches::SessionBranchOwner,
-    session_titles: session_titles::SessionTitleOwner,
-    smart_groups: smart_groups::SmartGroupOwner,
+    session_titles: chat_tasks::ChatTasks,
+    smart_groups: chat_tasks::ChatTasks,
+    deletion_tasks: deletion_tasks::DeletionTasks,
     space_mutations: Arc<space::SpaceMutationOwner>,
     transcript_exports: TranscriptExportOwner,
     project_dashboard_briefing: projects::ProjectDashboardBriefingOwner,
@@ -242,6 +245,7 @@ pub struct AppApplication {
     setup_readiness: setup::ReadinessRelay,
     chatgpt_events: setup_events::AccountRelay,
     quota_events: Arc<quota_events::QuotaEventForwarder>,
+    purge_worker: Arc<sessions::purge::PurgeWorker>,
 }
 
 async fn initial_project_root(storage: &AppStorage) -> Result<PathBuf, GatewayApplicationError> {
@@ -271,26 +275,24 @@ impl AppApplication {
         let automation_runs = automations::AutomationRunOwner::start();
         let (retention, retention_wake) = handle::start_retention(&storage, &subscribers).await?;
         let deferred_wake: Arc<tokio::sync::Notify> = Arc::default();
-        let projection =
-            match projection::ProjectionOwner::start(projection::ProjectionContext::new(
-                storage.clone(),
-                dependencies.clone(),
-                subscribers.clone(),
-                config.butler_data.clone(),
-                queue_wake.clone(),
-                retention_wake,
-                (automation_wake.clone(), deferred_wake.clone()),
-            )) {
-                Ok(projection) => projection,
-                Err(error) => {
-                    let _ = queue_dispatcher.close().await;
-                    let _ = automation_scheduler.close().await;
-                    let _ = automation_runs.close().await;
-                    let _ = retention.close().await;
-                    let _ = storage.close().await;
-                    return Err(error);
-                }
-            };
+        let context = projection::ProjectionContext::new(
+            storage.clone(),
+            dependencies.clone(),
+            subscribers.clone(),
+            config.butler_data.clone(),
+            queue_wake.clone(),
+            retention_wake,
+            (automation_wake.clone(), deferred_wake.clone()),
+        );
+        let projection = handle::start_projection(
+            context,
+            &queue_dispatcher,
+            &automation_scheduler,
+            &automation_runs,
+            &retention,
+            &storage,
+        )
+        .await?;
         let application = Self {
             storage,
             dependencies,
@@ -314,8 +316,9 @@ impl AppApplication {
                 config.folder_selection_secret,
             ),
             session_branches: session_branches::SessionBranchOwner::new(),
-            session_titles: session_titles::SessionTitleOwner::default(),
-            smart_groups: smart_groups::SmartGroupOwner::default(),
+            session_titles: chat_tasks::ChatTasks::default(),
+            smart_groups: chat_tasks::ChatTasks::default(),
+            deletion_tasks: deletion_tasks::DeletionTasks::default(),
             space_mutations: Arc::new(space::SpaceMutationOwner::new(automation_wake)),
             transcript_exports: TranscriptExportOwner::new(),
             project_dashboard_briefing: projects::ProjectDashboardBriefingOwner::new(),
@@ -330,6 +333,7 @@ impl AppApplication {
             setup_readiness: setup::ReadinessRelay::default(),
             chatgpt_events: setup_events::AccountRelay::default(),
             quota_events: Arc::default(),
+            purge_worker: Arc::default(),
         };
         application.recover_for_open().await?;
         Ok(application)
@@ -367,6 +371,7 @@ impl AppApplication {
         automation_scheduler.initialize(self.clone_handle())?;
         self.watch_wallpaper_modules().await;
         authority_recovery::retry(self).await;
+        self.purge_worker.start(self.clone_handle());
         sessions::cleanup::replay(self).await;
         setup_events::start(self);
         self.quota_events.start(self.clone_handle());
@@ -395,6 +400,7 @@ impl AppApplication {
         };
         let automation_runs = self.automation_runs.close().await;
         self.quota_events.close().await;
+        self.purge_worker.close().await;
         let queue = self.stop_queue_dispatch().await;
         automations.and(automation_runs).and(queue)
     }
@@ -408,6 +414,7 @@ impl AppApplication {
         self.cancel_updates();
         self.session_titles.close().await;
         self.smart_groups.close().await;
+        self.deletion_tasks.close().await;
         measure_shutdown(
             "app_project_dashboard_briefing_join",
             self.project_dashboard_briefing.close(),

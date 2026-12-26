@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex},
 };
 
@@ -79,8 +79,9 @@ pub(in crate::host) async fn stage2(
             )
             .await
         {
-            Ok(Some(response)) => response,
-            Ok(None) => break,
+            // A reply that a deletion overtook is not applied.
+            Ok(Some(response)) if !caller.cancellation.is_cancelled() => response,
+            Ok(_) => break,
             Err(_) => {
                 code.get_or_insert("stage2_call_failed");
                 continue;
@@ -116,6 +117,10 @@ async fn apply_lessons(
     let through = lines.values().map(|line| &line.date).max().cloned();
     spawn_blocking(move || {
         let _guard = lock.lock().map_err(|_| "feedback_lock_failed")?;
+        // A purge may have removed records during the model call.
+        let present = record_ids(&store, &scope)?;
+        let mut lines = lines;
+        lines.retain(|_, line| present.contains(&line.record));
         let lesson_rel = format!("lessons/{scope}.json");
         let mut file = store
             .read_json(&lesson_rel)
@@ -132,6 +137,20 @@ async fn apply_lessons(
     })
     .await
     .map_err(failure)?
+}
+
+fn record_ids(store: &FeedbackStore, scope: &str) -> Result<HashSet<String>, HostError> {
+    let dir = format!("work/{scope}");
+    let mut ids = HashSet::new();
+    for month in store.list(&dir).map_err(failure)? {
+        if month.ends_with(".jsonl") {
+            let records: Vec<WorkRecord> = store
+                .read_lines(&format!("{dir}/{month}"))
+                .map_err(failure)?;
+            ids.extend(records.into_iter().map(|record| record.id));
+        }
+    }
+    Ok(ids)
 }
 
 pub(super) fn append_events(

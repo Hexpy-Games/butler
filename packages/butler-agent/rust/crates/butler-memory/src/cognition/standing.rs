@@ -1,5 +1,6 @@
 //! Model-kept pages of a generation: the user's standing-fact sheet and one
 //! page per project. The memory model folds new statements into a page.
+use butler_turn::conversation::{ConversationSourceReader, conversation_store_path};
 use std::{
     collections::HashSet,
     fs, io,
@@ -337,6 +338,37 @@ fn intact(graph: &GraphRepository, page: &Page, sheet: &Sheet) -> CognitionResul
     }
 }
 
+/// Deletes the page's files when one of them was folded from a source that is
+/// gone, and says so. A page whose sources are intact stays as it is.
+pub(super) fn discard_unbacked(
+    data_root: &Path,
+    graph: &GraphRepository,
+    root: &Path,
+    page: &Page,
+) -> CognitionResult<bool> {
+    for path in [page.path(root), page.build_path(root)] {
+        let (sheet, version) = read(data_root, &path).map_err(failure)?;
+        if version != 0 && !intact(graph, page, &sheet)? {
+            discard(root, page).map_err(failure)?;
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// The check above against the graph as it is now, for a page just written.
+pub fn discard_stale(
+    data_root: &Path,
+    graph_path: &Path,
+    root: &Path,
+    page: &Page,
+) -> CognitionResult<bool> {
+    let graph = GraphRepository::open_read_snapshot(graph_path)?;
+    let discarded = discard_unbacked(data_root, &graph, root, page);
+    graph.close()?;
+    discarded
+}
+
 pub(super) fn current(
     data_root: &Path,
     graph: &GraphRepository,
@@ -345,10 +377,23 @@ pub(super) fn current(
 ) -> CognitionResult<Option<String>> {
     let (sheet, _) = read(data_root, &page.path(root)).map_err(failure)?;
     let text = sheet.text.trim();
-    if text.is_empty() || !intact(graph, page, &sheet)? {
+    if text.is_empty() || !intact(graph, page, &sheet)? || says_deleted(data_root, graph, page)? {
         return Ok(None);
     }
     Ok(Some(format!("{}\n{text}", page.header())))
+}
+
+/// Whether a source of the page is from a deleted chat that is not purged yet.
+/// Without a readable conversation store that cannot be ruled out.
+fn says_deleted(data_root: &Path, graph: &GraphRepository, page: &Page) -> CognitionResult<bool> {
+    let Ok(canonical) = ConversationSourceReader::open(&conversation_store_path(data_root)) else {
+        return Ok(true);
+    };
+    let deleted = canonical.deleted_sessions();
+    canonical.close().map_err(CognitionError::from)?;
+    let deleted = deleted?;
+    // The graph is asked only while a deletion is left to purge.
+    Ok(!deleted.is_empty() && graph.standing_said_in(page, &deleted)?)
 }
 
 /// Where the next fold of the page starts.

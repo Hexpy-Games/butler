@@ -309,6 +309,12 @@ impl Provider {
         lock(&self.state.holds).reply(user, false, true)
     }
 
+    /// Hold the next reply of a request that quotes `user` and is of the kind
+    /// `only` accepts, such as one background job's.
+    pub fn hold_reply_matching(&self, user: &str, only: fn(&Value) -> bool) -> ReplyGate {
+        lock(&self.state.holds).add(user, false, false, only)
+    }
+
     pub fn add_placeholder(&self, name: &str, value: impl Into<String>) {
         lock(&self.state.placeholders).add(name, value);
     }

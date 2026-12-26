@@ -24,6 +24,20 @@ mod work_model_schema;
 // Test-free files shared with other E2E binaries.
 #[path = "support/memory_fixture.rs"]
 mod memory_fixture;
+#[path = "support/memory_scripts.rs"]
+mod memory_scripts;
+#[path = "memory/stubs.rs"]
+mod memory_stubs;
+#[path = "support/purged.rs"]
+mod purged;
+#[path = "memory_rules/support.rs"]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test assertions"
+)]
+mod rule_support;
 #[path = "support/terminal_history.rs"]
 mod terminal_history;
 #[path = "support/token_cache_support.rs"]

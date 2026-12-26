@@ -163,8 +163,15 @@ async fn removes(route: Route) -> Result<(), HarnessError> {
     let r = request(&s, &archive, route).await?;
     assert_eq!(r.status, 200, "{route:?}: {r:?}");
     if collects {
+        purged(&s, &archive).await?;
         collected(&s, &archive, &[&id], &[b"Retained output"])?;
-        assert!(closed_reason(&s)?.is_some());
+        // The purge removes the approval with the chat: it cannot be decided.
+        let approvals: i64 = authority(&s)?.query_row(
+            "SELECT count(*) FROM btcc_authority_requests WHERE request_id='retained'",
+            [],
+            |r| r.get(0),
+        )?;
+        assert_eq!(approvals, 0);
     } else {
         let archived: bool = app(&s)?.query_row(
             "SELECT archived=1 FROM chats WHERE id=?1",

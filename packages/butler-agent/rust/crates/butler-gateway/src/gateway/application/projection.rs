@@ -25,6 +25,7 @@ mod staging;
 mod terminal_receipts;
 mod terminal_records;
 mod transcript_file;
+pub(super) use transcript_file::spool_file;
 mod turn_event_sequence;
 
 use std::path::PathBuf;

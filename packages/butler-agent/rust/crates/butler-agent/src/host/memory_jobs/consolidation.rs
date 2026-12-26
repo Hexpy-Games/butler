@@ -195,10 +195,7 @@ impl ConsolidationRunGate {
             .as_str()
             .ok_or("consolidation_receipt_invalid")?
             .to_owned();
-        let result = daily.consolidation_cycle(id, started, cancellation).await;
-        if !cancellation.is_cancelled() {
-            daily.feedback.night(started, cancellation).await;
-        }
+        let result = run_between_deletions(daily, id, started, cancellation).await;
         let _admission = self.admission.lock().await;
         // Shutdown preserves the scheduled intent, including its original run id and start.
         // A writer wait ended by shutdown reports busy, so only a full run is recorded then.
@@ -243,6 +240,42 @@ impl ConsolidationRunGate {
         self.publish(terminal).await;
         persisted?;
         result.map(|_| ())
+    }
+}
+
+/// Runs while no deletion is unfinished. A part that a deletion cancelled is
+/// resumed under the same run once the deletion is done.
+async fn run_between_deletions(
+    daily: &DailyCognitionJobs,
+    id: String,
+    started: i64,
+    cancellation: &CancellationToken,
+) -> Result<CycleRun, HostError> {
+    let deletions = daily.consumer.deletions();
+    // The cycle's outcome once it ran to its end; only the night is left then.
+    let mut finished = None;
+    loop {
+        let Some(work) = deletions.begin(cancellation).await else {
+            return finished.unwrap_or_else(|| Err("memory_write_aborted".into()));
+        };
+        let token = work.token();
+        let result = match finished.take() {
+            Some(result) => result,
+            None => {
+                let result = daily.consolidation_cycle(id.clone(), started, token).await;
+                if token.is_cancelled() && !cancellation.is_cancelled() {
+                    continue;
+                }
+                result
+            }
+        };
+        if !token.is_cancelled() {
+            daily.feedback.night(started, token).await;
+        }
+        if !token.is_cancelled() || cancellation.is_cancelled() {
+            return result;
+        }
+        finished = Some(result);
     }
 }
 

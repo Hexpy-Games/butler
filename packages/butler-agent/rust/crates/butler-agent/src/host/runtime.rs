@@ -47,7 +47,7 @@ use butler_runtime::context::{
 use butler_runtime::operations::MetricFiles;
 use butler_turn::btcc;
 use butler_turn::btcc::{
-    BtccError, BtccRepositories, ContextCompactionRepository, DefaultTurnPreparation,
+    BtccError, BtccRepositories, BtccStorage, ContextCompactionRepository, DefaultTurnPreparation,
     DurableWorkService, GuidedContinuationBudgetFactory, HostDependencies, ModelRouteRetryConfig,
     OperationResultRepository, PortFuture, ProductionAgentLoop, SessionWorkRepository,
     StorageEffectJournal, StorageProgressPublication, ToolJournalRepository,
@@ -255,9 +255,7 @@ impl AgentRuntime {
             work_service.clone(),
             paths.data_root.clone(),
         );
-        let restart_tool_journal =
-            Arc::new(ToolJournalRepository::new(stores.btcc.clone(), now.clone()));
-        let restart_effect_journal = Arc::new(StorageEffectJournal::new(stores.btcc.clone(), now));
+        let (restart_tool_journal, restart_effect_journal) = restart_journals(&stores.btcc, now);
         let hooks = crate::host::hooks::Dispatcher::open(
             plugins.clone(),
             paths.data_root.clone(),
@@ -380,6 +378,7 @@ impl AgentRuntime {
             canon,
             host: assembly.host,
             bindings,
+            turn_purge: Arc::new(repositories.turn_purge()),
             models,
             context_budget,
             continuity,
@@ -412,6 +411,17 @@ impl AgentRuntime {
         };
         Self::finish_startup(runtime, memory_consumer)
     }
+}
+
+/// The journals a restart reads.
+fn restart_journals(
+    storage: &BtccStorage,
+    now: Arc<dyn Fn() -> String + Send + Sync>,
+) -> (Arc<ToolJournalRepository>, Arc<StorageEffectJournal>) {
+    (
+        Arc::new(ToolJournalRepository::new(storage.clone(), now.clone())),
+        Arc::new(StorageEffectJournal::new(storage.clone(), now)),
+    )
 }
 
 async fn open_daily_cognition(

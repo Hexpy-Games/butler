@@ -7,25 +7,11 @@ mod candidates;
 mod classification;
 
 use super::*;
-use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
 
 use candidates::Prepared;
 use classification::Classification;
-
-#[derive(Clone, Default)]
-pub(super) struct SmartGroupOwner {
-    tasks: TaskTracker,
-    cancellation: CancellationToken,
-}
-
-impl SmartGroupOwner {
-    pub(super) async fn close(&self) {
-        self.cancellation.cancel();
-        self.tasks.close();
-        self.tasks.wait().await;
-    }
-}
 
 impl AppApplication {
     pub(super) fn organize_session(&self, chat: String, model: String) {
@@ -33,13 +19,13 @@ impl AppApplication {
             return;
         }
         let app = self.clone_handle();
-        let cancellation = self.smart_groups.cancellation.child_token();
         let context = butler_log::TraceContext::current();
         let span = tracing::info_span!(parent: None, "session.smart_group",
             trace_id = context.trace_id.as_deref(), turn_id = context.turn_id.as_deref(),
             chat_id = context.chat_id.as_deref(), message_id = context.message_id.as_deref());
         span.follows_from(tracing::Span::current());
-        self.smart_groups.tasks.spawn(async move {
+        let owner = chat.clone();
+        self.smart_groups.spawn(&owner, |cancellation| async move {
             let result = tokio::select! {
                 biased;
                 () = cancellation.cancelled() => return,

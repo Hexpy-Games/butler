@@ -64,7 +64,7 @@ pub(super) async fn execute(
         }));
     }
     let result = match call.name.as_str() {
-        "ingest_task_memory" => ingest(owner, &call.arguments),
+        "ingest_task_memory" => ingest(owner, &call.arguments).await,
         "update_explicit_memory" => update(owner, invocation, &call.arguments, call_id).await,
         "forget_explicit_memory" => forget(owner, invocation, &call.arguments, call_id).await,
         // Dispatch routes only supported names here.
@@ -74,7 +74,7 @@ pub(super) async fn execute(
     encoded(&result)
 }
 
-fn ingest(owner: &GuidedTools, args: &Map<String, Value>) -> Value {
+async fn ingest(owner: &GuidedTools, args: &Map<String, Value>) -> Value {
     let task_id = args
         .get("task_id")
         .and_then(Value::as_str)
@@ -86,14 +86,19 @@ fn ingest(owner: &GuidedTools, args: &Map<String, Value>) -> Value {
             "ingest_task_memory requires task_id",
         );
     };
-    match ingest_task_outcome_memory(
-        &owner.binding.butler_data,
-        &owner.memory_writes.paths,
-        &owner.memory_writes.publisher,
-        task_id,
-    ) {
-        Ok(result) => task_result(result),
-        Err(error) => cognition_failure(error.code(), &error.message()),
+    let data = owner.binding.butler_data.clone();
+    let paths = owner.memory_writes.paths.clone();
+    let publisher = owner.memory_writes.publisher.clone();
+    let task_id = task_id.to_owned();
+    // The queue write can wait for another writer.
+    let ingested = tokio::task::spawn_blocking(move || {
+        ingest_task_outcome_memory(&data, &paths, &publisher, &task_id)
+    })
+    .await;
+    match ingested {
+        Ok(Ok(result)) => task_result(result),
+        Ok(Err(error)) => cognition_failure(error.code(), &error.message()),
+        Err(_) => binding_failure("backend_unavailable"),
     }
 }
 

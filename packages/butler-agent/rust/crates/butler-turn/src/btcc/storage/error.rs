@@ -158,6 +158,7 @@ wire_codes! {
         OperationResultSessionMismatch = "operation_result_session_mismatch",
         OperationResultTurnIdInvalid = "operation_result_turn_id_invalid",
         OperationResultWorkMismatch = "operation_result_work_mismatch",
+        PurgeSessionLive = "purge_session_live",
         OutboxInvalid = "outbox_invalid",
         OutboxMissing = "outbox_missing",
         ParentAppBindingRequired = "parent_app_binding_required",

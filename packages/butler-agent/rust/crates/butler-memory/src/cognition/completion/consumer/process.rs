@@ -108,9 +108,12 @@ pub(super) async fn poll(input: Input) -> CognitionResult<MemorySyncPoll> {
     if input.target.is_some() {
         let report = catchup::run_once(&input).await?;
         let caught_up = report.ingested > 0 || (report.scanned > 0 && report.sweeping);
-        let projected = projection::process(&input).await?;
+        let (projected, held) = projection::process(&input).await?;
         return Ok(if caught_up || projected {
             MemorySyncPoll::Processed
+        } else if held {
+            // A rebuild must not be taken as caught up.
+            MemorySyncPoll::Deferred
         } else {
             MemorySyncPoll::Idle
         });
@@ -159,7 +162,7 @@ pub(super) async fn poll(input: Input) -> CognitionResult<MemorySyncPoll> {
     if let Some(error) = queue_error {
         return Err(error);
     }
-    let projected = projection::process(&input).await?;
+    let (projected, _) = projection::process(&input).await?;
     if processed || caught_up || indexing == inventory::Step::More || projected {
         return Ok(MemorySyncPoll::Processed);
     }
@@ -368,16 +371,22 @@ fn dead_letter_sync(
         .map_err(dlq)
 }
 
+/// Projects the next pending window; `None` when a deletion holds it back.
 pub(super) async fn project_next(
     input: &Input,
-) -> CognitionResult<(bool, Option<crate::cognition::MemoryGenerationHandle>)> {
+) -> CognitionResult<(
+    Option<bool>,
+    Option<crate::cognition::MemoryGenerationHandle>,
+)> {
     if input.shutdown.is_cancelled() {
-        return Ok((false, None));
+        return Ok((Some(false), None));
     }
     let owned = input.clone();
     let handle = match super::blocking::run(move || resolve_input_generation(&owned)).await {
         Ok(handle) => handle,
-        Err(error) if error.code() == "memory_generation_unavailable" => return Ok((false, None)),
+        Err(error) if error.code() == "memory_generation_unavailable" => {
+            return Ok((Some(false), None));
+        }
         Err(error) => return Err(error),
     };
     // Recovery also advances bounded, once-only graph data repairs.
@@ -404,12 +413,15 @@ pub(super) async fn project_next(
         .pending_job(&handle.graph_path, &(input.clock)())
         .await?;
     let Some(pending) = pending else {
-        return Ok((repaired, Some(handle)));
+        return Ok((Some(repaired), Some(handle)));
     };
     let job_id = pending.job_id.clone();
     // Resolve source authority under the claim lease, so invalid sources settle
     // durably rather than escaping before the queue can advance.
     let notice = ProjectionSourceNotice::Pending(pending);
+    let Some(work) = input.deletions.try_begin(&input.shutdown) else {
+        return Ok((None, Some(handle)));
+    };
     let projected = input
         .registration
         .project_semantic_window(ProjectSemanticWindowInput {
@@ -422,12 +434,16 @@ pub(super) async fn project_next(
                 }),
             job_id,
             notice,
-            cancellation: Some(input.shutdown.child_token()),
+            cancellation: Some(work.token().clone()),
             deadline_at_epoch_ms: None,
             wait_class: CognitionWaitClass::Background,
         })
-        .await?;
-    Ok((projected.is_some(), Some(handle)))
+        .await;
+    // Cancelled by a deletion: the window is left for recovery, not failed.
+    if projected.is_err() && work.token().is_cancelled() && !input.shutdown.is_cancelled() {
+        return Ok((None, Some(handle)));
+    }
+    Ok((Some(projected?.is_some()), Some(handle)))
 }
 
 pub(super) fn resolve_input_generation(

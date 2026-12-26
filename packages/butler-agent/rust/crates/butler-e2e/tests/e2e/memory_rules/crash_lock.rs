@@ -1,4 +1,5 @@
-//! Interrupted rule changes finish once a busy memory queue lock clears.
+//! Rule changes wait for a short memory queue lock, and interrupted ones finish
+//! once a long one clears.
 
 use super::{forget, support};
 use butler_e2e::e2e::{
@@ -6,7 +7,7 @@ use butler_e2e::e2e::{
     scenario::{Fixture, Setup},
 };
 use serde_json::json;
-use std::{fs, io::ErrorKind, time::Duration};
+use std::{fs, io::ErrorKind, path::Path, time::Duration};
 
 #[tokio::test]
 async fn rules_crash_recovery_finishes_after_queue_lock_clears() -> Result<(), HarnessError> {
@@ -16,6 +17,42 @@ async fn rules_crash_recovery_finishes_after_queue_lock_clears() -> Result<(), H
         recover_after_lock("forget_explicit_memory")
     )?;
     Ok(())
+}
+
+/// Holds the memory queue lock, as another writer does.
+fn lock_queue(queue: &Path) -> Result<rusqlite::Connection, HarnessError> {
+    let lock = rusqlite::Connection::open(queue.join("sync.jsonl.coord.sqlite"))?;
+    lock.busy_timeout(Duration::from_secs(5))?;
+    lock.execute_batch("BEGIN EXCLUSIVE")?;
+    Ok(lock)
+}
+
+#[tokio::test]
+async fn rules_save_waits_for_a_short_queue_lock() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let setup = Setup::new("RULES-SHORT-LOCK")?
+        .fixture(Fixture::Empty)
+        .stub_cassette(forget::stub()?);
+    let s = forget::start(setup).await?;
+    let memory = s.sandbox.data.join("cognition/memory");
+    let queue = memory.join("queue");
+    fs::create_dir_all(&queue)?;
+    let lock = lock_queue(&queue)?;
+    s.gw.say("general", forget::GLOBAL).await?;
+    let pending = memory.join("rules/pending.json");
+    support::until(|| pending.exists()).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    drop(lock);
+    support::until(|| !pending.exists() && support::active_rules(&s.sandbox.data).len() == 1).await;
+    let sync = queue.join("sync.jsonl");
+    support::until(|| {
+        fs::read_to_string(&sync).is_ok_and(|text| text.lines().all(|line| line.trim().is_empty()))
+    })
+    .await;
+    let log = fs::read_to_string(s.sandbox.logs.join("agent-1.log"))?;
+    assert!(!log.contains("memory_queue_"), "{log}");
+    assert!(!queue.join("dead-letter.jsonl").exists());
+    s.finish().await
 }
 
 async fn recover_after_lock(tool_name: &str) -> Result<(), HarnessError> {
@@ -58,9 +95,7 @@ async fn recover_after_lock(tool_name: &str) -> Result<(), HarnessError> {
     s.agent.kill9()?;
     let memory = s.sandbox.data.join("cognition/memory");
     let queue = memory.join("queue");
-    let lock = rusqlite::Connection::open(queue.join("sync.jsonl.coord.sqlite"))?;
-    lock.busy_timeout(Duration::from_secs(5))?;
-    lock.execute_batch("BEGIN EXCLUSIVE")?;
+    let lock = lock_queue(&queue)?;
     reply.release();
     s.restart().await?;
 

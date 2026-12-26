@@ -161,11 +161,11 @@ async fn run(state: &HttpState, request: &Apply, id: &str) -> Result<Outcome, Ht
         }
         Action::Archive => {
             let result = application.archive_session(id.clone(), None).await;
-            close_changed(state, &id, result).await?
+            Some(close_changed(state, &id, result).await?)
         }
         Action::Delete => {
             let result = application.delete_session(id.clone(), true).await;
-            close_changed(state, &id, result).await?
+            Some(close_changed(state, &id, result).await?)
         }
         Action::Stop => {
             application.stop_session(id).await?;
@@ -182,25 +182,14 @@ async fn run(state: &HttpState, request: &Apply, id: &str) -> Result<Outcome, Ht
     Ok(Outcome::Done(title))
 }
 
-/// A change that committed is done, whatever failed after it.
+/// The changed conversation's title, once its owners are closed.
 async fn close_changed(
     state: &HttpState,
     id: &str,
     result: Result<AppSessionActionResult, GatewayApplicationError>,
-) -> Result<Option<String>, HttpError> {
-    let committed = result
-        .as_ref()
-        .err()
-        .is_none_or(GatewayApplicationError::committed);
-    match close_committed_owner(state, id, result).await {
-        Ok(done) => Ok(Some(done.session.title)),
-        Err(error) if committed => {
-            let cause = &failed(id, "", error)["error"];
-            tracing::warn!(session = %id, %cause, "A committed conversation change failed after it");
-            Ok(None)
-        }
-        Err(error) => Err(error),
-    }
+) -> Result<String, HttpError> {
+    let done = close_committed_owner(state, id, result).await?;
+    Ok(done.session.title)
 }
 
 fn failed(id: &str, title: &str, error: HttpError) -> Value {

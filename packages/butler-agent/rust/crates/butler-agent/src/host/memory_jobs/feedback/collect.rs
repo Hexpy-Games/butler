@@ -112,6 +112,28 @@ pub(super) fn chats(data_root: &Path, day: &DayRange) -> Result<Vec<Chat>, HostE
     Ok(chats)
 }
 
+/// The ids among `ids` whose message is still in the conversation store.
+pub(super) fn existing_messages(
+    data_root: &Path,
+    ids: &[String],
+) -> Result<HashSet<String>, HostError> {
+    let path = conversation_store_path(data_root);
+    if !path.try_exists().map_err(failure)? {
+        return Ok(HashSet::new());
+    }
+    let ids = serde_json::to_string(ids).map_err(failure)?;
+    butler_platform::sqlite::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(failure)?
+        .prepare(
+            "SELECT id FROM conversation_messages WHERE id IN (SELECT value FROM json_each(?1))",
+        )
+        .map_err(failure)?
+        .query_map([ids], |row| row.get(0))
+        .map_err(failure)?
+        .collect::<Result<_, _>>()
+        .map_err(failure)
+}
+
 fn requests(db: &Connection, day: &DayRange) -> Result<Vec<Request>, HostError> {
     let mut stmt = db
         .prepare(
@@ -120,6 +142,7 @@ fn requests(db: &Connection, day: &DayRange) -> Result<Vec<Request>, HostError> 
          JOIN conversation_turns t ON t.id = m.turn_id
          JOIN conversation_sessions s ON s.id = m.session_id
          WHERE m.role = 'user' AND m.origin_kind = 'user_input'
+           AND s.status != 'deleted'
            AND m.created_at >= ?1 AND m.created_at < ?2
            AND t.completed_at IS NOT NULL
          ORDER BY m.session_id, t.seq, m.seq",

@@ -16,7 +16,7 @@ async fn failed_session_delete_recovers_on_change_without_restart() -> Result<()
     let reply =
         s.gw.delete(&format!("/sessions/{chat}?permanent=true"))
             .await?;
-    assert_eq!(reply.status, 500, "{}", reply.text);
+    assert_eq!(reply.status, 200, "{}", reply.text);
     assert_eq!(
         app.query_row::<i64, _, _>("SELECT count(*) FROM chats WHERE id=?1", [&chat], |r| r
             .get(0))?,
@@ -156,7 +156,7 @@ async fn failed_delete_is_replayed_before_first_start_in_another_chat() -> Resul
     let deleted =
         s.gw.delete(&format!("/sessions/{source}?permanent=true"))
             .await?;
-    assert_eq!(deleted.status, 500, "{}", deleted.text);
+    assert_eq!(deleted.status, 200, "{}", deleted.text);
     assert_eq!(
         app.query_row::<i64, _, _>("SELECT count(*) FROM chats WHERE id=?1", [&source], |r| r
             .get(0))?,

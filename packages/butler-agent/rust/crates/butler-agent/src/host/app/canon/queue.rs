@@ -59,6 +59,11 @@ pub(super) async fn execute(
             action,
             input,
         } if action == "edit" => edit(&storage, ctx, session_id, input).await?,
+        // It drops the chat's drafts: their text must not stay in free pages.
+        operation @ AppCanonOperation::SessionDeleted { .. } => storage
+            .canon_erase(move |tx| write(tx, &ctx, operation))
+            .await
+            .map_err(error)?,
         operation => storage
             .canon_write(move |tx| write(tx, &ctx, operation))
             .await

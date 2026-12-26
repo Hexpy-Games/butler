@@ -48,6 +48,8 @@ mod browser_delegation_support;
 mod mcp_support;
 #[path = "support/memory_fixture.rs"]
 mod memory_fixture;
+#[path = "support/purged.rs"]
+mod purged;
 #[path = "support/setup_local_models_support.rs"]
 mod setup_local_models_support;
 #[path = "support/steward_presentation_support.rs"]

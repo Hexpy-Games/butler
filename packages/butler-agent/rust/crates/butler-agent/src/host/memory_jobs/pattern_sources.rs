@@ -73,9 +73,11 @@ fn page_ids(
 ) -> Result<Vec<String>, PatternError> {
     let mut statement = db
         .prepare(
-            "SELECT id FROM conversation_messages WHERE role='user' \
-        AND origin_kind NOT IN ('connector','internal_control') \
-        AND created_at>=?1 ORDER BY created_at,seq,id LIMIT 200 OFFSET ?2",
+            "SELECT m.id FROM conversation_messages m \
+        JOIN conversation_sessions s ON s.id=m.session_id \
+        WHERE m.role='user' AND s.status!='deleted' \
+        AND m.origin_kind NOT IN ('connector','internal_control') \
+        AND m.created_at>=?1 ORDER BY m.created_at,m.seq,m.id LIMIT 200 OFFSET ?2",
         )
         .map_err(PatternError::port)?;
     statement

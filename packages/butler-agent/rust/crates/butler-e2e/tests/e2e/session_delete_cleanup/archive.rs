@@ -150,15 +150,22 @@ async fn page_kept(s: &Scenario, output: &str, manifest: &[u8]) -> Result<(), Ha
 #[tokio::test]
 async fn next_archive_recovers_previous_cleanup() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    for route in ROUTES {
-        let mut s = setup("ARCHIVE-CLEANUP-CHANGE")?.start().await?;
-        let fixture = inject(&mut s).await?;
-        fail_delete(&s, &fixture).await?;
-        outputs(&s)?.execute_batch("DROP TRIGGER fail_delete")?;
-        let other = chat(&s).await?;
-        archive(&s, &other, route).await?;
-        recovered(&s, &fixture)?;
-        s.finish().await?;
-    }
+    tokio::try_join!(
+        next_archive_recovers(Archive::Post),
+        next_archive_recovers(Archive::Patch),
+        next_archive_recovers(Archive::Delete)
+    )?;
+    Ok(())
+}
+
+async fn next_archive_recovers(route: Archive) -> Result<(), HarnessError> {
+    let mut s = setup("ARCHIVE-CLEANUP-CHANGE")?.start().await?;
+    let fixture = inject(&mut s).await?;
+    fail_delete(&s, &fixture).await?;
+    outputs(&s)?.execute_batch("DROP TRIGGER fail_delete")?;
+    let other = chat(&s).await?;
+    archive(&s, &other, route).await?;
+    recovered(&s, &fixture).await?;
+    s.finish().await?;
     Ok(())
 }

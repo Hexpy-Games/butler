@@ -151,7 +151,8 @@ impl FeedbackLoop {
             data_root: &self.data_root,
             cancellation,
         };
-        let first = stage1::stage1(store, &self.data_root, &day, &caller, tally).await?;
+        let first =
+            stage1::stage1(store, &self.data_root, &day, &caller, tally, &self.lock).await?;
         let second =
             stage2::stage2(store, &experiment, split, &now, &caller, tally, &self.lock).await?;
         let store = store.clone();

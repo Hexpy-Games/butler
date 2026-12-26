@@ -122,8 +122,8 @@ async fn take_deleted_source_resolves_and_runs_target_once() -> Result<(), Harne
         s.gw.delete(&format!("/sessions/{source}?permanent=true"))
             .await?;
     assert_eq!(
-        deleted.status, 500,
-        "canon receipt fails after App delete: {}",
+        deleted.status, 200,
+        "committed delete answers success: {}",
         deleted.text
     );
     assert_eq!(
@@ -193,6 +193,7 @@ async fn take_deleted_source_resolves_and_runs_target_once() -> Result<(), Harne
     s.gw.wait_terminal(target, &turn, Duration::from_secs(30))
         .await?;
     assert!(log_count(&s, "Canon%20source%20cancellation%20remains%20pending").await? > 0);
+    crate::purged::purged(&s, &source).await?;
     tokio::time::sleep(Duration::from_millis(250)).await;
     let before = (version(&canon)?, version(&app)?);
     tokio::time::sleep(Duration::from_secs(1)).await;

@@ -1,9 +1,10 @@
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
-use super::super::sessions::{cleanup, identity};
+use super::super::sessions::{cleanup, erasing, identity};
 use super::{AppApplication, AppProjectSummary, rows};
 use crate::gateway::GatewayApplicationError;
+use crate::gateway::application::AppAssetCommand;
 use crate::gateway::application::storage::AppStorageCode;
 use crate::gateway::application::{app_error, events, storage::AppStorageError};
 use butler_core::public_text::trim_js_whitespace;
@@ -115,41 +116,62 @@ impl AppApplication {
         for session_id in sessions.clone() {
             self.stop_session_work(&session_id, action != ProjectLifecycle::PermanentDelete)
                 .await;
-            if action == ProjectLifecycle::PermanentDelete {
-                let runtime_session_id = self.runtime_hint(&session_id).await?;
-                self.dependencies
-                    .authority_handoff
-                    .close_self_session(runtime_session_id, "session_permanently_deleted".into())
-                    .await?;
-            }
         }
+        let app = self.clone_handle();
+        self.deletion_tasks
+            .run(async move {
+                app.commit_project_lifecycle(project_id, action, display_name, pinned, sessions)
+                    .await
+            })
+            .await
+    }
+
+    /// The change of the project and what follows its commit.
+    async fn commit_project_lifecycle(
+        self,
+        project_id: String,
+        action: ProjectLifecycle,
+        display_name: Option<String>,
+        pinned: Option<bool>,
+        sessions: Vec<String>,
+    ) -> Result<AppProjectActionResult, GatewayApplicationError> {
         let clock = self.dependencies.identity_clock.clone();
         let subscribers = self.subscribers.clone();
         let (mut result, deleted_sessions) = self
             .storage
             .execute(move |db| {
-                lifecycle_project(
-                    db,
-                    &subscribers,
-                    &project_id,
-                    action,
-                    display_name.as_deref(),
-                    pinned,
-                    clock.as_ref(),
-                )
+                let change = |db: &mut Connection| {
+                    lifecycle_project(
+                        db,
+                        &subscribers,
+                        &project_id,
+                        action,
+                        display_name.as_deref(),
+                        pinned,
+                        clock.as_ref(),
+                    )
+                };
+                if action == ProjectLifecycle::PermanentDelete {
+                    erasing(db, change)
+                } else {
+                    change(db)
+                }
             })
             .await
             .map_err(app_error)?;
         if action == ProjectLifecycle::PermanentDelete {
-            cleanup::complete_all(self, deleted_sessions.clone())
-                .await
-                .map_err(|error| error.after_commit_with_sessions(deleted_sessions))?;
+            cleanup::hand_to_purge(&self, deleted_sessions).await;
         } else {
             for session_id in &sessions {
-                cleanup::complete_logged(self, session_id.clone()).await;
+                cleanup::complete_logged(&self, session_id.clone()).await;
             }
             // Archived sessions close their owners too.
             result.deleted_sessions = sessions;
+        }
+        if action != ProjectLifecycle::Archive
+            && let Err(error) = self.assets_owned(AppAssetCommand::Sweep).await
+        {
+            tracing::warn!(?error, "Assets of a deleted project were not swept");
         }
         Ok(result)
     }
@@ -287,9 +309,7 @@ fn delete_project_chats(
     clock: &dyn crate::gateway::application::AppIdentityClock,
 ) -> Result<(AppProjectActionResult, Vec<String>), AppStorageError> {
     let sessions = project_session_ids(&tx, &project.id)?;
-    let mut summaries = Vec::with_capacity(sessions.len());
     for session in &sessions {
-        summaries.push(super::super::sessions::read::session(&tx, session)?);
         let hint = identity::runtime_hint(&tx, session)?;
         cleanup::record_delete(&tx, session, &hint)?;
         tx.execute(
@@ -303,6 +323,11 @@ fn delete_project_chats(
         )
         .map_err(AppStorageError::sqlite)?;
     }
+    for session in &sessions {
+        // Before the chat row: the monitor refresh would drop its summary later.
+        tx.execute("DELETE FROM app_work_monitor WHERE chat_id=?1", [session])
+            .map_err(AppStorageError::sqlite)?;
+    }
     tx.execute("DELETE FROM chats WHERE project_id=?", [&project.id])
         .map_err(AppStorageError::sqlite)?;
     // The draft trigger releases their files.
@@ -313,13 +338,13 @@ fn delete_project_chats(
     .map_err(AppStorageError::sqlite)?;
     tx.execute("DELETE FROM projects WHERE id=?", [&project.id])
         .map_err(AppStorageError::sqlite)?;
-    let mut session_events = Vec::with_capacity(summaries.len());
-    for summary in summaries {
+    let mut session_events = Vec::with_capacity(sessions.len());
+    for id in &sessions {
         session_events.push(events::append_unpublished(
             &tx,
             "session.permanently_deleted",
             None,
-            butler_core::json::json_object!({"session": summary}),
+            butler_core::json::json_object!({"session": {"id": id}}),
             &clock.now_iso(),
         )?);
     }

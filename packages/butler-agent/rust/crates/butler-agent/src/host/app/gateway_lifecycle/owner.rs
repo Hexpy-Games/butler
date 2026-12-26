@@ -11,7 +11,7 @@ use std::{
 use serde_json::{Value, json};
 use tokio::{net::TcpListener, sync::Mutex};
 
-use butler_gateway::gateway::{InboundQueue, TranscriptWriter};
+use butler_gateway::gateway::{InboundQueue, TranscriptWriter, unpurged_deletion};
 use butler_runtime::operations::ServiceReadiness;
 use butler_turn::btcc::BtccError;
 
@@ -94,12 +94,31 @@ impl AppGatewayLifecycle {
     ) -> Result<bool, BtccError> {
         let mut current = self.current.lock().await;
         if !initial.enabled {
+            self.open_memory_gate(initial.db_path.clone()).await;
             self.endpoint.clear();
             return Ok(false);
         }
         self.require_captured_dependencies(initial)
             .inspect_err(|_| self.endpoint.clear())?;
         self.start_locked(&mut current, initial, listener).await
+    }
+
+    /// Without the App nothing purges, so memory work waits for no purge,
+    /// unless a deletion is left: then it waits until the App runs again.
+    async fn open_memory_gate(&self, database: PathBuf) {
+        let deletions = self.runtime.daily_cognition.consumer.deletions();
+        let epoch = deletions.epoch();
+        let left = tokio::task::spawn_blocking(move || unpurged_deletion(&database)).await;
+        match left {
+            Ok(Ok(false)) => deletions.finished(epoch),
+            Ok(Ok(true)) => {}
+            Ok(Err(error)) => {
+                butler_core::diagnostic!("[app-gateway] delete receipts unread: {error:?}");
+            }
+            Err(error) => {
+                butler_core::diagnostic!("[app-gateway] delete receipts unread: {error}");
+            }
+        }
     }
 
     pub(crate) async fn execute(

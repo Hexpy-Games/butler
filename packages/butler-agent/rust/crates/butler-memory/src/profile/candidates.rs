@@ -207,14 +207,19 @@ pub(super) fn consolidate(
             raw_text_included: false,
         });
     }
-    let db = storage::open(data_root, storage::Access::Write)?;
-    let candidates = pending_rows(&db)?
+    let mut db = storage::open(data_root, storage::Access::Write)?;
+    // One transaction: rows a purge removes meanwhile must not be written back.
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(storage::db_error)?;
+    let candidates = pending_rows(&tx)?
         .into_iter()
         .filter_map(hydrate)
         .collect::<Vec<_>>();
     let candidate_count = candidates.len();
-    let promotion = promote_ready(&db, candidates, mode, now)?;
-    let rejected = expire_old_candidates(&db, now, now_ms)?;
+    let promotion = promote_ready(&tx, candidates, mode, now)?;
+    let rejected = expire_old_candidates(&tx, now, now_ms)?;
+    tx.commit().map_err(storage::db_error)?;
     drop(db);
     let stable_count = storage::stable_entries(data_root)?.len();
     let projection_written = refresh_projection(data_root, sources, mode, now, now_ms)?;
@@ -284,7 +289,7 @@ fn promote_ready(
 
 /// Rebuilds the runtime projection from the eligible stable entries, or
 /// removes it when nothing would be projected; `true` when one was written.
-fn refresh_projection(
+pub(super) fn refresh_projection(
     data_root: &Path,
     sources: &dyn CanonicalProfileSourceFactory,
     mode: ProfilingMode,
