@@ -268,6 +268,7 @@ CREATE TABLE IF NOT EXISTS btcc_guided_tool_calls (
   changed_files_json TEXT,
   read_source TEXT,
   read_source_session TEXT,
+  external_content INTEGER,
   error_code TEXT,
   delivery_state TEXT CHECK (
     delivery_state IS NULL OR delivery_state IN (

@@ -73,6 +73,13 @@ mod memory_stubs;
 mod outbound_http_support;
 #[path = "support/setup_local_models_support.rs"]
 mod setup_local_models_support;
+#[path = "support/stop_barrier.rs"]
+#[allow(
+    clippy::unwrap_used,
+    dead_code,
+    reason = "test fixture assertions; each binary uses its own part"
+)]
+mod stop_barrier;
 #[path = "support/token_cache_support.rs"]
 mod token_cache_support;
 #[path = "support/tools_direct_args_support.rs"]

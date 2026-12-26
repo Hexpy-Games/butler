@@ -1,8 +1,7 @@
 //! Folder grants: each kind covers only its own kind of call.
 use super::GuidedTools;
 use butler_turn::btcc::{
-    AccessDecision, CapabilityKind, CommandSandbox, GrantUse, ModelRoundToolCall, PermissionRules,
-    TargetScope, ToolCallOrigin,
+    AccessDecision, CapabilityKind, CommandSandbox, GrantUse, PermissionRules, TargetScope,
 };
 use butler_turn::workspace::{
     FolderRoots, ScopeRoots, change_folder, change_grant_folders, classify_targets,
@@ -29,19 +28,11 @@ impl GrantKind {
     }
 
     /// Command grants exist only where the folder sandbox can contain them.
-    /// An external runner writes and runs outside Butler's containment, so its
-    /// write or command has no grant kind (never covered, never offered).
-    pub(super) async fn of(
-        owner: &GuidedTools,
-        call: &ModelRoundToolCall,
-        kind: CapabilityKind,
-    ) -> Option<Self> {
-        let external = call.origin == Some(ToolCallOrigin::External);
+    pub(super) async fn of(owner: &GuidedTools, kind: CapabilityKind) -> Option<Self> {
         match kind {
             CapabilityKind::FileRead | CapabilityKind::CommandObservation { .. } => {
                 Some(Self::Read)
             }
-            _ if external => None,
             CapabilityKind::FileEdit => Some(Self::Write),
             CapabilityKind::CommandMutation { sandbox }
                 if !matches!(sandbox, CommandSandbox::Declined | CommandSandbox::Disabled)

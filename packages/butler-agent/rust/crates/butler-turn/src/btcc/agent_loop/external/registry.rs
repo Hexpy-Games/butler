@@ -41,14 +41,14 @@ pub enum ExternalTurnError {
     CallFailed(String),
 }
 
-/// Outcome of classifying an external runner's built-in tool call.
+/// Whether an external runner may run the tool its hook asks about.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExternalClassifyOutcome {
     Allow,
     Deny(String),
 }
 
-/// A tool-list, tool-call, or tool-classification request routed from the gateway to the active turn.
+/// A tool-list, tool-call, or hook request routed from the gateway to the active turn.
 pub(super) enum ToolRequest {
     List {
         reply: oneshot::Sender<Vec<ExternalToolDescriptor>>,
@@ -60,7 +60,6 @@ pub(super) enum ToolRequest {
     },
     Classify {
         name: String,
-        arguments: Map<String, Value>,
         reply: oneshot::Sender<ExternalClassifyOutcome>,
     },
 }
@@ -161,12 +160,11 @@ impl ExternalTurnRegistry {
         outcome.map_err(ExternalTurnError::CallFailed)
     }
 
-    /// Classifies an external runner's built-in tool call against Butler's access policy.
+    /// Asks the active turn whether the runner's hook may let `name` run.
     pub async fn classify(
         &self,
         turn_id: &str,
         name: String,
-        arguments: Map<String, Value>,
     ) -> Result<ExternalClassifyOutcome, ExternalTurnError> {
         let sender = self
             .turns
@@ -176,11 +174,7 @@ impl ExternalTurnRegistry {
             .ok_or(ExternalTurnError::UnknownTurn)?;
         let (reply, receiver) = oneshot::channel();
         sender
-            .send(ToolRequest::Classify {
-                name,
-                arguments,
-                reply,
-            })
+            .send(ToolRequest::Classify { name, reply })
             .map_err(|_| ExternalTurnError::TurnClosed)?;
         receiver.await.map_err(|_| ExternalTurnError::TurnClosed)
     }

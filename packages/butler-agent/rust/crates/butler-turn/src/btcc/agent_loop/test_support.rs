@@ -255,28 +255,13 @@ impl GuidedPolicyPort for Fixture {
         <Self as super::guided_ports::ToolPort>::workspace_path(self)
     }
 
-    fn classify<'a>(
-        &'a self,
-        invocation: GuidedInvocation<'a>,
-        call: &'a ModelRoundToolCall,
-    ) -> PortFuture<'a, crate::btcc::AccessDecision> {
-        <Self as super::guided_ports::ToolPort>::classify(self, invocation, call)
-    }
-
-    fn admit_external<'a>(
-        &'a self,
-        invocation: GuidedInvocation<'a>,
-        call: &'a ModelRoundToolCall,
-    ) -> PortFuture<'a, Option<String>> {
-        <Self as super::guided_ports::ToolPort>::admit_external(self, invocation, call)
-    }
-
-    fn complete_external<'a>(
+    fn cancel_external<'a>(
         &'a self,
         invocation: GuidedInvocation<'a>,
         call_id: &'a str,
-    ) -> PortFuture<'a, ()> {
-        <Self as super::guided_ports::ToolPort>::complete_external(self, invocation, call_id)
+        result: &'a ToolResult,
+    ) -> PortFuture<'a, bool> {
+        <Self as super::guided_ports::ToolPort>::cancel_external(self, invocation, call_id, result)
     }
 
     fn prepare_context<'a>(

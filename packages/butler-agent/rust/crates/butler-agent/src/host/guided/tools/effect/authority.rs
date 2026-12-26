@@ -94,19 +94,11 @@ struct ReviewedOperation<'a> {
     fresh: Option<&'static str>,
 }
 
-pub(in crate::host::guided::tools) struct PreparedAttentionFacts {
-    pub work_id: String,
-    pub capability: String,
-    pub target: String,
-    pub input: Value,
-}
-
 /// Prepares and normalizes an effect's capability, target, and input for an approval card.
 pub(in crate::host::guided::tools) async fn attention_facts(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
-    classified: Option<&super::super::access::ClassifiedAccess>,
-) -> Result<PreparedAttentionFacts, super::PrepareError> {
+) -> Result<(String, Value), super::PrepareError> {
     let work = owner
         .work
         .bound_work()
@@ -115,11 +107,7 @@ pub(in crate::host::guided::tools) async fn attention_facts(
         .unwrap_or_else(|| super::runtime_work::untracked(owner));
     let occurrence =
         butler_turn::btcc::digest_identity(&Value::Object(call.arguments.clone()).to_string());
-    let mut scope = super::command_scope(owner, tokio_util::sync::CancellationToken::new());
-    if let Some(access) = classified {
-        scope.target_scope = access.scope;
-        scope.allowed_folders.clone_from(&access.allowed_folders);
-    }
+    let scope = super::command_scope(owner, tokio_util::sync::CancellationToken::new());
     let (target, input, adapter) = super::prepare(
         owner,
         call,
@@ -140,29 +128,24 @@ pub(in crate::host::guided::tools) async fn attention_facts(
             error.message().to_owned(),
         ))
     })?;
-    Ok(PreparedAttentionFacts {
-        work_id: work.work_id,
-        capability: adapter.capability().to_owned(),
-        target,
-        input,
-    })
+    Ok((target, input))
 }
 
-pub(in crate::host::guided::tools) struct AdmissionFields<'a> {
-    pub call: &'a ModelRoundToolCall,
-    pub occurrence: &'a str,
-    pub work_id: &'a str,
-    pub plan_revision_id: &'a str,
-    pub action_key: String,
-    pub capability: String,
-    pub target: String,
-    pub normalized_input: Value,
-    pub folder_offer: Option<FolderOffer>,
-    pub honor_standing_permission: bool,
-    pub fresh: Option<&'static str>,
+struct AdmissionFields<'a> {
+    call: &'a ModelRoundToolCall,
+    occurrence: &'a str,
+    work_id: &'a str,
+    plan_revision_id: &'a str,
+    action_key: String,
+    capability: String,
+    target: String,
+    normalized_input: Value,
+    folder_offer: Option<FolderOffer>,
+    honor_standing_permission: bool,
+    fresh: Option<&'static str>,
 }
 
-pub(in crate::host::guided::tools) fn build_admission_input(
+fn build_admission_input(
     owner: &GuidedTools,
     fields: AdmissionFields<'_>,
 ) -> AuthorityAdmissionInput {

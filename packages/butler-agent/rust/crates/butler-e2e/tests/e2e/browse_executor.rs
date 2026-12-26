@@ -7,6 +7,7 @@
 )]
 mod host;
 mod recovery;
+mod requires_e2e_fixtures;
 pub(crate) mod shop;
 mod stub;
 use butler_e2e::e2e::{

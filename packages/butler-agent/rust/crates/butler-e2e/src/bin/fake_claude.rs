@@ -8,28 +8,20 @@
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use butler_e2e::e2e::fake_env::sensitive_env_names;
-use serde::Deserialize;
+use env::{kept_names, turn_values, wait_for_file};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
+#[path = "fake_claude/env.rs"]
+mod env;
+#[path = "fake_claude/steps.rs"]
+mod steps;
+use steps::{BuiltinStep, CallStep, HookStep, Step, message_id};
+
 type FakeClaudeError = Box<dyn std::error::Error>;
-
-#[derive(Clone, Deserialize)]
-struct HookStep {
-    tool_name: String,
-    tool_input: Value,
-}
-
-#[derive(Clone, Deserialize)]
-#[serde(untagged)]
-enum Step {
-    Hook { hook: HookStep },
-    Say { say: String },
-    List { list: bool },
-    Fail { fail: String },
-}
 
 #[derive(Default)]
 struct CliArgs {
@@ -40,6 +32,11 @@ struct CliArgs {
     resume: Option<String>,
     setting_sources: Option<String>,
     on_failure: Option<String>,
+    tools: Option<String>,
+    mcp_timeout: Option<u64>,
+    always_load: bool,
+    permission_prompt_tool: bool,
+    settings_env: Value,
 }
 
 struct FakeClaude {
@@ -47,6 +44,7 @@ struct FakeClaude {
     log_path: PathBuf,
     client: reqwest::Client,
     stdout: tokio::io::Stdout,
+    linger_until: Option<PathBuf>,
 }
 
 #[tokio::main]
@@ -80,6 +78,7 @@ async fn main() -> Result<(), FakeClaudeError> {
         log_path,
         client: reqwest::Client::new(),
         stdout: tokio::io::stdout(),
+        linger_until: None,
     };
     runner.append_line("launch")?;
     let resume_tag = runner.args.resume.as_deref().unwrap_or("none");
@@ -106,7 +105,12 @@ async fn main() -> Result<(), FakeClaudeError> {
     if failed {
         result["is_error"] = json!(true);
     }
-    runner.write_json(&result).await
+    runner.write_json(&result).await?;
+    if let Some(release) = &runner.linger_until {
+        wait_for_file(release).await;
+        runner.append_line(&format!("exited={}", std::process::id()))?;
+    }
+    Ok(())
 }
 
 /// The version `--version` and `system/init` report.
@@ -151,7 +155,7 @@ fn one_shot(args: &[String]) -> Result<(), FakeClaudeError> {
     log.write_all(format!("{record}\n").as_bytes())?;
     for message in script.get(launch_index).into_iter().flatten() {
         if message["hang"] == true {
-            std::thread::sleep(std::time::Duration::from_secs(600));
+            std::thread::sleep(Duration::from_secs(600));
         } else {
             println!("{message}");
         }
@@ -168,7 +172,21 @@ impl FakeClaude {
         if let Some(on_failure) = &self.args.on_failure {
             self.append_line(&format!("on_failure={on_failure}"))?;
         }
+        let tools = self.args.tools.as_deref().unwrap_or("default");
+        self.append_line(&format!("builtin_tools=[{tools}]"))?;
+        let timeout = self.args.mcp_timeout.unwrap_or_default();
+        self.append_line(&format!("mcp_timeout={timeout}"))?;
+        self.append_line(&format!("always_load={}", self.args.always_load))?;
+        let prompt_tool = self.args.permission_prompt_tool;
+        self.append_line(&format!("permission_prompt_tool={prompt_tool}"))?;
         self.append_line(&format!("env={}", sensitive_env_names().join(",")))?;
+        let mentions = std::env::var("CLAUDE_CODE_DISABLE_FILE_MENTIONS").unwrap_or_default();
+        self.append_line(&format!("file_mentions_disabled={mentions}"))?;
+        self.append_line(&format!("kept_env={}", kept_names().join(",")))?;
+        self.append_line(&format!("turn_env={}", turn_values()))?;
+        let settings_env = &self.args.settings_env;
+        self.append_line(&format!("settings_env={settings_env}"))?;
+        self.append_line(&format!("pid={}", std::process::id()))?;
         let message: Value = serde_json::from_str(first_line)?;
         let content = &message["message"]["content"];
         let texts: Vec<&str> = match content.as_str() {
@@ -189,19 +207,30 @@ impl FakeClaude {
 
     async fn run_steps(&mut self, steps: Vec<Step>) -> Result<(String, bool), FakeClaudeError> {
         let mut said = String::new();
+        let mut last_result = String::new();
         for step in steps {
             match step {
+                Step::Call { call } => {
+                    last_result = self.call_butler(&message_id(), call).await?;
+                }
+                Step::Reply { reply } => {
+                    let id = message_id();
+                    for call in reply {
+                        last_result = self.call_butler(&id, call).await?;
+                    }
+                }
+                Step::Builtin { builtin } => self.run_builtin(builtin).await?,
                 Step::Hook { hook } => {
                     let decision = self.call_hook(&hook).await?;
-                    self.append_line(&format!("decision={decision}"))?;
+                    self.append_line(&format!("decision={decision} {}", hook.tool_name))?;
                 }
-                Step::List { list: true } => {
-                    let names = self.list_mcp_tools().await?;
-                    self.append_line(&format!("tools={}", names.join(",")))?;
-                }
+                Step::List { list: true } => self.log_mcp_tools().await?,
                 Step::List { list: false } => {}
+                Step::Wait { wait_for } => wait_for_file(&wait_for).await,
+                Step::Linger { linger_until } => self.linger_until = Some(linger_until),
                 Step::Fail { fail } => return Ok((fail, true)),
                 Step::Say { say } => {
+                    let say = say.replace("$LAST_RESULT", &last_result);
                     said.push_str(&say);
                     self.write_json(&json!({
                         "type": "assistant",
@@ -212,6 +241,92 @@ impl FakeClaude {
             }
         }
         Ok((said, false))
+    }
+
+    /// Calls a Butler tool as the CLI does: the model's `tool_use`, the hook,
+    /// the MCP call, then the `tool_result`.
+    async fn call_butler(
+        &mut self,
+        message: &str,
+        call: CallStep,
+    ) -> Result<String, FakeClaudeError> {
+        let hook = HookStep {
+            tool_name: format!("mcp__butler__{}", call.name),
+            tool_input: call.arguments,
+        };
+        let id = self.write_tool_use(message, &hook).await?;
+        let (text, is_error) = if self.call_hook(&hook).await? == "allow" {
+            self.call_mcp_tool(&call.name, &hook.tool_input).await?
+        } else {
+            ("Denied by the hook.".to_owned(), true)
+        };
+        self.write_tool_result(&id, &text, is_error).await?;
+        self.append_line(&format!("tool_result={}", text.replace('\n', " ")))?;
+        Ok(text)
+    }
+
+    async fn run_builtin(&mut self, builtin: BuiltinStep) -> Result<(), FakeClaudeError> {
+        let hook = HookStep {
+            tool_name: builtin.name,
+            tool_input: builtin.input,
+        };
+        let id = self.write_tool_use(&message_id(), &hook).await?;
+        let allowed = builtin.ignore_hook || self.call_hook(&hook).await? == "allow";
+        let text = if allowed {
+            builtin.result
+        } else {
+            "Denied by the hook.".to_owned()
+        };
+        self.write_tool_result(&id, &text, !allowed).await
+    }
+
+    async fn write_tool_use(
+        &mut self,
+        message: &str,
+        hook: &HookStep,
+    ) -> Result<String, FakeClaudeError> {
+        let id = format!("toolu_{}", uuid::Uuid::new_v4().simple());
+        let block = json!({
+            "type": "tool_use", "id": id, "name": hook.tool_name, "input": hook.tool_input
+        });
+        self.write_json(&json!({
+            "type": "assistant",
+            "message": {"id": message, "role": "assistant", "content": [block]}
+        }))
+        .await?;
+        Ok(id)
+    }
+
+    async fn write_tool_result(
+        &mut self,
+        id: &str,
+        text: &str,
+        is_error: bool,
+    ) -> Result<(), FakeClaudeError> {
+        let block = json!({
+            "type": "tool_result", "tool_use_id": id, "content": text, "is_error": is_error
+        });
+        self.write_json(&json!({
+            "type": "user",
+            "message": {"role": "user", "content": [block]}
+        }))
+        .await
+    }
+
+    async fn call_mcp_tool(
+        &self,
+        name: &str,
+        arguments: &Value,
+    ) -> Result<(String, bool), FakeClaudeError> {
+        let params = json!({"name": name, "arguments": arguments});
+        let parsed = self.mcp_request("tools/call", params).await?;
+        let is_error = parsed.get("error").is_some()
+            || parsed.pointer("/result/isError") == Some(&Value::Bool(true));
+        let text = parsed
+            .pointer("/result/content/0/text")
+            .and_then(Value::as_str)
+            .map_or_else(|| parsed.to_string(), str::to_owned);
+        Ok((text, is_error))
     }
 
     async fn call_hook(&self, hook: &HookStep) -> Result<String, FakeClaudeError> {
@@ -238,7 +353,8 @@ impl FakeClaude {
             .to_owned())
     }
 
-    async fn list_mcp_tools(&self) -> Result<Vec<String>, FakeClaudeError> {
+    /// One MCP request on a freshly initialized connection.
+    async fn mcp_request(&self, method: &str, params: Value) -> Result<Value, FakeClaudeError> {
         let url = self.args.mcp_url.as_deref().ok_or("missing mcp url")?;
         let auth = self.args.mcp_auth.as_deref().unwrap_or_default();
         let init = json!({
@@ -246,18 +362,25 @@ impl FakeClaude {
             "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "fake-claude", "version": "1.0"}}
         });
         let _ = self.mcp_post(url, auth, &init).await?;
-        let list = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}});
-        let parsed = self.mcp_post(url, auth, &list).await?;
-        Ok(parsed
+        let body = json!({"jsonrpc": "2.0", "id": 2, "method": method, "params": params});
+        self.mcp_post(url, auth, &body).await
+    }
+
+    /// Logs the offered tool names and the result sizes they declare.
+    async fn log_mcp_tools(&self) -> Result<(), FakeClaudeError> {
+        let parsed = self.mcp_request("tools/list", json!({})).await?;
+        let tools = parsed
             .pointer("/result/tools")
             .and_then(Value::as_array)
-            .map(|tools| {
-                tools
-                    .iter()
-                    .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
-                    .collect()
-            })
-            .unwrap_or_default())
+            .ok_or("no tool list")?;
+        let names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
+        self.append_line(&format!("tools={}", names.join(",")))?;
+        let mut sizes: Vec<String> = tools
+            .iter()
+            .map(|t| t["_meta"]["anthropic/maxResultSizeChars"].to_string())
+            .collect();
+        sizes.dedup();
+        self.append_line(&format!("result_sizes={}", sizes.join(",")))
     }
 
     async fn mcp_post(
@@ -284,7 +407,8 @@ impl FakeClaude {
             .create(true)
             .append(true)
             .open(&self.log_path)?;
-        writeln!(file, "{line}")?;
+        // One write, so that processes running side by side keep whole lines.
+        file.write_all(format!("{line}\n").as_bytes())?;
         Ok(())
     }
 
@@ -319,6 +443,8 @@ fn parse_args(token: &str) -> Result<CliArgs, FakeClaudeError> {
                     let config: Value = serde_json::from_str(&raw)?;
                     let butler = &config["mcpServers"]["butler"];
                     parsed.mcp_url = butler["url"].as_str().map(str::to_owned);
+                    parsed.mcp_timeout = butler["timeout"].as_u64();
+                    parsed.always_load = butler["alwaysLoad"] == true;
                     parsed.mcp_auth = butler["headers"]["Authorization"]
                         .as_str()
                         .map(|value| value.replace("${BUTLER_TURN_TOKEN}", token));
@@ -327,6 +453,7 @@ fn parse_args(token: &str) -> Result<CliArgs, FakeClaudeError> {
             "--settings" => {
                 if let Some(raw) = iter.next() {
                     let settings: Value = serde_json::from_str(&raw)?;
+                    parsed.settings_env = settings["env"].clone();
                     let hook = settings.pointer("/hooks/PreToolUse/0/hooks/0");
                     parsed.hook_url = hook.and_then(|e| e["url"].as_str()).map(str::to_owned);
                     parsed.on_failure = hook
@@ -338,6 +465,8 @@ fn parse_args(token: &str) -> Result<CliArgs, FakeClaudeError> {
                 }
             }
             "--resume" => parsed.resume = iter.next(),
+            "--tools" => parsed.tools = iter.next(),
+            "--permission-prompt-tool" => parsed.permission_prompt_tool = true,
             "--setting-sources" => parsed.setting_sources = iter.next(),
             _ => {}
         }

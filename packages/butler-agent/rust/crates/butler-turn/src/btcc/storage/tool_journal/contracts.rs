@@ -22,6 +22,8 @@ pub struct ToolJournalFinish {
     // Passthrough: tool arguments/results/schemas, shaped by each tool.
     pub changed_files: Option<Vec<Value>>,
     pub error_code: Option<String>,
+    /// The result brought in content from outside the project and the user.
+    pub external_content: bool,
 }
 
 /// How a journaled call finished.

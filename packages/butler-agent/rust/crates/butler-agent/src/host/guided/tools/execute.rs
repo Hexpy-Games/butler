@@ -5,11 +5,12 @@ use butler_core::json::JsonDocument;
 use butler_core::tool_protocol::ToolName;
 use butler_turn::btcc::{
     BtccError, GuidedInvocation, ModelRoundToolCall, ToolExecutionError, ToolJournalFinish,
-    ToolJournalFinishStatus, ToolJournalRecord, ToolJournalStart, ToolResult,
+    ToolJournalFinishStatus, ToolJournalRecord, ToolJournalStart,
 };
 
 use super::GuidedTools;
 use super::occurrence::{Occurrence, occurrence};
+use super::turn_guard::reads_external;
 
 pub(super) async fn execute(
     owner: &GuidedTools,
@@ -63,13 +64,7 @@ pub(super) async fn execute(
     if record.is_none() {
         start(owner, call, &call_id, &effective_name, &presentation_args).await?;
     }
-    #[cfg(feature = "e2e-fixtures")]
-    butler_turn::btcc::pause_for_test("tool_start", &owner.binding.turn_id).await;
-    // A stop accepted while the call was prepared: the tool never starts.
-    if invocation.cancellation.is_cancelled() {
-        finish(owner, &call_id, ToolJournalFinishStatus::Cancelled, None).await?;
-        return Err(integrity("turn_cancelled"));
-    }
+    refuse_stopped(owner, invocation, &call_id).await?;
     if let Some(timing) = &timing {
         timing.mark("before_dispatch");
     }
@@ -78,7 +73,8 @@ pub(super) async fn execute(
         effective_name.clone(),
         super::task_writes::dispatch(owner, invocation, call, &call_id, &effective_name),
     )
-    .await?;
+    .await;
+    let result = cancel_if_stopped(owner, &call_id, result).await?;
     if let Some(timing) = &timing {
         timing.mark("result_returned");
     }
@@ -89,7 +85,47 @@ pub(super) async fn execute(
         // completed tool-journal result before a decision exists.
         return Ok(result);
     }
-    complete(owner, invocation, call, call_id, result).await
+    let external = reads_external(&effective_name, &presentation_args);
+    complete(owner, invocation, call, call_id, (result, external)).await
+}
+
+/// The last step before dispatch: after a stop accepted while the call was
+/// prepared, the tool never starts.
+pub(super) async fn refuse_stopped(
+    owner: &GuidedTools,
+    invocation: GuidedInvocation<'_>,
+    call_id: &str,
+) -> Result<(), ToolExecutionError> {
+    #[cfg(feature = "e2e-fixtures")]
+    butler_turn::btcc::pause_for_test("tool_start", &owner.binding.turn_id).await;
+    if !invocation.cancellation.is_cancelled() {
+        return Ok(());
+    }
+    let status = ToolJournalFinishStatus::Cancelled;
+    finish(owner, call_id, status, None, false).await?;
+    Err(integrity("turn_cancelled"))
+}
+
+/// A dispatch cut by a stop, as by one of its own nested steps, leaves its
+/// call cancelled, as `complete` does.
+async fn cancel_if_stopped(
+    owner: &GuidedTools,
+    call_id: &str,
+    result: Result<JsonDocument, ToolExecutionError>,
+) -> Result<JsonDocument, ToolExecutionError> {
+    if matches!(&result, Err(ToolExecutionError::Integrity(error)) if error.code() == "turn_cancelled")
+    {
+        // A no-op on a row the dispatch already cancelled.
+        finish(
+            owner,
+            call_id,
+            ToolJournalFinishStatus::Cancelled,
+            None,
+            false,
+        )
+        .await?;
+    }
+    result
 }
 
 /// Resolve the durable occurrence and claim its original suspended call exactly once.
@@ -199,6 +235,7 @@ async fn unavailable(
             call_id,
             ToolJournalFinishStatus::Completed,
             Some(&denied),
+            false,
         )
         .await?;
     }
@@ -227,10 +264,17 @@ async fn complete(
     invocation: GuidedInvocation<'_>,
     call: &ModelRoundToolCall,
     call_id: String,
-    result: JsonDocument,
+    (result, external_content): (JsonDocument, bool),
 ) -> Result<JsonDocument, ToolExecutionError> {
     if invocation.cancellation.is_cancelled() {
-        finish(owner, &call_id, ToolJournalFinishStatus::Cancelled, None).await?;
+        finish(
+            owner,
+            &call_id,
+            ToolJournalFinishStatus::Cancelled,
+            None,
+            false,
+        )
+        .await?;
         return Err(integrity("turn_cancelled"));
     }
     finish(
@@ -238,6 +282,7 @@ async fn complete(
         &call_id,
         ToolJournalFinishStatus::Completed,
         Some(&result),
+        external_content,
     )
     .await?;
     super::dispatch::publish_work_result(owner, invocation, &call.name, &call_id, &result).await?;
@@ -324,61 +369,7 @@ async fn hold_stub_tool(
     Ok(())
 }
 
-pub(super) async fn record_unexecuted(
-    owner: &GuidedTools,
-    invocation: GuidedInvocation<'_>,
-    call: &ModelRoundToolCall,
-    result: &ToolResult,
-) -> Result<(), BtccError> {
-    owner.same_turn(invocation)?;
-    let index = next_index(owner);
-    let occurrence = occurrence(&owner.binding.turn_id, index, call)
-        .map_err(super::GuidedToolError::contract)?;
-    let call_id = occurrence.call_id.clone();
-    let (effective_name, presentation_args, _) = super::discovery::effective(call);
-    remember_provider(owner, &occurrence, &call_id);
-    owner
-        .activity
-        .observe_tool(&owner.binding.turn_id, call, &call_id, invocation.progress)
-        .await?;
-    owner
-        .journal
-        .start(ToolJournalStart {
-            turn_id: owner.binding.turn_id.clone(),
-            call_id: call_id.clone(),
-            tool_name: effective_name,
-            raw_arguments: call.raw_arguments.clone(),
-            arguments: presentation_args,
-        })
-        .await
-        .map_err(BtccError::from)?;
-    let body = serde_json::to_string(result).map_err(|error| {
-        BtccError::relayed("guided_tool_result_json", error.to_string()).with_source(error)
-    })?;
-    owner
-        .journal
-        .finish(ToolJournalFinish {
-            call_id,
-            status: if result
-                .error
-                .as_ref()
-                .is_some_and(|error| error.code == "hook_denied")
-            {
-                ToolJournalFinishStatus::Completed
-            } else {
-                ToolJournalFinishStatus::Cancelled
-            },
-            result: Some(JsonDocument::from_encoded(body).map_err(|error| {
-                BtccError::relayed("guided_tool_result_json", error.to_string()).with_source(error)
-            })?),
-            changed_files: None,
-            error_code: None,
-        })
-        .await
-        .map_err(BtccError::from)
-}
-
-fn next_index(owner: &GuidedTools) -> u64 {
+pub(super) fn next_index(owner: &GuidedTools) -> u64 {
     let mut state = owner.state.lock();
     let current = state.next_call_index;
     state.next_call_index += 1;
@@ -438,6 +429,7 @@ pub(super) async fn finish(
     call_id: &str,
     status: ToolJournalFinishStatus,
     result: Option<&JsonDocument>,
+    external_content: bool,
 ) -> Result<(), ToolExecutionError> {
     owner
         .journal
@@ -448,6 +440,7 @@ pub(super) async fn finish(
             changed_files: None,
             error_code: matches!(status, ToolJournalFinishStatus::Cancelled)
                 .then(|| "cancelled".into()),
+            external_content,
         })
         .await
         .map_err(|error| ToolExecutionError::Integrity(error.into()))
