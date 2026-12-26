@@ -4,9 +4,16 @@ import type {
   MessageFileRef,
   ReasoningEffort,
 } from "../../../app/types.ts";
+import { useComposerStore } from "../composerStore";
 
 interface SubmitAttachment {
   file: MessageFileRef;
+}
+
+/** The shown model, when the agent would otherwise run another one. */
+export function substitutedModel(): Pick<ComposerControls, "model" | "reasoningEffort"> {
+  const { model, modelSubstituted, reasoning } = useComposerStore.getState();
+  return modelSubstituted ? { model, reasoningEffort: reasoning } : {};
 }
 
 export function composerControlsForSubmit(input: {
@@ -20,6 +27,7 @@ export function composerControlsForSubmit(input: {
   attachments: SubmitAttachment[];
 }): ComposerControls {
   return {
+    ...substitutedModel(),
     ...(input.controlsTouched
       ? {
           model: input.model,

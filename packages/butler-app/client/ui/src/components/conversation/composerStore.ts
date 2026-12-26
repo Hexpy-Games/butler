@@ -86,6 +86,7 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
   setRevisingProposal: (revisingProposal) => set({ revisingProposal }),
   model: "",
   modelState: "loading",
+  modelSubstituted: false,
   reasoning: "medium",
   context: null,
   models: [],

@@ -1,6 +1,7 @@
 // Real App on a stub agent: the composer's model picker never locks (#1193).
 // A deleted selected model falls back to the Settings default and still sends;
 // a failed controls read leaves the picker usable.
+// A stored model that cannot run gives way to the shown one, which runs.
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
@@ -11,7 +12,7 @@ import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser.ts";
 import { registerSecondModel } from "../support/second-stub-model.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 
-const CELLS = ["deleted", "error"].flatMap(state => captureCells(["light", "dark"]).map(theme => `${state}-${theme}`));
+const CELLS = ["deleted", "error", "unusable"].flatMap(state => captureCells(["light", "dark"]).map(theme => `${state}-${theme}`));
 const out = process.env.BUTLER_COMPOSER_MODEL_SHOTS;
 const phase = process.env.BUTLER_COMPOSER_MODEL_PHASE ?? "after";
 if (out) mkdirSync(out, { recursive: true });
@@ -103,11 +104,19 @@ async function errorCase(page: Page, server: NativeAppServerHandle, theme: strin
   assert.equal(await send(page, server, "after error"), "stub");
 }
 
+async function unusableCase(page: Page, server: NativeAppServerHandle, theme: string): Promise<void> {
+  await page.goto(server.url);
+  await assertPickerUsable(page, "Stub");
+  await capture(page, `unusable-${theme}`);
+  assert.equal(await send(page, server, "first"), "stub", "a new chat runs the shown model");
+  assert.equal(await send(page, server, "second"), "stub", "the open chat runs the shown model");
+}
+
 async function runCell(cell: string): Promise<void> {
   const [kind, theme] = cell.split("-") as [string, string];
   const server = await createNativeAppServer({
     uiRoot: resolve("packages/butler-app/client/ui/dist"),
-    config: { user: { name: "Smoke", language: "en" } },
+    config: { user: { name: "Smoke", language: "en" }, ...(kind === "unusable" ? { system: { defaultModel: "openai/gpt-6-luna" } } : {}) },
     stubReply: (request) =>
       `Reply to ${[...JSON.stringify(request.messages.at(-1)).matchAll(/first|second|third|seed|after error/gu)].at(-1)?.[0] ?? "other"}`,
   });
@@ -118,6 +127,7 @@ async function runCell(cell: string): Promise<void> {
     await server.signIn(page);
     try {
       if (kind === "deleted") await deletedCase(page, server, theme);
+      else if (kind === "unusable") await unusableCase(page, server, theme);
       else await errorCase(page, server, theme);
     } catch (error) {
       await capture(page, `failure-${cell}`);

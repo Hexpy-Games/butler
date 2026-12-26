@@ -74,6 +74,7 @@ export function useComposerStoreBridge(props: UseComposerStoreBridgeProps) {
       large,
       model: controls.model,
       modelState: controls.modelState,
+      modelSubstituted: controls.modelSubstituted,
       modelMenuOpen,
       models: state.models,
         onStop,

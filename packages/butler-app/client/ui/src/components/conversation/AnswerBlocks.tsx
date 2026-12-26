@@ -17,6 +17,7 @@ import { AnswerSessionContext, runAnswerAction, useAnswerSession } from "./answe
 import { AnswerLeafBlocks } from "./AnswerLeafBlocks";
 import { AnswerBlockFrame, AnswerBlockOriginContext, type AnswerBlockOrigin } from "./AnswerBlockFrame";
 import { AnswerContainers } from "./AnswerContainers";
+import { substitutedModel } from "./hooks/composerSubmitControls";
 
 const Block = memo(function Block({ block, path, streaming, incoming }: { block: AnswerBlockView; path: string; streaming?: boolean; incoming?: unknown[] }) {
   const sendMessage = useButlerStore(state => state.sendMessage);
@@ -39,7 +40,7 @@ const Block = memo(function Block({ block, path, streaming, incoming }: { block:
     case "chart": return <AnswerChart block={block} />;
     case "callout": return <Notice tone={block.tone ?? "neutral"} message={block.text} />;
     case "actions": return <Inline>{block.items.map((item, index) => <AnswerItem key={index} superseded={incoming !== undefined && !incoming.includes(item)}>{"ask" in item
-      ? <PillButton surface="glass" icon={<Reply size="sm" />} onClick={() => runAnswerAction(() => sendMessage(item.ask))}>{item.ask}</PillButton>
+      ? <PillButton surface="glass" icon={<Reply size="sm" />} onClick={() => runAnswerAction(() => sendMessage(item.ask, substitutedModel()))}>{item.ask}</PillButton>
       : <Button variant="secondary" iconStart={<Popup size="sm" />} onClick={() => runAnswerAction(() => openConversationLink(item.open, sessionId))}>{item.label}</Button>}</AnswerItem>)}</Inline>;
   }
 });

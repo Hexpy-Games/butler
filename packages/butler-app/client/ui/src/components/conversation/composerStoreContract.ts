@@ -73,6 +73,8 @@ export interface ComposerStore {
   setRevisingProposal: (proposal: ComposerStore["revisingProposal"]) => void;
   model: string;
   modelState: ComposerModelState;
+  /** The shown model stands in for one the agent would otherwise try to run. */
+  modelSubstituted: boolean;
   reasoning: ReasoningEffort;
   context: ContextDetailsView | null | undefined;
   models: AppModelSummary[];
