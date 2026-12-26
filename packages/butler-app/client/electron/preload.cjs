@@ -1103,9 +1103,9 @@ const butlerApp = Object.freeze({
     headers: traceHeaders(traceparent),
     body: JSON.stringify(controls ?? {}),
   }),
-  acceptPlanProposal: ({ sessionId, messageId } = {}) => requestJson(
+  acceptPlanProposal: ({ sessionId, messageId, controls } = {}) => requestJson(
     `/sessions/${encodeURIComponent(sessionId ?? "")}/plan-proposals/${encodeURIComponent(messageId ?? "")}/accept`,
-    { method: "POST" },
+    { method: "POST", body: JSON.stringify(controls ?? {}) },
   ),
   listProjectSessions: ({ projectId } = {}) => {
     const params = new URLSearchParams();
@@ -1308,10 +1308,10 @@ const butlerApp = Object.freeze({
     headers: traceHeaders(traceparent),
     body: JSON.stringify({}),
   }),
-  retryTurnWithCurrentControls: ({ turnId, traceparent }) => requestJson(`/turns/${encodeURIComponent(turnId)}/retry-current`, {
+  retryTurnWithCurrentControls: ({ turnId, controls, traceparent }) => requestJson(`/turns/${encodeURIComponent(turnId)}/retry-current`, {
     method: "POST",
     headers: traceHeaders(traceparent),
-    body: JSON.stringify({}),
+    body: JSON.stringify(controls ?? {}),
   }),
   cancelTurn: ({ turnId, traceparent }) => requestJson(`/turns/${encodeURIComponent(turnId)}/cancel`, {
     method: "POST",

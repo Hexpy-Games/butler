@@ -301,10 +301,6 @@ pub trait GatewayApplication:
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }
     fn retry_turn(&self, turn_id: String) -> ApplicationFuture<serde_json::Value>;
-    fn retry_turn_with_current_controls(
-        &self,
-        turn_id: String,
-    ) -> ApplicationFuture<MessageSendResult>;
     fn canon_proposal(
         &self,
         _action: String,

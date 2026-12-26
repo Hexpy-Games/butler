@@ -107,5 +107,10 @@ export function useSessionControlSnapshot(activeChatId: string) {
     if (state.gaps !== previous.gaps) reload();
   }), [reload]);
 
+  // A chat without controls of its own follows Settings, which can change on another device.
+  useEffect(() => useButlerStore.subscribe(({ settings }, { settings: previous }) => {
+    if (settings.model !== previous.model || settings.reasoning_effort !== previous.reasoning_effort) reload();
+  }), [reload]);
+
   return { loadState, persist, reload, saving: saving > 0, snapshot };
 }

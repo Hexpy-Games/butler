@@ -121,7 +121,7 @@ use super::{
     AppEventEnvelope, ApplicationFuture, EventSubscription, GatewayApplication,
     GatewayApplicationError, MessageContent, MessageSendResult, PublishedEvent,
     RuntimeReadinessView, SendMessageCommand, SessionQueueUpdateRequest, SessionQueueView,
-    wallpaper_store::AppWallpaperFiles,
+    TurnModel, wallpaper_store::AppWallpaperFiles,
 };
 use admission_identity::stringify;
 pub(crate) use automations::*;

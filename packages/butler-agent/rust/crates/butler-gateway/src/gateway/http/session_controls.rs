@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use super::{HttpError, HttpState, MAX_REQUEST_BODY_SIZE, json, read_body_with_limit};
 use crate::gateway::{
-    AppSessionControlUpdate,
+    AppSessionControlUpdate, TurnModel,
     protocol::{APP_PROTOCOL_VERSION, ApiEnvelope},
 };
 
@@ -72,7 +72,7 @@ pub(super) async fn route(
     let message_id = super::subsessions::decode_component(encoded_message)?;
     let data = state
         .application
-        .accept_plan_proposal(session_id, message_id)
+        .accept_plan_proposal(session_id, message_id, turn_model(request).await?)
         .await?;
     json(
         StatusCode::OK,
@@ -82,6 +82,15 @@ pub(super) async fn route(
         },
     )
     .map(Some)
+}
+
+/// The model named in the optional body of a request that starts a turn.
+pub(super) async fn turn_model(request: Request<Body>) -> Result<TurnModel, HttpError> {
+    let bytes = read_body_with_limit(request.into_body(), MAX_REQUEST_BODY_SIZE).await?;
+    if bytes.is_empty() {
+        return Ok(TurnModel::default());
+    }
+    serde_json::from_slice(&bytes).map_err(|_| HttpError::invalid_json())
 }
 
 fn controls_update(value: &Value) -> Result<AppSessionControlUpdate, HttpError> {

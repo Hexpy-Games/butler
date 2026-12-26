@@ -9,7 +9,6 @@ import type {
   ModelCatalogState,
   ModelCatalogView,
   ReasoningEffort,
-  SessionControlsView,
   SettingsView as SettingsData,
 } from "@/app/types.ts";
 import { useSessionControlSnapshot } from "./useSessionControlSnapshot.ts";
@@ -41,7 +40,9 @@ export function useComposerControls(
   const [accessMode, setAccessMode] = useState(settings.access_mode);
   const [planMode, setPlanMode] = useState(Boolean(settings.plan_mode_default));
   const session = useSessionControlSnapshot(activeChatId);
-  const planModeAvailable = usePlanModeAvailable(activeChatId, session.snapshot);
+  const remote = useOnOtherComputer(activeChatId);
+  // A chat on another computer has plan mode only once its agent reports proposal support.
+  const planModeAvailable = !remote || (session.snapshot?.session_id === activeChatId && session.snapshot.plan_proposals === true);
   useStoredPlanMode(activeChatId, session, setPlanMode);
   const composerSelectionTouchedRef = useRef(false);
   const refreshedGenerationRef = useRef<string | null>(null);
@@ -99,9 +100,13 @@ export function useComposerControls(
     settings,
   ]);
 
+  // What the agent runs when a message names no model; unknown after a failed controls read.
+  const agentModel = session.loadState === "error" ? undefined : session.snapshot?.controls.model || settings.model;
   return {
     model,
     modelState,
+    // Another computer's agent has its own models, which this catalog does not list.
+    modelSubstituted: !remote && modelState === "ready" && model !== agentModel,
     setModel,
     reasoning,
     setReasoning,
@@ -132,13 +137,12 @@ function useStoredPlanMode(
   }, [activeChatId, saving, snapshot, setPlanMode]);
 }
 
-/** A chat on another computer has plan mode only once its agent reports proposal support. */
-function usePlanModeAvailable(activeChatId: string, snapshot: SessionControlsView | null): boolean {
+/** Whether the chat runs, or a draft will run, on another computer's agent. */
+function useOnOtherComputer(activeChatId: string): boolean {
   const onOtherComputer = useButlerStore((state) =>
     Boolean(sessionFromNavigation(state.navigation, activeChatId)?.computer_id));
   const draftComputerId = useComposerStore((state) => state.computerId);
-  const remote = onOtherComputer || (!isServerBackedSessionId(activeChatId) && Boolean(draftComputerId));
-  return !remote || (snapshot?.session_id === activeChatId && snapshot.plan_proposals === true);
+  return onOtherComputer || (!isServerBackedSessionId(activeChatId) && Boolean(draftComputerId));
 }
 
 /** Whichever side is older catches up; the picker stays usable meanwhile. */

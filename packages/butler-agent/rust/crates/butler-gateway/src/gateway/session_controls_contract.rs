@@ -1,5 +1,13 @@
 //! Session execution controls and plan proposals.
 use super::*;
+use serde::Deserialize;
+
+/// The model of a turn the client starts without writing a message; what is absent follows the chat.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct TurnModel {
+    pub model: Option<String>,
+    pub reasoning_effort: Option<String>,
+}
 
 pub trait GatewaySessionControls: Send + Sync {
     /// The registered computer a conversation runs on (`chats.computer_id`).
@@ -36,5 +44,11 @@ pub trait GatewaySessionControls: Send + Sync {
         &self,
         session_id: String,
         message_id: String,
+        model: TurnModel,
     ) -> ApplicationFuture<AppPlanProposalAccept>;
+    fn retry_turn_with_current_controls(
+        &self,
+        turn_id: String,
+        model: TurnModel,
+    ) -> ApplicationFuture<MessageSendResult>;
 }

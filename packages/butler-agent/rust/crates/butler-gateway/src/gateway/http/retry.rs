@@ -4,7 +4,8 @@
 use std::sync::Arc;
 
 use axum::{
-    http::{Method, StatusCode, Uri},
+    body::Body,
+    http::{Method, Request, StatusCode, Uri},
     response::Response,
 };
 
@@ -13,10 +14,10 @@ use crate::gateway::protocol::{APP_PROTOCOL_VERSION, ApiEnvelope};
 
 pub(super) async fn route(
     state: Arc<HttpState>,
-    method: &Method,
+    request: Request<Body>,
     uri: &Uri,
 ) -> Result<Option<Response>, HttpError> {
-    if method != Method::POST {
+    if request.method() != Method::POST {
         return Ok(None);
     }
     let Some(path) = uri.path().strip_prefix("/turns/") else {
@@ -37,7 +38,10 @@ pub(super) async fn route(
         serde_json::to_value(
             state
                 .application
-                .retry_turn_with_current_controls(turn_id)
+                .retry_turn_with_current_controls(
+                    turn_id,
+                    super::session_controls::turn_model(request).await?,
+                )
                 .await?,
         )
         .map_err(|_| HttpError::public(500, "internal_error", "Retry result is unavailable."))?

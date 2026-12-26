@@ -182,7 +182,7 @@ pub use project_dashboard_contract::GatewayProjectDashboard;
 
 /// Session controls and Plan decisions use the App revision and Project Ledger owners.
 mod session_controls_contract;
-pub use session_controls_contract::GatewaySessionControls;
+pub use session_controls_contract::{GatewaySessionControls, TurnModel};
 
 /// The durable application operations consumed by the HTTP adapter.
 ///

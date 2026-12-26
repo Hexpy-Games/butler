@@ -42,10 +42,22 @@ impl crate::gateway::GatewaySessionControls for AppApplication {
         &self,
         session_id: String,
         message_id: String,
+        model: TurnModel,
     ) -> ApplicationFuture<AppPlanProposalAccept> {
         let this = self.clone_handle();
         Box::pin(async move {
-            this.accept_plan_proposal_owned(session_id, message_id)
+            this.accept_plan_proposal_owned(session_id, message_id, model)
+                .await
+        })
+    }
+    fn retry_turn_with_current_controls(
+        &self,
+        turn_id: String,
+        model: TurnModel,
+    ) -> ApplicationFuture<MessageSendResult> {
+        let this = self.clone_handle();
+        Box::pin(async move {
+            this.retry_turn_with_current_controls_owned(turn_id, model)
                 .await
         })
     }

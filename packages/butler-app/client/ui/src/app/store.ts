@@ -256,7 +256,7 @@ export interface ButlerStore {
   resumeObservedSteward: (relationId: string, parentSessionId?: string) => Promise<boolean>;
   reloadMessages: (chatId?: string) => Promise<void>;
   refreshSessionSummary: (chatId?: string) => Promise<void>;
-  acceptPlanProposal: (sessionId: string, messageId: string) => Promise<void>;
+  acceptPlanProposal: (sessionId: string, messageId: string, controls: Pick<ComposerControls, "model" | "reasoningEffort">) => Promise<void>;
   sendMessage: (text: string, controls?: ComposerControls) => Promise<void>;
   refreshSessionQueue: (chatId?: string) => Promise<void>;
   refreshAuthorityApprovals: (sessionId?: string) => Promise<boolean>;
@@ -306,7 +306,7 @@ export interface ButlerStore {
     title: string,
   ) => Promise<void>;
   retryTurn: (turnId: string) => Promise<void>;
-  retryTurnWithCurrentControls: (turnId: string) => Promise<void>;
+  retryTurnWithCurrentControls: (turnId: string, controls: Pick<ComposerControls, "model" | "reasoningEffort">) => Promise<void>;
   navigateCommandResult: (result: CommandPaletteResult) => void;
 }
 
@@ -1482,7 +1482,7 @@ export const useButlerStore = create<ButlerStore>()((set, get) => ({
     }
   },
 
-  acceptPlanProposal: (sessionId, messageId) => requestPlanProposalAccept(sessionId, messageId, set, get),
+  acceptPlanProposal: (sessionId, messageId, controls) => requestPlanProposalAccept(sessionId, messageId, controls, set, get),
 
   refreshSessionQueue: async (chatId = get().activeChatId) => {
     if (!isServerBackedSessionId(chatId)) {
@@ -2368,7 +2368,7 @@ export const useButlerStore = create<ButlerStore>()((set, get) => ({
     }
   },
 
-  retryTurnWithCurrentControls: async (turnId) => {
+  retryTurnWithCurrentControls: async (turnId, controls) => {
     set({
       retryingTurnId: turnId,
       status: { label: "retrying with current settings", tone: "muted" },
@@ -2376,7 +2376,7 @@ export const useButlerStore = create<ButlerStore>()((set, get) => ({
     try {
       await api(`/turns/${encodeURIComponent(turnId)}/retry-current`, {
         method: "POST",
-        body: JSON.stringify({}),
+        body: JSON.stringify({ model: controls.model, reasoning_effort: controls.reasoningEffort }),
       });
       await get().reloadMessages(get().activeChatId);
       await get().refreshNavigation();

@@ -360,7 +360,8 @@ async fn one_04_two_at_once_and_none_after_exit() -> Result<(), HarnessError> {
     one.s.finish().await
 }
 
-/// ONE-05: a program too old to leave an `@/path` alone gets neither the message nor the title question.
+/// ONE-05: a program too old to leave an `@/path` alone gets neither the message nor the title question,
+/// and the model catalog says which version it needs.
 #[tokio::test]
 async fn one_05_an_old_program_is_not_asked() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -386,5 +387,16 @@ async fn one_05_an_old_program_is_not_asked() -> Result<(), HarnessError> {
         payload["runtimeFailure"]["cause"], "Claude CLI must be 2.1.299 or newer.",
         "{payload}"
     );
+    let catalog = one.s.gw.get("/model-catalog").await?;
+    let model = catalog.data()["models"]
+        .as_array()
+        .and_then(|models| {
+            models
+                .iter()
+                .find(|model| model["model_ref"] == "claude-subscription/sonnet")
+        })
+        .expect("the Claude model");
+    assert_eq!(model["availability"], "update_required", "{model}");
+    assert_eq!(model["min_version"], "2.1.299", "{model}");
     one.s.finish().await
 }

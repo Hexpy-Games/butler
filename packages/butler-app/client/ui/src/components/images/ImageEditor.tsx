@@ -4,6 +4,7 @@ import { notifyStatus } from "@/app/notifications";
 import { useButlerStore } from "@/app/store";
 import { Box, Stack, Button, ButtonContainer, IconButton, MaskCanvas, Spinner, Textarea, Tooltip, Typo, XIcon, type MaskCanvasHandle, type MaskTool } from "@/butler-ds";
 import { useComposerStore } from "../conversation/composerStore";
+import { substitutedModel } from "../conversation/hooks/composerSubmitControls";
 import { assetSource, getImageVersions, uploadImageMask, type ImageAsset } from "./imageApi";
 import { closeImageEditor, selectImageEditorVersion, useImageEditorState } from "./imageEditorState";
 import { ImageEditorToolbar } from "./ImageEditorToolbar";
@@ -36,7 +37,7 @@ export function ImageEditor({ session, initial }: { session: string; initial: Im
       const mask = await canvas.current?.toMask();
       const maskId = mask ? await uploadImageMask(session, asset.id, mask) : undefined;
       await useButlerStore.getState().sendMessage(text, { imageEdit: { image: asset.id, ...(maskId ? { mask: maskId } : {}) },
-        accessMode: useComposerStore.getState().accessMode, queuePolicy: "send_now",
+        ...substitutedModel(), accessMode: useComposerStore.getState().accessMode, queuePolicy: "send_now",
         onImageEditAccepted: id => { accepted = true; turn.accepted(id); setText(""); } });
       if (!accepted) notifyStatus(c.failed, { tone: "error" });
     } catch { notifyStatus(c.failed, { tone: "error" }); }
