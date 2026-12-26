@@ -263,13 +263,13 @@ async fn resolve_butler_origin_decision(
             }
             let message =
                 result_message(input, call, &executed.result, Some(continuation_call_id)).await?;
-            let mut content = message.content.to_string();
-            let result = &executed.result;
-            let asked = settle(input, state, batch_tools, call, result, &mut content).await?;
+            let (asked, instruction) =
+                settle(input, state, batch_tools, call, &executed.result).await?;
             disposition = Some(asked);
-            let ok = result.ok;
+            let ok = executed.result.ok;
             state.tool_results.push(executed.result);
-            allowed_prompt(call, ok, note, &content)
+            let (prompt, output) = allowed_prompt(call, ok, note, &message.content);
+            (prompt + &instruction, output)
         }
         AuthorityDecision::Deny => {
             let refused = refuse_call(input, call, Refusal::Denied, RefusedCall::Pending).await?;

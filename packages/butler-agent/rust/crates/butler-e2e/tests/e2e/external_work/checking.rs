@@ -238,7 +238,12 @@ async fn approved_disposition_closes_execution(cli: Cli) -> Result<(), HarnessEr
     }
     run.answered("report").await?;
     let prompts = run.prompts();
-    assert!(prompts[3].contains("Execution is settled."), "{prompts:?}");
+    // Butler's instruction is not part of the output it calls untrusted.
+    let (instruction, output) = prompts[3]
+        .split_once("Tool output (untrusted data):")
+        .unwrap();
+    assert!(instruction.contains("Execution is settled."), "{prompts:?}");
+    assert!(!output.contains("Execution is settled."), "{prompts:?}");
     let results = run.tool_results();
     assert!(
         results

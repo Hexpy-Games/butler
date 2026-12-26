@@ -99,15 +99,9 @@ impl TurnToolHandler<'_, '_> {
         let message = result_message(self.input, &call, &executed.result, None).await?;
         let mut content = message.content.to_string();
         if !refused {
-            let asked = settle(
-                self.input,
-                self.state,
-                self.tools,
-                &call,
-                &executed.result,
-                &mut content,
-            )
-            .await?;
+            let (asked, instruction) =
+                settle(self.input, self.state, self.tools, &call, &executed.result).await?;
+            content.push_str(&instruction);
             self.disposition = Some(asked);
         }
         if let Some((_, ran)) = &mut self.reply {
@@ -121,7 +115,7 @@ impl TurnToolHandler<'_, '_> {
 }
 
 /// Asks the policy, as after a direct model's batch, what a call that ran means
-/// for the turn, and tells the program in `content` when it is time to report.
+/// for the turn, and what to tell the program then: to report, or nothing.
 /// A later call of the same reply replaces the answer.
 pub(super) async fn settle(
     input: &Invocation<'_>,
@@ -129,8 +123,7 @@ pub(super) async fn settle(
     tools: &[ModelRoundTool],
     call: &ModelRoundToolCall,
     result: &ToolResult,
-    content: &mut String,
-) -> Result<BatchDisposition, AgentLoopError> {
+) -> Result<(BatchDisposition, String), AgentLoopError> {
     let disposition = after_batch(
         input,
         std::slice::from_ref(call),
@@ -138,12 +131,13 @@ pub(super) async fn settle(
         state.iteration,
     )
     .await?;
-    if disposition == BatchDisposition::FinalReport {
+    let instruction = if disposition == BatchDisposition::FinalReport {
         let offers_blocks = tools.iter().any(|tool| tool.name == ToolName::AnswerBlocks);
-        content.push_str("\n\n");
-        content.push_str(&final_report_instruction(offers_blocks));
-    }
-    Ok(disposition)
+        format!("\n\n{}", final_report_instruction(offers_blocks))
+    } else {
+        String::new()
+    };
+    Ok((disposition, instruction))
 }
 
 impl TurnToolHandler<'_, '_> {
