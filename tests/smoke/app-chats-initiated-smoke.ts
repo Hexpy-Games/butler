@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "playwright";
 import { getAppCopy } from "../../packages/butler-i18n/src";
-import { initiatedMessage, installInitiatedGateway, session } from "../support/initiated-fixtures";
+import { initiatedMessage, installInitiatedGateway, proposal, session } from "../support/initiated-fixtures";
 import { HARNESS_SS03_SUMMARY } from "../../packages/butler-app/client/ui/src/app/fixtures";
 import { launchSmokeBrowser } from "../support/smoke-browser";
 import { proposalDecisions, pauseDecisions, routedDecisions } from "../support/initiated-decisions";
@@ -64,6 +64,7 @@ try {
     const captureDecision = (region: Locator, name: string, caption: string) => capture(page, region, name, caption, language, theme, width);
     await proposalDecisions(page, gateway, language, captureDecision);
     await routedDecisions(page, gateway, captureDecision, language);
+    if (language === "en" || (width === 390 && theme === "light")) await replyCaptions(page, gateway, language, width);
     await gateway.showView(session([]));
     if (language === "en") {
       await gateway.approval();
@@ -117,6 +118,48 @@ async function delegatedReport(page: Page, gateway: Awaited<ReturnType<typeof in
   await card.waitFor();
   assert.equal(await card.count(), 1);
   assert.equal(await page.locator('[data-test-class~="message"][data-test-class~="user"]').count(), 0);
+}
+
+/** The caption above each kind of reply Butler started. */
+async function replyCaptions(page: Page, gateway: Awaited<ReturnType<typeof installInitiatedGateway>>, language: "ko" | "en", width: number) {
+  const copy = getAppCopy(language === "ko" ? "ko-KR" : "en-US");
+  const { command, schedule, suggestion, work } = copy.conversation.initiated.triggers;
+  const more = (count: number) => copy.interfaceTemplates.more("", count).trim();
+  const routed = initiatedMessage("routed").initiated!;
+  const long = `<b>긴 이름</b>\n${"가".repeat(200)}`;
+  const cases: [NonNullable<ReturnType<typeof initiatedMessage>["initiated"]>, string[]][] = [
+    [{ kind: "command_event", quiet: false, title: "앱 빌드", count: 3 }, [`${command} · 앱 빌드`, more(2)]],
+    [{ kind: "command_event", quiet: false, title: null, count: 1 }, [command]],
+    [{ kind: "schedule_report", quiet: false, automation_title: "아침 소식" }, [`${schedule} · 아침 소식`]],
+    [{ kind: "pattern_proposal", quiet: false, panel: proposal }, [suggestion]],
+    [routed, [`${suggestion} · 사슴벌레 근황`]],
+    [{ kind: "pattern_start", quiet: false, title: "주간 보고" }, [`${suggestion} · 주간 보고`]],
+    [{ kind: "pattern_run", quiet: false, title: "주간 보고" }, [`${suggestion} · 주간 보고`]],
+    [{ kind: "connector_event", quiet: false, label: "Mail", title: "회의 안내", count: 2 }, [`Mail · 회의 안내`, more(1)]],
+    [{ kind: "work_result", quiet: false, work_title: "자료 조사" }, [work]],
+    [{ kind: "canon_step", quiet: false, plan_title: "출시", epic_title: "점검" }, [copy.canon.queue.step("출시", "점검")]],
+    [{ kind: "canon_step", quiet: false, epic_title: "점검" }, [copy.canon.queue.stepEpic("점검")]],
+    ...["approval_needed", "work_failed", "schedule_pause", "canon_hold", "canon_take_here", "command_limit", "unknown_kind"]
+      .map(kind => [{ kind, quiet: false }, []] as [{ kind: string; quiet: boolean }, string[]]),
+    [{ kind: "unknown_kind", quiet: false, label: "새 알림" }, ["새 알림"]],
+    [{ kind: "command_event", quiet: false, title: long, count: 3 }, [`${command} · ${long}`, more(2)]],
+  ];
+  const caption = page.locator('[data-test-class="initiated-caption"]');
+  for (const [index, [initiated, expected]] of cases.entries()) {
+    await gateway.show({ ...initiatedMessage("report"), id: `caption-${index}`, artifacts: [], initiated });
+    await page.locator('[data-test-class~="message"][data-test-class~="assistant"]').waitFor();
+    if (expected.length) await caption.waitFor();
+    assert.deepEqual(await caption.locator(":scope > *").allTextContents(), expected, `${initiated.kind} ${index}`);
+  }
+  if (width !== 390) return;
+  const fit = await caption.evaluate(node => {
+    const text = node.firstElementChild!;
+    return { lines: text.getBoundingClientRect().height / parseFloat(getComputedStyle(text).lineHeight), elements: text.childElementCount,
+      right: node.lastElementChild!.getBoundingClientRect().right, page: document.documentElement.scrollWidth };
+  });
+  assert(fit.lines < 1.5, "a long name stays on one line");
+  assert.equal(fit.elements, 0, "a name is plain text");
+  assert(fit.right <= width && fit.page <= width, JSON.stringify(fit));
 }
 
 async function composing(page: Page, requests: { path: string; at: number }[]) {

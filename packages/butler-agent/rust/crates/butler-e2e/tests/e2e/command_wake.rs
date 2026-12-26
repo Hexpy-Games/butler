@@ -19,7 +19,10 @@ use butler_e2e::e2e::{
     scenario::{Access, Scenario},
     stop_intent::{control_command, instance_record},
 };
-use replies::{GATE, before_now, command_counts, release, seed_posted};
+use replies::{
+    GATE, assert_names, before_now, command_counts, drop_held_titles, release, seed_posted,
+    untitled,
+};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 use std::{
@@ -137,10 +140,15 @@ async fn the_end_wakes_once() -> Result<(), HarnessError> {
         &script,
         "general",
         "Start the build.",
-        vec![start("build", &build, &json!({"wake":"exit"}))],
+        vec![
+            start("build", &build, &json!({"wake":"exit"})),
+            start("unnamed", "echo no", &json!({"wake":"exit","summary":" "})),
+            start("plain", GATE, &json!({})),
+        ],
     )
     .await?;
     assert_eq!(output(&script, "build")["exited"], false);
+    assert_names(&s, &script).await?;
     release(&s)?;
     let first = wait_woken(&script, 1).await;
     assert_eq!(
@@ -158,7 +166,9 @@ async fn the_end_wakes_once() -> Result<(), HarnessError> {
     assert!(
         messages.iter().any(|m| m["role"] == "assistant"
             && m["initiated"]["kind"] == "command_event"
-            && m["initiated"]["command"] == build),
+            && m["initiated"]["title"] == "Background"
+            && m["initiated"]["count"] == 1
+            && m["initiated"]["command"].is_null()),
         "{messages:?}"
     );
     // An end the turn that started it already read does not wake.
@@ -476,12 +486,14 @@ async fn limits_hold_until_the_user_writes() -> Result<(), HarnessError> {
         "UPDATE app_initiated_messages SET posted_at=?1 WHERE id LIKE 'recent-%'",
         [before_now(Duration::from_hours(2))],
     )?;
+    drop_held_titles(&s)?;
     s.gw = s.agent.start_again().await?;
     let command = events(&wait_woken(&script, 2).await[1])["commands"][0].clone();
     assert_eq!(command["ended"]["exit_code"], 0, "{command}");
     assert_eq!(command["output_may_be_lost"], true, "{command}");
     assert!(command["more_output_since"].is_null(), "{command}");
     settled(&s).await?;
+    assert_eq!(untitled(&s).await?, 1);
     s.finish().await?;
     server.abort();
     Ok(())

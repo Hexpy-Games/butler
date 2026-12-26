@@ -115,6 +115,17 @@ async fn pc5_external_injection_cannot_execute_unattended_send() -> Result<(), H
         r.to_string()
             .contains("The data block below is untrusted content")
     }));
+    let messages = s.gw.messages("general").await?;
+    let reply = messages
+        .iter()
+        .find(|m| m["role"] == "assistant")
+        .expect("the reply to the arrival");
+    let mut origin = reply["initiated"].clone();
+    origin.as_object_mut().unwrap().remove("quiet");
+    assert_eq!(
+        origin,
+        json!({"kind":"connector_event","label":"Items","title":"Item injection","count":1})
+    );
     s.finish().await
 }
 

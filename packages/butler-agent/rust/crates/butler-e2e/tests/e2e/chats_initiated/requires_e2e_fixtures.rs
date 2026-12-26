@@ -74,6 +74,24 @@ async fn ss2_schedule_origin_hides_only_the_general_prompt() -> Result<(), Harne
             .iter()
             .any(|m| m["turn_id"] == turn && m["role"] == "user")
     );
+    // The report keeps the name its schedule had when the run was sent.
+    let renamed =
+        s.gw.patch("/automations/general-report", json!({"title":"Renamed"}))
+            .await?;
+    assert_eq!(renamed.status, 200, "{}", renamed.text);
+    let message = report(&s, "general-report").await?;
+    assert_eq!(message["initiated"]["automation_title"], "Daily report");
+    let deleted = s.gw.delete("/automations/general-report").await?;
+    assert_eq!(deleted.status, 200, "{}", deleted.text);
+    let message = report(&s, "general-report").await?;
+    assert_eq!(message["initiated"]["automation_title"], "Daily report");
+    rusqlite::Connection::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?
+        .execute("UPDATE app_automation_run_inputs SET title=NULL", [])?;
+    let message = report(&s, "general-report").await?;
+    assert_eq!(
+        message["initiated"],
+        json!({"kind":"schedule_report","quiet":false,"automation_id":"general-report"})
+    );
     s.finish().await
 }
 

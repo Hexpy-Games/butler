@@ -17,8 +17,42 @@ pub(super) async fn command_counts(s: &Scenario) -> Result<Vec<u64>, HarnessErro
     Ok(messages
         .iter()
         .filter(|m| m["initiated"]["kind"] == "command_event")
-        .filter_map(|m| m["initiated"]["command_count"].as_u64())
+        .filter_map(|m| m["initiated"]["count"].as_u64())
         .collect())
+}
+
+/// The list names the waking command only, and a blank name refuses the wake.
+pub(super) async fn assert_names(s: &Scenario, script: &Script) -> Result<(), HarnessError> {
+    assert_eq!(output(script, "unnamed")["reason"], "wake_needs_summary");
+    let listed = s.gw.get("/sessions/general/background-commands").await?;
+    let titles: Vec<Value> = listed.data()["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|command| command["title"].clone())
+        .collect();
+    assert_eq!(titles, [json!("Background"), Value::Null]);
+    Ok(())
+}
+
+/// Held rows as they were stored before a command had a name, with the agent stopped.
+pub(super) fn drop_held_titles(s: &Scenario) -> Result<(), HarnessError> {
+    let changed = Connection::open(app_database(s))?.execute(
+        "UPDATE app_initiated_messages SET payload_json=json_remove(payload_json,'$.commands[0].title') WHERE kind='command_event' AND state='held'",
+        [],
+    )?;
+    assert_eq!(changed, 1);
+    Ok(())
+}
+
+/// Woken replies in `general` that name no command.
+pub(super) async fn untitled(s: &Scenario) -> Result<usize, HarnessError> {
+    let messages = s.gw.messages("general").await?;
+    Ok(messages
+        .iter()
+        .filter(|m| m["initiated"]["kind"] == "command_event")
+        .filter(|m| m["initiated"]["title"].is_null())
+        .count())
 }
 
 /// The time `ago` before the app's fixed clock.

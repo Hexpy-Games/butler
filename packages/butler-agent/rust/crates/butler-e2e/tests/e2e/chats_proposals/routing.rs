@@ -42,6 +42,10 @@ async fn accept_new_chat_starts_conversation_and_updates_proposal() -> Result<()
     );
     assert_eq!(posted[1]["role"], "assistant");
     assert_eq!(posted[1]["text"], REPLY);
+    for (row, kind) in posted.iter().zip(["pattern_start", "pattern_run"]) {
+        assert_eq!(row["initiated"]["kind"], kind, "{row}");
+        assert_eq!(row["initiated"]["title"], "Check in", "{row}");
+    }
     assert!(
         s.provider()?
             .requests()

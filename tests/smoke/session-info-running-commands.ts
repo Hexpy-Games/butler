@@ -26,7 +26,7 @@ const server = await createNativeAppServer({
     const results = (request.messages as { role?: string }[]).filter(message => message.role === "tool").length;
     if (results >= 2 || !request.stream || !JSON.stringify(request.messages).includes(ask)) return null;
     return results === 0
-      ? { name: "run_command", arguments: { command, state_effect: "read_only", background: true, port, summary: "Start the server" } }
+      ? { name: "run_command", arguments: { command, state_effect: "read_only", background: true, port, summary: "Start the server", wake: "exit" } }
       : { name: "run_command", arguments: { command: failing, state_effect: "read_only", background: true, summary: "Start the check" } };
   },
 });
@@ -55,7 +55,10 @@ try {
   const running = rows.and(aside.locator('[data-command-state="running"]'));
   const exited = rows.and(aside.locator('[data-command-state="exited"]'));
   await waitBrowser(async () => await running.count() === 1 && await exited.count() === 1, "one running and one exited row");
-  await running.getByText(command, { exact: true }).waitFor();
+  // A command that wakes shows its name; another shows itself.
+  await running.getByText("Start the server", { exact: true }).waitFor();
+  assert.equal(await running.getByText(command, { exact: true }).isVisible(), false);
+  await exited.getByText(failing, { exact: true }).waitFor();
   const section = aside.locator('[data-session-section="commands"]');
   const capture = async (state: string) => {
     if (!smokeCapture) return;
@@ -65,6 +68,7 @@ try {
   };
   await capture("collapsed");
   for (const row of [running, exited]) await row.getByRole("button", { expanded: false }).click();
+  await running.getByText(command, { exact: true }).waitFor();
   await capture("expanded");
 
   await running.locator('[data-test-class="running-command-stop"]').click();
