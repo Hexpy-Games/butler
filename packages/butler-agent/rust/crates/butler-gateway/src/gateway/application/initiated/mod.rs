@@ -4,6 +4,7 @@ pub(super) use attention::enqueue_attention;
 mod command_delivery;
 pub(in crate::gateway::application) mod command_event;
 mod decisions;
+pub(in crate::gateway::application) mod deletion;
 mod failures;
 mod gate;
 mod notes;

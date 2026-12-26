@@ -1,4 +1,4 @@
-use crate::gateway::application::initiated::command_event;
+use crate::gateway::application::initiated::deletion;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
@@ -293,7 +293,7 @@ fn delete_project_chats(
         summaries.push(super::super::sessions::read::session(&tx, session)?);
         let hint = identity::runtime_hint(&tx, session)?;
         cleanup::record_delete(&tx, session, &hint)?;
-        command_event::delete_chat(&tx, session, &clock.now_iso())?;
+        deletion::delete_chat(&tx, session, &clock.now_iso())?;
         tx.execute(
             "INSERT INTO app_canon_session_deletes(op_id,session_hint) VALUES(?1,?2)",
             params![format!("session-delete:{session}"), hint],

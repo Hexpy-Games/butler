@@ -181,8 +181,60 @@ async fn a_deleted_chat_keeps_counting_for_the_hour() -> Result<(), HarnessError
     assert_eq!(removed.status, 200, "{}", removed.text);
     let kept = "SELECT count(*) FROM app_initiated_messages WHERE state='deleted'";
     assert_eq!(count(&s, kept)?, 0);
+    delete_a_general_archive(&s, &script).await?;
     s.finish().await?;
     server.abort();
+    Ok(())
+}
+
+/// Seeds a connector row for General's newest reply.
+fn seed_connector(s: &Scenario, id: &str) -> Result<(), HarnessError> {
+    let changed = Connection::open(app_database(s))?.execute(
+        "INSERT INTO app_initiated_messages(id,chat_id,kind,source_key,text,payload_json,state,message_id,created_at) SELECT ?1,'general','connector_event',?1,'','{\"title\":\"A subject\"}','posted',id,created_at FROM messages WHERE chat_id='general' AND role='assistant' ORDER BY rowid DESC LIMIT 1",
+        [id],
+    )?;
+    assert_eq!(changed, 1);
+    Ok(())
+}
+
+/// Cleared General messages take their command and connector rows with them
+/// when the archive goes; the hour's count and General's own rows stay.
+async fn delete_a_general_archive(s: &Scenario, script: &Script) -> Result<(), HarnessError> {
+    let holds = "SELECT count(*) FROM app_initiated_messages WHERE kind='command_event' AND (payload_json LIKE '%echo done%' OR text LIKE '%echo done%')";
+    assert_eq!(count(s, holds)?, 1);
+    seed_connector(s, "gone-connector")?;
+    let cleared =
+        s.gw.post("/sessions/general/clear", json!({"title":"Cleared"}))
+            .await?;
+    assert_eq!(cleared.status, 200, "{}", cleared.text);
+    let archive = cleared.data()["archived_session"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    turn(s, script, "general", "After the clear.", Vec::new()).await?;
+    seed_connector(s, "kept-connector")?;
+    Connection::open(app_database(s))?.execute(
+        "INSERT INTO app_initiated_messages(id,chat_id,kind,source_key,text,payload_json,state,message_id,created_at,posted_at) SELECT 'kept-command','general','command_event','kept-command','','{}','posted',id,?1,?1 FROM messages WHERE chat_id='general' AND role='user' ORDER BY rowid DESC LIMIT 1",
+        [before_now(Duration::ZERO)],
+    )?;
+    let hour = || -> Result<i64, HarnessError> {
+        Ok(read_only(app_database(s))?.query_row(
+            "SELECT count(*) FROM app_initiated_messages WHERE kind='command_event' AND posted_at>?1",
+            [before_now(Duration::from_hours(1))],
+            |row| row.get(0),
+        )?)
+    };
+    let counted = hour()?;
+    let removed =
+        s.gw.delete(&format!("/sessions/{archive}?permanent=true"))
+            .await?;
+    assert_eq!(removed.status, 200, "{}", removed.text);
+    assert_eq!(count(s, holds)?, 0);
+    assert_eq!(hour()?, counted);
+    let gone = "SELECT count(*) FROM app_initiated_messages WHERE id='gone-connector'";
+    assert_eq!(count(s, gone)?, 0);
+    let kept = "SELECT count(*) FROM app_initiated_messages WHERE id LIKE 'kept-%'";
+    assert_eq!(count(s, kept)?, 2);
     Ok(())
 }
 

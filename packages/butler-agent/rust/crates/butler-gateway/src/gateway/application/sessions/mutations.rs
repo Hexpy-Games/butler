@@ -1,4 +1,4 @@
-use crate::gateway::application::initiated::command_event;
+use crate::gateway::application::initiated::deletion;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
@@ -254,7 +254,7 @@ fn delete_permanently(
         ));
     }
     cleanup::record_delete(&tx, session_id, &session.session_hint)?;
-    command_event::delete_chat(&tx, session_id, &clock.now_iso())?;
+    deletion::delete_chat(&tx, session_id, &clock.now_iso())?;
     tx.execute(
         "INSERT INTO app_canon_session_deletes(op_id,session_hint) VALUES(?1,?2)",
         params![format!("session-delete:{session_id}"), session.session_hint],
