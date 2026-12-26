@@ -15,6 +15,7 @@ import { openBrowser, openLink, useBrowserState } from "../browser/browserBridge
 import { runAnswerAction } from "../conversation/answerBlockActions";
 import { importImageAsset } from "../images/imageApi";
 import { openImageEditor } from "../images/imageEditorState";
+import { useImageEditBlocked } from "../images/imageSettingsState";
 import { clearFilters, setFilters } from "../library/libraryFilters";
 import { openLibrary } from "../library/libraryNav";
 import { useViewerSharing, type ViewerSharing } from "../library/viewerSharing";
@@ -35,8 +36,9 @@ function FileViewerFile({ sessionId, artifact: latest, onClose, onBack }: FileVi
   const refreshFileUrls = useCallback(() => refreshSessionFileUrls(owner, { cursor }), [owner, cursor]);
   const sharing = useViewerSharing(latest.library_id ?? latest.id, undefined, artifact.sha256);
   const meta = [artifactDescription(artifact), artifactMeta(artifact)].filter(Boolean).join(" · ");
+  const editBlocked = useImageEditBlocked();
   return <>
-    <FileViewerHeader title={artifact.title} meta={meta} onClose={onClose} onBack={onBack} actions={fileActions(latest, artifact, sessionId !== LIBRARY_VIEWER, sessionId, sharing)}
+    <FileViewerHeader title={artifact.title} meta={meta} onClose={onClose} onBack={onBack} actions={fileActions(latest, artifact, sessionId !== LIBRARY_VIEWER, sessionId, sharing, editBlocked)}
       leading={<ArtifactRevisionSelect artifact={latest} index={index} onChange={setIndex} />} />
     <FileViewerPage frame={previewIsFrame(artifactPreviewMode(artifact))}><ArtifactBody artifact={artifact} refreshFileUrls={refreshFileUrls} surface="page" /></FileViewerPage>
   </>;
@@ -71,12 +73,13 @@ function FileViewerOutput({ sessionId, artifact, onClose, onBack }: FileViewerAr
   </>;
 }
 
-function fileActions(latest: SessionArtifactSummary, artifact: SessionArtifactSummary, outsideLibrary: boolean, session?: string, sharing?: ViewerSharing): FileViewerAction[] {
+function fileActions(latest: SessionArtifactSummary, artifact: SessionArtifactSummary, outsideLibrary: boolean, session?: string, sharing?: ViewerSharing, editBlocked?: string): FileViewerAction[] {
   const c = appCopy.fileViewer;
   const actions: FileViewerAction[] = [];
   const fileId = artifact.file_id;
   if (outsideLibrary && session && fileId && artifactPreviewMode(artifact) === "image") {
     actions.push({ id: "edit", label: appCopy.conversation.imageTools.edit, icon: <Pencil size="sm" />, labelIcon: true,
+      disabled: Boolean(editBlocked), disabledReason: editBlocked, tooltip: editBlocked,
       run: () => runAnswerAction(async () => openImageEditor(session, await importImageAsset(session, fileId))) });
   }
   // Only a delivered file is filed in the 서랍 (as a document); the 문서 section opens searched to it.

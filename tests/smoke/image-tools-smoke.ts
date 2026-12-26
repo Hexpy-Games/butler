@@ -112,6 +112,39 @@ async function libraryPreview(page: Page, image: string) {
   assert.equal(await page.getByRole("button", { name: "원본 페이지 열기", exact: true }).count(), 0);
   await captureResponsive(page, "library-detail");
 }
+async function editUnsupported(page: Page, models: Array<{ model_ref: string; provider_id: string; edit: boolean }>, original: Record<string, unknown>) {
+  const createOnly = models.find(m => !m.edit);
+  assert(createOnly, "a create-only image model exists");
+  const key = await server.api<{ credential: { id: string } }>("/credentials", { method: "POST", body: JSON.stringify({ provider_id: createOnly.provider_id, api_key: "image-smoke-key" }) });
+  await server.api("/settings/image-model/registered", { method: "POST", body: JSON.stringify({ model_ref: createOnly.model_ref, credential_id: key.credential.id }) });
+  await server.api("/settings/image-model", { method: "PUT", body: JSON.stringify({ model_ref: createOnly.model_ref, credential_id: key.credential.id }) });
+  const card = page.locator('[data-test-class="generated-image-card"]').first();
+  await page.reload(); await card.waitFor();
+  const viewer = page.locator('[data-slot="image-viewer"]');
+  const editor = page.locator('[data-test-class="image-editor"]');
+  const tooltip = page.getByRole("tooltip").filter({ hasText: "편집을 지원하지 않는 모델" });
+  const tabTo = async (button: ReturnType<Page["locator"]>) => {
+    await button.and(page.locator('[aria-disabled="true"]')).waitFor();
+    await button.focus(); await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Tab");
+    await tooltip.waitFor();
+  };
+  const edit = card.getByRole("button", { name: "편집", exact: true });
+  await tabTo(edit);
+  await capture(page, "edit-unsupported-1280");
+  await page.keyboard.press("Enter"); await edit.click({ force: true });
+  assert.equal(await editor.count(), 0);
+  await card.getByRole("button").first().click(); await viewer.waitFor();
+  await tabTo(viewer.getByRole("button", { name: "편집", exact: true }));
+  await capture(page, "edit-unsupported-viewer-1280");
+  await viewer.getByRole("button", { name: "닫기", exact: true }).click();
+  await viewer.waitFor({ state: "detached" });
+  await server.api("/settings/image-model", { method: "PUT", body: JSON.stringify(original) });
+  await page.reload(); await card.waitFor();
+  await card.locator('button[aria-label="편집"]:not([aria-disabled])').waitFor();
+  await edit.click(); await editor.waitFor();
+  await editor.getByRole("button", { name: "닫기", exact: true }).click();
+  await editor.waitFor({ state: "detached" });
+}
 try {
   if (before || Bun.argv.includes("--dev")) {
     const { createServer } = await import("../../packages/butler-app/client/ui/node_modules/vite/dist/node/index.js");
@@ -135,9 +168,10 @@ try {
     await dev.listen(); process.chdir(root); vite = dev; base = dev.resolvedUrls!.local[0];
   }
   const key = await server.api<{ credential: { id: string } }>("/credentials", { method: "POST", body: JSON.stringify({ provider_id: "openai", api_key: "image-smoke-key" }) });
-  const settings = await server.api<{ models: Array<{ model_ref: string; display_name: string; provider_id: string; default_quality: string }> }>("/settings/image-model");
+  const settings = await server.api<{ models: Array<{ model_ref: string; display_name: string; provider_id: string; default_quality: string; edit: boolean }> }>("/settings/image-model");
   const model = settings.models.find(model => model.provider_id === "openai")!;
   assert(model); assert(settings.models.length >= 2);
+  await server.api("/settings/image-model/registered", { method: "POST", body: JSON.stringify({ model_ref: model.model_ref, credential_id: key.credential.id }) });
   await server.api("/settings/image-model", { method: "PUT", body: JSON.stringify({ model_ref: model.model_ref, credential_id: key.credential.id, default_quality: model.default_quality }) });
   await server.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "ko", access_mode: "auto", appearance_theme: theme, wallpaper: { source: { kind: "none" } } }) });
   browser = await launchSmokeBrowser();
@@ -158,9 +192,9 @@ try {
     const section = page.locator('[data-settings-section-id="image-models"]');
     const select = section.getByRole("combobox");
     await select.nth(0).click();
-    assert.equal(await page.getByRole("option").count(), settings.models.length + 1);
+    assert.equal(await page.getByRole("option").count(), 2);
     await page.keyboard.press("Escape");
-    await select.nth(2).click(); await page.getByRole("option", { name: "낮음", exact: true }).click();
+    await select.nth(1).click(); await page.getByRole("option", { name: "낮음", exact: true }).click();
     await page.reload(); await openModels(page); await section.waitFor();
     assert.equal((await server.api<{ selected: { default_quality: string } }>("/settings/image-model")).selected.default_quality, "low");
   }
@@ -351,11 +385,12 @@ try {
     await setAccess(page, "알아서 진행");
     await page.reload(); await card.waitFor();
     const edit = page.locator('[data-test-class="generated-image-card"]').last().getByRole("button", { name: "편집", exact: true });
-    assert(await edit.isDisabled());
+    await edit.and(page.locator('[aria-disabled="true"]')).waitFor();
     await edit.scrollIntoViewIfNeeded(); await page.mouse.move(1100, 24);
     await page.waitForFunction(() => !document.querySelector('[data-left-peek="true"]'));
     await edit.hover(); await page.getByRole("tooltip").filter({ hasText: "이미지 모델 없음" }).waitFor();
     assert.equal(provider.requests.filter(r => r.path.endsWith("edits")).length, 1);
+    if (!before) await editUnsupported(page, settings.models, { model_ref: model.model_ref, credential_id: key.credential.id, default_quality: model.default_quality });
     await libraryPreview(page, image);
   }
   if (!before && !Bun.argv.includes("--dev") && theme === "light") await verifyImageToolsElectron(join(output!, "electron"));
