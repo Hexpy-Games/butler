@@ -23,7 +23,10 @@ pub(super) async fn command_counts(s: &Scenario) -> Result<Vec<u64>, HarnessErro
 
 /// The list names the waking command only, and a blank name refuses the wake.
 pub(super) async fn assert_names(s: &Scenario, script: &Script) -> Result<(), HarnessError> {
-    assert_eq!(output(script, "unnamed")["reason"], "wake_needs_summary");
+    let refused = output(script, "unnamed");
+    assert_eq!(refused["reason"], "wake_needs_summary");
+    let recovery = refused["recovery"].as_str();
+    assert!(recovery.is_some_and(|text| !text.is_empty()), "{refused}");
     let listed = s.gw.get("/sessions/general/background-commands").await?;
     let titles: Vec<Value> = listed.data()["commands"]
         .as_array()

@@ -66,6 +66,17 @@ pub(super) async fn scope(
     }))
 }
 
+/// The result of a command whose scope was refused, with what to fix where the model can.
+pub(super) fn refusal(reason: &str) -> Value {
+    let mut refusal = json!({"status":"not_dispatched","reason":reason});
+    if reason == "wake_needs_summary" {
+        refusal["recovery"] = json!(
+            "With wake, summary is shown as the command's name: one line, at most 32 characters, no path, secret or internal detail. Fix summary and call again."
+        );
+    }
+    refusal
+}
+
 pub(super) async fn execute(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,

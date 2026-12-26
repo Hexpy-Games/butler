@@ -354,7 +354,7 @@
             "wake": {
               "type": "string",
               "enum": ["exit", "output"],
-              "description": "With background: start a new reply in this conversation when the command ends (exit), or on each new stdout line and at its end (output). Then end your reply instead of polling. For output, print one complete line per event, flush each line, and print failures too. summary names the command above the new reply: write a short name of what it does in the user's language, such as '앱 빌드', without command text."
+              "description": "With background: start a new reply in this conversation when the command ends (exit), or on each new stdout line and at its end (output). Then end your reply instead of polling. For output, print one complete line per event, flush each line, and print failures too. summary is then shown above each new reply as the command's name: say what it does in the user's language, such as '앱 빌드', not the command."
             },
             "sandbox": {
               "type": "string",
@@ -10405,7 +10405,7 @@
           "wake": {
             "type": "string",
             "enum": ["exit", "output"],
-            "description": "With background: start a new reply in this conversation when the command ends (exit), or on each new stdout line and at its end (output). Then end your reply instead of polling. For output, print one complete line per event, flush each line, and print failures too. summary names the command above the new reply: write a short name of what it does in the user's language, such as '앱 빌드', without command text."
+            "description": "With background: start a new reply in this conversation when the command ends (exit), or on each new stdout line and at its end (output). Then end your reply instead of polling. For output, print one complete line per event, flush each line, and print failures too. summary is then shown above each new reply as the command's name: say what it does in the user's language, such as '앱 빌드', not the command."
           },
           "sandbox": {
             "type": "string",

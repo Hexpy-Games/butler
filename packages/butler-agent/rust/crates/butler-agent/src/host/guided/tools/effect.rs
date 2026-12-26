@@ -93,9 +93,7 @@ async fn execute_effect(
         match super::background_command::scope(owner, &call.arguments).await {
             Ok(background) => scope.background = background,
             Err(reason) => {
-                return super::dispatch::encoded(
-                    &json!({"status":"not_dispatched","reason":reason}),
-                );
+                return super::dispatch::encoded(&super::background_command::refusal(reason));
             }
         }
     }
