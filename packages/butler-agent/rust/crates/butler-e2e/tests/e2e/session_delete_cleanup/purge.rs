@@ -65,6 +65,8 @@ async fn purge_removes_text_and_keeps_a_twin_chat() -> Result<(), HarnessError> 
     let rows = lasting_rows(&s, &keys)?;
     s.gw = s.agent.start_again().await?;
     waiting_command(&s, &a.0, &a.1).await?;
+    // Memory reads a finished turn in the background, and that request counts too.
+    crate::memory_fixture::settle(&s.sandbox.data).await?;
     let totals = usage(&s).await?;
     let probe = &totals["tools"]["byTool"][TOOL];
     assert_eq!(
