@@ -130,7 +130,7 @@ impl AppSettingsMutation {
         patch: &Map<String, Value>,
         root: &std::path::Path,
     ) -> Result<(), GatewayApplicationError> {
-        self.apply_profile_and_channel(patch, root).await?;
+        self.apply_profile(patch, root).await?;
         if [
             "proactive_level",
             "proactive_research_enabled",
@@ -182,7 +182,7 @@ impl AppSettingsMutation {
         Ok(())
     }
 
-    async fn apply_profile_and_channel(
+    async fn apply_profile(
         &self,
         patch: &serde_json::Map<String, Value>,
         root: &std::path::Path,

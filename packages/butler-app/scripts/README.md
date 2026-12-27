@@ -81,7 +81,7 @@ after the App passes its signing policy and smoke checks. A bare CLI binary cann
 the Agent is gated on `codesign --check-notarization` (online ticket). Missing or partial secrets fail the release.
 
 Previews (`vX.Y.Z-preview.*`) follow the same policy as stable tags; the tag
-only selects the update channel. `BUTLER_SIGN_REQUIRED=1` is set for the whole
+only marks the release as a preview. `BUTLER_SIGN_REQUIRED=1` is set for the whole
 job, so a missing identity, an ad-hoc fallback, a rejected notary key, a
 notarization verdict other than Accepted, or a missing staple stops the release.
 

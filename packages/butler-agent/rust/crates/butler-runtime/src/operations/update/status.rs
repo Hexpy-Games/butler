@@ -90,19 +90,20 @@ impl AppUpdateService {
     }
 
     /// The saved App status; the Agent updater saves its own to the same file.
-    /// A newer prerelease offer, saved by an earlier version, does not count.
+    /// A newer prerelease offer, saved by an earlier version, does not count;
+    /// the Store decides its own offers.
     async fn saved(&self) -> Option<Value> {
         stage::read_json(&self.data, &self.installation, STATUS_LABEL)
             .await
             .filter(|view| view["components"][0]["component"] == "app")
             .filter(|view| {
                 let offered = &view["components"][0]["available_version"];
-                !self.version.as_deref().is_some_and(|current| {
-                    offered
+                self.store_managed
+                    || super::version::eligible(&json!({ "version": offered }))
+                    || !offered
                         .as_str()
-                        .is_some_and(|available| super::version_newer(available, current))
-                        && !super::version::eligible(&json!({ "version": offered }))
-                })
+                        .zip(self.version.as_deref())
+                        .is_some_and(|(new, current)| super::version_newer(new, current))
             })
     }
 

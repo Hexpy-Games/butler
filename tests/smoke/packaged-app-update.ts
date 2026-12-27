@@ -267,7 +267,7 @@ async function smoke() {
   }, onOutput: bytes => logs.push(String(bytes)) });
   child.on("exit", (code, signal) => logs.push(`App exited: code=${code}, signal=${signal}\n`));
   console.log(`LAUNCH ${from}: ${installed}`);
-  if (discovery) console.log(`DISCOVERY ${from}: fresh process, default published release API, no manifest override`);
+  if (discovery) console.log(`DISCOVERY ${from}: fresh process, default latest-release manifest, no manifest override`);
   let connected = await connect(debugPort); browser = connected.browser;
   const page = connected.page;
   const completedAt = new Date().toISOString();

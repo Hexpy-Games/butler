@@ -8,11 +8,11 @@ on:
         required: false
         type: string
       candidate-version:
-        description: Exact preview candidate (empty keeps preview.99 packaging)
+        description: Exact candidate version (empty keeps preview.99 packaging)
         required: false
         type: string
       baseline-tag:
-        description: Published preview to update through the published candidate feed (post-tag only)
+        description: Published release to update through the published candidate feed (post-tag only)
         required: false
         type: string
       published-candidate:
