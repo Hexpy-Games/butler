@@ -25,7 +25,6 @@ pub(crate) async fn load_agent_artifact(
     client: &butler_log::http::Client,
     shutdown: &CancellationToken,
     source: &str,
-    channel: Option<&str>,
 ) -> Result<AgentArtifact, UpdateError> {
     let resolved_source = if source.starts_with("http://")
         || source.starts_with("https://")
@@ -76,17 +75,17 @@ pub(crate) async fn load_agent_artifact(
     // Only the artifact built for this host is ever selected: never one that
     // names no platform, or a platform this host cannot run.
     let host_platform = butler_platform::launcher::release_platform();
-    let selected = super::super::channel::newest(
+    let selected = super::super::version::newest(
         candidates
             .iter()
             .copied()
-            .filter(|v| super::super::channel::eligible(v, channel == Some("preview")))
+            .filter(|v| super::super::version::eligible(v))
             .filter(|artifact| string(artifact, "platform") == Some(host_platform.as_str())),
     )
     .ok_or(UpdateCode::UpdateManifestAgentPlatformMissing)?;
     validate_source_contract(selected)?;
     let version = required_version(selected)?;
-    let actual_channel = string(selected, "channel").or(channel).unwrap_or("stable");
+    let actual_channel = string(selected, "channel").unwrap_or("stable");
     let platform = host_platform.as_str();
     let url = string_any(selected, &["artifact_url", "downloadUrl", "url"]);
     let sha256 = string(selected, "sha256").map(str::to_ascii_lowercase);

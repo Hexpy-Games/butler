@@ -85,7 +85,6 @@ export const settingsPageSchema: Record<SettingsSectionId, readonly SettingsSect
     { id: "projects", kind: "form", fields: ["default-project-folder"] },
   ],
   updates: [
-    { id: "update-channel", kind: "form", fields: ["update-previews"] },
     { id: "updates", kind: "list", fields: [] },
   ],
   usage: [

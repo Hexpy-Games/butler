@@ -7,12 +7,18 @@ on:
   # self-hosted native stub runs on release branches, the daily schedule and
   # branch dispatch.
   # gh workflow run windows-preview-smoke.yml --ref <head-branch>
+  # To run the release checks, with the installer smoke, on a branch:
+  # gh workflow run windows-preview-smoke.yml --ref <head-branch> -f candidate-version=X.Y.Z
   push:
     branches: [main, 'release/**']
   pull_request:
     types: [opened, synchronize, reopened]
   workflow_dispatch:
     inputs:
+      candidate-version:
+        description: Stable or preview version to run the release checks with, including the installer smoke
+        required: false
+        type: string
       native-cache:
         description: Task Cargo cache namespace on the native Windows build host
         required: false
@@ -646,8 +652,11 @@ jobs:
             bun install --frozen-lockfile --ignore-scripts
             if ($LASTEXITCODE) { throw 'Dependency installation failed' }
             ./packages/butler-app/scripts/windows/verify-squirrel-version.ps1 -Squirrel packages/butler-app/client/electron/node_modules/electron-winstaller/vendor/Squirrel.exe
-            bun run packages/butler-app/scripts/windows/installer-smoke.ts dist/release/app-windows-first dist/release/app-windows
-            if ($LASTEXITCODE) { throw 'Installer/update smoke failed' }
+            # Apps are never offered a preview.
+            if ($env:BUTLER_WINDOWS_SMOKE_TO -notmatch '-') {
+              bun run packages/butler-app/scripts/windows/installer-smoke.ts dist/release/app-windows-first dist/release/app-windows
+              if ($LASTEXITCODE) { throw 'Installer/update smoke failed' }
+            }
           } finally { . "$env:GITHUB_WORKSPACE/deploy/windows-job-tree.ps1"; Remove-JobTree $profile }
       - name: Packaged App composer permission smoke
         if: ${{ !cancelled() && steps.node.outcome == 'success' }}

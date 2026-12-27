@@ -203,7 +203,6 @@ fn project_simple_fields(
     patch: &serde_json::Map<String, Value>,
 ) {
     for key in [
-        "update_previews",
         "recall_mode",
         "recall_judge_model",
         "server_url",

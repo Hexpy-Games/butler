@@ -45,6 +45,7 @@ jobs:
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
   macos:
     needs: validate
+    if: ${{ !contains(inputs.tag, '-') }}
     uses: ./.github/workflows/macos-app-package.yml
     with:
       candidate-version: ${{ needs.validate.outputs.version }}

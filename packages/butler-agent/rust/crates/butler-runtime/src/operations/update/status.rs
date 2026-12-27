@@ -24,11 +24,7 @@ impl AppUpdateService {
             .version
             .as_deref()
             .ok_or(UpdateCode::AppVersionUnavailable)?;
-        let previews = super::channel::previews(&self.data, None, self.version.as_deref()).await;
-        let saved = self
-            .saved()
-            .await
-            .filter(|view| channel_matches(view, previews));
+        let saved = self.saved().await;
         if saved.as_ref().is_none_or(is_stale) {
             self.refresh_in_background();
         }
@@ -43,7 +39,7 @@ impl AppUpdateService {
                 let status = self
                     .status(
                         &request,
-                        &self.unchecked_artifact(&request, version),
+                        &self.unchecked_artifact(version),
                         "unchecked",
                         None,
                     )
@@ -71,7 +67,7 @@ impl AppUpdateService {
             return self.current().await;
         }
         self.progress.report("checking", None, None, None).await?;
-        let result = self.refresh_now(self.resolved_request(request).await).await;
+        let result = self.refresh_now(request).await;
         // Checking a feed is not a download/install attempt. Keep diagnostics
         // in check_state/check_error and let unavailable statuses retry quietly.
         self.progress.report("completed", None, None, None).await?;
@@ -84,17 +80,6 @@ impl AppUpdateService {
         }
     }
 
-    pub(super) async fn resolved_request(&self, mut request: UpdateRequest) -> UpdateRequest {
-        let previews = super::channel::previews(
-            &self.data,
-            request.channel.as_deref(),
-            self.version.as_deref(),
-        )
-        .await;
-        request.channel = Some(if previews { "preview" } else { "stable" }.into());
-        request
-    }
-
     async fn refresh_now(&self, request: UpdateRequest) -> Result<Value, UpdateError> {
         match self.check_now(request.clone()).await {
             Err(error) if error_is_calm(error.code()) => {
@@ -105,10 +90,20 @@ impl AppUpdateService {
     }
 
     /// The saved App status; the Agent updater saves its own to the same file.
+    /// A newer prerelease offer, saved by an earlier version, does not count.
     async fn saved(&self) -> Option<Value> {
         stage::read_json(&self.data, &self.installation, STATUS_LABEL)
             .await
             .filter(|view| view["components"][0]["component"] == "app")
+            .filter(|view| {
+                let offered = &view["components"][0]["available_version"];
+                !self.version.as_deref().is_some_and(|current| {
+                    offered
+                        .as_str()
+                        .is_some_and(|available| super::version_newer(available, current))
+                        && !super::version::eligible(&json!({ "version": offered }))
+                })
+            })
     }
 
     fn refresh_in_background(&self) {
@@ -118,14 +113,8 @@ impl AppUpdateService {
         let this = self.clone();
         tokio::spawn(async move {
             let _check = this.checks.lock().await;
-            let request = this.resolved_request(UpdateRequest::default()).await;
-            let previews = request.channel.as_deref() == Some("preview");
-            if this
-                .saved()
-                .await
-                .is_none_or(|view| is_stale(&view) || !channel_matches(&view, previews))
-            {
-                let _ = this.refresh_now(request).await;
+            if this.saved().await.is_none_or(|view| is_stale(&view)) {
+                let _ = this.refresh_now(UpdateRequest::default()).await;
             }
             this.refreshing.store(false, Ordering::Release);
         });
@@ -142,23 +131,11 @@ impl AppUpdateService {
             .ok_or(UpdateCode::AppVersionUnavailable)?;
         let saved = self.saved().await;
         let mut status = match saved.and_then(|view| view["components"][0].as_object().cloned()) {
-            Some(prior)
-                if super::channel::eligible(
-                    &json!({"version": prior.get("available_version")}),
-                    super::channel::previews(
-                        &self.data,
-                        request.channel.as_deref(),
-                        self.version.as_deref(),
-                    )
-                    .await,
-                ) =>
-            {
-                Value::Object(prior)
-            }
-            _ => {
+            Some(prior) => Value::Object(prior),
+            None => {
                 self.status(
                     request,
-                    &self.unchecked_artifact(request, version),
+                    &self.unchecked_artifact(version),
                     "unavailable",
                     Some(code),
                 )
@@ -173,10 +150,10 @@ impl AppUpdateService {
     }
 
     /// What is known of the installed version when the manifest is not.
-    pub(super) fn unchecked_artifact(&self, request: &UpdateRequest, version: &str) -> AppArtifact {
+    pub(super) fn unchecked_artifact(&self, version: &str) -> AppArtifact {
         AppArtifact {
             version: version.into(),
-            channel: request.channel.clone().unwrap_or_else(|| "stable".into()),
+            channel: "stable".into(),
             platform: butler_platform::launcher::release_platform(),
             url: None,
             sha256: None,
@@ -186,20 +163,6 @@ impl AppUpdateService {
             }),
         }
     }
-}
-
-fn channel_matches(view: &Value, previews: bool) -> bool {
-    let eligible = previews
-        || view["components"][0]["update_available"] != true
-        || view["components"][0]["available_version"]
-            .as_str()
-            .and_then(|version| semver::Version::parse(version).ok())
-            .is_some_and(|version| version.pre.is_empty());
-    eligible
-        && view
-            .get("receive_previews")
-            .and_then(Value::as_bool)
-            .is_none_or(|prior| prior == previews)
 }
 
 /// Failures that leave the status calm: no usable manifest, not a broken

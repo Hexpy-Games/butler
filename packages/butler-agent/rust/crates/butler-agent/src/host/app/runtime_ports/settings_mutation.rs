@@ -74,16 +74,15 @@ impl AppSettingsMutation {
         let environment_key = api_key.and_then(|_| environment_key(provider));
 
         let mut destinations = Vec::new();
-        let writes_config = patch.contains_key("update_previews")
-            || [
-                "proactive_level",
-                "proactive_research_enabled",
-                "proactive_research_browser",
-                "quiet_hours_start",
-                "quiet_hours_end",
-            ]
-            .iter()
-            .any(|k| patch.contains_key(*k))
+        let writes_config = [
+            "proactive_level",
+            "proactive_research_enabled",
+            "proactive_research_browser",
+            "quiet_hours_start",
+            "quiet_hours_end",
+        ]
+        .iter()
+        .any(|k| patch.contains_key(*k))
             || patch.contains_key("consolidation_time")
             || patch.contains_key("consolidation_model")
             || patch.contains_key("consolidation_reasoning_effort")
@@ -199,12 +198,6 @@ impl AppSettingsMutation {
                 .timestamp_millis();
             self.gate
                 .set_time(time.to_owned(), now)
-                .await
-                .map_err(GatewayApplicationError::internal_from)?;
-        }
-        if let Some(enabled) = patch.get("update_previews").and_then(Value::as_bool) {
-            self.configuration
-                .set_update_previews(enabled, root)
                 .await
                 .map_err(GatewayApplicationError::internal_from)?;
         }

@@ -25,14 +25,18 @@ const UPDATE_REQUEST_LIMIT: usize = 16 * 1024;
 struct CheckBody {
     component: Option<String>,
     components: Option<Vec<String>>,
-    channel: Option<String>,
+    /// Old clients send it.
+    #[serde(rename = "channel")]
+    _channel: Option<serde::de::IgnoredAny>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ApplyBody {
     component: String,
-    channel: Option<String>,
+    /// Old clients send it.
+    #[serde(rename = "channel")]
+    _channel: Option<serde::de::IgnoredAny>,
     dry_run: Option<bool>,
 }
 
@@ -56,7 +60,6 @@ pub(super) async fn route(
                 .check_app_update(UpdateRequest {
                     component: input.component,
                     components: input.components,
-                    channel: input.channel,
                     ..UpdateRequest::default()
                 })
                 .await?
@@ -68,7 +71,6 @@ pub(super) async fn route(
                 .application
                 .apply_app_update(UpdateRequest {
                     component: Some(input.component),
-                    channel: input.channel,
                     dry_run: input.dry_run.unwrap_or(false),
                     ..UpdateRequest::default()
                 })

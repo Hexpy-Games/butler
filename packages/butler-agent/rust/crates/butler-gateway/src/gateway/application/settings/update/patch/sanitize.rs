@@ -210,9 +210,6 @@ fn sanitize_preferences(input: &Map<String, Value>, output: &mut Map<String, Val
         }
     }
 
-    if let Some(value) = input.get("update_previews").and_then(Value::as_bool) {
-        output.insert("update_previews".into(), json!(value));
-    }
     if let Some(value) = input.get("server_url").and_then(Value::as_str) {
         let value = value.trim();
         if valid_server_url(value) {

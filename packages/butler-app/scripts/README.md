@@ -93,24 +93,11 @@ and prints `codesign`, `spctl`, `stapler validate` and `--check-notarization`
 results. The `deploy` environment must allow that ref first.
 
 The macOS App updater runs in the bundled Agent through `operations/update.rs`.
-With `update.previews: false`, the default `/releases/latest/download/app-update-manifest.json`
-excludes prereleases. With previews enabled, it lists GitHub releases, skips drafts,
-and selects the highest SemVer tag carrying `app-update-manifest.json`, then selects
-the matching App platform/package from that manifest. Status reads retain the six-hour
-saved-result cache; explicit refresh fetches the release list again. There is no ETag cache.
-`BUTLER_UPDATE_RELEASES_API` can point default discovery at a compatible release API
-(for isolated smoke fixtures); stable discovery uses its `/latest` endpoint. Explicit
-`BUTLER_APP_UPDATE_MANIFEST` URLs still bypass release discovery.
-
-Preview.6 and .7 cached the selected release URL for six hours even on refresh. An
-already running old App can keep offering the old tag until that cache expires.
-Quitting and reopening the App clears this process cache; no DATA/cache deletion or
-mandatory manual upgrade is needed. New previews must remain published, non-draft
-GitHub releases with the exact `app-update-manifest.json` asset name, full SemVer
-artifact versions, channel `preview`, platform `darwin-arm64`, and a SHA-256-pinned
-App ZIP. Existing release packaging/publication already emits this form, which old
-builds can discover on a cold check. Do not move preview publication to `/latest`
-or relabel it as stable to work around the old cache.
+Update checks read `/releases/latest/download/app-update-manifest.json` and offer
+only versions without a SemVer prerelease, then select the matching App
+platform/package from that manifest. Status reads retain the six-hour saved-result
+cache; explicit refresh fetches the manifest again. There is no ETag cache.
+`BUTLER_APP_UPDATE_MANIFEST` replaces the manifest URL.
 
 App activation remains manual (`user-installs-app-package`); SHA-256 verification
 and package signature checks still apply. `signing.notarized` is release metadata,

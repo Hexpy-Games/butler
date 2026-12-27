@@ -31,7 +31,6 @@ mod uninstall_cmd;
 struct Options {
     data: Option<PathBuf>,
     manifest: Option<String>,
-    channel: Option<String>,
     json: bool,
     quiet: bool,
     dry_run: bool,
@@ -250,7 +249,6 @@ async fn app_update(installation: ResolvedInstallation, options: Options) -> Exi
     let request = UpdateRequest {
         component: Some("app".into()),
         manifest: options.manifest,
-        channel: options.channel,
         dry_run: options.dry_run,
         ..UpdateRequest::default()
     };
@@ -337,7 +335,8 @@ fn parse(args: &[OsString]) -> Result<Options, crate::host::HostError> {
                 match value.as_ref() {
                     "--data" => options.data = Some(next.into()),
                     "--manifest" => options.manifest = Some(next),
-                    "--channel" => options.channel = Some(next),
+                    // Old scripts pass it.
+                    "--channel" => {}
                     "--from" => options.from = Some(next),
                     "--sha256" => options.sha256 = Some(next),
                     "--to" => options.to = Some(next),

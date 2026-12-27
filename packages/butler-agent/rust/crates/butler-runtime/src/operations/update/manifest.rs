@@ -26,7 +26,6 @@ pub(super) async fn load_artifact(
     client: &butler_log::http::Client,
     shutdown: &CancellationToken,
     source: &str,
-    channel: Option<&str>,
 ) -> Result<AppArtifact, UpdateError> {
     let body = read_manifest(client, shutdown, source).await?;
     let manifest: Value = serde_json::from_slice(&body)
@@ -35,7 +34,7 @@ pub(super) async fn load_artifact(
         .get("artifacts")
         .and_then(Value::as_array)
         .ok_or(UpdateCode::UpdateManifestArtifactsMissing)?;
-    let selected = select_app_artifact(array, channel == Some("preview"))?;
+    let selected = select_app_artifact(array)?;
     let platform = butler_platform::launcher::release_platform();
     validate_app_contract(selected)?;
     let version = required_version(selected)?;
@@ -84,7 +83,7 @@ pub(super) async fn load_artifact(
         channel: selected
             .get("channel")
             .and_then(Value::as_str)
-            .unwrap_or(channel.unwrap_or("stable"))
+            .unwrap_or("stable")
             .into(),
         platform: selected
             .get("platform")
@@ -234,14 +233,14 @@ fn validate_app_contract(selected: &Value) -> Result<(), UpdateError> {
     Ok(())
 }
 
-fn select_app_artifact(array: &[Value], previews: bool) -> Result<&Value, UpdateError> {
+fn select_app_artifact(array: &[Value]) -> Result<&Value, UpdateError> {
     let platform = butler_platform::launcher::release_platform();
     let app: Vec<&Value> = array
         .iter()
         .filter(|value| value.get("component").and_then(Value::as_str) == Some("app"))
         .collect();
     let eligible =
-        |value: &&Value| super::channel::eligible(value, previews) && package_rank(value).is_some();
+        |value: &&Value| super::version::eligible(value) && package_rank(value).is_some();
     let selected =
         preferred(app.iter().copied().filter(eligible).filter(|value| {
             value.get("platform").and_then(Value::as_str) == Some(platform.as_str())
@@ -264,7 +263,7 @@ fn preferred<'a>(items: impl Iterator<Item = &'a Value>) -> Option<&'a Value> {
     let mut items: Vec<&Value> = items.collect();
     // `newest` keeps the last of equally new items: put the preferred package last.
     items.sort_by_key(|item| std::cmp::Reverse(package_rank(item)));
-    super::channel::newest(items.into_iter())
+    super::version::newest(items.into_iter())
 }
 
 /// Position in this App's package preference; `None` when it cannot activate it.
