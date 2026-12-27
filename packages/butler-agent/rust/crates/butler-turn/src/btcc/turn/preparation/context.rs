@@ -70,7 +70,9 @@ pub(super) async fn snapshot(
         execution_policy(binding, subsession, controls)?,
     );
     insert_request_refs(&mut context, binding, request);
-    insert_rule_snapshot(&mut context, assembly);
+    if let Some(snapshot) = rule_snapshot(assembly) {
+        context.insert("rememberedRuleSnapshot".into(), snapshot.clone());
+    }
     insert_result_ref(
         &mut context,
         controls,
@@ -97,16 +99,16 @@ pub(super) async fn snapshot(
 
 /// Context document references by projection class.
 #[derive(Default)]
-struct ContextRefs {
-    profile: Vec<String>,
-    feedback: Vec<String>,
-    mandatory: Vec<String>,
-    optional: Vec<String>,
+pub(super) struct ContextRefs {
+    pub(super) profile: Vec<String>,
+    pub(super) feedback: Vec<String>,
+    pub(super) mandatory: Vec<String>,
+    pub(super) optional: Vec<String>,
 }
 
 /// Persists each assembled section as a context document in its user,
 /// session or project scope and groups the references by projection class.
-async fn persist_sections(
+pub(super) async fn persist_sections(
     repositories: &BtccRepositories,
     assembly: &ContextAssembly,
     binding: &StoredSessionBinding,
@@ -396,14 +398,11 @@ fn json_error(error: impl std::error::Error + Send + Sync + 'static) -> BtccErro
     BtccError::detected(BtccCode::BtccJsonError, error.to_string()).with_source(error)
 }
 
-fn insert_rule_snapshot(context: &mut Map<String, Value>, assembly: &ContextAssembly) {
-    if let Some(snapshot) = sections(assembly)
+pub(super) fn rule_snapshot(assembly: &ContextAssembly) -> Option<&Value> {
+    sections(assembly)
         .find(|section| section.id == "rules")
         .and_then(|section| section.source.as_ref())
         .and_then(|source| source.get("rememberedRuleSnapshot"))
-    {
-        context.insert("rememberedRuleSnapshot".into(), snapshot.clone());
-    }
 }
 
 fn insert_result_ref(

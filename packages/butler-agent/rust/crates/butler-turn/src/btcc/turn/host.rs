@@ -113,6 +113,11 @@ impl Coordinator {
         self.state.lock().session_tails.contains_key(session_id)
     }
 
+    /// The turns with a flight, including preparation and session-tail waits.
+    pub(crate) fn active_turns(&self) -> Vec<String> {
+        self.state.lock().active.keys().cloned().collect()
+    }
+
     pub(crate) fn interrupt_turn(&self, turn_id: &str) {
         self.facade.runtime.interrupt(turn_id);
     }

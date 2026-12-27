@@ -95,20 +95,30 @@ impl State {
     /// The continuation's instructions and stable cache prefix replace the
     /// freshly rendered ones so the resumed request matches the suspended one.
     pub(super) fn resumed(
-        restored: AuthorityLoopContinuation,
+        mut restored: AuthorityLoopContinuation,
         prepared: &mut PreparedPolicy,
     ) -> Self {
-        drop(std::mem::take(&mut prepared.prompt));
+        let prompt = std::mem::take(&mut prepared.prompt);
+        // A purge blanked the stored prompt: the one rendered now takes its place,
+        // with its own instructions, cache prefix and diagnostics.
+        let renewed = restored
+            .messages
+            .first_mut()
+            .filter(|first| first.content.is_empty())
+            .map(|first| first.content = prompt.into())
+            .is_some();
         if let Some(usage) = prepared.request.usage_attribution.as_mut() {
-            if let Some(diagnostics) = restored.extensions.get("promptDiagnostics") {
+            if !renewed && let Some(diagnostics) = restored.extensions.get("promptDiagnostics") {
                 usage.prompt_diagnostics = Some(diagnostics.clone());
             }
             if let Some(diagnostics) = usage.prompt_diagnostics.as_mut() {
                 diagnostics["trigger"] = "authority-resume".into();
             }
         }
-        prepared.instructions = restored.instructions;
-        prepared.request.stable_provider_cache_prefix = restored.stable_provider_cache_prefix;
+        if !renewed {
+            prepared.instructions = restored.instructions;
+            prepared.request.stable_provider_cache_prefix = restored.stable_provider_cache_prefix;
+        }
         let used_tools = restored
             .tool_results
             .iter()
