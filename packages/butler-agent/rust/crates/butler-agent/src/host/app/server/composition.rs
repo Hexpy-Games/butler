@@ -91,6 +91,7 @@ pub(super) async fn dependencies(
 fn conversation_purge(context: Context<'_>) -> Arc<crate::host::purge::ConversationPurge> {
     Arc::new(crate::host::purge::ConversationPurge {
         turns: context.runtime.turn_purge.clone(),
+        btcc: context.runtime.btcc.clone(),
         conversations: context.runtime.conversations.clone(),
         bindings: context.runtime.bindings.clone(),
         inbound: context.runtime.inbound_queue.clone(),

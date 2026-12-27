@@ -172,7 +172,7 @@ async fn erase_and_mark(app: &AppApplication, purged: Vec<(String, i64)>) -> Res
     Ok(())
 }
 
-/// Prompt copies made before the last purge go once no live turn uses one; the
+/// Prompt copies made before the last purge go once no running turn uses one; the
 /// purged receipts wait for that. False while any of them is left.
 async fn finish_copies(app: &AppApplication, cancel: &CancellationToken) -> bool {
     let result = tokio::select! {

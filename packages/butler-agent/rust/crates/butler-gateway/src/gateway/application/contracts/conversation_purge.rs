@@ -39,7 +39,7 @@ pub trait AppConversationPurge: Send + Sync + 'static {
     /// keys. Every store is tried; the first failure is returned. True while a
     /// running memory extraction still holds an input quoting the chat.
     fn purge(&self, keys: AppPurgeKeys) -> ApplicationFuture<bool>;
-    /// Removes the prompt copies made before `cut`. True while a live turn
+    /// Removes the prompt copies made before `cut`. True while a running turn
     /// still uses one.
     fn purge_working_copies(&self, cut: String) -> ApplicationFuture<bool>;
     /// Empties the write-ahead logs of those stores.

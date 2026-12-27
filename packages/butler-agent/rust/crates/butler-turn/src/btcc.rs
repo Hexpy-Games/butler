@@ -265,6 +265,11 @@ impl Btcc {
         self.inner.has_active_session_execution(session_id)
     }
 
+    /// The turns that run in this process, including preparation and delivery.
+    pub fn active_turns(&self) -> Vec<String> {
+        self.inner.active_turns()
+    }
+
     /// Whether the turn has a committed reply for App delivery.
     pub async fn reply_committed(&self, turn_id: &str) -> Result<bool, BtccError> {
         self.inner.reply_committed(turn_id).await

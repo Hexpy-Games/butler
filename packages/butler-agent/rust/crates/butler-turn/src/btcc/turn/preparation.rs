@@ -5,6 +5,7 @@ mod context;
 mod inherited_access;
 mod model;
 mod origin;
+mod refresh;
 mod request;
 mod subsession;
 
@@ -27,11 +28,13 @@ use crate::workspace::{SessionBindingStore, StoredSessionBinding};
 
 /// Assembles the context a turn is admitted with.
 pub trait AdmissionContextPort: Send + Sync {
-    /// The butler context of a request.
+    /// The butler context of a request; without `memory`, no section learned
+    /// from the user.
     fn build_butler<'a>(
         &'a self,
         request: &'a TurnRequest,
         binding: &'a StoredSessionBinding,
+        memory: bool,
     ) -> PortFuture<'a, ContextAssembly>;
     /// The steward context of a subsession request.
     fn build_steward<'a>(
@@ -177,6 +180,7 @@ impl DefaultTurnPreparation {
             request::assert_replay_identity(&turn, &request)?;
             let binding = request::replay_binding(&turn, &request)?;
             let command = self.inherited_resume_command(&request).await?;
+            self.refresh_copies(&turn, &request).await?;
             return self
                 .finish(request, binding, command, Admission::Replay)
                 .await;
@@ -188,20 +192,7 @@ impl DefaultTurnPreparation {
             ));
         }
         self.authorize_wake(&request).await?;
-        let binding = self
-            .binding_store
-            .get_by_session_id(&request.session_id)
-            .await
-            .map_err(BtccError::from)?
-            .ok_or_else(|| {
-                error(
-                    BtccCode::SessionBindingMissing,
-                    format!(
-                        "Missing stored BTCC session binding: {}",
-                        request.session_id
-                    ),
-                )
-            })?;
+        let binding = self.stored_binding(&request.session_id).await?;
         let binding = self.inherited_binding(binding).await?;
         request::assert_binding_role(&binding, &request)?;
         let subsession = subsession::read(&binding)?;
@@ -259,6 +250,19 @@ impl DefaultTurnPreparation {
         Ok(())
     }
 
+    async fn stored_binding(&self, session_id: &str) -> Result<StoredSessionBinding, BtccError> {
+        self.binding_store
+            .get_by_session_id(session_id)
+            .await
+            .map_err(BtccError::from)?
+            .ok_or_else(|| {
+                error(
+                    BtccCode::SessionBindingMissing,
+                    format!("Missing stored BTCC session binding: {session_id}"),
+                )
+            })
+    }
+
     /// The steward context of a subsession, or the butler context with its
     /// recent conversation; both must carry the EOL profile section.
     async fn assemble_context(
@@ -267,19 +271,33 @@ impl DefaultTurnPreparation {
         binding: &StoredSessionBinding,
         subsession: Option<&crate::btcc::subsessions::SubsessionMetadata>,
     ) -> Result<ContextAssembly, BtccError> {
-        if subsession.is_some() {
-            let assembly = self.context.build_steward(request, binding).await?;
-            subsession::validate_assembly(&assembly, BtccCode::SubsessionContextAssemblyInvalid)?;
-            return Ok(assembly);
-        }
-        let assembly = self.context.build_butler(request, binding).await?;
-        subsession::validate_assembly(&assembly, BtccCode::ButlerEolContextAssemblyInvalid)?;
-        if crate::btcc::turn_options(request).is_some_and(|options| !options.memory) {
+        let memory = crate::btcc::turn_options(request).is_none_or(|options| options.memory);
+        let assembly = self
+            .build_assembly(request, binding, subsession, memory)
+            .await?;
+        if subsession.is_some() || !memory {
             return Ok(assembly);
         }
         self.context
             .include_recent(request, binding, assembly)
             .await
+    }
+
+    async fn build_assembly(
+        &self,
+        request: &TurnRequest,
+        binding: &StoredSessionBinding,
+        subsession: Option<&crate::btcc::subsessions::SubsessionMetadata>,
+        memory: bool,
+    ) -> Result<ContextAssembly, BtccError> {
+        if subsession.is_some() {
+            let assembly = self.context.build_steward(request, binding).await?;
+            subsession::validate_assembly(&assembly, BtccCode::SubsessionContextAssemblyInvalid)?;
+            return Ok(assembly);
+        }
+        let assembly = self.context.build_butler(request, binding, memory).await?;
+        subsession::validate_assembly(&assembly, BtccCode::ButlerEolContextAssemblyInvalid)?;
+        Ok(assembly)
     }
 
     async fn finish(

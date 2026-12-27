@@ -10,7 +10,7 @@ use butler_gateway::gateway::{
 };
 use butler_memory::cognition::{RememberedRuleOwner, UnfinishedDeletions, purge_conversations};
 use butler_memory::profile::ProfileService;
-use butler_turn::btcc::SqlitePurgeRepository;
+use butler_turn::btcc::{Btcc, SqlitePurgeRepository};
 use butler_turn::conversation::AgentConversationStore;
 use butler_turn::workspace::SessionBindingStore;
 use tokio_util::sync::CancellationToken;
@@ -22,6 +22,7 @@ use super::memory_jobs::daily::DailyCognitionJobs;
 #[derive(Clone)]
 pub(super) struct ConversationPurge {
     pub turns: Arc<SqlitePurgeRepository>,
+    pub btcc: Btcc,
     pub conversations: Arc<AgentConversationStore>,
     pub bindings: SessionBindingStore,
     pub inbound: Arc<InboundQueue>,
@@ -87,8 +88,12 @@ impl AppConversationPurge for ConversationPurge {
     fn purge_working_copies(&self, cut: String) -> ApplicationFuture<bool> {
         let this = self.clone();
         Box::pin(async move {
+            let active = {
+                let btcc = this.btcc.clone();
+                move || btcc.active_turns()
+            };
             this.turns
-                .purge_working_copies(cut)
+                .purge_working_copies(cut, active)
                 .await
                 .map_err(GatewayApplicationError::internal_from)
         })
