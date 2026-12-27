@@ -181,6 +181,11 @@ async fn store_build_checks_the_store_not_the_manifest() -> Result<(), HarnessEr
     let status = &offer.data()["components"][0];
     assert_eq!(status["available_version"], "1.0.1-preview.2");
     assert_eq!(status["update_available"], true);
+    // A preview offer saved before the switch to the Store does not count.
+    saved["components"][0]["updater_owner"] = json!("butler-app");
+    std::fs::write(&path, saved.to_string())?;
+    let stale = s.gw.get("/updates").await?;
+    assert_eq!(stale.data()["components"][0]["update_available"], false);
     assert_eq!(
         s.gw.post("/updates/apply", request).await?.error_code(),
         Some("update_store_unavailable")

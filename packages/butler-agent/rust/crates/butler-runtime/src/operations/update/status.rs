@@ -97,8 +97,9 @@ impl AppUpdateService {
             .await
             .filter(|view| view["components"][0]["component"] == "app")
             .filter(|view| {
-                let offered = &view["components"][0]["available_version"];
-                self.store_managed
+                let status = &view["components"][0];
+                let offered = &status["available_version"];
+                self.store_managed && status["updater_owner"] == "store"
                     || super::version::eligible(&json!({ "version": offered }))
                     || !offered
                         .as_str()
