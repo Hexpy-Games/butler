@@ -154,13 +154,29 @@ export async function verifySidebarLongPress(page: Page, planId: string) {
   await header.dispatchEvent("pointerup", { pointerType: "touch", isPrimary: true });
   await page.keyboard.press("Escape");
   await page.getByRole("menu").waitFor({ state: "hidden" });
-  const row = group.locator('[data-canon-epic]').filter({ has: page.getByRole("button", { name: /메뉴$/u }) }).first();
+  const row = group.locator('[data-canon-epic]').filter({ has: page.getByRole("button", { name: /메뉴$/u }) }).first().locator('[data-test-class~="canon-epic-row"]');
   await row.dispatchEvent("pointerdown", { pointerType: "touch", isPrimary: true });
   await page.getByRole("menu").waitFor();
   assert.equal(await page.getByRole("menuitem", { name: "계획 개요", exact: true }).count(), 0, "Child long press opens only its own menu");
   await row.dispatchEvent("pointerup", { pointerType: "touch", isPrimary: true });
   await page.keyboard.press("Escape");
   await page.getByRole("menu").waitFor({ state: "hidden" });
+}
+/** A right-click on a row nested in the project, or inside its open menu, never opens the project's menu. */
+export async function verifySidebarRightClick(page: Page, planId: string) {
+  const group = page.locator(`[data-canon-group="${planId}"]`);
+  const overview = page.getByRole("menuitem", { name: "계획 개요", exact: true });
+  await group.getByRole("button", { name: "프리뷰 14에 새 과제", exact: true }).click({ button: "right" });
+  await overview.waitFor();
+  await overview.hover();
+  await page.mouse.down({ button: "right" });
+  assert.equal(await page.getByRole("menuitem", { name: "프로젝트 대시보드", exact: true }).count(), 0, "The project menu stays closed");
+  await page.mouse.up({ button: "right" });
+  await page.keyboard.press("Escape");
+  await page.getByRole("menu").waitFor({ state: "hidden" });
+  const unlinked = group.locator("[data-canon-epic]").filter({ hasNot: page.getByRole("button", { name: /메뉴$/u }) }).first();
+  await unlinked.click({ button: "right" });
+  assert.equal(await page.getByRole("menu").count(), 0, "A row without a menu opens none");
 }
 export async function verifyEmptyEpicConversation(page: Page, server: NativeAppServerHandle, sessionId: string) {
   const view = await server.api<{ messages: unknown[] }>(`/session-view?session_id=${encodeURIComponent(sessionId)}`);

@@ -137,6 +137,8 @@ const COLUMNS: &[(&str, &str, &str)] = &[
     ),
     ("chats", "computer_id", "TEXT"),
     ("chats", "title_before_tool", "TEXT"),
+    // Archived together with its project, not by itself: un-archiving the project brings it back.
+    ("chats", "archived_by_project", "INTEGER NOT NULL DEFAULT 0"),
 ];
 
 pub(super) fn table_exists(connection: &Connection, table: &str) -> Result<bool, AppStorageError> {

@@ -17,13 +17,17 @@ export function useLongPressAction(onLongPress: () => void) {
 
   useEffect(() => cancel, [cancel]);
 
+  // A new press anywhere in the row, its menu included, means the long press left no click to swallow.
+  const onPointerDownCapture = useCallback(() => {
+    completedRef.current = false;
+  }, []);
+
   const onPointerDown = useCallback(
     (event: PointerEvent<HTMLDivElement>) => {
       if (!event.isPrimary || !["touch", "pen"].includes(event.pointerType)) {
         return;
       }
       cancel();
-      completedRef.current = false;
       originRef.current = { x: event.clientX, y: event.clientY };
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null;
@@ -49,7 +53,8 @@ export function useLongPressAction(onLongPress: () => void) {
   );
 
   const onClickCapture = useCallback((event: MouseEvent<HTMLDivElement>) => {
-    if (!completedRef.current) return;
+    // A choice in the row's portaled menu is not the click that ends the long press.
+    if (!completedRef.current || !event.currentTarget.contains(event.target as Node)) return;
     completedRef.current = false;
     event.preventDefault();
     event.stopPropagation();
@@ -59,6 +64,7 @@ export function useLongPressAction(onLongPress: () => void) {
     onClickCapture,
     onPointerCancel: cancel,
     onPointerDown,
+    onPointerDownCapture,
     onPointerMove,
     onPointerUp: cancel,
   };
