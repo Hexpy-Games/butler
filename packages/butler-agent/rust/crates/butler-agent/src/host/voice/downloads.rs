@@ -177,7 +177,7 @@ impl super::Voice {
         &self,
         root: &Path,
         model_ref: &str,
-    ) -> Result<(), &'static str> {
+    ) -> Result<bool, &'static str> {
         let index = index(model_ref)?;
         let slot = &self.slots[index];
         let mut job = slot.job.lock().await;
@@ -187,23 +187,25 @@ impl super::Voice {
         }
         *job = None;
         let root = root.to_owned();
-        tokio::task::spawn_blocking(move || {
+        let complete = tokio::task::spawn_blocking(move || {
             let (assets, _) = manifest();
             let files = Files::new(&root, &assets[index]);
             files.check(&root)?;
-            for path in [files.model, files.part] {
-                match fs::remove_file(path) {
-                    Ok(()) => {}
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                    Err(_) => return Err(FAILED),
-                }
+            match fs::remove_file(files.part) {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(_) => return Err(FAILED),
             }
-            Ok(())
+            match fs::remove_file(files.model) {
+                Ok(()) => Ok(true),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+                Err(_) => Err(FAILED),
+            }
         })
         .await
         .map_err(|_| FAILED)??;
         *slot.progress.lock() = None;
-        Ok(())
+        Ok(complete)
     }
 
     pub(in crate::host) async fn status(

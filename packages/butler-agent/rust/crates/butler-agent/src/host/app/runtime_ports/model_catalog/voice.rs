@@ -55,13 +55,16 @@ impl AppModelCatalog {
                 .await
                 .map_err(voice_error)?,
             AppVoiceCommand::StartDownload(model) => {
-                self.voice.start(&root, &model).await.map_err(voice_error)?
+                self.voice.start(&root, &model).await.map_err(voice_error)?;
             }
-            AppVoiceCommand::DeleteDownload(model) => self
-                .voice
-                .delete(&root, &model)
-                .await
-                .map_err(voice_error)?,
+            AppVoiceCommand::DeleteDownload(model) => {
+                if self.voice.delete(&root, &model).await.map_err(voice_error)? {
+                    self.configuration
+                        .clear_voice_selection(&model)
+                        .await
+                        .map_err(voice_error)?;
+                }
+            }
             AppVoiceCommand::Transcribe(audio) => {
                 let text = self
                     .voice

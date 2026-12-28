@@ -32,6 +32,10 @@ struct Settings {
     custom: Vec<CustomVoiceModel>,
 }
 
+fn default_local_model() -> &'static LocalVoiceModel {
+    &LOCAL_MODELS[usize::from(!butler_platform::gpu_transcription())]
+}
+
 fn provider(model_ref: &str) -> Option<(&str, &str)> {
     let (id, model) = model_ref.split_once('/')?;
     PROVIDERS
@@ -109,10 +113,9 @@ impl Settings {
         if let Some(selected) = selected {
             return (selected, false);
         }
-        let index = usize::from(!butler_platform::gpu_transcription());
         (
             Selection {
-                model_ref: LOCAL_MODELS[index].model_ref.into(),
+                model_ref: default_local_model().model_ref.into(),
                 credential_id: None,
             },
             true,
@@ -164,7 +167,8 @@ impl ModelConfiguration {
                 json!({
                     "model_ref":model.model_ref,"display_name":model.display_name,
                     "provider_id":"local-voice","provider_label":"Local","bytes":model.bytes,
-                    "credentials":[],"state":"missing","bytes_done":0
+                    "credentials":[],"state":"missing","bytes_done":0,
+                    "recommended":model.model_ref == default_local_model().model_ref
                 })
             })
             .collect::<Vec<_>>();
@@ -177,7 +181,8 @@ impl ModelConfiguration {
                     "masked_value":"","auth_type":"chatgpt_oauth","selectable":false,"reason":"chatgpt_sign_in"}));
             }
             models.push(json!({"model_ref":reference,"display_name":name,"provider_id":id,
-                "provider_label":label,"bytes":null,"credentials":keys,"state":null,"bytes_done":0}));
+                "provider_label":label,"bytes":null,"credentials":keys,"state":null,"bytes_done":0,
+                "recommended":false}));
         }
         let mut registered = settings
             .registered
@@ -190,7 +195,7 @@ impl ModelConfiguration {
                 json!({"model_ref":reference,"display_name":model.display_name,
                 "provider_id":"custom-voice","provider_label":"Custom","bytes":null,
                 "credentials":settings.credentials("custom-voice", model.credential_id.as_deref()),
-                "state":null,"bytes_done":0}),
+                "state":null,"bytes_done":0,"recommended":false}),
             );
             registered.push(reference);
         }
@@ -258,6 +263,16 @@ impl ModelConfiguration {
             models.retain(|model| model.model_ref != registration.model_ref);
             models.push(registration);
             user.insert("voiceModels".into(), json!(models));
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn clear_voice_selection(&self, model_ref: &str) -> Result<(), &'static str> {
+        let guard = self.configuration_writes.acquire_owned().await;
+        let model_ref = model_ref.to_owned();
+        self.write_voice(guard, move |user| {
+            clear_selection(user, &model_ref);
             Ok(())
         })
         .await

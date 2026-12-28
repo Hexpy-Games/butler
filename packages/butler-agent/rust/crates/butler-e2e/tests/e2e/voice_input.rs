@@ -254,7 +254,10 @@ async fn voice_local_download_and_silence() -> Result<(), HarnessError> {
     assert_eq!(gw.post(&path, json!({})).await?.status, 200);
     download_state(gw, reference, "ready").await?;
     assert!(stub.state.ranges.load(SeqCst) > 0);
-    assert_eq!(gw.delete(&path).await?.status, 200);
+    select(gw, json!({"model_ref":reference})).await?;
+    let deleted = gw.delete(&path).await?;
+    assert_eq!(deleted.status, 200);
+    assert_eq!(deleted.data()["is_default"], true);
     download_state(gw, reference, "missing").await?;
 
     register(gw, OPENAI).await?;
@@ -380,7 +383,7 @@ async fn voice_custom_key_is_scoped_and_deleted() -> Result<(), HarnessError> {
         let path = format!("{SETTINGS}/registered/{}", reference.replace('/', "%2F"));
         let removed = gw.delete(&path).await?;
         assert_eq!(removed.status, 200);
-        assert!(removed.data()["registered"].as_array().unwrap().is_empty());
+        assert_eq!(removed.data()["registered"], json!([]));
         assert!(
             !removed.data()["models"]
                 .as_array()

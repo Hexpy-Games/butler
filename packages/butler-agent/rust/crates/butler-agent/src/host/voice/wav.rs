@@ -41,10 +41,11 @@ pub(super) fn speech(pcm: &[u8]) -> bool {
     // A -50 dBFS RMS corresponds to a mean square of 32768² × 10⁻⁵.
     const THRESHOLD: f64 = 32768.0 * 32768.0 * 0.00001;
     pcm.chunks(3200).any(|window| {
-        let energy: i64 = window
-            .chunks_exact(2)
+        let (samples, _) = window.as_chunks::<2>();
+        let energy: i64 = samples
+            .iter()
             .map(|sample| {
-                let value = i64::from(i16::from_le_bytes([sample[0], sample[1]]));
+                let value = i64::from(i16::from_le_bytes(*sample));
                 value * value
             })
             .sum();
