@@ -240,12 +240,13 @@ fn update_project(
     let project = read_project(&tx, project_id)?;
     let event = append_project_event(&tx, "project.updated", &project, clock)?;
     tx.commit().map_err(AppStorageError::sqlite)?;
-    events::publish(subscribers, &event);
     let mut session_ids = Vec::with_capacity(restored.len());
     for (id, session_event) in restored {
         events::publish(subscribers, &session_event);
         session_ids.push(id);
     }
+    // Append order: live clients drop an event older than the last one they saw.
+    events::publish(subscribers, &event);
     Ok((
         AppProjectActionResult {
             project,
