@@ -59,6 +59,9 @@ async function run(executable: string) {
       await electronMain(inspector, `${electronModule}.systemPreferences.getMediaAccessStatus = () => "granted"`);
     }
 
+    const firstRow = `[data-tree-item="s:${first.session.id}"] [data-test-class~="tree-row"]`;
+    await page.waitForFunction(selector => Boolean(document.querySelector(selector)), firstRow);
+    await page.clickSelector(firstRow);
     await openComposer(page);
     await page.waitForFunction(label => Boolean(document.querySelector(`button[aria-label="${label}"]:not(:disabled)`)?.getBoundingClientRect().width), voice.input);
     await page.clickRole("button", voice.input);
