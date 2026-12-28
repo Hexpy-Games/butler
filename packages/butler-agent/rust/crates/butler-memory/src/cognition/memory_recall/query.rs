@@ -31,8 +31,6 @@ pub(super) struct PageRead<'a> {
     pub input: &'a RecallRequest,
     pub cursors: &'a CursorStore,
     pub deadline_at: i64,
-    /// Model initialization is prework, not time spent searching text or graphs.
-    pub initialization_ms: i64,
 }
 
 /// The pinned sources of one read.
@@ -165,8 +163,10 @@ fn pinned(
     close_sources(graph, canonical, result)
 }
 
-/// Preserve the candidate/graph work windows after model initialization,
-/// while capping every stage at the original overall recall deadline.
+/// A stage may run until the reserve of the stages after it: 750 ms each for
+/// graph expansion and source hydration. A recall that reaches a stage with
+/// less than that left gives the stage half of what is left, so time lost
+/// before or inside a stage never leaves it without a window.
 fn select(
     read: &PageRead<'_>,
     sources: &Sources<'_>,
@@ -175,17 +175,10 @@ fn select(
     clocks: Clocks<'_>,
 ) -> CognitionResult<Selection> {
     let graph_started = Instant::now();
-    // Shift candidate work past initialization, reserving at least 750 ms
-    // each for graph expansion and source hydration. Neither stage may
-    // consume the next stage's reserve after a capped readiness wait.
-    let shifted = read.deadline_at.saturating_add(read.initialization_ms);
     let now = (clocks.now_millis)();
-    let candidate_deadline = (shifted - 3_500)
-        .max(now.saturating_add(500))
-        .min(read.deadline_at - 1_500);
-    let graph_deadline = (shifted - 2_000)
-        .max(candidate_deadline.saturating_add(750))
-        .min(read.deadline_at - 750);
+    let candidate_deadline = (read.deadline_at - 1_500).max(now + (read.deadline_at - now) / 2);
+    let graph_deadline = (read.deadline_at - 750)
+        .max(candidate_deadline + (read.deadline_at - candidate_deadline) / 2);
     // Fixture builds can stall here, as a stalled disk does once the windows are set.
     #[cfg(feature = "e2e-fixtures")]
     let _ = butler_platform::secure_fs::hold_point("memory_recall_candidates", || false);
