@@ -48,6 +48,11 @@ function DropdownMenuTrigger({
   );
 }
 
+/** Radix selects the item a press is released on. The right-click (Ctrl-click on macOS) that opened a menu is not that press. */
+function ignoreSecondaryRelease(event: React.PointerEvent) {
+  if (event.button !== 0 || event.ctrlKey) event.preventDefault();
+}
+
 function DropdownMenuContent({
   className,
   ref,
@@ -74,6 +79,7 @@ function DropdownMenuContent({
         <DropdownMenuPrimitive.Content
           ref={sheetRef}
           data-slot="dropdown-menu-content"
+          onPointerUpCapture={ignoreSecondaryRelease}
           {...props}
           {...sheetContentProps(cn(theme && adaptiveShellThemeClasses(theme), className), onKeyDown)}
         >
@@ -95,6 +101,7 @@ function DropdownMenuContent({
         collisionPadding={floatingContentCollisionPadding()}
         className={cn(tintedGlassSurfaceClassName, styles.content, theme && adaptiveShellThemeClasses(theme), className)}
         onKeyDown={onKeyDown}
+        onPointerUpCapture={ignoreSecondaryRelease}
         {...props}
       >
         {children}
