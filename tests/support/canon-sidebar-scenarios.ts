@@ -174,6 +174,13 @@ export async function verifySidebarRightClick(page: Page, planId: string) {
   await page.mouse.up({ button: "right" });
   await page.keyboard.press("Escape");
   await page.getByRole("menu").waitFor({ state: "hidden" });
+  await group.locator('[data-test-class="canon-sidebar-group"]').hover();
+  await page.mouse.down({ button: "right" });
+  await overview.hover();
+  await page.mouse.up({ button: "right" });
+  assert.equal(await page.getByRole("menu").getAttribute("data-state"), "open", "The release of a right-click selects nothing");
+  await page.keyboard.press("Escape");
+  await page.getByRole("menu").waitFor({ state: "hidden" });
   const unlinked = group.locator("[data-canon-epic]").filter({ hasNot: page.getByRole("button", { name: /메뉴$/u }) }).first();
   await unlinked.click({ button: "right" });
   assert.equal(await page.getByRole("menu").count(), 0, "A row without a menu opens none");
