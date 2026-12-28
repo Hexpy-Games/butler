@@ -186,6 +186,9 @@ fn select(
     let graph_deadline = (shifted - 2_000)
         .max(candidate_deadline.saturating_add(750))
         .min(read.deadline_at - 750);
+    // Fixture builds can stall here, as a stalled disk does once the windows are set.
+    #[cfg(feature = "e2e-fixtures")]
+    let _ = butler_platform::secure_fs::hold_point("memory_recall_candidates", || false);
     let memory_root = read.environment.memory_root(read.data_root);
     let selected = selection::run(selection::RecallSelectionInput {
         graph: sources.graph,
