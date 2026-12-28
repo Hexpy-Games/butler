@@ -115,3 +115,7 @@ pub mod background_process;
 
 pub mod plugin_files;
 pub mod plugin_git;
+
+pub const fn gpu_transcription() -> bool {
+    cfg!(all(target_os = "macos", target_arch = "aarch64"))
+}

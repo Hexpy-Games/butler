@@ -26,6 +26,12 @@ pub(super) async fn dependencies(
     let session_workspaces = Arc::new(AppSessionWorkspaces::for_runtime(runtime));
     let (monitoring, context_read) = usage_ports(runtime, data_root).await?;
     let readiness = AppReadiness::new(owners.receipt.clone(), listener_ready);
+    let model_catalog = Arc::new(AppModelCatalog::new(
+        runtime.models.configuration.clone(),
+        settings.clone(),
+        installation.clone(),
+        data_root.to_path_buf(),
+    ));
     Ok(AppApplicationDependencies {
         plugins: Some(Arc::new(crate::host::plugins::Admin(
             runtime.plugins.clone(),
@@ -51,12 +57,8 @@ pub(super) async fn dependencies(
         settings_facts: settings.clone(),
         settings_mutations: settings_mutations(&context),
         runtime_info: Arc::new(AppRuntimeInfo::open(installation)),
-        model_catalog: Arc::new(AppModelCatalog::new(
-            runtime.models.configuration.clone(),
-            settings.clone(),
-            installation.clone(),
-            data_root.to_path_buf(),
-        )),
+        model_catalog: model_catalog.clone(),
+        voice: model_catalog,
         memory_management: Arc::new(AppMemoryManagement::for_runtime(
             runtime,
             identity_clock.clone(),

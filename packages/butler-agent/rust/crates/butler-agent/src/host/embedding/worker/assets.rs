@@ -11,7 +11,7 @@ use butler_log::http::Client;
 
 mod background;
 mod choice;
-mod download;
+pub(in crate::host) mod download;
 mod lifecycle;
 pub(crate) use lifecycle::{Acquisition, ModelOwners};
 use sha2::{Digest, Sha256};
@@ -25,10 +25,10 @@ const STAGING: &str = ".native-embedding-acquire";
 // Xenova/bge-m3 at REVISION, https://huggingface.co/Xenova/bge-m3/tree/REVISION.
 // SHA-256 values are of file bytes, including the small Git blobs whose Hub ETags are SHA-1.
 #[derive(serde::Deserialize)]
-struct Asset {
-    relative: String,
-    bytes: u64,
-    sha256: String,
+pub(in crate::host) struct Asset {
+    pub relative: String,
+    pub bytes: u64,
+    pub sha256: String,
 }
 
 fn pinned_assets() -> Vec<Asset> {
@@ -266,12 +266,12 @@ fn publish_staged(
     Ok(())
 }
 
-fn part_path(staging: &Path, asset: &Asset) -> PathBuf {
+pub(in crate::host) fn part_path(staging: &Path, asset: &Asset) -> PathBuf {
     let name = asset.relative.replace('/', "_");
     staging.join(format!("{name}.part"))
 }
 
-fn reject_symlink(path: &Path) -> Result<(), &'static str> {
+pub(in crate::host) fn reject_symlink(path: &Path) -> Result<(), &'static str> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_symlink() => Err("embed_asset_path_unsafe"),
         Ok(_) => Ok(()),
@@ -280,7 +280,7 @@ fn reject_symlink(path: &Path) -> Result<(), &'static str> {
     }
 }
 
-fn matches_asset(path: &Path, asset: &Asset) -> Result<bool, &'static str> {
+pub(in crate::host) fn matches_asset(path: &Path, asset: &Asset) -> Result<bool, &'static str> {
     let metadata = fs::metadata(path).map_err(|_| "embed_asset_unavailable")?;
     if !metadata.is_file() || metadata.len() != asset.bytes {
         return Ok(false);

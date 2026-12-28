@@ -22,6 +22,7 @@ mod library_previews;
 mod pending_asks;
 mod publishing;
 mod start;
+mod voice;
 pub use in_process::{InProcessError, InProcessGateway};
 pub(super) use start::{Listeners, prepare, serve};
 mod access_log;

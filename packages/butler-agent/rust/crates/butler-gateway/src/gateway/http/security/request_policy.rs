@@ -225,6 +225,20 @@ pub(in crate::gateway::http) fn require_json_body(
     path: &str,
     headers: &HeaderMap,
 ) -> Result<(), HttpError> {
+    if *method == Method::POST && path == "/voice/transcriptions" {
+        return if headers
+            .get(header::CONTENT_TYPE)
+            .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"audio/wav"))
+        {
+            Ok(())
+        } else {
+            Err(HttpError::public(
+                415,
+                "voice_audio_invalid",
+                "Expected audio/wav.",
+            ))
+        };
+    }
     let sends_body = matches!(
         *method,
         Method::POST | Method::PUT | Method::PATCH | Method::DELETE

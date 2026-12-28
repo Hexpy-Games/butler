@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// Account credentials have a stable identity distinct from saved API keys.
-const CHATGPT_IMAGE_CREDENTIAL: &str = "chatgpt_oauth";
+pub(super) const CHATGPT_IMAGE_CREDENTIAL: &str = "chatgpt_oauth";
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -72,21 +72,19 @@ pub(super) fn registered_image_models(
     Ok(entries)
 }
 
-fn validate_credential(
-    read: &super::ModelConfigurationRead,
+pub(super) fn validate_credential<'a>(
+    credentials: impl IntoIterator<Item = (&'a str, &'a str, ProviderAuthMethod)>,
     provider: &str,
     id: Option<&str>,
 ) -> Result<(), ImageModelError> {
     if id == Some(CHATGPT_IMAGE_CREDENTIAL) {
         return Err(invalid("image_model_requires_api_key"));
     }
-    let view = read.catalog.view();
-    let key = view
-        .provider_credentials
-        .iter()
-        .find(|key| Some(key.id.as_str()) == id && key.provider_id == provider)
+    let (_, _, auth_type) = credentials
+        .into_iter()
+        .find(|(key, owner, _)| Some(*key) == id && *owner == provider)
         .ok_or_else(|| invalid("image_model_credential_invalid"))?;
-    if key.auth_type != ProviderAuthMethod::ApiKey {
+    if auth_type != ProviderAuthMethod::ApiKey {
         return Err(invalid("image_model_requires_api_key"));
     }
     Ok(())
@@ -180,7 +178,11 @@ impl ModelConfiguration {
                     return Err(invalid("image_model_unknown"));
                 }
                 validate_credential(
-                    &read,
+                    read.catalog
+                        .view()
+                        .provider_credentials
+                        .iter()
+                        .map(|key| (key.id.as_str(), key.provider_id.as_str(), key.auth_type)),
                     &model.provider_id,
                     selection.credential_id.as_deref(),
                 )?;
@@ -225,7 +227,11 @@ impl ModelConfiguration {
             .find(|m| m.model_ref == registration.model_ref)
             .ok_or_else(|| invalid("image_model_unknown"))?;
         validate_credential(
-            &read,
+            read.catalog
+                .view()
+                .provider_credentials
+                .iter()
+                .map(|key| (key.id.as_str(), key.provider_id.as_str(), key.auth_type)),
             &model.provider_id,
             registration.credential_id.as_deref(),
         )?;

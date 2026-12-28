@@ -129,7 +129,9 @@ pub use briefing_snapshot::{read_new_chat_briefing_projects, read_new_chat_brief
 pub use contracts::*;
 use events::{EventSubscribers, latest_event_cursor};
 use keyed_locks::KeyedLocks;
-pub use model_catalog::{AppModelCatalogCommand, AppModelCatalogPort};
+pub use model_catalog::{
+    AppModelCatalogCommand, AppModelCatalogPort, AppVoiceCommand, AppVoicePort,
+};
 pub use monitoring::{
     AppBoundWorkStatusFact, AppMonitorPage, AppMonitoringPort, AppUsageMonitorQuery,
     AppUsageMonitorView, AppWorkOperationalNoticeFact, AppWorkStatusConversationFact,

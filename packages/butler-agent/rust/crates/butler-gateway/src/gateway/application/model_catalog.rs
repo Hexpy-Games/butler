@@ -21,6 +21,21 @@ pub enum AppModelCatalogCommand {
     DeleteLocal(String),
 }
 
+pub enum AppVoiceCommand {
+    Read,
+    Select(Value),
+    Register(Value),
+    Unregister(String),
+    AddCustom(Value),
+    StartDownload(String),
+    DeleteDownload(String),
+    Transcribe(Vec<u8>),
+}
+
+pub trait AppVoicePort: Send + Sync + 'static {
+    fn voice(&self, command: AppVoiceCommand) -> ApplicationFuture<Value>;
+}
+
 pub trait AppModelCatalogPort: Send + Sync + 'static {
     fn execute(
         &self,

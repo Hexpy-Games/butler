@@ -19,7 +19,15 @@ fn local_source(source: &str) -> bool {
 }
 
 pub(in crate::host) fn embedding_manifest(pinned: &[&str]) -> Option<Manifest> {
-    let raw = std::env::var("BUTLER_E2E_EMBED_MANIFEST").ok()?;
+    local_manifest("BUTLER_E2E_EMBED_MANIFEST", pinned)
+}
+
+pub(in crate::host) fn voice_manifest(pinned: &[&str]) -> Option<Manifest> {
+    local_manifest("BUTLER_E2E_VOICE_MANIFEST", pinned)
+}
+
+fn local_manifest(variable: &str, pinned: &[&str]) -> Option<Manifest> {
+    let raw = std::env::var(variable).ok()?;
     let value = serde_json::from_str::<Manifest>(&raw).ok()?;
     (value.assets.len() == pinned.len()
         && value.assets.iter().zip(pinned).all(|(asset, relative)| {
