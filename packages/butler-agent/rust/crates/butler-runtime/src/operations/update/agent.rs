@@ -25,7 +25,6 @@ pub const KEEP_VERSIONS: usize = 3;
 #[derive(Clone, Default)]
 pub struct AgentUpdateRequest {
     pub manifest: Option<String>,
-    pub channel: Option<String>,
     pub dry_run: bool,
     /// Executables in use (the running service's): their versions are never
     /// pruned.
@@ -264,26 +263,8 @@ impl AgentArchiveUpdateService {
             .as_deref()
             .filter(|version| !version.trim().is_empty())
             .ok_or(UpdateCode::AgentVersionUnavailable)?;
-        let previews = super::channel::previews(
-            &self.data,
-            request.channel.as_deref(),
-            self.current_version.as_deref(),
-        )
-        .await;
-        let source = super::channel::source(
-            &self.client,
-            &self.shutdown,
-            request.manifest.as_deref().unwrap_or(&self.manifest),
-            previews,
-        )
-        .await?;
-        let artifact = manifest::load_agent_artifact(
-            &self.client,
-            &self.shutdown,
-            &source,
-            Some(if previews { "preview" } else { "stable" }),
-        )
-        .await?;
+        let source = request.manifest.as_deref().unwrap_or(&self.manifest);
+        let artifact = manifest::load_agent_artifact(&self.client, &self.shutdown, source).await?;
         let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
         let prior_staged = self.prior_staged(&artifact).await;
         let url = artifact.url.clone();
@@ -325,7 +306,7 @@ impl AgentArchiveUpdateService {
                 "attempted_runtime_path": null,
                 "previous_runtime_path": null,
                 "rollback_reason": null,
-                "manifest_source": manifest::public_source(&source),
+                "manifest_source": manifest::public_source(source),
             }),
             url,
         ))

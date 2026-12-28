@@ -74,7 +74,6 @@ async fn run_service(context: &Context, options: &Options) -> Result<Value, CliE
     };
     let request = AgentUpdateRequest {
         manifest: options.manifest.clone(),
-        channel: options.channel.clone(),
         dry_run: options.dry_run,
         protected: context.protected_executables().await,
     };

@@ -23,11 +23,10 @@ const dir = mkdtempSync(join(tmpdir(), "butler-packaged-update-"));
 const data = join(dir, "data");
 const home = join(dir, "home");
 const from = process.env.BUTLER_UPDATE_SMOKE_FROM ?? "0.1.0-preview.90";
-const to = process.env.BUTLER_UPDATE_SMOKE_TO ?? "0.1.0-preview.91";
+const to = process.env.BUTLER_UPDATE_SMOKE_TO ?? "0.1.0";
 assert.match(from, /^\d+\.\d+\.\d+(-preview\.\d+)?$/u);
 assert.match(to, /^\d+\.\d+\.\d+(-preview\.\d+)?$/u);
-// A stable update is offered whatever the preview switch says.
-const stable = !to.includes("-");
+assert.ok(!to.includes("-"), "Apps are only offered stable releases");
 const candidate = new RegExp(`${to.replaceAll(".", "\\.")}(?![\\w.-])`, "u");
 const profile = process.env.BUTLER_UPDATE_SMOKE_PROFILE ?? "release";
 const agentBuilds = process.env.BUTLER_UPDATE_SMOKE_AGENT_BUILDS;
@@ -148,15 +147,13 @@ async function proof(page: ElectronPage, version: string, sessionId?: string) {
       info: await bridge.getAppInfo(),
       health: await bridge.health(),
       sessions: await bridge.listSessions(),
-      settings: await bridge.getSettings(),
       updates: await bridge.getUpdates(),
     };
   });
-  const facts: { info: { version: string }; updates: { components: Array<{ current_version: string; bundled_agent_version: string }> }; health: unknown; sessions: { sessions: Array<{ id: string; title: string }> }; settings: { update_previews: boolean } } = {
+  const facts: { info: { version: string }; updates: { components: Array<{ current_version: string; bundled_agent_version: string }> }; health: unknown; sessions: { sessions: Array<{ id: string; title: string }> } } = {
     info: bridgeData("getAppInfo", raw.info),
     health: bridgeData("health", raw.health),
     sessions: bridgeData("listSessions", raw.sessions),
-    settings: bridgeData("getSettings", raw.settings),
     updates: bridgeData("getUpdates", raw.updates),
   };
   assert.equal(facts.info.version, version);
@@ -167,7 +164,7 @@ async function proof(page: ElectronPage, version: string, sessionId?: string) {
   assert.equal(statSync(join(dir, "installed/Butler.app/Contents/Resources/bundled-agent/bin/butler-agent")).mode & 0o777, 0o555);
   if (sessionId) assert.ok(facts.sessions.sessions.some(s => s.id === sessionId && s.title === "Update keeps this chat"));
   assert.equal(readFileSync(join(data, "update-sentinel.txt"), "utf8"), "preserved");
-  console.log(`PROOF ${JSON.stringify({ version: facts.info.version, bundledAgent: facts.updates.components[0].current_version, health: facts.health, dataPreserved: true, sessionPreserved: Boolean(sessionId), previews: facts.settings.update_previews })}`);
+  console.log(`PROOF ${JSON.stringify({ version: facts.info.version, bundledAgent: facts.updates.components[0].current_version, health: facts.health, dataPreserved: true, sessionPreserved: Boolean(sessionId) })}`);
 }
 
 // Like a release, one version offers both packages; the older ZIP is listed first.
@@ -183,13 +180,13 @@ async function serveUpdate(packages: string[]) {
       return new Response(Bun.file(requested.path));
     }
     return Response.json({ artifacts: offered.map(item => ({
-      component: "app", product: "butler-app", platform: "darwin-arm64", version: to, channel: stable ? "stable" : "preview", bundled_agent_version: to,
+      component: "app", product: "butler-app", platform: "darwin-arm64", version: to, channel: "stable", bundled_agent_version: to,
       artifact_url: `http://127.0.0.1:${server!.port}/update.${item.format}`, sha256: item.sha256, package_format: item.format,
       staging_policy: "butler-data-updates", activation_policy: "user-installs-app-package", rollback_policy: "not-managed-by-butler",
     })) });
   } });
   writeFileSync(join(data, "butler.config.json"), JSON.stringify({
-    update: { previews: false }, // This smoke exercises an explicit OFF -> ON choice.
+    update: { previews: false }, // Published older Apps still read this: off keeps them on releases/latest.
     user: { language: "en" }, metrics: { enabled: false }, system: { defaultModel: "local/stub" },
     models: { local: [{ model_id: "stub", display_name: "Stub", server_url: `http://127.0.0.1:${server.port}`,
       context_window_tokens: 128000 }] },
@@ -263,14 +260,14 @@ async function smoke() {
   child = spawnElectron(join(installed, "Contents/MacOS/Butler"), [`--remote-debugging-port=${debugPort}`, ...smokeElectronArgs()], { env: {
     ...env, BUTLER_APP_SERVER_PORT: String(agentPort), BUTLER_APP_ELECTRON_USER_DATA_DIR: join(dir, "profile"),
     BUTLER_APP_UPDATE_MANIFEST: discovery ? "" : process.env.BUTLER_UPDATE_SMOKE_MANIFEST ?? `http://127.0.0.1:${updatePort}/manifest.json`,
-    ...(discovery ? { BUTLER_UPDATE_MANIFEST: "", BUTLER_UPDATE_RELEASES_API: "" } : {}),
+    ...(discovery ? { BUTLER_UPDATE_MANIFEST: "" } : {}),
     BUTLER_APP_ALLOW_PRECONFIRMED_E2E_QUIT: "1",
     BUTLER_E2E_TIER: "stub", BUTLER_E2E_EMBED_SOURCES: "http://127.0.0.1:9",
     ...(mode === "background-quit" ? { BUTLER_E2E_HOLD_MEMORY_BOOTSTRAP: "1" } : {}),
   }, onOutput: bytes => logs.push(String(bytes)) });
   child.on("exit", (code, signal) => logs.push(`App exited: code=${code}, signal=${signal}\n`));
   console.log(`LAUNCH ${from}: ${installed}`);
-  if (discovery) console.log(`DISCOVERY ${from}: fresh process, default published release API, no manifest override`);
+  if (discovery) console.log(`DISCOVERY ${from}: fresh process, default latest-release manifest, no manifest override`);
   let connected = await connect(debugPort); browser = connected.browser;
   const page = connected.page;
   const completedAt = new Date().toISOString();
@@ -304,25 +301,13 @@ async function smoke() {
   await clickNamed(page, "Settings");
   await clickNamed(page, "Updates");
   await page.waitForFunction(() => Boolean(document.querySelector("[data-test-id='update-component-app'] button")));
-  assert.equal(await page.expression(`document.querySelector("[data-setting-id='update-previews'] [role='switch']").getAttribute('aria-checked')`), "false");
+  // A published baseline may still have the preview switch; a build of this source does not.
+  if (!process.env.BUTLER_UPDATE_SMOKE_FROM_BUNDLE) assert.equal(await page.expression(`Boolean(document.querySelector("[data-setting-id='update-previews']"))`), false);
   const rowText = () => page.expression<string>(`document.querySelector('[data-test-id="update-component-app"]').innerText`);
-  if (stable) {
-    if (discovery) await checkPublishedFeed(page);
-    await waitForUpdateButton(page);
-    assert.match(await rowText(), candidate, "Stable update is offered with previews off");
-  } else {
-    await page.waitForFunction(() => document.querySelector("[data-test-id='update-component-app'] button")?.hasAttribute("disabled"));
-  }
-  console.log(`OFF: ${await rowText()} (${stable ? "stable offered" : "preview hidden"})`);
-  await page.waitForFunction(() => !document.querySelector("[data-setting-id='update-previews'] [role='switch']")?.hasAttribute("disabled"));
-  await page.expression(`document.querySelector("[data-setting-id='update-previews'] [role='switch']").click()`);
-  if (discovery) {
-    await page.waitForFunction(() => document.querySelector("[data-setting-id='update-previews'] [role='switch']")?.getAttribute("aria-checked") === "true" && !document.querySelector("[data-setting-id='update-previews'] [role='switch']")?.hasAttribute("disabled"));
-    await checkPublishedFeed(page);
-  }
+  if (discovery) await checkPublishedFeed(page);
   await waitForUpdateButton(page);
   assert.match(await rowText(), candidate, "Settings shows the exact candidate version");
-  console.log(`ON: ${await rowText()}`);
+  console.log(`OFFERED: ${await rowText()}`);
   if (mode === "now" || mode === "defer") await work.start(page, session.id);
   await page.expression(`document.querySelector("[data-test-id='update-component-app'] button").click()`);
   if (mode === "now" || mode === "defer") await work.choose(page);
@@ -404,8 +389,7 @@ async function logUpdateStatus() {
 
 async function logPublicFeedStatus() {
   const urls = [
-    "https://api.github.com/repos/Hexpy-Games/butler/releases?per_page=20&page=1",
-    "https://api.github.com/repos/Hexpy-Games/butler/releases?per_page=20&page=2",
+    "https://github.com/Hexpy-Games/butler/releases/latest/download/app-update-manifest.json",
     `https://github.com/Hexpy-Games/butler/releases/download/v${to}/app-update-manifest.json`,
   ];
   for (const url of urls) {
@@ -415,8 +399,6 @@ async function logPublicFeedStatus() {
     const body = await response.text();
     console.error(`PUBLIC FEED: ${JSON.stringify({
       url, status: response.status,
-      remaining: response.headers.get("x-ratelimit-remaining"),
-      reset: response.headers.get("x-ratelimit-reset"),
       bytes: body.length,
       body: response.ok ? undefined : body.slice(0, 1000),
     })}`);

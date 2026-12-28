@@ -65,7 +65,7 @@ jobs:
             if ($LASTEXITCODE) { throw 'Published legacy-data recovery smoke failed' }
           } finally { Remove-Item -Recurse -Force $profile }
       - name: Update the published baseline through the published manifest and nupkg
-        if: inputs.from-tag
+        if: inputs.from-tag && !contains(inputs.tag, '-')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

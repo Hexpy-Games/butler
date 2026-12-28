@@ -23,10 +23,6 @@ mod migration;
 mod native_worker_ownership;
 mod sandbox_installation;
 mod update_channels;
-mod update_discovery;
 mod update_progress;
 mod updates;
 mod wall_clock_budget;
-// Test-free files shared with other E2E binaries.
-#[path = "support/outbound_http_support.rs"]
-mod outbound_http_support;
