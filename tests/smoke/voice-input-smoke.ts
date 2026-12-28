@@ -85,7 +85,17 @@ async function run(executable: string) {
       display_name: "Smoke transcription", api_base_url: new URL("/v1", stub.url).href, model_id: "smoke-voice",
     }) });
     await gateway.api("/settings/voice", { method: "PUT", body: JSON.stringify({ model_ref: added.registered[0] }) });
+    await electronMain(inspector, `
+      globalThis.voiceRequestModels = [];
+      ${electronModule}.session.defaultSession.webRequest.onCompleted(({ method, url }) => {
+        const target = new URL(url);
+        if (method === "POST" && target.origin === ${JSON.stringify(new URL(gateway.url).origin)} && target.pathname === "/voice/transcriptions") {
+          globalThis.voiceRequestModels.push(target.searchParams.get("model"));
+        }
+      });
+    `);
     await verifyDrafts(page, first.session.id, second.session.id, transcript, audio, value => { fail = value; });
+    assert.equal(await electronMain(inspector, "globalThis.voiceRequestModels[0]"), added.registered[0]);
     assert.equal((await gateway.api<{ messages: unknown[] }>(`/session-view?session_id=${first.session.id}`)).messages.length, 0);
     assert.equal((await gateway.api<{ messages: unknown[] }>(`/session-view?session_id=${second.session.id}`)).messages.length, 0);
 

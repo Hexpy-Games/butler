@@ -217,10 +217,10 @@ export async function uploadImageMask(session: string, image: string, mask: Blob
     { method: "POST", body: mask, headers: { "content-type": "image/png" } }))).id;
 }
 
-export function transcribeVoice(bytes: Uint8Array, signal: AbortSignal): Promise<{ text: string }> {
+export function transcribeVoice(bytes: Uint8Array, modelRef: string, signal: AbortSignal): Promise<{ text: string }> {
   const bridge = window.butlerApp;
   if (!bridge) throw new Error("Butler desktop bridge is unavailable.");
-  return callBridge(bridge, "transcribeVoice", { bytes, onAbort: (abort: () => void) => {
+  return callBridge(bridge, "transcribeVoice", { bytes, modelRef, onAbort: (abort: () => void) => {
     if (signal.aborted) abort();
     const listener = () => abort();
     signal.addEventListener("abort", listener, { once: true });

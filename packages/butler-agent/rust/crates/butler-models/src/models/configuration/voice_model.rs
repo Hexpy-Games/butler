@@ -287,12 +287,18 @@ impl ModelConfiguration {
         .await
     }
 
-    pub async fn resolve_voice_model(&self) -> Result<VoiceSelection, &'static str> {
+    pub async fn resolve_voice_model(
+        &self,
+        model_ref: &str,
+    ) -> Result<VoiceSelection, &'static str> {
         let settings = self.read_voice().await?;
         if settings.off() {
             return Ok(VoiceSelection::Off);
         }
         let (selected, _) = settings.selected();
+        if selected.model_ref != model_ref {
+            return Err("voice_model_changed");
+        }
         if let Some(model) = LOCAL_MODELS
             .iter()
             .find(|model| model.model_ref == selected.model_ref)

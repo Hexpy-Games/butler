@@ -17,7 +17,9 @@ impl AppModelCatalog {
         command: AppVoiceCommand,
     ) -> Result<Value, GatewayApplicationError> {
         match command {
-            AppVoiceCommand::Read | AppVoiceCommand::Transcribe(_) => self.run_voice(command).await,
+            AppVoiceCommand::Read | AppVoiceCommand::Transcribe { .. } => {
+                self.run_voice(command).await
+            }
             command => {
                 let owner = self.clone_for_future();
                 tokio::spawn(async move { owner.run_voice(command).await })
@@ -70,10 +72,10 @@ impl AppModelCatalog {
                         .map_err(voice_error)?;
                 }
             }
-            AppVoiceCommand::Transcribe(audio) => {
+            AppVoiceCommand::Transcribe { model_ref, audio } => {
                 let text = self
                     .voice
-                    .transcribe(root, &self.configuration, &audio)
+                    .transcribe(root, &self.configuration, &model_ref, &audio)
                     .await
                     .map_err(voice_error)?;
                 return Ok(json!({"text":text}));
@@ -97,6 +99,7 @@ fn voice_error(code: &'static str) -> GatewayApplicationError {
         "voice_audio_invalid" => (400, "Invalid WAV."),
         "voice_model_missing" => (404, "Voice model unavailable."),
         "voice_off" => (409, "Voice input is off."),
+        "voice_model_changed" => (409, "Voice model changed."),
         "voice_key_rejected" => (400, "Voice key rejected."),
         "voice_provider_failed" => (502, "Voice provider failed."),
         "voice_busy" => (409, "Voice transcription is busy."),

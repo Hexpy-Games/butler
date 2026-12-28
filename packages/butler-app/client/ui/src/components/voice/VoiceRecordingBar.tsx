@@ -23,6 +23,7 @@ export function VoiceRecordingBar({ sessionId }: { sessionId: string }) {
   if (!job) return null;
   const copy = appCopy.conversation.voice;
   const model = settings?.models.find(item => item.model_ref === settings.selected);
+  const recipient = model?.state === null ? ` · ${copy.sentTo(voiceModelName(model))}` : null;
   const seconds = Math.max(0, Math.floor((now - job.startedAt) / 1000));
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   const failure = job.errorCode === "voice_key_rejected" ? copy.keyRejected : copy.failed;
@@ -32,11 +33,11 @@ export function VoiceRecordingBar({ sessionId }: { sessionId: string }) {
       {phase === "recording" ? <Stack align="row" cross="center" gap="sm" grow minWidth="0">
         <VoiceLevel levels={job.levels} />
         <Typo.Caption tone="secondary"><span aria-hidden="true">{time}</span>
-          {model?.state === null ? ` · ${copy.sentTo(voiceModelName(model))}` : null}
+          {recipient}
         </Typo.Caption>
       </Stack> : <ComposerCardToolbarSpacer />}
       {phase === "failed" ? <>
-        <Typo.Caption tone="secondary"><span aria-hidden="true">{failure}</span></Typo.Caption>
+        <Typo.Caption tone="secondary"><span aria-hidden="true">{failure}</span>{recipient}</Typo.Caption>
         <Button type="button" size="sm" variant="default" onClick={() => retryVoiceJob(sessionId)} text={copy.retry} />
       </> : <ComposerSendButton aria-label={copy.done} type="button" busy={phase === "busy"} onClick={() => finishVoiceRecording(sessionId)}>
         <CheckIcon size="md" />

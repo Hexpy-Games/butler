@@ -99,11 +99,12 @@ export function retryVoiceJob(sessionId: string) {
 
 async function runTranscription(sessionId: string, job: VoiceJob) {
   if (!job.wav) return;
+  const modelRef = useVoiceStore.getState().settings?.selected ?? "";
   const controller = new AbortController();
   requests.set(sessionId, controller);
   setJob(sessionId, { ...job, phase: "busy", errorCode: undefined });
   try {
-    const { text } = await transcribeVoice(job.wav, controller.signal);
+    const { text } = await transcribeVoice(job.wav, modelRef, controller.signal);
     if (controller.signal.aborted) return;
     if (text.trim()) await appendTranscription(sessionId, text.trim(), controller.signal);
     else notifyStatus(appCopy.conversation.voice.empty);
@@ -111,6 +112,10 @@ async function runTranscription(sessionId: string, job: VoiceJob) {
   } catch (error) {
     if (controller.signal.aborted) return;
     const errorCode = apiErrorCode(error);
+    if (errorCode === "voice_model_changed") {
+      await refreshVoiceSettings().catch(() => undefined);
+      if (controller.signal.aborted) return;
+    }
     setJob(sessionId, { ...job, phase: "failed", errorCode });
     const composer = useComposerStore.getState();
     if (composer.draftSessionId !== sessionId || !composer.appendDraftText) {

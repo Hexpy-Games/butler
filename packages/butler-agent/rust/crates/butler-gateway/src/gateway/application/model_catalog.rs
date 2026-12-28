@@ -29,7 +29,7 @@ pub enum AppVoiceCommand {
     AddCustom(Value),
     StartDownload(String),
     DeleteDownload(String),
-    Transcribe(Vec<u8>),
+    Transcribe { model_ref: String, audio: Vec<u8> },
 }
 
 pub trait AppVoicePort: Send + Sync + 'static {
