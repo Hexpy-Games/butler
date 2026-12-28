@@ -15,7 +15,7 @@ export function RowActions({ row, view, tree, onClose, onChanged }: {
   const appCopy = getAppCopy(useAppLocale());
   const copy = useMobileCopy();
   const t = useTokens();
-  const [stage, setStage] = useState<"menu" | "rename" | "subgroup" | "move" | "delete">("menu");
+  const [stage, setStage] = useState<"menu" | "rename" | "subgroup" | "move" | "archive" | "delete">("menu");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => { setStage("menu"); }, [row]);
@@ -50,9 +50,12 @@ export function RowActions({ row, view, tree, onClose, onChanged }: {
   ].filter(destination => kind !== "session" || destination.scope === (row?.session?.project_id ?? null)) : [];
   return <Sheet open={!!row && !!view} onClose={onClose} cancelLabel={copy.chat.close}
     title={stage === "menu" ? row?.title ?? "" : stage === "move" ? appCopy.space.moveDestination
-      : stage === "delete" ? appCopy.space.deleteProject : stage === "rename" ? appCopy.space.rename : appCopy.space.subgroup}
-    description={stage === "move" ? appCopy.space.moveDescription : stage === "delete" ? appCopy.sidebar.projectDeleteConfirm(row?.title ?? "") : undefined}
+      : stage === "archive" ? appCopy.space.archive : stage === "delete" ? appCopy.space.deleteProject : stage === "rename" ? appCopy.space.rename : appCopy.space.subgroup}
+    description={stage === "move" ? appCopy.space.moveDescription : stage === "archive" ? appCopy.sidebar.projectArchiveConfirm(row?.title ?? "")
+      : stage === "delete" ? appCopy.sidebar.projectDeleteConfirm(row?.title ?? "") : undefined}
     action={stage === "rename" || stage === "subgroup" ? <Button label={appCopy.space.save} disabled={!name.trim() || busy} onPress={save} />
+      : stage === "archive" ? <Button label={appCopy.space.archive} disabled={busy}
+        onPress={() => run(`/projects/${id}/archive`, { body: {} })} />
       : stage === "delete" ? <Button variant="destructive" label={appCopy.common.delete} disabled={busy}
         onPress={() => run(`/projects/${id}?permanent=true`, { method: "DELETE" })} /> : undefined}>
     {stage === "menu" ? <View style={{ gap: t.length("--space-4") }}>
@@ -67,7 +70,7 @@ export function RowActions({ row, view, tree, onClose, onChanged }: {
         <ListRow icon={icons.Edit} title={appCopy.space.rename} onPress={() => { setName(row?.title ?? ""); setStage("rename"); }} />
         <ListRow icon={icons.Folder} title={appCopy.space.moveMenu} navigates onPress={() => setStage("move")} />
         {kind !== "group" ? <ListRow icon={icons.Archive} title={appCopy.space.archive}
-          onPress={() => run(`/${kind === "session" ? "sessions" : "projects"}/${id}/archive`, { body: {} })} /> : null}
+          onPress={() => kind === "project" ? setStage("archive") : run(`/sessions/${id}/archive`, { body: {} })} /> : null}
       </ListGroup>
       {kind === "group" ? <ListGroup><ListRow icon={icons.Delete} title={appCopy.space.dissolve} destructive
         onPress={() => run(`/space/groups/${id}`, { method: "DELETE", body: { action: "dissolve", groupId: id, expectedRevision: revision } })} /></ListGroup> : null}
