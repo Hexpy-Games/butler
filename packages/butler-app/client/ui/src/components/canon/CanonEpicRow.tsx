@@ -8,7 +8,7 @@ import { projectSpace } from "@/app/space/projection.ts";
 import { useSessionUnread } from "@/app/space/unread.ts";
 import { appCopy } from "@/app/copy.ts";
 import type { EpicCard } from "@/app/canonApi.ts";
-import { useLongPressAction } from "../layout/useLongPressAction.ts";
+import { useRowMenuGesture } from "../layout/useRowMenuGesture.ts";
 import { SpaceActivity } from "../space/SpaceActivity.tsx";
 import { SpaceRowMenu } from "../space/SpaceRowMenu.tsx";
 import { SpaceIdentity } from "../space/SpaceIdentity.tsx";
@@ -29,11 +29,11 @@ export function CanonEpicRow({ projectId, groupKey, epic, busy, onDrop }: {
   const running = spaceActivity(session) === "working";
   const glyph = <IconSlot size="sidebar"><Ticket /></IconSlot>;
   const [menuOpen, setMenuOpen] = useState(false);
-  const longPress = useLongPressAction(() => { if (row) setMenuOpen(true); });
+  const rowMenu = useRowMenuGesture(() => { if (row) setMenuOpen(true); });
   const [drop, setDrop] = useState<"before" | "after">();
   const source = useCanonSidebarDrag(state => state.source);
   const valid = source?.projectId === projectId && source.groupKey === groupKey && source.epic.id !== epic.id;
-  return <><NavDropTarget {...longPress} onPointerDown={event => { event.stopPropagation(); longPress.onPointerDown(event); }} data-canon-epic={epic.id} drop={valid ? drop : undefined}
+  return <><NavDropTarget {...rowMenu} data-canon-epic={epic.id} drop={valid ? drop : undefined}
     dragging={source?.epic.id === epic.id} draggable={!busy}
     onDragStart={event => {
       event.stopPropagation(); event.dataTransfer.effectAllowed = "move";
@@ -61,7 +61,6 @@ export function CanonEpicRow({ projectId, groupKey, epic, busy, onDrop }: {
         <Typo.Text data-test-class="canon-epic-title" as="span" truncate shrink minWidth="0">{epic.title}</Typo.Text><Stack as="span" shrink={false}><CanonAvatar agent={epic.agent} person={epic.assignee} /></Stack>
       </Stack>}
       actions={row ? <SpaceRowMenu row={row} running={running} attention={held} quiet={!carries} open={menuOpen} onOpenChange={setMenuOpen} /> : <SpaceActivity running={running} attention={held} />}
-      onContextMenu={row ? event => { event.preventDefault(); event.stopPropagation(); setMenuOpen(true); } : undefined}
       onClick={() => void openEpicConversation(projectId, epic)} />
   </NavDropTarget><CanonBoundChats epic={epic} /></>;
 }

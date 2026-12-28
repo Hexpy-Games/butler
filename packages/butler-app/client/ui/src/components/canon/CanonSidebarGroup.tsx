@@ -1,9 +1,9 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { appCopy } from "@/app/copy.ts";
 import type { CanonSidebarGroup as Group, EpicCard } from "@/app/canonApi.ts";
 import { useOrganization } from "@/app/space/organization.ts";
 import { ButtonContainer, ChevronDown, ChevronRight, CollapsibleNavGroup, Folder, IconButton, Flag, NavDropTarget, NavRowSwap, OverflowActionMenu, Plus, Typo } from "@/butler-ds";
-import { useLongPressAction } from "../layout/useLongPressAction.ts";
+import { useRowMenuGesture } from "../layout/useRowMenuGesture.ts";
 import { CanonEpicRow } from "./CanonEpicRow.tsx";
 import { openPlanOverview } from "./canonNavigation.ts";
 import { useCanonSidebarDrag } from "./canonSidebarDrag.ts";
@@ -17,9 +17,7 @@ export function CanonSidebarGroup({ projectId, group, depth, busy, locked, onCre
   const expanded = useOrganization(state => !state.collapsed.includes(key));
   const toggle = () => useOrganization.getState().toggle(key);
   const [menuOpen, setMenuOpen] = useState(false), [over, setOver] = useState(false);
-  const labelRef = useRef<HTMLElement>(null);
-  const isHeader = (target: EventTarget) => Boolean(labelRef.current && (target as Element).closest('button, [role="button"]')?.contains(labelRef.current));
-  const longPress = useLongPressAction(() => setMenuOpen(true));
+  const rowMenu = useRowMenuGesture(() => setMenuOpen(true));
   const source = useCanonSidebarDrag(state => state.source);
   const valid = !locked && source?.projectId === projectId && source.groupKey !== group.key;
   const title = group.kind === "backlog" ? appCopy.canon.backlog : group.title;
@@ -37,13 +35,7 @@ export function CanonSidebarGroup({ projectId, group, depth, busy, locked, onCre
     ids.splice(ids.indexOf(target) + Number(after), 0, source); onReorder(ids);
   };
   return <>
-    <NavDropTarget {...longPress} onClickCapture={event => { if (isHeader(event.target)) longPress.onClickCapture(event); }} onPointerDown={event => {
-      if (!isHeader(event.target)) return;
-      event.stopPropagation(); longPress.onPointerDown(event);
-    }} onContextMenu={event => {
-      if (!isHeader(event.target)) return;
-      event.preventDefault(); event.stopPropagation(); setMenuOpen(true);
-    }} data-canon-group={group.key} drop={valid && over ? "inside" : undefined}
+    <NavDropTarget {...rowMenu} data-canon-group={group.key} drop={valid && over ? "inside" : undefined}
       onDragOver={event => {
         if (!source) return;
         event.stopPropagation();
@@ -58,7 +50,7 @@ export function CanonSidebarGroup({ projectId, group, depth, busy, locked, onCre
       }}>
       <CollapsibleNavGroup indented stickyDepth={depth} dataTestClass="canon-sidebar-group" expanded={expanded} onToggle={toggle}
         icon={group.kind === "backlog" ? <Folder /> : <Flag />} actions={actions}
-        label={<Typo.Text as="span" ref={labelRef}>{title}</Typo.Text>}>
+        label={<Typo.Text as="span">{title}</Typo.Text>}>
         {group.rows.map(epic => <CanonEpicRow key={epic.id} projectId={projectId} groupKey={group.key} epic={epic} busy={busy} onDrop={reorder} />)}
       </CollapsibleNavGroup>
     </NavDropTarget>
