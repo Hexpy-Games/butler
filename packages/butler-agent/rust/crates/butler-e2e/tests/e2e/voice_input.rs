@@ -196,25 +196,27 @@ async fn select(gw: &Gateway, selection: Value) -> Result<(), HarnessError> {
     Ok(())
 }
 
-async fn register(gw: &Gateway, reference: &str) -> Result<(), HarnessError> {
+async fn register(gw: &Gateway, reference: &str, api_key: &str) -> Result<String, HarnessError> {
     let provider = reference.split_once('/').unwrap().0;
     let key = gw
         .post(
             "/credentials",
-            json!({"provider_id":provider,"api_key":KEY}),
+            json!({"provider_id":provider,"api_key":api_key}),
         )
         .await?;
     assert!(matches!(key.status, 200 | 201));
+    let credential_id = key.data()["credential"]["id"].as_str().unwrap();
     let registration = gw
         .post(
             "/settings/voice/registered",
             json!({
-                "model_ref":reference,"credential_id":key.data()["credential"]["id"]
+                "model_ref":reference,"credential_id":credential_id
             }),
         )
         .await?;
     assert_eq!(registration.status, 200);
-    select(gw, json!({"model_ref":reference})).await
+    select(gw, json!({"model_ref":reference})).await?;
+    Ok(credential_id.to_owned())
 }
 
 async fn download_state(gw: &Gateway, reference: &str, state: &str) -> Result<(), HarnessError> {
@@ -260,7 +262,7 @@ async fn voice_local_download_and_silence() -> Result<(), HarnessError> {
     assert_eq!(deleted.data()["is_default"], true);
     download_state(gw, reference, "missing").await?;
 
-    register(gw, OPENAI).await?;
+    register(gw, OPENAI, KEY).await?;
     assert_eq!(transcription(gw, wav(0)).await?["data"]["text"], "");
     assert!(stub.state.calls.lock().unwrap().is_empty());
     s.finish().await
@@ -279,7 +281,7 @@ async fn voice_providers_use_selected_credentials_and_wire_format() -> Result<()
         ("google/gemini-transcribe-1", "/v1beta/interactions"),
         ("xai/grok-voice-transcribe-2.0", "/v1/stt"),
     ] {
-        register(gw, reference).await?;
+        register(gw, reference, KEY).await?;
         assert_eq!(
             transcription(gw, audio.clone()).await?["data"]["text"],
             "spoken"
@@ -332,7 +334,19 @@ async fn voice_providers_use_selected_credentials_and_wire_format() -> Result<()
         assert_eq!(removed.data()["selected"], default);
         assert_eq!(removed.data()["is_default"], true);
     }
-    register(gw, OPENAI).await?;
+    let credential_id = register(gw, OPENAI, KEY).await?;
+    assert_eq!(
+        gw.delete(&format!("/credentials/{credential_id}"))
+            .await?
+            .status,
+        200
+    );
+    assert_eq!(gw.get(SETTINGS).await?.data()["registered"], json!([]));
+    register(gw, OPENAI, "voice-provider-replacement-key").await?;
+    assert_eq!(
+        gw.get(SETTINGS).await?.data()["registered"],
+        json!([OPENAI])
+    );
     select(gw, json!({"enabled":false})).await?;
     assert_eq!(
         gw.delete("/settings/voice/registered/openai%2Fgpt-transcribe")

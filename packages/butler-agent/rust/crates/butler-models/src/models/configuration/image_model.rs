@@ -72,19 +72,21 @@ pub(super) fn registered_image_models(
     Ok(entries)
 }
 
-pub(super) fn validate_credential<'a>(
-    credentials: impl IntoIterator<Item = (&'a str, &'a str, ProviderAuthMethod)>,
+fn validate_credential(
+    read: &super::ModelConfigurationRead,
     provider: &str,
     id: Option<&str>,
 ) -> Result<(), ImageModelError> {
     if id == Some(CHATGPT_IMAGE_CREDENTIAL) {
         return Err(invalid("image_model_requires_api_key"));
     }
-    let (_, _, auth_type) = credentials
-        .into_iter()
-        .find(|(key, owner, _)| Some(*key) == id && *owner == provider)
+    let view = read.catalog.view();
+    let key = view
+        .provider_credentials
+        .iter()
+        .find(|key| Some(key.id.as_str()) == id && key.provider_id == provider)
         .ok_or_else(|| invalid("image_model_credential_invalid"))?;
-    if auth_type != ProviderAuthMethod::ApiKey {
+    if key.auth_type != ProviderAuthMethod::ApiKey {
         return Err(invalid("image_model_requires_api_key"));
     }
     Ok(())
@@ -178,11 +180,7 @@ impl ModelConfiguration {
                     return Err(invalid("image_model_unknown"));
                 }
                 validate_credential(
-                    read.catalog
-                        .view()
-                        .provider_credentials
-                        .iter()
-                        .map(|key| (key.id.as_str(), key.provider_id.as_str(), key.auth_type)),
+                    &read,
                     &model.provider_id,
                     selection.credential_id.as_deref(),
                 )?;
@@ -227,11 +225,7 @@ impl ModelConfiguration {
             .find(|m| m.model_ref == registration.model_ref)
             .ok_or_else(|| invalid("image_model_unknown"))?;
         validate_credential(
-            read.catalog
-                .view()
-                .provider_credentials
-                .iter()
-                .map(|key| (key.id.as_str(), key.provider_id.as_str(), key.auth_type)),
+            &read,
             &model.provider_id,
             registration.credential_id.as_deref(),
         )?;

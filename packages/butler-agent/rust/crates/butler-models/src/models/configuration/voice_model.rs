@@ -1,8 +1,7 @@
 use super::credentials::{self, CREDENTIALS_FILE, CredentialRecord};
 use super::custom_voice_models::{CustomVoiceModel, custom_models};
-use super::image_model::{CHATGPT_IMAGE_CREDENTIAL, validate_credential};
+use super::image_model::CHATGPT_IMAGE_CREDENTIAL;
 use super::{ModelConfiguration, read_object};
-use crate::models::ProviderAuthMethod;
 use crate::models::voice::{LOCAL_MODELS, LocalVoiceModel, PROVIDERS, VoiceEndpoint};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -64,18 +63,7 @@ impl Settings {
     }
 
     fn validate(&self, provider: &str, id: Option<&str>) -> Result<(), &'static str> {
-        validate_credential(
-            self.credentials.iter().map(|key| {
-                (
-                    key.id.as_str(),
-                    key.provider_id.as_str(),
-                    ProviderAuthMethod::ApiKey,
-                )
-            }),
-            provider,
-            id,
-        )
-        .map_err(|_| KEY)
+        self.credential(provider, id).map(|_| ()).ok_or(KEY)
     }
 
     fn custom(&self, model_ref: &str) -> Option<&CustomVoiceModel> {
@@ -189,6 +177,13 @@ impl ModelConfiguration {
         let mut registered = settings
             .registered
             .iter()
+            .filter(|model| {
+                provider(&model.model_ref).is_some_and(|(provider, _)| {
+                    settings
+                        .credential(provider, model.credential_id.as_deref())
+                        .is_some()
+                })
+            })
             .map(|model| model.model_ref.clone())
             .collect::<Vec<_>>();
         for model in &settings.custom {
@@ -249,7 +244,6 @@ impl ModelConfiguration {
         };
         self.write_voice(guard, move |user| {
             user.insert("voiceModel".into(), value);
-            Ok(())
         })
         .await
     }
@@ -265,7 +259,6 @@ impl ModelConfiguration {
             models.retain(|model| model.model_ref != registration.model_ref);
             models.push(registration);
             user.insert("voiceModels".into(), json!(models));
-            Ok(())
         })
         .await
     }
@@ -275,7 +268,6 @@ impl ModelConfiguration {
         let model_ref = model_ref.to_owned();
         self.write_voice(guard, move |user| {
             clear_selection(user, &model_ref);
-            Ok(())
         })
         .await
     }
@@ -291,7 +283,6 @@ impl ModelConfiguration {
         self.write_voice(guard, move |user| {
             user.insert("voiceModels".into(), json!(models));
             clear_selection(user, &model_ref);
-            Ok(())
         })
         .await
     }
@@ -347,7 +338,7 @@ impl ModelConfiguration {
     pub(super) async fn write_voice(
         &self,
         guard: OwnedMutexGuard<()>,
-        update: impl FnOnce(&mut Map<String, Value>) -> Result<(), &'static str> + Send + 'static,
+        update: impl FnOnce(&mut Map<String, Value>) + Send + 'static,
     ) -> Result<(), &'static str> {
         let path = self.data_root.join("butler.config.json");
         tokio::task::spawn_blocking(move || {
@@ -358,7 +349,7 @@ impl ModelConfiguration {
             update(butler_core::json::object_field_mut(
                 butler_core::json::object_mut(&mut config),
                 "user",
-            ))?;
+            ));
             butler_core::configuration::write_json_atomic(&path, &config).map_err(|_| FAILED)
         })
         .await

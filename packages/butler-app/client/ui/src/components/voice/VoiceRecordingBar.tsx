@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { appCopy, useAppLocale } from "@/app/copy";
 import { Button, CheckIcon, ComposerCardToolbarSpacer, ComposerSendButton, IconButton, Presence, Stack, Typo, VoiceLevel, X } from "@/butler-ds";
 import { voiceModelName } from "./voiceApi";
@@ -9,12 +9,19 @@ export function VoiceRecordingBar({ sessionId }: { sessionId: string }) {
   const job = useVoiceStore(s => s.jobs.get(sessionId));
   const settings = useVoiceStore(s => s.settings);
   const [now, setNow] = useState(Date.now);
+  const bar = useRef<HTMLDivElement>(null);
   const phase = job?.phase;
   useEffect(() => {
     if (phase !== "recording") return;
+    const element = bar.current;
     const interval = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(interval);
-  }, [phase]);
+    return () => {
+      window.clearInterval(interval);
+      if (element && !element.isConnected && useVoiceStore.getState().jobs.get(sessionId)?.phase === "recording") {
+        finishVoiceRecording(sessionId);
+      }
+    };
+  }, [phase, sessionId]);
   if (!job) return null;
   const copy = appCopy.conversation.voice;
   const model = settings?.models.find(item => item.model_ref === settings.selected);
@@ -22,7 +29,7 @@ export function VoiceRecordingBar({ sessionId }: { sessionId: string }) {
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   const failure = job.errorCode === "voice_key_rejected" ? copy.keyRejected : copy.failed;
   return <Presence present motion="fade">
-    <Stack align="row" cross="center" gap="sm" grow minWidth="0">
+    <Stack {...{ ref: bar }} align="row" cross="center" gap="sm" grow minWidth="0">
       <IconButton label={appCopy.common.cancel} onClick={() => cancelVoiceJob(sessionId)}><X size="md" /></IconButton>
       {phase === "recording" ? <Stack align="row" cross="center" gap="sm" grow minWidth="0">
         <VoiceLevel levels={job.levels} />

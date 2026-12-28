@@ -22,7 +22,7 @@ export function VoiceModelManagementPage() {
   const settings = useVoiceStore(s => s.settings);
   const openAdd = useSettingsUIStore(s => s.openVoiceModelAdd);
   const models = (settings?.models ?? []).filter(model =>
-    model.state !== null && model.state !== "missing" || settings?.registered.includes(model.model_ref));
+    model.state !== null && (model.state !== "missing" || model.bytes_done > 0) || settings?.registered.includes(model.model_ref));
   const copy = appCopy.settings.modelManagement;
   useVoiceDownloadPolling(true);
 
@@ -40,7 +40,7 @@ export function VoiceModelManagementPage() {
       const item = models.find(item => item.model_ref === model.model_ref);
       if (item?.bytes == null) return;
       const voice = appCopy.conversation.voice;
-      const label = voiceModelDownloading(item) ? voiceDownloadProgress(item).meta
+      const label = voiceModelDownloading(item) || item.state === "missing" ? voiceDownloadProgress(item).meta
         : item.state === "failed" ? voice.downloadFailed : voice.size(voiceMegabytes(item.bytes));
       return <Tag ariaLabel={label}>{label}</Tag>;
     }} showTokenCaption={false} sectionId="registered-voice-models" title={appCopy.conversation.voice.title} />;

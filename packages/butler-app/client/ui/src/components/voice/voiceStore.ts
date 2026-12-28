@@ -123,27 +123,27 @@ async function runTranscription(sessionId: string, job: VoiceJob) {
 }
 
 async function appendTranscription(sessionId: string, text: string, signal: AbortSignal) {
-  const initial = useComposerStore.getState();
-  const active = initial.draftSessionId === sessionId && initial.appendDraftText;
-  const draft = active ? null : await readCachedComposerDraft(sessionId);
+  const draft = useComposerStore.getState().draftSessionId === sessionId ? null : await readCachedComposerDraft(sessionId);
   if (signal.aborted) return;
   const composer = useComposerStore.getState();
-  const append = composer.draftSessionId === sessionId && composer.appendDraftText;
-  const current = append ? composer.text : draft?.text ?? "";
+  const active = composer.draftSessionId === sessionId;
+  const current = active ? composer.text : draft?.text ?? "";
   const suffix = (current && !/\s$/u.test(current) ? " " : "") + text;
-  if (append) {
-    append(suffix);
-  } else {
-    const content = draft?.content_parts;
-    const parts = content && { ...content, parts: [...content.parts, { type: "text" as const, text: suffix }] };
-    if (!writeCachedComposerDraft(sessionId, current + suffix, parts, draft?.element_attachments)) {
-      throw new Error("voice_draft_write_failed");
-    }
+  if (active && composer.appendDraftText) {
+    composer.appendDraftText(suffix);
+    return;
+  }
+  const content = active ? composer.contentParts : draft?.content_parts;
+  const parts = content && { ...content, parts: [...content.parts, { type: "text" as const, text: suffix }] };
+  if (active) {
+    if (parts) composer.setContentParts(parts);
+    else composer.setText(current + suffix);
+  } else if (!writeCachedComposerDraft(sessionId, current + suffix, parts, draft?.element_attachments)) {
+    throw new Error("voice_draft_write_failed");
   }
 }
 
 useComposerStore.subscribe((current, previous) => {
   if (current.draftSessionId === previous.draftSessionId) return;
   useVoiceStore.setState({ downloadPopoverOpen: false });
-  if (recording) finishVoiceRecording(recording.sessionId);
 });

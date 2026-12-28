@@ -40,7 +40,7 @@ async function run(executable: string) {
     gateway = await createNativeAppServer({ uiRoot: renderer });
     const debug = await freePort();
     const inspector = await freePort();
-    await gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "en" }) });
+    await gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "en", multiline_send_behavior: "enter_send_shift_enter_newline" }) });
     const first = await gateway.api<{ session: { id: string } }>("/sessions", { method: "POST", body: JSON.stringify({ kind: "chat", title: "First draft" }) });
     const second = await gateway.api<{ session: { id: string } }>("/sessions", { method: "POST", body: JSON.stringify({ kind: "chat", title: "Second draft" }) });
 
@@ -174,6 +174,9 @@ async function verifyDrafts(page: ElectronPage, first: string, second: string, t
   await openComposer(page);
   await page.insertText("Existing draft");
   await start();
+  await openComposer(page);
+  await page.press("Enter");
+  assert.equal(await page.expression('voiceSmokeTracks.some(track => track.readyState === "live")'), true);
   await page.clickRole("button", voice.done);
   await expectDraft(`Existing draft ${transcript}`);
 
@@ -184,12 +187,20 @@ async function verifyDrafts(page: ElectronPage, first: string, second: string, t
   assert.equal(audio.length, 1);
 
   await start();
+  await page.clickRole("button", copy.sidebar.settings);
+  await page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="settings-navigation-scroll"]')));
+  await page.waitForFunction(() => !(Reflect.get(window, "voiceSmokeTracks") as MediaStreamTrack[]).some(track => track.readyState === "live"));
+  await page.clickRole("button", copy.settings.back);
+  await openComposer(page);
+  await expectDraft(`Existing draft ${transcript} ${transcript}`);
+
+  await start();
   await select(second);
   await expectDraft("");
   await page.waitForFunction(async ({ first, transcript }) => {
     const app = Reflect.get(window, "butlerApp") as { readCachedComposerDraft: (input: { sessionId: string }) => Promise<{ text: string } | null> };
     const result = await app.readCachedComposerDraft({ sessionId: first });
-    return result?.text === `Existing draft ${transcript} ${transcript}`;
+    return result?.text === `Existing draft ${transcript} ${transcript} ${transcript}`;
   }, { first, transcript });
   await expectDraft("");
 
@@ -200,8 +211,8 @@ async function verifyDrafts(page: ElectronPage, first: string, second: string, t
   setFailure(false);
   await page.clickRole("button", voice.retry);
   await expectDraft(transcript);
-  assert.equal(audio.length, 4);
-  assert.deepEqual(audio[2], audio[3]);
+  assert.equal(audio.length, 5);
+  assert.deepEqual(audio[3], audio[4]);
 }
 
 await run(executable);

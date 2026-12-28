@@ -73,7 +73,6 @@ impl ModelConfiguration {
         let result = self
             .write_voice(guard, move |user| {
                 user.insert("customVoiceModels".into(), json!(models));
-                Ok(())
             })
             .await;
         if result.is_err()
@@ -108,7 +107,6 @@ impl ModelConfiguration {
         self.write_voice(guard, move |user| {
             user.insert("customVoiceModels".into(), json!(models));
             clear_selection(user, &reference);
-            Ok(())
         })
         .await?;
         if let Some(id) = model.credential_id {

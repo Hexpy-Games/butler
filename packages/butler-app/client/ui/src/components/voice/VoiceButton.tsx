@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { appCopy, useAppLocale } from "@/app/copy";
 import { notifyStatus } from "@/app/notifications";
-import { useButlerStore } from "@/app/store";
-import { Button, IconButton, Mic, Popover, PopoverContent, PopoverTrigger, ProgressMeter, Stack, Typo } from "@/butler-ds";
+import { IconButton, Mic, Popover, PopoverTrigger } from "@/butler-ds";
 import { useComposerStore } from "../conversation/composerStore";
-import { microphoneAccess, voiceDownload, voiceDownloadProgress, voiceMegabytes, voiceModelDownloading } from "./voiceApi";
+import { microphoneAccess, voiceDownload } from "./voiceApi";
+import { VoiceDownloadPopover } from "./VoiceDownloadPopover";
 import { refreshVoiceSettings, startVoiceRecording, useVoiceDownloadPolling, useVoiceStore } from "./voiceStore";
 
 export function VoiceButton() {
@@ -78,23 +78,6 @@ export function VoiceButton() {
         <Mic size="md" />
       </IconButton>
     </PopoverTrigger>
-    {model && needsDownload && <PopoverContent align="end" side="top" sideOffset={10} width="narrow" onOpenAutoFocus={e => e.preventDefault()}>
-      {voiceModelDownloading(model) ? <ProgressMeter label={copy.downloading(model.display_name)}
-        {...voiceDownloadProgress(model)} /> :
-        <Stack gap="sm">
-          <Stack gap="xs">
-            <Typo.Body>{copy.input}</Typo.Body>
-            <Typo.Caption tone="secondary">{failed ? copy.downloadFailed : copy.localDescription}</Typo.Caption>
-          </Stack>
-          <Stack align="row" justify="end" gap="sm">
-            {!failed && <Button size="sm" variant="ghost" text={copy.chooseModel} onClick={() => {
-              useVoiceStore.setState({ downloadPopoverOpen: false });
-              void useButlerStore.getState().openSettings("models");
-            }} />}
-            <Button size="sm" variant="default" disabled={busy} onClick={() => void download(model.model_ref)}
-              text={failed ? copy.retry : copy.download(voiceMegabytes(model.bytes ?? 0))} />
-          </Stack>
-        </Stack>}
-    </PopoverContent>}
+    {model && needsDownload && <VoiceDownloadPopover model={model} failed={failed} busy={busy} download={download} />}
   </Popover>;
 }
