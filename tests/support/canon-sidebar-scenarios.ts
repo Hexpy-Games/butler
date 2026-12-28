@@ -178,6 +178,27 @@ export async function verifySidebarRightClick(page: Page, planId: string) {
   await unlinked.click({ button: "right" });
   assert.equal(await page.getByRole("menu").count(), 0, "A row without a menu opens none");
 }
+/** Archiving a project asks first: cancelling sends nothing, confirming sends one request. */
+export async function verifyProjectArchiveConfirm(page: Page, projectId: string) {
+  await showCanonSidebar(page);
+  const sent: string[] = [];
+  page.on("request", request => {
+    if (request.method() === "POST" && new URL(request.url()).pathname.endsWith(`/projects/${projectId}/archive`)) sent.push(request.url());
+  });
+  const project = page.locator('[data-tree-item^="p:"] [data-test-class="tree-row"]').filter({ hasText: "캐논 보드" });
+  const dialog = page.getByRole("alertdialog");
+  const answer = async (name: string) => {
+    await project.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "보관", exact: true }).click();
+    await dialog.getByRole("button", { name, exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+  };
+  await answer("취소");
+  assert.equal(sent.length, 0, "Cancelling archives nothing");
+  await answer("보관");
+  await project.waitFor({ state: "hidden" });
+  assert.equal(sent.length, 1, "Confirming archives once");
+}
 export async function verifyEmptyEpicConversation(page: Page, server: NativeAppServerHandle, sessionId: string) {
   const view = await server.api<{ messages: unknown[] }>(`/session-view?session_id=${encodeURIComponent(sessionId)}`);
   assert.equal(view.messages.length, 0, "New Epic conversation has no system or user messages");

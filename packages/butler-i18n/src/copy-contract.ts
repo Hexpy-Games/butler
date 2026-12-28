@@ -1286,6 +1286,7 @@ export interface AppCopy {
     unpin: string;
     delete: string;
     projectDeleteConfirm: (projectName: string) => string;
+    projectArchiveConfirm: (projectName: string) => string;
   };
   composer: {
     sandboxStatus: Record<"on" | "off" | "writesOnly" | "unavailable", string>;
