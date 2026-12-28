@@ -1,5 +1,5 @@
 import { useAppLocale } from "@/app/copy.ts";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button, Plus } from "@/butler-ds";
 import { appCopy } from "@/app/copy.ts";
 import { notifyError, notifyStatus } from "@/app/notifications.ts";
@@ -9,9 +9,9 @@ import { ModelRouteFrame } from "./ModelRouteFrame";
 import { RegisteredModelRow } from "./RegisteredModelRow";
 import type { AppModelSummary } from "@/app/types.ts";
 
-export function ModelManagementPage({ models, onAdd, onEdit, onDelete, sectionId, title, showTokenCaption = true }: {
+export function ModelManagementPage({ models, onAdd, onEdit, onDelete, sectionId, title, showTokenCaption = true, modelTag }: {
   models: AppModelSummary[]; onAdd: () => void; onEdit?: (modelRef: string) => void;
-  onDelete: (model: AppModelSummary) => Promise<void>; sectionId: string; title: string; showTokenCaption?: boolean;
+  onDelete: (model: AppModelSummary) => Promise<void>; sectionId: string; title: string; showTokenCaption?: boolean; modelTag?: (model: AppModelSummary) => ReactNode;
 }) {
   useAppLocale();
   const [busyModelRef, setBusyModelRef] = useState("");
@@ -53,6 +53,7 @@ export function ModelManagementPage({ models, onAdd, onEdit, onDelete, sectionId
             key={model.model_ref}
             model={model}
             showTokenCaption={showTokenCaption}
+            tag={modelTag?.(model)}
             busy={busyModelRef === model.model_ref}
             onEdit={onEdit ? () => onEdit(model.model_ref) : undefined}
             onDelete={() => void remove(model)}

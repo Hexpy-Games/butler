@@ -111,8 +111,9 @@ export function writeCachedComposerDraft(
   sessionId: string,
   text: string,
   contentParts?: MessageContent,
+  elementAttachments = readLocalComposerDraft(sessionId)?.element_attachments,
 ): ComposerDraftSnapshot | null {
-  const snapshot = { ...composerDraftSnapshot(sessionId, text, undefined, contentParts), element_attachments: readLocalComposerDraft(sessionId)?.element_attachments };
+  const snapshot = { ...composerDraftSnapshot(sessionId, text, undefined, contentParts), element_attachments: elementAttachments };
   if (!normalizeComposerDraft(snapshot, sessionId)) return null;
   writeLocalComposerDraft(snapshot);
   void composerDraftBridge()?.writeCachedComposerDraft?.({ snapshot }).catch(

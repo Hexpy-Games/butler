@@ -138,6 +138,7 @@ export * from "./blocks/ChangedLineDiff";
 export * from "./blocks/InspectorPanel";
 export * from "./blocks/KeyValueRow";
 export * from "./blocks/ProgressMeter";
+export * from "./blocks/VoiceLevel";
 export * from "./blocks/SpanBar";
 export * from "./blocks/UsageSummaryRows";
 export * from "./blocks/UsageBars";

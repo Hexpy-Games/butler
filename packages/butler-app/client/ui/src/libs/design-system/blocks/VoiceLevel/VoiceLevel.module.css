@@ -1,0 +1,24 @@
+.level {
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  overflow: hidden;
+  color: var(--text-secondary);
+}
+
+.level > span {
+  width: 2px;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: currentColor;
+  transition: transform var(--motion-fast) var(--motion-ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .level > span {
+    transition: none;
+  }
+}
