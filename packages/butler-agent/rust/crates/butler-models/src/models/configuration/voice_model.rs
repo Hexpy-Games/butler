@@ -180,9 +180,11 @@ impl ModelConfiguration {
                 keys.push(json!({"id":CHATGPT_IMAGE_CREDENTIAL,"label":account.label,
                     "masked_value":"","auth_type":"chatgpt_oauth","selectable":false,"reason":"chatgpt_sign_in"}));
             }
-            models.push(json!({"model_ref":reference,"display_name":name,"provider_id":id,
+            models.push(
+                json!({"model_ref":reference,"display_name":name,"provider_id":id,
                 "provider_label":label,"bytes":null,"credentials":keys,"state":null,"bytes_done":0,
-                "recommended":false}));
+                "recommended":false}),
+            );
         }
         let mut registered = settings
             .registered

@@ -41,7 +41,7 @@ export function VoiceModelsSettings() {
       <SettingsSelect label={copy.input} settingId="voice" controlWidth="full" value={selected?.model_ref ?? "off"}
         disabled={busy || !settings} options={[{ value: "off", label: copy.off }, ...options]}
         onChange={ref => void save(ref === "off" ? { enabled: false } : { model_ref: ref })}
-        description={selected?.state === null ? copy.remoteDescription(voiceModelName(selected)) : copy.localDescription}
+        description={selected && (selected.state === null ? copy.remoteDescription(voiceModelName(selected)) : copy.localDescription)}
         action={<Button type="button" size="lg" variant="outline" disabled={!settings} onClick={openManagement}>
           <Settings size="md" /> {appCopy.settings.modelManagement.manageButton}
         </Button>} />

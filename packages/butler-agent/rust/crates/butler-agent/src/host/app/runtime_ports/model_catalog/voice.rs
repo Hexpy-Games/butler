@@ -58,7 +58,12 @@ impl AppModelCatalog {
                 self.voice.start(&root, &model).await.map_err(voice_error)?;
             }
             AppVoiceCommand::DeleteDownload(model) => {
-                if self.voice.delete(&root, &model).await.map_err(voice_error)? {
+                if self
+                    .voice
+                    .delete(&root, &model)
+                    .await
+                    .map_err(voice_error)?
+                {
                     self.configuration
                         .clear_voice_selection(&model)
                         .await

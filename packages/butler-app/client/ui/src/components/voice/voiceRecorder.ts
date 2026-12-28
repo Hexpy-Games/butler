@@ -69,7 +69,8 @@ export function recordVoice(onLevel: (level: number) => void, onLimit: () => voi
         length += samples.length;
         if (length - lastLevel >= SAMPLE_RATE / 20) {
           lastLevel = length;
-          onLevel(data.level);
+          const decibels = 20 * Math.log10(data.level);
+          onLevel(Math.max(0, Math.min(1, (decibels + 60) / 50)));
         }
         if (length >= SAMPLE_RATE * MAX_SECONDS) onLimit();
       };

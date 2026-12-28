@@ -58,9 +58,9 @@ async function run(executable: string) {
 
     page = await electronPage(debug);
     await page.waitForFunction(() => Reflect.has(window, "butlerApp"));
-    if (process.platform === "darwin" && await page.expression("window.butlerApp.microphoneAccess({prompt:false})") !== "granted") {
-      console.log("SKIP voice input smoke: macOS microphone access is not granted");
-      return;
+    const electronModule = `process.getBuiltinModule("module").createRequire(${JSON.stringify(join(electron, "package.json"))})("electron")`;
+    if (process.platform === "darwin") {
+      await electronMain(inspector, `${electronModule}.systemPreferences.getMediaAccessStatus = () => "granted"`);
     }
 
     await verifyDrafts(page, first.session.id, second.session.id, transcript, audio, value => { fail = value; });
@@ -87,7 +87,7 @@ async function run(executable: string) {
     const url = new URL("/media-permission", stub.url).href;
     await page.expression('window.butlerBrowser.call("open")');
     await page.expression(`window.butlerBrowser.call("create", {url:${JSON.stringify(url)},profile:"signed_out"})`);
-    const contents = `process.getBuiltinModule("module").createRequire(${JSON.stringify(join(electron, "package.json"))})("electron").webContents`;
+    const contents = `${electronModule}.webContents`;
     await page.waitForFunction(async expected => {
       const bridge = Reflect.get(window, "butlerBrowser") as { call: (op: string) => Promise<{ tabs: { url: string; title: string }[] }> };
       const state = await bridge.call("state");
