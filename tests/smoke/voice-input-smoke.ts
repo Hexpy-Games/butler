@@ -76,8 +76,8 @@ async function run(executable: string) {
     await page.clickRole("option", voice.off);
     await page.waitForFunction(({ selector, label }) => document.querySelector(selector)?.textContent?.trim() === label,
       { selector: voiceSelect, label: voice.off });
-    await page.clickText(copy.settings.back, '[data-test-class~="settings-titlebar"] button');
-    await page.clickSelector('[contenteditable="true"]');
+    await page.clickRole("button", copy.settings.back);
+    await openComposer(page);
     assert.equal(await page.expression(`Boolean(document.querySelector(${JSON.stringify(`button[aria-label="${voice.input}"]`)}))`), false);
 
     const refused = (constraints: MediaStreamConstraints) => `navigator.mediaDevices.getUserMedia(${JSON.stringify(constraints)})`
@@ -106,18 +106,35 @@ async function run(executable: string) {
   }
 }
 
+async function openComposer(page: ElectronPage) {
+  const editor = '[contenteditable="true"]';
+  const compact = '[data-slot="composer-compact-preview"]';
+  const hit = (selector: string) => page.waitForFunction(target => {
+    const node = document.querySelector(target), box = node?.getBoundingClientRect();
+    return Boolean(box?.width && node!.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)));
+  }, selector);
+  if (await page.expression<boolean>(`Boolean(document.querySelector('${compact}')?.getBoundingClientRect().width)`)) {
+    await hit(compact);
+    await page.clickSelector(compact);
+  }
+  await hit(editor);
+  await page.clickSelector(editor);
+  await page.waitForFunction(target => document.activeElement === document.querySelector(target), editor);
+}
+
 async function verifyDrafts(page: ElectronPage, first: string, second: string, transcript: string, audio: Uint8Array[], setFailure: (fail: boolean) => void) {
   const editor = '[contenteditable="true"]';
   const select = (id: string) => page.clickSelector(`[data-tree-item="s:${id}"] [data-test-class~="tree-row"]`);
   const expectDraft = (text: string) => page.waitForFunction(expected =>
     document.querySelector('[contenteditable="true"]')?.textContent === expected, text);
   const start = async () => {
-    await page.clickSelector(editor);
+    await openComposer(page);
     await page.waitForFunction(label => Boolean(document.querySelector(`button[aria-label="${label}"]:not(:disabled)`)?.getBoundingClientRect().width), voice.input);
     await page.clickRole("button", voice.input);
     await page.waitForFunction(() => (Reflect.get(window, "voiceSmokeTracks") as MediaStreamTrack[]).some(track => track.readyState === "live"));
     await page.waitForFunction(label => [...document.querySelectorAll('[role="status"]')].some(node => node.textContent === label), voice.recording);
     await Bun.sleep(1300);
+    assert.equal(await page.expression(`document.querySelector('${editor}')?.closest('[data-expanded]')?.getAttribute('data-expanded')`), "true");
   };
   await page.evaluate(() => {
     const devices = navigator.mediaDevices;
@@ -132,7 +149,7 @@ async function verifyDrafts(page: ElectronPage, first: string, second: string, t
   });
   await page.waitForFunction(id => Boolean(document.querySelector(`[data-tree-item="s:${id}"]`)), first);
   await select(first);
-  await page.clickSelector(editor);
+  await openComposer(page);
   await page.insertText("Existing draft");
   await start();
   await page.clickRole("button", voice.done);
