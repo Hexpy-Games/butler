@@ -89,7 +89,7 @@ fn voice_error(code: &'static str) -> GatewayApplicationError {
         "voice_audio_invalid" => (400, "Invalid WAV."),
         "voice_model_missing" => (404, "Voice model unavailable."),
         "voice_off" => (409, "Voice input is off."),
-        "voice_key_rejected" => (401, "Voice key rejected."),
+        "voice_key_rejected" => (400, "Voice key rejected."),
         "voice_provider_failed" => (502, "Voice provider failed."),
         "voice_busy" => (409, "Voice transcription is busy."),
         _ => (500, "Voice worker failed."),

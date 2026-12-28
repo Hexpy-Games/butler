@@ -52,7 +52,6 @@ pub async fn transcribe(target: &VoiceEndpoint, audio: &[u8]) -> Result<String, 
     const FAILED: &str = "voice_provider_failed";
     let client = http::external(Purpose::provider(&target.provider, "voice_transcription"))
         .redirect(RedirectPolicy::none())
-        .no_proxy()
         .timeout(Duration::from_secs(120))
         .build()
         .map_err(|_| FAILED)?;
@@ -78,6 +77,5 @@ pub async fn transcribe(target: &VoiceEndpoint, audio: &[u8]) -> Result<String, 
     } else {
         value["text"].as_str().map(str::to_owned)
     };
-    text.filter(|text| target.key.is_empty() || !text.contains(target.key.as_str()))
-        .ok_or(FAILED)
+    text.ok_or(FAILED)
 }
