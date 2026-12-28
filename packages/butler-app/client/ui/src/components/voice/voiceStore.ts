@@ -19,7 +19,8 @@ interface VoiceJob {
 export const useVoiceStore = create<{
   settings: VoiceSettings | null;
   jobs: ReadonlyMap<string, VoiceJob>;
-}>()(() => ({ settings: null, jobs: new Map() }));
+  downloadPopoverOpen: boolean;
+}>()(() => ({ settings: null, jobs: new Map(), downloadPopoverOpen: false }));
 
 let settingsRead: Promise<VoiceSettings> | undefined;
 let recording: { sessionId: string; recorder: ReturnType<typeof recordVoice> } | undefined;
@@ -142,5 +143,7 @@ async function appendTranscription(sessionId: string, text: string, signal: Abor
 }
 
 useComposerStore.subscribe((current, previous) => {
-  if (current.draftSessionId !== previous.draftSessionId && recording) finishVoiceRecording(recording.sessionId);
+  if (current.draftSessionId === previous.draftSessionId) return;
+  useVoiceStore.setState({ downloadPopoverOpen: false });
+  if (recording) finishVoiceRecording(recording.sessionId);
 });

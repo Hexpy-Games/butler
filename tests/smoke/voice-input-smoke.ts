@@ -41,10 +41,6 @@ async function run(executable: string) {
     const debug = await freePort();
     const inspector = await freePort();
     await gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "en" }) });
-    const added = await gateway.api<{ registered: string[] }>("/settings/voice/custom", { method: "POST", body: JSON.stringify({
-      display_name: "Smoke transcription", api_base_url: new URL("/v1", stub.url).href, model_id: "smoke-voice",
-    }) });
-    await gateway.api("/settings/voice", { method: "PUT", body: JSON.stringify({ model_ref: added.registered[0] }) });
     const first = await gateway.api<{ session: { id: string } }>("/sessions", { method: "POST", body: JSON.stringify({ kind: "chat", title: "First draft" }) });
     const second = await gateway.api<{ session: { id: string } }>("/sessions", { method: "POST", body: JSON.stringify({ kind: "chat", title: "Second draft" }) });
 
@@ -63,6 +59,29 @@ async function run(executable: string) {
       await electronMain(inspector, `${electronModule}.systemPreferences.getMediaAccessStatus = () => "granted"`);
     }
 
+    await openComposer(page);
+    await page.waitForFunction(label => Boolean(document.querySelector(`button[aria-label="${label}"]:not(:disabled)`)?.getBoundingClientRect().width), voice.input);
+    await page.clickRole("button", voice.input);
+    await page.waitForFunction(({ input, downloads }) => {
+      const mic = document.querySelector(`button[aria-label="${input}"]`);
+      const composer = mic?.closest('[data-test-class="composer-card"]')?.getBoundingClientRect();
+      const micBox = mic?.getBoundingClientRect();
+      const popover = document.querySelector('[data-slot="popover-content"][data-state="open"]');
+      const box = popover?.getBoundingClientRect();
+      const download = [...popover?.querySelectorAll("button") ?? []].find(button => downloads.includes(button.textContent?.trim() ?? ""));
+      if (!download || getComputedStyle(download).visibility !== "visible") return false;
+      const downloadBox = download.getBoundingClientRect();
+      return downloadBox.width > 0 && downloadBox.height > 0
+        && box && composer && micBox && box.top < composer.top && box.bottom <= micBox.top
+        && box.left >= 0 && box.right <= innerWidth && box.left < micBox.right && box.right > micBox.left;
+    }, { input: voice.input, downloads: [voice.download(574), voice.download(190)] });
+    await page.press("Escape");
+    await page.waitForFunction(() => !document.querySelector('[data-slot="popover-content"][data-state="open"]'));
+
+    const added = await gateway.api<{ registered: string[] }>("/settings/voice/custom", { method: "POST", body: JSON.stringify({
+      display_name: "Smoke transcription", api_base_url: new URL("/v1", stub.url).href, model_id: "smoke-voice",
+    }) });
+    await gateway.api("/settings/voice", { method: "PUT", body: JSON.stringify({ model_ref: added.registered[0] }) });
     await verifyDrafts(page, first.session.id, second.session.id, transcript, audio, value => { fail = value; });
     assert.equal((await gateway.api<{ messages: unknown[] }>(`/session-view?session_id=${first.session.id}`)).messages.length, 0);
     assert.equal((await gateway.api<{ messages: unknown[] }>(`/session-view?session_id=${second.session.id}`)).messages.length, 0);

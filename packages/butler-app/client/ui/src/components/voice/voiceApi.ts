@@ -1,4 +1,5 @@
 import { api } from "@/app/api";
+import { appCopy } from "@/app/copy";
 
 export { microphoneAccess, transcribeVoice } from "@/app/api";
 
@@ -49,9 +50,15 @@ export function voiceDownload(ref: string, method: "POST" | "DELETE") {
 }
 
 export const voiceModelName = (model: VoiceModel) =>
-  model.provider_id === "custom-voice" ? model.display_name : model.provider_label;
+  model.provider_id === "custom-voice" ? null : model.provider_label;
 
 export const voiceModelDownloading = (model: VoiceModel) =>
   model.state === "downloading" || model.state === "verifying";
 
 export const voiceMegabytes = (bytes: number) => Math.round(bytes / 1_000_000);
+
+export function voiceDownloadProgress(model: VoiceModel) {
+  const value = Math.round(100 * model.bytes_done / (model.bytes || 1));
+  const size = appCopy.conversation.voice.size(voiceMegabytes(model.bytes ?? 0));
+  return { value, meta: `${value}% · ${voiceMegabytes(model.bytes_done)} / ${size}` };
+}

@@ -324,9 +324,9 @@ interface ConversationCopy {
     versions: string; version: (n: number) => string; instruction: string; send: string; readOnly: string; noModel: string; editUnsupported: string; failed: string; unavailable: string;
   };
   voice: {
-    title: string; input: string; off: string; localDescription: string; remoteDescription: (name: string) => string;
+    title: string; input: string; off: string; localDescription: string; remoteDescription: (name: string | null) => string;
     chooseModel: string; download: (size: number) => string; downloading: (name: string) => string;
-    downloadFailed: string; retry: string; done: string; sentTo: (name: string) => string; failed: string;
+    downloadFailed: string; retry: string; done: string; sentTo: (name: string | null) => string; failed: string;
     keyRejected: string; empty: string; permission: string; noDevice: string; local: string; recommended: string;
     light: string; recording: string; transcribing: string; size: (size: number) => string;
   };

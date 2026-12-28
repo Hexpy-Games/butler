@@ -1313,10 +1313,10 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
     voice: {
       title: "Voice", input: "Voice input", off: "Off",
       localDescription: "Turns speech into text on this computer.",
-      remoteDescription: (name) => `Sends your recording to ${name} for transcription.`,
+      remoteDescription: (name) => `Sends your recording to ${name ?? "your server"} for transcription.`,
       chooseModel: "Choose model", download: (size) => `Download ${size} MB`,
       downloading: (name) => `Downloading ${name}`, downloadFailed: "Download failed", retry: "Retry",
-      done: "Finish recording", sentTo: (name) => `Sends to ${name}`, failed: "Transcription failed",
+      done: "Finish recording", sentTo: (name) => `Sends to ${name ?? "your server"}`, failed: "Transcription failed",
       keyRejected: "Check the API key", empty: "No speech detected", permission: "Microphone permission required",
       noDevice: "Microphone not found", local: "This computer", recommended: "Recommended", light: "Lightweight",
       recording: "Recording", transcribing: "Transcribing", size: (size) => `${size} MB`,

@@ -21,6 +21,7 @@ export function useComposerPresentation({
   const hasElements = useElementDraft(s => s.session === activeChatId && s.items.length > 0);
   const draftSessionId = useComposerStore((store) => store.draftSessionId);
   const hasVoiceJob = useVoiceStore((store) => store.jobs.has(draftSessionId));
+  const voicePopoverOpen = useVoiceStore((store) => store.downloadPopoverOpen);
   const collapse = useButlerStore((store) => store.settings.collapse_message_box);
   const engaged = useComposerStore((store) => store.engaged);
   const setEngaged = useComposerStore((store) => store.setEngaged);
@@ -86,7 +87,7 @@ export function useComposerPresentation({
   );
 
   return {
-    expanded: !collapse || engaged || protectedExpanded || hasElements || hasVoiceJob,
+    expanded: !collapse || engaged || protectedExpanded || hasElements || hasVoiceJob || voicePopoverOpen,
     onBlurCapture,
     onFocusCapture,
     onPointerDownCapture,

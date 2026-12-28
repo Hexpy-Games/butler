@@ -1311,10 +1311,10 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
     voice: {
       title: "음성", input: "음성 입력", off: "사용 안 함",
       localDescription: "말한 내용을 이 컴퓨터에서 글로 바꿉니다",
-      remoteDescription: (name) => `녹음을 ${name}${ro(name)} 보내 글로 바꿉니다`,
+      remoteDescription: (name) => `녹음을 ${name ?? "등록한 서버"}로 보내 글로 바꿉니다`,
       chooseModel: "모델 선택", download: (size) => `${size} MB 내려받기`,
       downloading: (name) => `${name} 받는 중`, downloadFailed: "내려받지 못했습니다", retry: "다시 시도",
-      done: "입력 완료", sentTo: (name) => `${name}${ro(name)} 전송`, failed: "변환 실패",
+      done: "입력 완료", sentTo: (name) => `${name ?? "등록한 서버"}로 전송`, failed: "변환 실패",
       keyRejected: "API 키를 확인하세요", empty: "말소리가 없습니다", permission: "마이크 권한 필요",
       noDevice: "마이크를 찾을 수 없습니다", local: "이 컴퓨터", recommended: "권장", light: "가벼움",
       recording: "녹음 중", transcribing: "변환 중", size: (size) => `${size} MB`,

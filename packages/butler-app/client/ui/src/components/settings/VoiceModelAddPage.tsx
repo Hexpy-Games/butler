@@ -16,7 +16,8 @@ export function VoiceModelAddPage() {
   const settings = useVoiceStore(s => s.settings);
   const back = useSettingsUIStore(s => s.backModelRoute);
   const copy = appCopy.settings.modelManagement;
-  const hosted = (settings?.models ?? []).filter(model => model.state === null && model.provider_id !== "custom-voice");
+  const hosted = (settings?.models ?? []).filter(model =>
+    model.state === null && model.provider_id !== "custom-voice" && !settings?.registered.includes(model.model_ref));
   const providers = [...new Map(hosted.map(model => [model.provider_id, model])).values()];
   const [provider, setProvider] = useState(providers[0]?.provider_id ?? "custom-voice");
   useVoiceDownloadPolling(true);
@@ -36,7 +37,7 @@ export function VoiceModelAddPage() {
     <SettingsSection id="voice-model-add" kind="form" title={copy.model}>
       {provider === "custom-voice" ? <CustomVoiceModelForm onCancel={() => void back()} onSaved={save} /> :
         <HostedMediaModelForm key={provider} providerId={provider}
-          models={hosted.filter(model => model.provider_id === provider && !settings?.registered.includes(model.model_ref)).map(voiceModelSummary)}
+          models={hosted.filter(model => model.provider_id === provider).map(voiceModelSummary)}
           register={registerVoiceModel} onSaved={save} />}
     </SettingsSection>
   </SettingsPage></ModelRouteFrame>;
