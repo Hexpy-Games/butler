@@ -1473,6 +1473,8 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
     delete: "Delete",
     projectDeleteConfirm: (projectName) =>
       `Permanently remove "${projectName}" from Butler? This will not delete the local folder.`,
+    projectArchiveConfirm: (projectName) =>
+      `Archive "${projectName}"? Its chats are archived too, and running work stops. Unarchiving brings the chats back.`,
   },
   composer: {
     sandboxStatus: { on: "Command sandbox on", off: "Command sandbox off", writesOnly: "Command sandbox on · writes only", unavailable: "Command sandbox unavailable" },

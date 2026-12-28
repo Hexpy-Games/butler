@@ -2224,6 +2224,13 @@ export const useButlerStore = create<ButlerStore>()((set, get) => ({
           body: JSON.stringify({ pinned: !project.pinned }),
         });
       } else if (action === "archive") {
+        if (
+          !await confirmAction(
+            appCopy.sidebar.projectArchiveConfirm(project.display_name),
+            { title: appCopy.space.archive, confirmLabel: appCopy.space.archive },
+          )
+        )
+          return;
         await api(`/projects/${encodeURIComponent(project.id)}/archive`, {
           method: "POST",
           body: JSON.stringify({}),

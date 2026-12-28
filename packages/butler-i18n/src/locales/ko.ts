@@ -1479,6 +1479,8 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
     delete: "삭제",
     projectDeleteConfirm: (projectName) =>
       `"${projectName}" 프로젝트를 버틀러에서 영구 삭제할까요? 로컬 폴더는 삭제하지 않습니다.`,
+    projectArchiveConfirm: (projectName) =>
+      `"${projectName}" 프로젝트를 보관할까요? 프로젝트의 대화도 함께 보관되고, 진행 중인 작업은 멈춥니다. 보관을 해제하면 대화도 돌아옵니다.`,
   },
   composer: {
     sandboxStatus: { on: "명령 격리 켜짐", off: "명령 격리 꺼짐", writesOnly: "명령 격리 켜짐 · 쓰기만", unavailable: "명령 격리 사용 불가" },
