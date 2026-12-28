@@ -164,9 +164,11 @@ fn pinned(
 }
 
 /// A stage may run until the reserve of the stages after it: 750 ms each for
-/// graph expansion and source hydration. A recall that reaches a stage with
-/// less than that left gives the stage half of what is left, so time lost
-/// before or inside a stage never leaves it without a window.
+/// graph expansion and source hydration. A recall that reaches candidate
+/// search with less than 2 s left keeps 500 ms for it, or half of what is
+/// left when that is less; graph expansion then takes half of the rest.
+/// The windows are set once, before candidate search: a stall longer than a
+/// window still cuts that stage.
 fn select(
     read: &PageRead<'_>,
     sources: &Sources<'_>,
@@ -176,7 +178,8 @@ fn select(
 ) -> CognitionResult<Selection> {
     let graph_started = Instant::now();
     let now = (clocks.now_millis)();
-    let candidate_deadline = (read.deadline_at - 1_500).max(now + (read.deadline_at - now) / 2);
+    let candidate_deadline =
+        (read.deadline_at - 1_500).max(now + ((read.deadline_at - now) / 2).min(500));
     let graph_deadline = (read.deadline_at - 750)
         .max(candidate_deadline + (read.deadline_at - candidate_deadline) / 2);
     // Fixture builds can stall here, as a stalled disk does once the windows are set.
