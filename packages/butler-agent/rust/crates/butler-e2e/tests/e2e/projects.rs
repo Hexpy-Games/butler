@@ -10,6 +10,7 @@ use butler_e2e::e2e::HarnessError;
 use butler_e2e::e2e::gateway::turn_state;
 use butler_e2e::e2e::scenario::{Scenario, Setup};
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 
 /// Creates a scratch project and a session bound to it.
 async fn project_session(s: &Scenario, name: &str) -> Result<(String, String), HarnessError> {
@@ -421,5 +422,56 @@ async fn prj_03_broken_record_is_flagged() -> Result<(), HarnessError> {
         .find(|document| document["id"] == plan_id.as_str())
         .is_none_or(|document| document["unavailable"] == true);
     assert!(flagged, "the broken plan is shown as valid: {documents}");
+    s.finish().await
+}
+
+/// PRJ-08 — Un-archiving a project brings back the chats its archiving archived and no others.
+#[tokio::test]
+async fn prj_08_unarchive_restores_its_chats() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = Setup::new("PRJ-08")?.start().await?;
+    let (project, open) = project_session(&s, "Garden Beds").await?;
+    let mut chats = Vec::new();
+    for _ in 0..2 {
+        let session =
+            s.gw.post(
+                "/sessions",
+                json!({"kind": "project", "title": "Plan", "project_id": project}),
+            )
+            .await?;
+        assert_eq!(session.status, 201, "{}", session.text);
+        chats.push(session.data()["session"]["id"].as_str().unwrap().to_owned());
+    }
+    let [earlier, again] = [&chats[0], &chats[1]];
+    let archived =
+        s.gw.patch(&format!("/sessions/{earlier}"), json!({"archived": true}))
+            .await?;
+    assert_eq!(archived.status, 200, "{}", archived.text);
+    let archived =
+        s.gw.post(&format!("/projects/{project}/archive"), json!({}))
+            .await?;
+    assert_eq!(archived.status, 200, "{}", archived.text);
+    for value in [false, true] {
+        let toggled =
+            s.gw.patch(&format!("/sessions/{again}"), json!({"archived": value}))
+                .await?;
+        assert_eq!(toggled.status, 200, "{}", toggled.text);
+    }
+    let restored =
+        s.gw.patch(&format!("/projects/{project}"), json!({"archived": false}))
+            .await?;
+    assert_eq!(restored.status, 200, "{}", restored.text);
+    let archives = s.gw.get("/archives").await?;
+    assert_eq!(archives.status, 200, "{}", archives.text);
+    let ids: BTreeSet<&str> = archives.data()["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|session| session["id"].as_str())
+        .collect();
+    assert_eq!(ids, BTreeSet::from([earlier.as_str(), again.as_str()]));
+    let navigation = s.gw.get("/navigation").await?;
+    assert_eq!(navigation.status, 200, "{}", navigation.text);
+    assert!(navigation.text.contains(&open), "{}", navigation.text);
     s.finish().await
 }

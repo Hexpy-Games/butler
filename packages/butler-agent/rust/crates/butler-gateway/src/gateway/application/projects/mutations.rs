@@ -2,7 +2,7 @@ use crate::gateway::application::initiated::deletion;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
-use super::super::sessions::{cleanup, erasing, identity};
+use super::super::sessions::{cleanup, erasing, identity, mutations};
 use super::{AppApplication, AppProjectSummary, rows};
 use crate::gateway::GatewayApplicationError;
 use crate::gateway::application::AppAssetCommand;
@@ -44,12 +44,17 @@ impl AppApplication {
         }
         let clock = self.dependencies.identity_clock.clone();
         let subscribers = self.subscribers.clone();
-        self.storage
+        let (result, restored) = self
+            .storage
             .execute(move |db| {
                 update_project(db, &subscribers, &project_id, &input, clock.as_ref())
             })
             .await
-            .map_err(app_error)
+            .map_err(app_error)?;
+        for session in restored {
+            cleanup::complete_logged(self, session).await;
+        }
+        Ok(result)
     }
 
     pub(crate) async fn archive_project_owned(
@@ -204,7 +209,7 @@ fn update_project(
     project_id: &str,
     input: &AppProjectUpdate,
     clock: &dyn crate::gateway::application::AppIdentityClock,
-) -> Result<AppProjectActionResult, AppStorageError> {
+) -> Result<(AppProjectActionResult, Vec<String>), AppStorageError> {
     let tx = db.savepoint().map_err(AppStorageError::sqlite)?;
     let row = rows::any_by_id(&tx, project_id)?.ok_or_else(|| {
         AppStorageError::new(AppStorageCode::ProjectNotFound, "Project not found.")
@@ -227,14 +232,59 @@ fn update_project(
         params![display_name,i64::from(pinned),i64::from(archived),status,clock.now_iso(),project_id],
     )
     .map_err(AppStorageError::sqlite)?;
+    let restored = if input.archived == Some(false) {
+        restore_chats(&tx, project_id, clock)?
+    } else {
+        Vec::new()
+    };
     let project = read_project(&tx, project_id)?;
     let event = append_project_event(&tx, "project.updated", &project, clock)?;
     tx.commit().map_err(AppStorageError::sqlite)?;
     events::publish(subscribers, &event);
-    Ok(AppProjectActionResult {
-        project,
-        deleted_sessions: Vec::new(),
-    })
+    let mut session_ids = Vec::with_capacity(restored.len());
+    for (id, session_event) in restored {
+        events::publish(subscribers, &session_event);
+        session_ids.push(id);
+    }
+    Ok((
+        AppProjectActionResult {
+            project,
+            deleted_sessions: Vec::new(),
+        },
+        session_ids,
+    ))
+}
+
+/// Un-archives the chats this project's archiving archived, each as if on its own:
+/// work that outlived the archive must not become usable again, and open owners hear of it.
+fn restore_chats(
+    db: &Connection,
+    project_id: &str,
+    clock: &dyn crate::gateway::application::AppIdentityClock,
+) -> Result<Vec<(String, crate::gateway::AppEventEnvelope)>, AppStorageError> {
+    let mut statement = db
+        .prepare(
+            "SELECT id FROM chats WHERE project_id=? AND archived_by_project=1 ORDER BY created_at ASC,rowid ASC",
+        )
+        .map_err(AppStorageError::sqlite)?;
+    let ids = statement
+        .query_map([project_id], |row| row.get::<_, String>(0))
+        .map_err(AppStorageError::sqlite)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(AppStorageError::sqlite)?;
+    let mut restored = Vec::with_capacity(ids.len());
+    for id in ids {
+        let hint = identity::runtime_hint(db, &id)?;
+        cleanup::record_archive(db, &id, &hint)?;
+        db.execute(
+            "UPDATE chats SET archived=0,archived_by_project=0 WHERE id=?",
+            [&id],
+        )
+        .map_err(AppStorageError::sqlite)?;
+        let (_, event) = mutations::append_updated(db, &id, clock)?;
+        restored.push((id, event));
+    }
+    Ok(restored)
 }
 
 fn lifecycle_project(
@@ -267,7 +317,7 @@ fn lifecycle_project(
     let updated_event = append_project_event(&tx, "project.updated", &project, clock)?;
     record_archives(&tx, project_id)?;
     tx.execute(
-        "UPDATE chats SET archived=1,updated_at=?1 WHERE project_id=?2",
+        "UPDATE chats SET archived_by_project=CASE WHEN archived=0 THEN 1 ELSE archived_by_project END,archived=1,updated_at=?1 WHERE project_id=?2",
         params![clock.now_iso(), project_id],
     )
     .map_err(AppStorageError::sqlite)?;

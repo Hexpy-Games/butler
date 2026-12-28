@@ -5,7 +5,7 @@ pub(super) mod cleanup;
 mod clear;
 mod contracts;
 pub(super) mod identity;
-mod mutations;
+pub(super) mod mutations;
 pub(super) mod purge;
 pub(super) use mutations::{compare_and_set_title, erasing};
 pub use purge::unpurged_deletion;
