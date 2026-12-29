@@ -245,9 +245,7 @@ async fn run_window(
         vector: deps.candidates.clone(),
         input: input.clone(),
     };
-    let timeout = if matches!(target, MemoryGenerationTarget::Rebuild { .. })
-        && butler_models::models::ZAI_THINKING_REFS.contains(&claim.model.as_str())
-    {
+    let timeout = if matches!(target, MemoryGenerationTarget::Rebuild { .. }) {
         600_000
     } else {
         180_000

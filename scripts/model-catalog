@@ -1,0 +1,355 @@
+#!/usr/bin/env python3
+"""Compare the static catalog with models.dev and take or keep upstream facts.
+Stamp the catalog after manual changes to restore its standard layout.
+"""
+
+import argparse
+from copy import deepcopy
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import sys
+from tempfile import NamedTemporaryFile
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parent.parent
+CATALOG = ROOT / "packages/butler-agent/rust/crates/butler-models/src/models/catalog/static-catalog.json"
+KEPT = ROOT / "scripts/model-catalog-kept.json"
+SOURCE = "https://models.dev/api.json"
+# A provider not listed is not compared.
+PROVIDERS = {
+    "openai": "openai",
+    "anthropic": "anthropic",
+    "google": "google",
+    "xai": "xai",
+    "qwen": "alibaba",
+    "kimi": "moonshotai",
+    "zai": "zai-coding-plan",
+    "zai-api": "zai",
+    "opencode-go": "opencode-go",
+    "deepseek": "deepseek",
+    "upstage": "upstage",
+}
+EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+FIELDS = {
+    "context": "context_window_tokens",
+    "output": "max_output_tokens",
+    "efforts": "reasoning_efforts",
+    "price": "pricing",
+}
+COST_KEYS = {
+    "input": "input",
+    "cached_input": "cache_read",
+    "cache_write": "cache_write",
+    "output": "output",
+}
+
+
+def compact(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def write_atomic(path, content):
+    with NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=path.parent, delete=False
+    ) as temporary:
+        pending = Path(temporary.name)
+        try:
+            temporary.write(content)
+            temporary.close()
+            os.replace(pending, path)
+        finally:
+            pending.unlink(missing_ok=True)
+
+
+def write_catalog(catalog):
+    catalog["updated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    lines = ["{", '"format": 1,', f'"updated_at": {compact(catalog["updated_at"])},']
+    for key in ("models", "presets", "providers"):
+        lines.append(f'"{key}": [')
+        lines.append(",\n".join(map(compact, catalog[key])))
+        lines.append("]" if key == "providers" else "],")
+    lines.append("}")
+    write_atomic(CATALOG, "\n".join(lines) + "\n")
+
+
+def write_kept(kept):
+    rows = ",\n".join(
+        f"{compact(ref)}:{json.dumps(kept[ref], ensure_ascii=False, separators=(',', ':'), sort_keys=True)}"
+        for ref in sorted(kept)
+    )
+    write_atomic(KEPT, "{\n" + (rows + "\n" if rows else "") + "}\n")
+
+
+def read_upstream(source_file):
+    if source_file:
+        data = json.loads(source_file.read_text(encoding="utf-8"))
+    else:
+        request = Request(SOURCE, headers={"User-Agent": "butler-model-catalog"})
+        with urlopen(request, timeout=30) as response:
+            data = json.load(response)
+    return {
+        f"{provider}/{model_id}": model
+        for provider, upstream_id in PROVIDERS.items()
+        for model_id, model in data.get(upstream_id, {}).get("models", {}).items()
+    }
+
+
+def upstream_facts(model, subscription):
+    limits = model.get("limit", {})
+    options = model.get("reasoning_options", [])
+    effort = next((option for option in options if option["type"] == "effort"), None)
+    efforts = None
+    if effort is not None:
+        offered = set(effort["values"])
+        if any(option["type"] == "toggle" for option in options):
+            offered.add("none")
+        efforts = [value for value in EFFORTS if value in offered]
+
+    cost = model.get("cost", {})
+    price = {name: cost.get(key) or None for name, key in COST_KEYS.items()}
+    return {
+        "context": limits.get("context"),
+        "output": limits.get("output"),
+        "efforts": efforts,
+        "price": price if price["input"] is not None and not subscription else None,
+    }
+
+
+def row_price(pricing):
+    return {name: pricing.get(f"{name}_per_mtok_usd") for name in COST_KEYS}
+
+
+def differences(row, facts):
+    pricing = row.get("pricing", {})
+    ours = {field: row.get(key) for field, key in FIELDS.items()}
+    ours["price"] = row_price(pricing)
+    differing = {}
+    for field, upstream in facts.items():
+        if upstream is None:
+            continue
+        if field == "price":
+            components = {key: value for key, value in upstream.items() if value is not None}
+            if any(
+                all(price[key] == value for key, value in components.items())
+                for price in (ours[field], row_price(pricing.get("next", {})))
+            ):
+                continue
+        elif ours[field] == upstream:
+            continue
+        differing[field] = ours[field]
+    return differing
+
+
+def comparable(row):
+    return row["runtime_supported"] and not row.get("image_output") and row["provider_id"] in PROVIDERS
+
+
+def check(rows, upstream, facts, kept):
+    missing = []
+    changed = 0
+    known = set()
+    for ref, row in rows.items():
+        provider = row["provider_id"]
+        known.add(f"{provider}/{row['model_id']}")
+        for alias in row.get("aliases", []):
+            known.add(f"{provider}/{alias}")
+            if alias.startswith(f"{provider}/"):
+                known.add(alias)
+        if not comparable(row):
+            continue
+        if ref not in upstream:
+            missing.append(ref)
+            continue
+        for field, ours in differences(row, facts[ref]).items():
+            value = facts[ref][field]
+            if kept.get(ref, {}).get(field) != value:
+                print(f"{ref}  {field}  ours {compact(ours)}  models.dev {compact(value)}")
+                changed += 1
+
+    new = [
+        (ref, model)
+        for ref, model in upstream.items()
+        if ref not in known
+        and model.get("tool_call") is True
+        and "text" in model.get("modalities", {}).get("output", [])
+        and model.get("status") != "deprecated"
+        and not all(
+            field in kept.get(ref, {}) and kept[ref][field] == value
+            for field, value in facts[ref].items()
+        )
+    ]
+    for ref, model in sorted(new, key=lambda entry: entry[1].get("release_date") or "", reverse=True):
+        print(f"{ref}  new  {model.get('release_date') or ''}  {model['name']}")
+    print(f"Missing from models.dev: {', '.join(missing)}")
+    print(f"{changed} differing fields, {len(new)} new models, {len(missing)} missing models")
+
+
+def apply_fields(row, fields, facts, source):
+    for field in fields:
+        if field != "price":
+            row[FIELDS[field]] = facts[field]
+            continue
+        pricing = row.setdefault("pricing", {})
+        for name, value in facts["price"].items():
+            if value is not None:
+                pricing[f"{name}_per_mtok_usd"] = value
+        pricing["status"] = "published"
+        pricing["as_of"] = datetime.now(timezone.utc).date().isoformat()
+        if source is not None:
+            pricing["source_url"] = source
+    if source is not None and "price" not in fields:
+        row["source_url"] = source
+
+
+def new_row(args, models, rows, model, facts):
+    if not args.source:
+        raise ValueError("New models require --source.")
+    provider, model_id = args.ref.split("/", 1)
+    if args.like is not None:
+        if args.like not in rows:
+            raise ValueError(f"Unknown template: {args.like}")
+        template = rows[args.like]
+    else:
+        template = max(
+            (row for row in models if row["provider_id"] == provider and comparable(row)),
+            key=lambda row: len(os.path.commonprefix((row["model_id"], model_id))),
+            default=None,
+        )
+        if template is None:
+            raise ValueError(f"No template for {args.ref}; use --like.")
+    row = deepcopy(template)
+    row.update(
+        model_id=model_id, model_ref=args.ref, display_name=model["name"],
+        status="available", source_url=args.source,
+    )
+    row.pop("aliases", None)
+    pricing = row.get("pricing", {})
+    pricing.pop("valid_until", None)
+    pricing.pop("next", None)
+    if facts["price"] is None:
+        row["pricing"] = {"status": "unknown"}
+        if "source_url" in pricing:
+            row["pricing"]["source_url"] = pricing["source_url"]
+    else:
+        for name in COST_KEYS:
+            pricing.pop(f"{name}_per_mtok_usd", None)
+    models.insert(models.index(template), row)
+    return row
+
+
+def take(args, catalog, rows, upstream, facts, kept):
+    ref = args.ref
+    if ref not in upstream:
+        raise ValueError(f"Unknown upstream model: {ref}")
+    fields = args.fields
+    validate_fields(fields)
+    values = facts[ref]
+    if ref in rows:
+        row = rows[ref]
+        fields = fields or differences(row, values)
+        for field in fields:
+            if values[field] is None:
+                raise ValueError(f"models.dev has no {field} for {ref}")
+        apply_fields(row, fields, values, args.source)
+    else:
+        row = new_row(args, catalog["models"], rows, upstream[ref], values)
+        fields = [field for field, value in values.items() if value is not None]
+        apply_fields(row, fields, values, args.source)
+        efforts = row["reasoning_efforts"]
+        if row["default_reasoning_effort"] not in efforts:
+            row["default_reasoning_effort"] = "medium" if "medium" in efforts else next(iter(efforts), "none")
+
+    write_catalog(catalog)
+    if ref in kept:
+        remaining = {field: value for field, value in kept[ref].items() if field not in fields}
+        if remaining:
+            kept[ref] = remaining
+        else:
+            del kept[ref]
+        write_kept(kept)
+
+    print(f"Check these against {row['source_url']}:")
+    for field in ("default_reasoning_effort", "tier", "reasoning_wire", "explicit_prompt_cache"):
+        if field in row:
+            print(f"{field}  {compact(row[field])}")
+    pricing = row.get("pricing", {})
+    for field in ("cache_write_1h_per_mtok_usd", "prompt_tiers"):
+        if field in pricing:
+            print(f"{field}  {compact(pricing[field])}")
+    for field, value in row.items():
+        if field.startswith("image_max_") or field in ("image_accepted_mime_types", "image_limit_sources"):
+            print(f"{field}  {compact(value)}")
+
+
+def validate_fields(fields):
+    for field in fields:
+        if field not in FIELDS:
+            raise ValueError(f"Unknown field: {field}")
+
+
+def keep(items, rows, facts, kept):
+    refs = [item for item in items if "/" in item]
+    fields = [item for item in items if "/" not in item]
+    validate_fields(fields)
+    if not refs:
+        raise ValueError("keep requires at least one model ref.")
+    for ref in refs:
+        if ref not in facts:
+            raise ValueError(f"Unknown upstream model: {ref}")
+        selected = fields or (differences(rows[ref], facts[ref]) if ref in rows else FIELDS)
+        if selected:
+            kept.setdefault(ref, {}).update({field: facts[ref][field] for field in selected})
+    write_kept(kept)
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise ValueError(message)
+
+
+def main():
+    parser = Parser(allow_abbrev=False, add_help=False)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for command in ("check", "take", "keep", "stamp"):
+        subparser = commands.add_parser(command, allow_abbrev=False, add_help=False)
+        if command != "stamp":
+            subparser.add_argument("--source-file", type=Path)
+        if command == "take":
+            subparser.add_argument("ref")
+            subparser.add_argument("fields", nargs="*")
+            subparser.add_argument("--source")
+            subparser.add_argument("--like")
+        if command == "keep":
+            subparser.add_argument("items", nargs="+")
+    args = parser.parse_args()
+    catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
+    if args.command == "stamp":
+        write_catalog(catalog)
+        return
+    kept = json.loads(KEPT.read_text(encoding="utf-8")) if KEPT.exists() else {}
+    rows = {row["model_ref"]: row for row in catalog["models"]}
+    subscriptions = {
+        provider["provider_id"] for provider in catalog["providers"]
+        if provider["api_key_billing"] == "subscription"
+    }
+    upstream = read_upstream(args.source_file)
+    facts = {
+        ref: upstream_facts(model, ref.split("/", 1)[0] in subscriptions)
+        for ref, model in upstream.items()
+    }
+    if args.command == "check":
+        check(rows, upstream, facts, kept)
+    elif args.command == "take":
+        take(args, catalog, rows, upstream, facts, kept)
+    else:
+        keep(args.items, rows, facts, kept)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        print(" ".join(str(error).splitlines()), file=sys.stderr)
+        sys.exit(1)

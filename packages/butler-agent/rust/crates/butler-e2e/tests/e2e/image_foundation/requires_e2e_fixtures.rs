@@ -4,6 +4,7 @@ use butler_e2e::e2e::{
     fake_chatgpt::FakeChatGptAuthority,
     fixtures,
     scenario::{Scenario, Setup},
+    static_catalog::image_model_count,
 };
 use serde_json::{Value, json};
 use std::io::Cursor;
@@ -44,7 +45,7 @@ async fn image_model_settings_are_durable_and_separate_from_chat() -> Result<(),
     let listed = s.gw.get("/settings/image-model").await?;
     assert_eq!(listed.status, 200, "{}", listed.text);
     let models = listed.data()["models"].as_array().unwrap();
-    assert_eq!(models.len(), 18);
+    assert_eq!(models.len(), image_model_count());
     let model = models.iter().find(|m| m["model_ref"] == MODEL).unwrap();
     assert_eq!(model["edit"], true);
     assert_eq!(model["mask"], "alpha");

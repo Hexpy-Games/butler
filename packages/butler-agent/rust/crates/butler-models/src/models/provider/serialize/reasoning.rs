@@ -1,6 +1,6 @@
 use serde_json::{Map, Value};
 
-use crate::models::{LocalModelPlatform, ModelProviderMetadata, ReasoningEffort};
+use crate::models::{LocalModelPlatform, ModelProviderMetadata, ReasoningEffort, ReasoningWire};
 use butler_turn::btcc::{ModelRoundError, ModelRoundRequest};
 
 pub(super) fn effort(request: &ModelRoundRequest<'_>) -> Option<&'static str> {
@@ -41,24 +41,14 @@ pub(super) fn offered(
 
 pub(super) fn anthropic(
     metadata: &ModelProviderMetadata,
-    model: &str,
     request: &ModelRoundRequest<'_>,
 ) -> Option<Map<String, Value>> {
     let effort = effort(request);
     let mut output = Map::new();
-    let claude5 = crate::models::ANTHROPIC_ADAPTIVE_MODELS.iter().any(|base| {
-        model == *base
-            || model
-                .strip_prefix(base)
-                .and_then(|suffix| suffix.strip_prefix('-'))
-                .is_some_and(|version| {
-                    !version.is_empty() && version.bytes().all(|byte| byte.is_ascii_digit())
-                })
-    });
     if offered(metadata, request) == Some("none") {
         // A row offers `none` only where the model accepts the API's off switch.
         output.insert("thinking".into(), serde_json::json!({"type":"disabled"}));
-    } else if claude5 {
+    } else if metadata.reasoning_wire == Some(ReasoningWire::Adaptive) {
         output.insert(
             "thinking".into(),
             serde_json::json!({"type":"adaptive","display":"summarized"}),
@@ -66,7 +56,7 @@ pub(super) fn anthropic(
         if let Some(effort) = effort {
             output.insert("output_config".into(), serde_json::json!({"effort":effort}));
         }
-    } else if model == crate::models::ANTHROPIC_BUDGET_MODEL {
+    } else if metadata.reasoning_wire == Some(ReasoningWire::Budget) {
         output.insert(
             "thinking".into(),
             effort.map_or_else(
