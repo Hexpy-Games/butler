@@ -1,7 +1,6 @@
 //! Physical context admission prepared from the actual round wire body.
 use super::*;
 use serde_json::Value;
-use tokio_util::sync::CancellationToken;
 
 impl ModelProvider {
     pub(super) async fn check_loaded_size(
@@ -9,9 +8,13 @@ impl ModelProvider {
         config: &crate::models::ProviderRequestConfig,
         api: &str,
         admission: &request_admission::PreparedRequestAdmission<'_>,
-        cancellation: &CancellationToken,
+        request: &ModelRoundRequest<'_>,
         response: Result<Value, ModelRoundError>,
     ) -> Result<Value, ModelRoundError> {
+        // Tool-free rounds (titles, summaries) are much smaller, so a size that fits them says nothing about turns.
+        if request.tools.is_empty() {
+            return response;
+        }
         let provider = &config.metadata.provider_id;
         if provider != "local" || config.metadata.context_window_tokens.is_some() {
             return response;
@@ -28,7 +31,7 @@ impl ModelProvider {
         // A server may silently cut a request that is too long and still answer.
         let fits = tokio::select! {
             biased;
-            () = cancellation.cancelled() => return response,
+            () = request.cancellation.cancelled() => return response,
             fits = self.config.learn_local_size(&config.metadata.model_ref, needed) => fits,
         };
         if !fits && response.is_ok() {

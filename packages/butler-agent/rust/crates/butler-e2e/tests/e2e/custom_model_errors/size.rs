@@ -42,6 +42,40 @@ async fn catalog_size(s: &Scenario) -> Result<Option<f64>, HarnessError> {
     Ok(model["context_window_tokens"].as_f64())
 }
 
+async fn wait_for_generated_title(s: &Scenario) -> Result<(), HarnessError> {
+    let initial = "Hello there.";
+    let reply =
+        s.gw.post(
+            "/sessions",
+            json!({"kind": "chat", "title": initial, "initial_message": initial}),
+        )
+        .await?;
+    assert_eq!(reply.status, 201, "{}", reply.text);
+    let chat = reply.data()["session"]["id"].as_str().unwrap();
+    s.gw.say(chat, initial).await?;
+    tokio::time::timeout(Duration::from_secs(30), async {
+        loop {
+            let reply = s.gw.get("/sessions").await?;
+            if reply.data()["sessions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|session| {
+                    session["id"] == chat
+                        && session["title"]
+                            .as_str()
+                            .is_some_and(|title| title != initial)
+                })
+            {
+                return Ok(());
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("generated title missing")
+}
+
 #[tokio::test]
 async fn unknown_size_is_asked_after_the_first_request() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -67,6 +101,9 @@ async fn unknown_size_is_asked_after_the_first_request() -> Result<(), HarnessEr
         answer,
         "This request is larger than the model's context. Shorten it or, for a Custom model, check the context size on its server and in model settings."
     );
+    assert_eq!(catalog_size(&s).await?, None);
+
+    wait_for_generated_title(&s).await?;
     assert_eq!(catalog_size(&s).await?, None);
 
     server.set_local_capabilities(LocalCapabilities {
