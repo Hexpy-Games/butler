@@ -83,8 +83,8 @@ pub use subsessions::{
     WORKER_TURN_UNSETTLED_SQL, WorkerResultInput, enqueued_workers_sql, subsession_result_id,
 };
 pub use tool_journal::{
-    ToolJournalCloseoutRow, ToolJournalFinish, ToolJournalFinishStatus, ToolJournalRecord,
-    ToolJournalRepository, ToolJournalSignature, ToolJournalStart,
+    ToolJournalCall, ToolJournalCloseoutRow, ToolJournalFinish, ToolJournalFinishStatus,
+    ToolJournalRecord, ToolJournalRepository, ToolJournalSignature, ToolJournalStart,
 };
 pub(crate) use wake::WakeAuthorization;
 pub use work::{

@@ -261,7 +261,7 @@ export interface LocalModelDiscoveryResult {
 export interface LocalModelRegistrationRequest extends LocalModelDiscoveryRequest {
   model_id: string;
   display_name?: string;
-  context_window_tokens: number;
+  context_window_tokens?: number;
   max_output_tokens?: number;
   reasoning_budget_ratio?: number;
   source?: "discovered" | "manual";
@@ -1137,6 +1137,8 @@ export type SessionViewStatus =
   | "cancelled";
 
 export interface SessionViewTurn {
+  /** Nothing to notify about. */
+  quiet?: boolean;
   id: string;
   state: string;
   safe_status_label?: string;
@@ -1813,6 +1815,8 @@ export interface TimelineEvent {
     message?: MessageRecord;
     segment_completed?: boolean;
     turn?: {
+      /** Nothing to notify about. */
+      quiet?: boolean;
       id: string;
       chat_id: string;
       state: string;

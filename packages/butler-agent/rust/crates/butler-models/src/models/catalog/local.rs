@@ -44,7 +44,8 @@ pub struct LocalModelConfig {
     pub platform: LocalModelPlatform,
     pub server_url: String,
     pub api_base_url: String,
-    pub context_window_tokens: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_window_tokens: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_output_tokens: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -78,7 +79,6 @@ pub fn normalize_local_model_config(value: &Value, now: &str) -> Option<LocalMod
     if model_id.is_empty() {
         return None;
     }
-    let context = positive_integer(input.get("context_window_tokens")?)?;
     let (server_url, api_base_url) =
         normalize_local_server_url(input.get("server_url")?.as_str()?)?;
     let api_base_url = input
@@ -110,7 +110,9 @@ pub fn normalize_local_model_config(value: &Value, now: &str) -> Option<LocalMod
         platform: platform(input.get("platform")),
         server_url,
         api_base_url,
-        context_window_tokens: context,
+        context_window_tokens: input
+            .get("context_window_tokens")
+            .and_then(positive_integer),
         max_output_tokens: input.get("max_output_tokens").and_then(positive_integer),
         reasoning_budget_ratio: ratio,
         image_input: input.get("image_input").and_then(Value::as_bool),
@@ -184,7 +186,7 @@ impl From<&LocalModelConfig> for ModelProviderMetadata {
             model_ref: model.model_ref.clone(),
             display_name: model.display_name.clone(),
             status: "available".into(),
-            context_window_tokens: Some(model.context_window_tokens),
+            context_window_tokens: model.context_window_tokens,
             max_output_tokens: model.max_output_tokens,
             default_reasoning_effort: if budget.is_some() {
                 ReasoningEffort::High

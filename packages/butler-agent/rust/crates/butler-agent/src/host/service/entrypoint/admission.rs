@@ -76,6 +76,7 @@ pub(super) async fn prepare(
         restart_handoff,
         runtime.models.configuration.clone(),
         runtime.mcp_client.clone(),
+        runtime.restart_tool_journal.clone(),
     );
     dispatcher
         .recover_interrupted(stop.cancellation())

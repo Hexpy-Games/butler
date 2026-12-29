@@ -456,12 +456,12 @@ async function verifyConnection(cdp: CdpClient): Promise<void> {
   await waitForHeading(cdp, "OpenAI 호환 서버");
   await waitForText(cdp, stubModelId);
   await clickButton(cdp, "다음");
-  // The stub's /v1/models reports no context size: the model still registers, with a usable context window.
+  // The stub's /v1/models reports no context size, so the model registers without one.
   const failed = "document.body.innerText.includes('연결을 마치지 못했습니다')";
   await waitForExpression(cdp, `document.querySelector('#first-run-reply-language')?.disabled === false || ${failed}`, "reply language choice");
   assert(!(await evaluateBoolean(cdp, failed)), "OpenAI-compatible server connection failed");
-  assert(await evaluateBoolean(cdp, `window.butlerApp.getModelCatalog().then((result) => { if (result?.ok !== true) throw new Error("getModelCatalog failed: " + result?.error?.code); const catalog = result.data; return [...(catalog.models ?? []), ...catalog.providers.flatMap((provider) => provider.models)].some((model) => model.model_id === ${JSON.stringify(stubModelId)} && model.context_window_tokens > 0); })`),
-    "registered OpenAI-compatible model has a positive context window");
+  assert(await evaluateBoolean(cdp, `window.butlerApp.getModelCatalog().then((result) => { if (result?.ok !== true) throw new Error("getModelCatalog failed: " + result?.error?.code); const catalog = result.data; return [...(catalog.models ?? []), ...catalog.providers.flatMap((provider) => provider.models)].some((model) => model.model_id === ${JSON.stringify(stubModelId)} && model.context_window_tokens == null); })`),
+    "OpenAI-compatible model registers without a context size");
   const replyLanguage = await chooseReplyLanguage(cdp);
   await clickButton(cdp, "다음");
   await waitForHeading(cdp, "다른 AI에서 가져오기");

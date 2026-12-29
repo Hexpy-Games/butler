@@ -6,7 +6,9 @@ mod endpoint;
 mod policy;
 
 use std::{
+    future::Future,
     path::{Path, PathBuf},
+    pin::Pin,
     sync::Arc,
 };
 
@@ -64,6 +66,14 @@ impl ProviderRequestConfigPort for ModelConfiguration {
 
     fn resolve<'a>(&'a self, request: ProviderConfigRequest<'a>) -> ProviderConfigFuture<'a> {
         Box::pin(self.resolve_request(request))
+    }
+
+    fn learn_local_size<'a>(
+        &'a self,
+        model_ref: &'a str,
+        needed: f64,
+    ) -> Pin<Box<dyn Future<Output = bool> + Send + 'a>> {
+        Box::pin(self.learn_loaded_context(model_ref, needed))
     }
 
     fn sizing_snapshot(

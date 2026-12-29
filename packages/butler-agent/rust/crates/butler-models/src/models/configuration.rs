@@ -26,6 +26,7 @@ mod defaults;
 mod discovery;
 mod environment;
 mod key_check;
+mod local_context;
 mod local_credentials;
 mod local_image_startup;
 mod logging;
@@ -141,6 +142,8 @@ pub struct ModelConfiguration {
     registration_catalog: parking_lot::RwLock<Arc<ModelCatalogSnapshot>>,
     catalog_cache: catalog_cache::Cache,
     client: Client,
+    /// Models whose server lists them without a size are not asked again in this run.
+    unstated_sizes: parking_lot::Mutex<std::collections::HashSet<(String, String)>>,
     configuration_writes: Arc<ConfigurationWrites>,
     secrets: ProviderSecrets,
     chatgpt_authority: Arc<chatgpt::authority::ChatGptAuthority>,
@@ -209,6 +212,7 @@ impl ModelConfiguration {
             catalog_revision: tokio::sync::watch::channel(0).0,
             quota_configuration: quota::Configuration::default(),
             quota_sink: parking_lot::RwLock::default(),
+            unstated_sizes: parking_lot::Mutex::default(),
             data_root,
             environment,
             clock,
