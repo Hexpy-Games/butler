@@ -86,12 +86,8 @@ async fn a_newer_catalog_applies_without_restart_and_survives_offline() -> Resul
         setup.sandbox.data.join("auth/model-provider-credentials.json"),
         json!({"credentials":[{"id":"qwen-e2e", "provider_id":"qwen", "auth_type":"api_key", "secret":"e2e-placeholder"}]}).to_string(),
     )?;
+    // Do not save any settings here. Saving pins the current model as the user's choice.
     let mut scenario = setup.start().await?;
-    let settings = scenario
-        .gw
-        .patch("/settings", json!({"access_mode":"full_access"}))
-        .await?;
-    assert_eq!(settings.status, 200, "{}", settings.text);
     release.notify_one();
     let models = wait_for(|| async {
         let models = catalog_models(&scenario.gw).await?;
@@ -130,12 +126,15 @@ async fn a_newer_catalog_applies_without_restart_and_survives_offline() -> Resul
     .await?;
     let (_, turn) = scenario.turn("general", "Reply with one word.").await?;
     assert_eq!(turn["state"], "delivered", "{turn}");
-    assert!(
-        provider
-            .chat_requests()
-            .iter()
-            .any(|row| row["model"] == "e2e-next")
-    );
+    let requests = provider.chat_requests();
+    let turn_requests: Vec<_> = requests
+        .iter()
+        .filter(|request| request["tools"].is_array())
+        .collect();
+    assert!(!turn_requests.is_empty(), "no turn requests");
+    for request in turn_requests {
+        assert_eq!(request["model"], "e2e-next");
+    }
 
     let cache = scenario.sandbox.data.join("cache/model-catalog.json");
     let modified = std::fs::metadata(&cache)?.modified()?;
