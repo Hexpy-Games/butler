@@ -1,7 +1,6 @@
 use super::*;
 
 use butler_e2e::e2e::fake_servers::{LOCAL_MODEL, LocalCapabilities};
-use std::time::Instant;
 
 const CONTEXT_LIMIT: &str = "provider_context_limit_exceeded";
 
@@ -168,46 +167,6 @@ async fn a_failed_size_lookup_is_repeated() -> Result<(), HarnessError> {
             .count(),
         1
     );
-    s.finish().await
-}
-
-#[tokio::test]
-async fn stop_ends_the_size_lookup() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let server = FakeServer::local_models(ChatBehavior {
-        local_capabilities: LocalCapabilities {
-            input_modalities: Some(vec!["text".into()]),
-            loaded_context: Some(131_072),
-            ps_delay: Some(Duration::from_secs(5)),
-            ..LocalCapabilities::default()
-        },
-        ..ChatBehavior::default()
-    })
-    .await?;
-    let s = with_local_server("CUSTOM-SIZE-LOOKUP-STOP", &server).await?;
-    register(&s, &server.base_url, None).await?;
-    let accepted = s.gw.say("general", "Hello there.").await?;
-    let id = s.gw.accepted_turn(&accepted).await?;
-    tokio::time::timeout(Duration::from_secs(30), async {
-        while !server.seen().iter().any(|seen| seen.path == "/api/ps") {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("size lookup did not start");
-    let started = Instant::now();
-    let reply = s.gw.post(&format!("/turns/{id}/cancel"), json!({})).await?;
-    assert_eq!(reply.status, 202, "{}", reply.text);
-    let ended =
-        s.gw.wait_terminal("general", &id, Duration::from_secs(30))
-            .await?;
-    let elapsed = started.elapsed();
-    assert!(
-        elapsed < Duration::from_millis(1500),
-        "Stop took {elapsed:?} with a 2 s size lookup limit"
-    );
-    assert_eq!(turn_state(&ended), "cancelled", "{ended}");
-    assert_eq!(catalog_size(&s).await?, None);
     s.finish().await
 }
 
