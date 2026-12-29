@@ -13,6 +13,7 @@ pub use image_model::{ImageModelError, ImageModelSelection, ResolvedImageModel};
 mod admission;
 mod auth;
 mod catalog_cache;
+mod catalog_updates;
 pub mod chatgpt;
 mod computer_environment_store;
 mod computer_keys;
@@ -226,65 +227,8 @@ impl ModelConfiguration {
         })
     }
 
-    fn registration_snapshot(
-        current: Arc<super::StaticCatalog>,
-        generated_at: String,
-        collation: &LocaleCollation,
-    ) -> Result<ModelCatalogSnapshot, ModelCatalogError> {
-        ModelCatalogSnapshot::new(
-            current,
-            ModelCatalogSnapshotInput {
-                configured_local: Vec::new(),
-                extra_models: Vec::new(),
-                registered_models: Vec::new(),
-                credential_views: Vec::new(),
-                default_model_ref: None,
-                generated_at,
-            },
-            collation,
-        )
-    }
-
     pub(super) fn registration_catalog(&self) -> Arc<ModelCatalogSnapshot> {
         self.registration_catalog.read().clone()
-    }
-
-    pub fn catalog_revision(&self) -> tokio::sync::watch::Receiver<u64> {
-        self.catalog_revision.subscribe()
-    }
-
-    /// Saves an applicable publication before making it visible. Call from `spawn_blocking`.
-    pub fn replace_catalog(
-        &self,
-        bytes: &[u8],
-        save: impl FnOnce(&[u8]) -> std::io::Result<()>,
-    ) -> Result<bool, ModelCatalogError> {
-        let registration = self.registration_catalog.upgradable_read();
-        let Some(next) = self.catalog.combined(bytes)? else {
-            return Ok(false);
-        };
-        let snapshot =
-            Self::registration_snapshot(next.clone(), self.clock.now_iso(), &self.collation)?;
-        save(bytes).map_err(|error| ModelCatalogError::Storage {
-            message: "Could not save model catalog.",
-            source: Box::new(error),
-        })?;
-        let mut registration = parking_lot::RwLockUpgradableReadGuard::upgrade(registration);
-        self.catalog.set(next);
-        *registration = Arc::new(snapshot);
-        self.catalog_revision
-            .send_modify(|value| *value = value.wrapping_add(1));
-        Ok(true)
-    }
-
-    pub fn image_output_models(&self) -> Vec<ModelProviderMetadata> {
-        self.catalog.image_output_models()
-    }
-
-    pub fn fresh_default_model(&self) -> String {
-        self.catalog
-            .default_preset(&Value::Null, &Value::Null)
-            .model
     }
 
     pub async fn read(&self) -> Result<ModelConfigurationRead, ModelCatalogError> {
