@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Compare the static catalog with models.dev and take or keep upstream facts.
-Stamp the catalog after manual changes to restore its standard layout.
+Stamp the catalog after manual changes or publish it as a release asset.
 """
 
 import argparse
@@ -9,14 +9,17 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "packages/butler-agent/rust/crates/butler-models/src/models/catalog/static-catalog.json"
 KEPT = ROOT / "scripts/model-catalog-kept.json"
 SOURCE = "https://models.dev/api.json"
+RELEASE_TAG = "model-catalog"
+ASSET_NAME = "model-catalog-1.json"
 # A provider not listed is not compared.
 PROVIDERS = {
     "openai": "openai",
@@ -314,6 +317,104 @@ def keep(items, rows, facts, kept):
     write_kept(kept)
 
 
+def download_catalog(directory, allow_missing=False):
+    result = subprocess.run(
+        ["gh", "release", "download", RELEASE_TAG, "--pattern", ASSET_NAME, "--dir", str(directory)],
+        capture_output=True, text=True,
+    )
+    if result.returncode:
+        message = result.stderr.strip()
+        if allow_missing and message == "release not found":
+            return None
+        raise ValueError(message or f"Catalog download failed (exit {result.returncode})")
+    return (directory / ASSET_NAME).read_bytes()
+
+
+def publish_problems(content, published, removed):
+    catalog = json.loads(content)
+    problems = []
+    if type(catalog.get("format")) is not int or catalog["format"] != 1:
+        problems.append("Catalog format must be 1.")
+    rows = {row["model_ref"]: row for row in catalog["models"]}
+    if published is not None and content != published:
+        previous = json.loads(published)
+        if datetime.fromisoformat(catalog["updated_at"]) <= datetime.fromisoformat(previous["updated_at"]):
+            problems.append("updated_at must be later than the published catalog.")
+        old_rows = {row["model_ref"]: row for row in previous["models"]}
+        for ref in sorted(old_rows.keys() - rows.keys() - set(removed)):
+            problems.append(f"{ref} is missing from the catalog. Pass --removed {ref} to confirm.")
+        fields = ("api_base_url", "server_url", "external_cli", "image_tool_server_id", "image_tool_name")
+        missing = object()
+        for ref in sorted(old_rows.keys() & rows.keys()):
+            for field in fields:
+                if old_rows[ref].get(field, missing) != rows[ref].get(field, missing):
+                    problems.append(f"{ref} changes {field}. This requires an app release.")
+
+    preset_groups = (
+        ((entry["provider_id"], entry["presets"]) for entry in catalog["providers"]),
+        ((entry["provider_id"], entry) for entry in catalog["presets"]),
+    )
+    for groups, names, effort_key in zip(
+        preset_groups,
+        (("routine", "planning", "browsing"), ("deep_work", "routine_work")),
+        ("effort", "reasoning_effort"),
+    ):
+        for provider, presets in groups:
+            for name in names:
+                preset = presets.get(name)
+                if preset is None:
+                    continue
+                ref = preset["model"]
+                effort = preset.get(effort_key, "none")
+                row = rows.get(ref)
+                label = f"{provider} {name} preset"
+                if row is None:
+                    problems.append(f"{label} names missing model {ref}.")
+                elif not row["runtime_supported"]:
+                    problems.append(f"{label} names model {ref} without runtime support.")
+                elif effort not in (row["reasoning_efforts"] or ["none"]):
+                    problems.append(f"{label} requests unsupported effort {effort} from {ref}.")
+    return problems
+
+
+def publish(args):
+    with TemporaryDirectory() as directory:
+        root = Path(directory)
+        published = download_catalog(root, allow_missing=True)
+        content = CATALOG.read_bytes()
+        problems = publish_problems(content, published, args.removed)
+        if problems:
+            for problem in problems:
+                print(problem, file=sys.stderr)
+            sys.exit(1)
+        if content == published:
+            print("Already published")
+            return
+        if args.dry_run:
+            print("Ready to publish")
+            return
+
+        outgoing = root / "outgoing"
+        outgoing.mkdir()
+        asset = outgoing / ASSET_NAME
+        asset.write_bytes(content)
+        if published is None:
+            head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+            command = [
+                "gh", "release", "create", RELEASE_TAG, "--prerelease", "--latest=false",
+                "--target", head, "--title", "Model catalog", "--notes",
+                "Model list read by Butler. App downloads are on the latest version's release.",
+                str(asset),
+            ]
+        else:
+            command = ["gh", "release", "upload", RELEASE_TAG, str(asset), "--clobber"]
+        subprocess.run(command, check=True)
+        verification = root / "verification"
+        verification.mkdir()
+        if download_catalog(verification) != content:
+            raise ValueError("Published catalog bytes differ from the uploaded file.")
+
+
 class Parser(argparse.ArgumentParser):
     def error(self, message):
         raise ValueError(message)
@@ -333,7 +434,13 @@ def main():
             subparser.add_argument("--like")
         if command == "keep":
             subparser.add_argument("items", nargs="+")
+    subparser = commands.add_parser("publish", allow_abbrev=False)
+    subparser.add_argument("--removed", action="append", default=[])
+    subparser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
+    if args.command == "publish":
+        publish(args)
+        return
     catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
     if args.command == "stamp":
         write_catalog(catalog)
@@ -360,6 +467,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.CalledProcessError) as error:
         print(" ".join(str(error).splitlines()), file=sys.stderr)
         sys.exit(1)
