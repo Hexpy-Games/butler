@@ -19,14 +19,13 @@ impl Voice {
         &self,
         root: PathBuf,
         configuration: &ModelConfiguration,
-        model_ref: &str,
         audio: &[u8],
     ) -> Result<String, &'static str> {
         let speech = wav::speech(wav::pcm(audio).ok_or("voice_audio_invalid")?);
         if !speech {
             return Ok(String::new());
         }
-        match configuration.resolve_voice_model(model_ref).await? {
+        match configuration.resolve_voice_model().await? {
             VoiceSelection::Off => Err("voice_off"),
             VoiceSelection::Remote(endpoint) => voice::transcribe(&endpoint, audio).await,
             VoiceSelection::Local(model) => {

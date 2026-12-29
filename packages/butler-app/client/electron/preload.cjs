@@ -762,12 +762,12 @@ const butlerApp = Object.freeze({
     if (typeof ref !== "string" || !["POST", "DELETE"].includes(method)) throw new Error("invalid_voice_download");
     return requestBridgeResult(`/settings/voice/downloads/${encodeURIComponent(ref)}`, { method });
   },
-  transcribeVoice: async ({ bytes, modelRef, onAbort }) => {
+  transcribeVoice: async ({ bytes, onAbort }) => {
     if (!(bytes instanceof Uint8Array) || bytes.length > 10 * 1024 * 1024) throw new Error("invalid_voice_audio");
     const controller = new AbortController();
     const unsubscribe = onAbort?.(() => controller.abort());
     try {
-      return await requestBridgeResult(`/voice/transcriptions?model=${encodeURIComponent(modelRef)}`, {
+      return await requestBridgeResult("/voice/transcriptions", {
         method: "POST", headers: { "content-type": "audio/wav" }, body: Buffer.from(bytes), signal: controller.signal,
       });
     } finally { unsubscribe?.(); }

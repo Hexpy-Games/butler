@@ -175,21 +175,17 @@ fn wav(sample: i16) -> Vec<u8> {
     wav
 }
 
-async fn transcription(
-    gw: &Gateway,
-    model_ref: &str,
-    audio: Vec<u8>,
-) -> Result<(reqwest::StatusCode, Value), HarnessError> {
-    let response = gw
+async fn transcription(gw: &Gateway, audio: Vec<u8>) -> Result<Value, HarnessError> {
+    Ok(gw
         .http()
         .post(format!("{}/voice/transcriptions", gw.base))
-        .query(&[("model", model_ref)])
         .bearer_auth(&gw.token)
         .header("content-type", "audio/wav")
         .body(audio)
         .send()
-        .await?;
-    Ok((response.status(), response.json().await?))
+        .await?
+        .json()
+        .await?)
 }
 
 async fn select(gw: &Gateway, selection: Value) -> Result<(), HarnessError> {
@@ -252,7 +248,7 @@ async fn voice_local_download_and_silence() -> Result<(), HarnessError> {
     let settings = gw.get(SETTINGS).await?;
     let reference = settings.data()["selected"].as_str().unwrap();
     let path = format!("{SETTINGS}/downloads/{}", reference.replace('/', "%2F"));
-    let (_, missing) = transcription(gw, reference, wav(1000)).await?;
+    let missing = transcription(gw, wav(1000)).await?;
     assert_eq!(missing["error"]["code"], "voice_model_missing");
     assert_eq!(gw.post(&path, json!({})).await?.status, 200);
     download_state(gw, reference, "failed").await?;
@@ -267,10 +263,7 @@ async fn voice_local_download_and_silence() -> Result<(), HarnessError> {
     download_state(gw, reference, "missing").await?;
 
     register(gw, OPENAI, KEY).await?;
-    assert_eq!(
-        transcription(gw, OPENAI, wav(0)).await?.1["data"]["text"],
-        ""
-    );
+    assert_eq!(transcription(gw, wav(0)).await?["data"]["text"], "");
     assert!(stub.state.calls.lock().unwrap().is_empty());
     s.finish().await
 }
@@ -290,7 +283,7 @@ async fn voice_providers_use_selected_credentials_and_wire_format() -> Result<()
     ] {
         register(gw, reference, KEY).await?;
         assert_eq!(
-            transcription(gw, reference, audio.clone()).await?.1["data"]["text"],
+            transcription(gw, audio.clone()).await?["data"]["text"],
             "spoken"
         );
         let (_, id) = reference.split_once('/').unwrap();
@@ -330,7 +323,7 @@ async fn voice_providers_use_selected_credentials_and_wire_format() -> Result<()
         }
         stub.state.status.store(1, SeqCst);
         assert_eq!(
-            transcription(gw, reference, audio.clone()).await?.1["error"]["code"],
+            transcription(gw, audio.clone()).await?["error"]["code"],
             "voice_key_rejected"
         );
         stub.state.status.store(0, SeqCst);
@@ -354,12 +347,6 @@ async fn voice_providers_use_selected_credentials_and_wire_format() -> Result<()
         gw.get(SETTINGS).await?.data()["registered"],
         json!([OPENAI])
     );
-    register(gw, "google/gemini-transcribe-1", KEY).await?;
-    let calls_before = stub.state.calls.lock().unwrap().len();
-    let (status, reply) = transcription(gw, OPENAI, audio.clone()).await?;
-    assert_eq!(status, reqwest::StatusCode::CONFLICT);
-    assert_eq!(reply["error"]["code"], "voice_model_changed");
-    assert_eq!(stub.state.calls.lock().unwrap().len(), calls_before);
     select(gw, json!({"enabled":false})).await?;
     assert_eq!(
         gw.delete("/settings/voice/registered/openai%2Fgpt-transcribe")
@@ -369,7 +356,7 @@ async fn voice_providers_use_selected_credentials_and_wire_format() -> Result<()
     );
     assert_eq!(gw.get(SETTINGS).await?.data()["enabled"], false);
     assert_eq!(
-        transcription(gw, "", audio).await?.1["error"]["code"],
+        transcription(gw, audio).await?["error"]["code"],
         "voice_off"
     );
     s.finish().await
@@ -393,7 +380,7 @@ async fn voice_custom_key_is_scoped_and_deleted() -> Result<(), HarnessError> {
         select(gw, json!({"model_ref":reference})).await?;
         assert!(!gw.get(SETTINGS).await?.text.contains(key));
         assert_eq!(
-            transcription(gw, reference, wav(1000)).await?.1["data"]["text"],
+            transcription(gw, wav(1000)).await?["data"]["text"],
             "spoken"
         );
         let call = custom.state.calls.lock().unwrap().pop().unwrap();

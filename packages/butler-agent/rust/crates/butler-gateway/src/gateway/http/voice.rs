@@ -35,9 +35,6 @@ pub(super) async fn route(
             }
         }
         (&Method::POST, "/voice/transcriptions") => {
-            let model_ref = params::query(&uri)
-                .remove("model")
-                .ok_or_else(|| HttpError::public(400, "invalid_request", "Invalid request."))?;
             let bytes = read_body_with_limit(request.into_body(), 10 * 1024 * 1024)
                 .await
                 .map_err(|error| {
@@ -48,10 +45,7 @@ pub(super) async fn route(
                     };
                     HttpError::public(status, "voice_audio_invalid", "Invalid WAV.")
                 })?;
-            AppVoiceCommand::Transcribe {
-                model_ref,
-                audio: bytes.to_vec(),
-            }
+            AppVoiceCommand::Transcribe(bytes.to_vec())
         }
         _ => {
             return Err(HttpError::public(
