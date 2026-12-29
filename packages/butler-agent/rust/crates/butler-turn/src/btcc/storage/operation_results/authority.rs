@@ -118,5 +118,8 @@ pub(super) fn for_range(
     if let Some(work) = by_result_ref(db, &input.result_ref)? {
         return Ok(work.location());
     }
+    if input.evidence.is_none() {
+        super::steps::direct_turn(db, input)?;
+    }
     Ok(current_binding(db, &input.turn_id)?.and_then(ProjectedWork::location))
 }

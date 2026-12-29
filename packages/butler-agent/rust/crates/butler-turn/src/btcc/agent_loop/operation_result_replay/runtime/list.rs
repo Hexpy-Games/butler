@@ -15,6 +15,7 @@ impl OperationResultReplayRuntime {
                     .and_then(Value::as_str)
                     .map(str::to_owned),
                 turn_id: self.scope.turn_id.clone(),
+                session_id: self.scope.session_id.clone(),
                 work_id: self.scope.work_id.clone(),
                 cursor,
                 through,
