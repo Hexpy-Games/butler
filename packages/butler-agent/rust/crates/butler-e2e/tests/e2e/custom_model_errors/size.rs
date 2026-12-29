@@ -1,6 +1,7 @@
 use super::*;
 
 use butler_e2e::e2e::fake_servers::{LOCAL_MODEL, LocalCapabilities};
+use std::time::Instant;
 
 const CONTEXT_LIMIT: &str = "provider_context_limit_exceeded";
 
@@ -194,11 +195,17 @@ async fn stop_ends_the_size_lookup() -> Result<(), HarnessError> {
     })
     .await
     .expect("size lookup did not start");
+    let started = Instant::now();
     let reply = s.gw.post(&format!("/turns/{id}/cancel"), json!({})).await?;
     assert_eq!(reply.status, 202, "{}", reply.text);
     let ended =
         s.gw.wait_terminal("general", &id, Duration::from_secs(30))
             .await?;
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < Duration::from_millis(1500),
+        "Stop took {elapsed:?} with a 2 s size lookup limit"
+    );
     assert_eq!(turn_state(&ended), "cancelled", "{ended}");
     assert_eq!(catalog_size(&s).await?, None);
     s.finish().await
