@@ -11,5 +11,9 @@ GGML_AVX2 = { value = "ON", force = true }
 GGML_FMA = { value = "ON", force = true }
 GGML_F16C = { value = "ON", force = true }
 GGML_BMI2 = { value = "ON", force = true }
+# The cmake crate drops MSVC's optimization flags in release builds, which makes
+# local transcription about ten times slower. Both MSVC and Clang/GCC accept these.
+CMAKE_C_FLAGS_RELEASE = { value = "-O2 -DNDEBUG", force = true }
+CMAKE_CXX_FLAGS_RELEASE = { value = "-O2 -DNDEBUG", force = true }
 # Oldest macOS the app supports; newer system symbols must stay weak imports.
 MACOSX_DEPLOYMENT_TARGET = { value = "13.0", force = true }
