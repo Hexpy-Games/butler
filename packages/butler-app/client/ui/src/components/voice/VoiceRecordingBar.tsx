@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { appCopy, useAppLocale } from "@/app/copy";
-import { Button, CheckIcon, ComposerCardToolbarSpacer, ComposerSendButton, IconButton, Presence, Stack, Typo, VoiceLevel, X } from "@/butler-ds";
+import { Box, Button, ButtonContainer, CheckIcon, ComposerCardToolbarSpacer, ComposerSendButton, IconButton, Presence, Stack, Typo, VoiceLevel, X } from "@/butler-ds";
 import { cancelVoiceJob, finishVoiceRecording, retryVoiceJob, useVoiceStore } from "./voiceStore";
 
 export function VoiceRecordingBar({ sessionId }: { sessionId: string }) {
@@ -25,17 +25,24 @@ export function VoiceRecordingBar({ sessionId }: { sessionId: string }) {
   const failure = job.errorCode === "voice_key_rejected" ? copy.keyRejected : copy.failed;
   return <Presence present motion="fade">
     <Stack align="row" cross="center" gap="sm" grow minWidth="0">
-      <IconButton label={appCopy.common.cancel} onClick={() => cancelVoiceJob(sessionId)}><X size="md" /></IconButton>
-      {phase === "recording" ? <Stack align="row" cross="center" gap="sm" grow minWidth="0">
-        <VoiceLevel levels={job.levels} />
-        <Typo.Caption tone="secondary"><span aria-hidden="true">{time}</span></Typo.Caption>
-      </Stack> : <ComposerCardToolbarSpacer />}
       {phase === "failed" ? <>
-        <Typo.Caption tone="secondary"><span aria-hidden="true">{failure}</span></Typo.Caption>
-        <Button type="button" size="sm" variant="default" onClick={() => retryVoiceJob(sessionId)} text={copy.retry} />
-      </> : <ComposerSendButton aria-label={copy.done} type="button" busy={phase === "busy"} onClick={() => finishVoiceRecording(sessionId)}>
-        <CheckIcon size="md" />
-      </ComposerSendButton>}
+        <Box paddingStart="sm" grow minWidth="0">
+          <Typo.Caption tone="danger" truncate><span aria-hidden="true">{failure}</span></Typo.Caption>
+        </Box>
+        <ButtonContainer size="sm" wrap={false} shrink={false}>
+          <Button type="button" size="sm" variant="outline" onClick={() => cancelVoiceJob(sessionId)} text={appCopy.common.cancel} />
+          <Button type="button" size="sm" variant="default" onClick={() => retryVoiceJob(sessionId)} text={copy.retry} />
+        </ButtonContainer>
+      </> : <>
+        <IconButton label={appCopy.common.cancel} onClick={() => cancelVoiceJob(sessionId)}><X size="md" /></IconButton>
+        {phase === "recording" ? <Stack align="row" cross="center" gap="sm" grow minWidth="0">
+          <VoiceLevel levels={job.levels} />
+          <Typo.Caption tone="secondary"><span aria-hidden="true">{time}</span></Typo.Caption>
+        </Stack> : <ComposerCardToolbarSpacer />}
+        <ComposerSendButton aria-label={copy.done} type="button" busy={phase === "busy"} onClick={() => finishVoiceRecording(sessionId)}>
+          <CheckIcon size="md" />
+        </ComposerSendButton>
+      </>}
     </Stack>
   </Presence>;
 }

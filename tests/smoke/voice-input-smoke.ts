@@ -204,15 +204,23 @@ async function verifyDrafts(page: ElectronPage, first: string, second: string, t
   }, { first, transcript });
   await expectDraft("");
 
+  const fail = async () => {
+    await start();
+    await page.clickRole("button", voice.done);
+    await page.waitForFunction(label => [...document.querySelectorAll('[role="status"]')].some(node => node.textContent === label), voice.keyRejected);
+  };
   setFailure(true);
-  await start();
-  await page.clickRole("button", voice.done);
-  await page.waitForFunction(label => [...document.querySelectorAll('[role="status"]')].some(node => node.textContent === label), voice.keyRejected);
+  await fail();
+  await page.clickRole("button", copy.common.cancel);
+  await expectDraft("");
+  assert.equal(audio.length, 4);
+
+  await fail();
   setFailure(false);
   await page.clickRole("button", voice.retry);
   await expectDraft(transcript);
-  assert.equal(audio.length, 5);
-  assert.deepEqual(audio[3], audio[4]);
+  assert.equal(audio.length, 6);
+  assert.deepEqual(audio[4], audio[5]);
 }
 
 await run(executable);
