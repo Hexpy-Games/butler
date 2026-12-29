@@ -149,7 +149,7 @@ export function useLiveSessionEvents(): void {
         advanceEventCursor(eventCursorRef, event.id);
         navigationReconciliation.requestRefresh();
         reconciliation.requestRefresh(false, true);
-        refreshSessionViewSubscriptions();
+        refreshSessionViewSubscriptions(event);
         return;
       }
       const state = useButlerStore.getState();

@@ -17,8 +17,8 @@ export function refreshSessionViewSubscriptions(event?: TimelineEvent): void {
         eventSessionId(event) === subscription.sessionId ||
         event.payload?.child_session_id === subscription.sessionId) {
       subscription.refresh(
-        !event || event.type === "subsession.changed",
-        event?.type === "outputs.changed" || event?.type === "message.deleted",
+        !event || event.type === "stream.reconcile_required" || event.type === "subsession.changed",
+        event?.type === "stream.reconcile_required" || event?.type === "outputs.changed" || event?.type === "message.deleted",
       );
     }
   }

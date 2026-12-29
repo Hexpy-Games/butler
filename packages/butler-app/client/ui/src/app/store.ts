@@ -250,7 +250,10 @@ export interface ButlerStore {
     chatId?: string,
     options?: SessionViewRefreshOptions,
   ) => Promise<boolean>;
-  refreshSessionObserver: (sessionId?: string) => Promise<boolean>;
+  refreshSessionObserver: (
+    sessionId?: string,
+    options?: SessionViewRefreshOptions,
+  ) => Promise<boolean>;
   cancelObservedSteward: (relationId: string) => Promise<boolean>;
   /** Resumes a paused subtask of `parentSessionId` (the open chat by default). */
   resumeObservedSteward: (relationId: string, parentSessionId?: string) => Promise<boolean>;
@@ -930,6 +933,8 @@ function applySessionView(
 let activeSessionGeneration = 0;
 let nextSessionViewRequestToken = 0;
 const latestSessionViewRequestByChat = new Map<string, number>();
+// A failed or superseded snapshot still needs a full read.
+const pendingSessionViewSnapshots = new Set<string>();
 let nextAuthorityApprovalRefreshToken = 0;
 const latestAuthorityApprovalRefreshBySession = new Map<string, number>();
 
@@ -941,6 +946,7 @@ function beginSessionViewRequest(
 ): () => boolean {
   const requestToken = ++nextSessionViewRequestToken;
   latestSessionViewRequestByChat.set(chatId, requestToken);
+  if (options?.snapshot) pendingSessionViewSnapshots.add(chatId);
   const requestGeneration = activeSessionGeneration;
   return () =>
     options?.isCurrent?.() !== false &&
@@ -1356,7 +1362,7 @@ export const useButlerStore = create<ButlerStore>()((set, get) => ({
           ? get().sessionView?.message_window.next_cursor_token
           : undefined;
       const query = new URLSearchParams({ session_id: chatId });
-      if (currentCursorToken && !options?.snapshot) {
+      if (currentCursorToken && !pendingSessionViewSnapshots.has(chatId)) {
         query.set("cursor_token", currentCursorToken);
       }
       const data = await api<SessionView>(
@@ -1364,6 +1370,7 @@ export const useButlerStore = create<ButlerStore>()((set, get) => ({
       );
       if (!isCurrentRequest()) return false;
       set((state) => applySessionView(state, data));
+      pendingSessionViewSnapshots.delete(chatId);
       void writeCachedMessageList(chatId, messageListViewFromSessionView(data));
       // The durable authority projection rides the existing session-view
       // convergence. It must never fail or delay the canonical refresh.
@@ -1376,17 +1383,20 @@ export const useButlerStore = create<ButlerStore>()((set, get) => ({
     }
   },
 
-  refreshSessionObserver: async (sessionId = get().observerSessionId ?? "") => {
+  refreshSessionObserver: async (sessionId = get().observerSessionId ?? "", options) => {
     if (!isServerBackedSessionId(sessionId)) return false;
-    const isCurrentRequest = beginSessionViewRequest(sessionId, get, undefined, true);
+    const isCurrentRequest = beginSessionViewRequest(sessionId, get, options, true);
     try {
       const currentCursorToken =
         get().sessionViews[sessionId]?.message_window.next_cursor_token;
       const query = new URLSearchParams({ session_id: sessionId });
-      if (currentCursorToken) query.set("cursor_token", currentCursorToken);
+      if (currentCursorToken && !pendingSessionViewSnapshots.has(sessionId)) {
+        query.set("cursor_token", currentCursorToken);
+      }
       const data = await api<SessionView>(`/session-view?${query.toString()}`);
       if (!isCurrentRequest()) return false;
       set((state) => applySessionView(state, data));
+      pendingSessionViewSnapshots.delete(sessionId);
       return true;
     } catch {
       return false;
