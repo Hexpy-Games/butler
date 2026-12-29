@@ -69,8 +69,7 @@ fn apply(
             "Assistant message changed during artifact materialization.",
         ));
     }
-    let unreported = !has_library_outputs && unreported::applies(&tx, input, &apply.files, ended)?;
-    if unreported {
+    if !has_library_outputs && unreported::applies(&tx, input, &apply.files, ended)? {
         unreported::project(&tx, input, &apply)?;
     } else if !visible_result(&tx, input, &apply.files)? || input.no_visible_reply {
         if ended && !current {
@@ -88,13 +87,11 @@ fn apply(
         &input.chat_id,
         apply.now,
     )?;
-    if !unreported {
-        tx.execute(
-            "UPDATE chats SET updated_at=?1 WHERE id=?2",
-            params![apply.now, input.chat_id],
-        )
-        .map_err(AppStorageError::sqlite)?;
-    }
+    tx.execute(
+        "UPDATE chats SET updated_at=?1 WHERE id=?2",
+        params![apply.now, input.chat_id],
+    )
+    .map_err(AppStorageError::sqlite)?;
     if let Some(checkpoint) = apply.checkpoint {
         super::checkpoint::save(&tx, checkpoint, apply.now)?;
     }

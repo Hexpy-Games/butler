@@ -278,6 +278,62 @@ async fn a_blocked_or_failed_turn_stays_visible() -> Result<(), HarnessError> {
     s.finish().await
 }
 
+#[tokio::test]
+async fn a_refused_read_stays_visible() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let setup = setup("CONNECTOR-REFUSED-READ")?.access(Access::AskExceptReads);
+    let path = setup.sandbox.root.join("outside.txt");
+    fs::write(&path, "Outside the work folders")?;
+    let root = package(&setup.sandbox.home, false)?;
+    let s = setup.start().await?;
+    install(&s, &root).await?;
+    s.provider()?.set_chat_responder(|body| {
+        let input = body["input"].as_array()?;
+        let done = |id: &str| {
+            input.iter().any(|item| {
+                item["type"] == "function_call_output" && item["call_id"] == id
+            })
+        };
+        if done("read_outside") {
+            return Some(stub::answer());
+        }
+        if !done("call_connector") {
+            return triage(body);
+        }
+        let args = stub::find_spec(&body["input"])?;
+        let direct = butler_e2e::e2e::chatgpt_wire::functions(body)
+            .any(|tool| tool["name"] == "read_file");
+        let (name, args) = if direct {
+            ("read_file", args)
+        } else {
+            ("tool_call", json!({"id":"native:read_file","arguments":args}))
+        };
+        Some(stub::response(
+            &json!({"type":"function_call","id":"read_outside","call_id":"read_outside","name":name,"status":"completed","arguments":args.to_string()}),
+        ))
+    });
+    let id = connect(&s, "batch", 0.025).await?;
+    account(&s, &id, "connected").await?;
+    let mut quiet = event("quiet");
+    quiet["snippet"] = "quiet".into();
+    let args = json!({"requests":[{"path":path}]});
+    quiet["subject"] = format!("fixture-call:{args}").into();
+    emit(&s, &id, vec![quiet]).await?;
+    count(&s, "SELECT count(*) FROM turns WHERE state='delivered'", 1).await?;
+
+    let turns = s.gw.turns("general").await?;
+    assert!(s.gw.messages("general").await?.iter().any(|m| {
+        m["turn_id"] == turns[0]["id"] && m["role"] == "assistant" && m["status"] == "delivered"
+    }));
+    assert!(
+        s.provider()?
+            .requests()
+            .iter()
+            .any(|r| r.to_string().contains("schedule_permission_required"))
+    );
+    s.finish().await
+}
+
 mod requires_e2e_fixtures {
     use super::*;
     use tokio::{

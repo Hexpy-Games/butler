@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use super::Envelope;
 
-/// Tools that change nothing and show the user nothing. A tool missing here keeps the reply visible.
+/// Tools that change nothing, send nothing outside and show the user nothing. A tool missing here keeps the reply visible.
 const READS: &[ToolName] = &[
     ToolName::ToolSearch,
     ToolName::ToolDescribe,
@@ -25,8 +25,6 @@ const READS: &[ToolName] = &[
     ToolName::ReadFile,
     ToolName::GrepFiles,
     ToolName::DocumentRead,
-    ToolName::WebSearch,
-    ToolName::WebRead,
     ToolName::ListAutomations,
     ToolName::ListTodoList,
     ToolName::ListWorkStreams,
@@ -37,12 +35,7 @@ const READS: &[ToolName] = &[
     ToolName::ReadSkillFile,
 ];
 
-const REFUSED: &[&str] = &[
-    "schedule_permission_required",
-    "schedule_signin_off",
-    "schedule_payment_off",
-    "schedule_question_unavailable",
-];
+const REFUSED: &str = "schedule_permission_required";
 
 pub(super) async fn mark(
     journal: &ToolJournalRepository,
@@ -68,10 +61,7 @@ pub(super) async fn mark(
             && calls.iter().all(|call| {
                 call.status == "completed"
                     && ToolName::parse(&call.name).is_some_and(|name| READS.contains(&name))
-                    && !call
-                        .error_code
-                        .as_deref()
-                        .is_some_and(|code| REFUSED.contains(&code))
+                    && call.error_code.as_deref() != Some(REFUSED)
             })
         {
             action["metadata"]["observedOnly"] = true.into();

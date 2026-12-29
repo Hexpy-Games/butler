@@ -154,12 +154,7 @@ pub(super) fn closeout_page(
 pub(super) fn turn_calls(db: &Connection, turn_id: &str) -> StorageResult<Vec<ToolJournalCall>> {
     let mut statement = db
         .prepare_cached(
-            "SELECT CASE WHEN tool_name='tool_call' THEN
-                 CASE WHEN json_extract(arguments_json,'$.id') GLOB 'native:*'
-                      THEN substr(json_extract(arguments_json,'$.id'),8)
-                      ELSE COALESCE(json_extract(arguments_json,'$.id'),'tool_call') END
-                 ELSE tool_name END,
-             status,
+            "SELECT tool_name,status,
              CASE WHEN json_type(result_json,'$.error.code')='text'
                   THEN json_extract(result_json,'$.error.code') END
              FROM btcc_guided_tool_calls WHERE turn_id=?1 ORDER BY rowid",
