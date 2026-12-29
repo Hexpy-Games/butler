@@ -138,6 +138,22 @@ pub(super) async fn rewritten(s: &Scenario) -> Result<(), HarnessError> {
     Ok(())
 }
 
+/// Waits for the rewrite's last write, the emptying of the memory graph's log.
+/// Only for a caller with no other memory work. The log wait opens no database: a reader holds the log back.
+pub(in crate::session_delete_cleanup) async fn rewrite_ended(
+    s: &Scenario,
+) -> Result<(), HarnessError> {
+    rewritten(s).await?;
+    let mut wal = graph_path(&s.sandbox.data)?.into_os_string();
+    wal.push("-wal");
+    rules::until(|| match fs::metadata(&wal) {
+        Ok(metadata) => metadata.len() == 0,
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    })
+    .await;
+    Ok(())
+}
+
 #[tokio::test]
 async fn the_first_deletion_rewrites_each_store_once() -> Result<(), HarnessError> {
     butler_e2e::gate!();
