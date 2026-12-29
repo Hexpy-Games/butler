@@ -87,10 +87,10 @@ export function useLocalModelOperations({
     try {
       const result = await discoverLocalModels(platform, serverUrl, apiKey, editingModelRef);
       setDiscovery(result);
-      setSelectedModelRef(result.models[0]?.model_ref ?? "");
-      setManualModelId(result.models[0]?.model_id ?? manualModelId);
-      setManualDisplayName(result.models[0]?.display_name ?? manualDisplayName);
-      const foundModel = result.models[0];
+      const foundModel = result.models.find((model) => model.model_id === manualModelId) ?? result.models[0];
+      setSelectedModelRef(foundModel?.model_ref ?? "");
+      setManualModelId(foundModel?.model_id ?? manualModelId);
+      setManualDisplayName(foundModel?.display_name ?? manualDisplayName);
       setManualContext(
         foundModel
           ? String(
@@ -99,7 +99,7 @@ export function useLocalModelOperations({
             )
           : manualContext,
       );
-      seedImageInput(result.models[0] ?? null);
+      seedImageInput(foundModel ?? null);
       setStatus(copy.discoveredStatus(result.models.length));
     } catch (error) {
       setDiscoveryError(apiErrorCode(error) ?? "local_model_discovery_failed");
