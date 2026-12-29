@@ -48,6 +48,7 @@ NO_CHECKS = ('.dockerignore', '.env.example', '.env.template', '.gitignore', '.m
 # apply: integration reuse hashes must observe release-only workflow changes.
 CI_LINT_ONLY = (
     '.github/workflows/linux-apparmor-smoke.yml',
+    '.github/workflows/model-catalog.yml',
     '.github/workflows/ci-windows-main-failure.yml', '.github/workflows/release*.yml',
     '.github/workflows/post-release-verify.yml', '.github/workflows/macos-release-recovery.yml',
     '.github/workflows/e2e.yml', '.github/workflows/ds-approval.yml', '.github/workflows/ci-store-maintenance.yml',
