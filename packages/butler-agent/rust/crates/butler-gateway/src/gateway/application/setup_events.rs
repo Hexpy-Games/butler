@@ -1,6 +1,7 @@
 //! Watch-driven account and catalog events.
 use super::{
-    AppIdentityClock, AppModelCatalogPort, AppSetupPort, AppStorage, EventSubscribers, events,
+    AppIdentityClock, AppModelCatalogPort, AppSettingsFactsProvider, AppSetupPort, AppStorage,
+    EventSubscribers, events,
 };
 use parking_lot::Mutex;
 use serde_json::{Map, Value};
@@ -59,6 +60,7 @@ impl CatalogRelay {
     fn start(
         &self,
         catalog: &dyn AppModelCatalogPort,
+        settings_facts: Arc<dyn AppSettingsFactsProvider>,
         storage: AppStorage,
         subscribers: EventSubscribers,
         clock: Arc<dyn AppIdentityClock>,
@@ -69,7 +71,13 @@ impl CatalogRelay {
             subscribers,
             clock,
             "model_catalog.updated",
-            || async { Some(Map::new()) },
+            move || {
+                let settings_facts = settings_facts.clone();
+                async move {
+                    let _ = settings_facts.refresh().await;
+                    Some(Map::new())
+                }
+            },
         );
     }
 }
@@ -142,6 +150,7 @@ pub(super) fn start(application: &super::AppApplication) {
     );
     application.watch_relays.catalog.start(
         application.dependencies.model_catalog.as_ref(),
+        application.dependencies.settings_facts.clone(),
         application.storage.clone(),
         application.subscribers.clone(),
         application.dependencies.identity_clock.clone(),

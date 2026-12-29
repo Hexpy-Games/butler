@@ -82,6 +82,7 @@ pub use catalog::{ChatReasoningHistory, ChatStructuredOutput, ChatWirePolicy};
 pub use catalog::{ReasoningWire, ZAI_IMAGE_MODEL};
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -120,6 +121,7 @@ pub use status::{StatusModels, auth_status_with_environment, open_status_models}
 /// Process-owned catalog data and lazily allocated tokenizer.
 pub struct ModelCatalog {
     current: parking_lot::RwLock<Arc<StaticCatalog>>,
+    former_defaults: parking_lot::RwLock<HashSet<String>>,
     tokenizer: TokenizerOwner,
 }
 
@@ -129,6 +131,7 @@ impl ModelCatalog {
     pub fn new() -> Result<Self, ModelCatalogError> {
         Ok(Self {
             current: parking_lot::RwLock::new(Arc::new(StaticCatalog::load()?)),
+            former_defaults: parking_lot::RwLock::default(),
             tokenizer: TokenizerOwner::default(),
         })
     }
@@ -156,6 +159,7 @@ impl ModelCatalog {
         self.current.read().clone()
     }
 
+    /// An applicable publication can replace a current catalog dated later.
     pub(crate) fn combined(
         &self,
         bytes: &[u8],
@@ -164,7 +168,22 @@ impl ModelCatalog {
     }
 
     pub(crate) fn set(&self, next: Arc<StaticCatalog>) {
-        *self.current.write() = next;
+        let mut current = self.current.write();
+        let mut former_defaults = self.former_defaults.write();
+        for entry in &current.providers {
+            let model = &entry.presets.routine.model;
+            if next
+                .routine_preset(&entry.provider_id)
+                .is_none_or(|preset| preset.model != *model)
+            {
+                former_defaults.insert(model.clone());
+            }
+        }
+        *current = next;
+    }
+
+    pub(crate) fn was_default(&self, model_ref: &str) -> bool {
+        self.former_defaults.read().contains(model_ref)
     }
 
     /// The provider's static routine preset (`presets.routine`): the model

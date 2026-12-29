@@ -14,7 +14,7 @@ import { subscribeNativeUpdateProgress, refreshUpdateProgress } from "@/stores/u
 import { receiveUpdateProgress } from "@/stores/updateProgressStore";
 import { authorityPermissionsChanged } from "@/app/authorityPermissionEvents.ts";
 import { receiveTaskGraphEvent, refreshVisibleTaskGraphs } from "@/app/taskGraphState.ts";
-import { receiveModelCatalogEvent } from "@/app/modelCatalogEvents.ts";
+import { receiveModelCatalogEvent, reloadModelCatalog } from "@/app/modelCatalogEvents.ts";
 import { publishMemoryEvent } from "@/app/memoryEvents.ts";
 import { publishComputerEvent } from "@/app/computerEvents.ts";
 import { publishConnectorEvent } from "@/components/settings/connections/connectorEvents";
@@ -146,6 +146,7 @@ export function useLiveSessionEvents(): void {
       const dashboardState = useButlerStore.getState();
       if (dashboardState.view.kind === "project-dashboard") invalidateProjectDashboard(event, dashboardState.view.projectId, dashboardState.navigation);
       if (event.type === "stream.reconcile_required") {
+        reloadModelCatalog();
         useButlerStore.getState().noteNavigationEvent();
         navigationReconciliation.noteLiveNavigationEvent();
         advanceEventCursor(eventCursorRef, event.id);
@@ -250,6 +251,7 @@ export function useLiveSessionEvents(): void {
         }
       },
       onRecovered: () => {
+        reloadModelCatalog();
         refreshVisibleTaskGraphs();
         publishCanonTrustEvent({ type: "stream.reconcile_required" } as TimelineEvent);
         publishCanonQueueEvent({ type: "stream.reconcile_required" } as TimelineEvent);

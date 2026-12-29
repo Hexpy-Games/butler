@@ -249,14 +249,22 @@ impl ModelConfiguration {
         self.catalog_revision.subscribe()
     }
 
-    /// Blocking CPU work. Call from `spawn_blocking`.
-    pub fn replace_catalog(&self, bytes: &[u8]) -> Result<bool, ModelCatalogError> {
+    /// Saves an applicable publication before making it visible. Call from `spawn_blocking`.
+    pub fn replace_catalog(
+        &self,
+        bytes: &[u8],
+        save: impl FnOnce(&[u8]) -> std::io::Result<()>,
+    ) -> Result<bool, ModelCatalogError> {
         let registration = self.registration_catalog.upgradable_read();
         let Some(next) = self.catalog.combined(bytes)? else {
             return Ok(false);
         };
         let snapshot =
             Self::registration_snapshot(next.clone(), self.clock.now_iso(), &self.collation)?;
+        save(bytes).map_err(|error| ModelCatalogError::Storage {
+            message: "Could not save model catalog.",
+            source: Box::new(error),
+        })?;
         let mut registration = parking_lot::RwLockUpgradableReadGuard::upgrade(registration);
         self.catalog.set(next);
         *registration = Arc::new(snapshot);
