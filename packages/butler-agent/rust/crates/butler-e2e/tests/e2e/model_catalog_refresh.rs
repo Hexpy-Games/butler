@@ -126,8 +126,8 @@ async fn a_newer_catalog_applies_without_restart_and_survives_offline() -> Resul
     .await?;
     let (_, turn) = scenario.turn("general", "Reply with one word.").await?;
     assert_eq!(turn["state"], "delivered", "{turn}");
-    let requests = provider.chat_requests();
-    let turn_requests: Vec<_> = requests
+    let chat_requests = provider.chat_requests();
+    let turn_requests: Vec<_> = chat_requests
         .iter()
         .filter(|request| request["tools"].is_array())
         .collect();
