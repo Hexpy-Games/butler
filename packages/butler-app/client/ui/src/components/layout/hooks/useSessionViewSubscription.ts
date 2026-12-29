@@ -16,7 +16,10 @@ export function refreshSessionViewSubscriptions(event?: TimelineEvent): void {
     if (!event || event.type === "stream.reconcile_required" ||
         eventSessionId(event) === subscription.sessionId ||
         event.payload?.child_session_id === subscription.sessionId) {
-      subscription.refresh(!event || event.type === "subsession.changed", event?.type === "outputs.changed");
+      subscription.refresh(
+        !event || event.type === "subsession.changed",
+        event?.type === "outputs.changed" || event?.type === "message.deleted",
+      );
     }
   }
 }

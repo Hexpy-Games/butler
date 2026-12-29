@@ -148,7 +148,7 @@ export function useLiveSessionEvents(): void {
         navigationReconciliation.noteLiveNavigationEvent();
         advanceEventCursor(eventCursorRef, event.id);
         navigationReconciliation.requestRefresh();
-        reconciliation.requestRefresh();
+        reconciliation.requestRefresh(false, true);
         refreshSessionViewSubscriptions();
         return;
       }
