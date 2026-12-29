@@ -91,7 +91,7 @@ export function useLocalModelOperations({
       setManualModelId(result.models[0]?.model_id ?? manualModelId);
       setManualDisplayName(result.models[0]?.display_name ?? manualDisplayName);
       setManualContext(
-        String(result.models[0]?.context_window_tokens ?? manualContext),
+        result.models[0] ? String(result.models[0].context_window_tokens ?? "") : manualContext,
       );
       seedImageInput(result.models[0] ?? null);
       setStatus(copy.discoveredStatus(result.models.length));
