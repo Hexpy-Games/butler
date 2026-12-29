@@ -109,7 +109,7 @@ cargo fmt --all -- --check
 cargo run --locked -p butler-source-check -- .
 ```
 
-Development and CI default to official prebuilt ONNX Runtime binaries. Prepare only `protoc` for those builds with `python3 scripts/prepare-static-ort.py --protoc-only` and export its reported path as `PROTOC`.
+Development and CI default to official prebuilt ONNX Runtime binaries. Prepare pinned protoc and CMake for those builds with `python3 scripts/prepare-static-ort.py --protoc-only` and export the reported paths as `PROTOC` and `CMAKE`. Generating the Whisper bindings requires libclang. On Linux, set `WHISPER_DONT_GENERATE_BINDINGS=1` to use the packaged bindings.
 
 Release payloads use the pinned static build. `prepare-static-ort.py` prepares it for the host, or reuses its cache:
 
@@ -118,6 +118,7 @@ export HOME="$(mktemp -d)" BUTLER_DATA="$(mktemp -d)"
 prepared="$(python3 scripts/prepare-static-ort.py)"
 export ORT_LIB_PATH="$(jq -r .ort_lib_path <<<"$prepared")"
 export PROTOC="$(jq -r .protoc <<<"$prepared")"
+export CMAKE="$(jq -r .cmake <<<"$prepared")"
 export ORT_PREFER_DYNAMIC_LINK=0 ORT_SKIP_DOWNLOAD=1
 
 cargo clippy -p butler-host -p butler-agent --all-targets --locked --no-default-features --features static-ort -- -D warnings

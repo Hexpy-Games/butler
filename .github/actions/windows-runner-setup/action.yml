@@ -109,6 +109,6 @@ runs:
           $ErrorActionPreference = 'Stop'
           if ($LASTEXITCODE -ne 0) { throw 'Static ORT preparation/hash verification failed' }
           $native = $prepared | ConvertFrom-Json
-          @("ORT_LIB_PATH=$($native.ort_lib_path)", "PROTOC=$($native.protoc)",
+          @("ORT_LIB_PATH=$($native.ort_lib_path)", "PROTOC=$($native.protoc)", "CMAKE=$($native.cmake)",
             'ORT_PREFER_DYNAMIC_LINK=0', 'ORT_SKIP_DOWNLOAD=1') | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
         } finally { $env:CARGO_TARGET_DIR = $cargoTarget }
