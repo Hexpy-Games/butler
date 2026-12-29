@@ -354,7 +354,11 @@ def prepare_tool(name, executable, cache_root, lock, target, archive=None):
             fail(f"Pinned build tool missing: {staged}")
         staged.chmod(staged.stat().st_mode | 0o111)
         command([str(staged), "--version"])
-        extracted.rename(complete)
+        try:
+            extracted.rename(complete)
+        except OSError:
+            if not tool.is_file():
+                raise
     finally:
         if stage.exists():
             shutil.rmtree(native_path(stage))

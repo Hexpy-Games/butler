@@ -36,6 +36,10 @@ runs:
         foreach ($tool in @('python', 'cargo', 'rustc', 'rustup', 'cl', 'bun', 'node')) {
           if (!(Get-Command $tool -ErrorAction SilentlyContinue)) { throw "Self-hosted Windows runner requires existing $tool on PATH; installers are forbidden" }
         }
+        if (!(($env:LIBCLANG_PATH -and (Test-Path -LiteralPath "$env:LIBCLANG_PATH\libclang.dll" -PathType Leaf)) -or
+              (Test-Path -LiteralPath "$env:ProgramFiles\LLVM\bin\libclang.dll" -PathType Leaf))) {
+          throw "Self-hosted Windows runner requires existing libclang.dll in LIBCLANG_PATH or Program Files\LLVM\bin; installers are forbidden"
+        }
         @('RUSTUP_AUTO_INSTALL=0', 'RUSTUP_TOOLCHAIN=1.99.0') | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
     - name: Isolate job profile and snapshot protocol registration
       shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}"

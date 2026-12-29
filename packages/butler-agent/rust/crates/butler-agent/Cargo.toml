@@ -42,7 +42,7 @@ butler-runtime = { path = "../butler-runtime" }
 butler-models = { path = "../butler-models" }
 butler-turn = { path = "../butler-turn" }
 butler-core = { path = "../butler-core" }
-butler-platform = { path = "../butler-platform" }
+butler-platform = { path = "../butler-platform", features = ["whisper-metal"] }
 base64.workspace = true
 axum.workspace = true
 bytes.workspace = true

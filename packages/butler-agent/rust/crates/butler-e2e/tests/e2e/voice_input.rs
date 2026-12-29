@@ -172,9 +172,13 @@ async fn asset(State(state): State<Arc<StubState>>, headers: HeaderMap) -> Respo
     response.body(body).unwrap()
 }
 
-fn wav(sample: i16) -> Vec<u8> {
-    let mut wav = b"RIFF\xa4\x0c\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x80\x3e\x00\x00\x00\x7d\x00\x00\x02\x00\x10\x00data\x80\x0c\x00\x00".to_vec();
-    wav.extend(sample.to_le_bytes().repeat(1600));
+fn wav(sample: i16, samples: u32) -> Vec<u8> {
+    let pcm_bytes = samples * 2;
+    let mut wav = b"RIFF".to_vec();
+    wav.extend((36 + pcm_bytes).to_le_bytes());
+    wav.extend(b"WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x80\x3e\x00\x00\x00\x7d\x00\x00\x02\x00\x10\x00data");
+    wav.extend(pcm_bytes.to_le_bytes());
+    wav.extend(sample.to_le_bytes().repeat(samples as usize));
     wav
 }
 
@@ -264,7 +268,7 @@ async fn voice_local_download_and_silence() -> Result<(), HarnessError> {
     let settings = gw.get(SETTINGS).await?;
     let reference = settings.data()["selected"].as_str().unwrap();
     let path = format!("{SETTINGS}/downloads/{}", reference.replace('/', "%2F"));
-    let missing = transcription(gw, wav(1000)).await?;
+    let missing = transcription(gw, wav(1000, 1600)).await?;
     assert_eq!(missing["error"]["code"], "voice_model_missing");
     assert_eq!(gw.post(&path, json!({})).await?.status, 200);
     download_state(gw, reference, "failed").await?;
@@ -276,11 +280,11 @@ async fn voice_local_download_and_silence() -> Result<(), HarnessError> {
     let pid = s.agent.pid().unwrap();
     let pending = tokio::spawn({
         let gw = gw.clone();
-        async move { transcription(&gw, wav(1000)).await }
+        async move { transcription(&gw, wav(1000, 1600)).await }
     });
     wait_for_voice_children(pid, 1).await?;
     assert_eq!(
-        transcription(gw, wav(1000)).await?["error"]["code"],
+        transcription(gw, wav(1000, 1600)).await?["error"]["code"],
         "voice_busy"
     );
     pending.abort();
@@ -296,8 +300,8 @@ async fn voice_local_download_and_silence() -> Result<(), HarnessError> {
         .join(format!("{}.txt", FILES[index]));
     std::fs::write(&text_path, "spoken")?;
     assert_eq!(
-        transcription(gw, wav(1000)).await?["data"]["text"],
-        "spoken"
+        transcription(gw, wav(1000, 48_000)).await?["data"]["text"],
+        "spoken 96000"
     );
     assert!(private_children(pid, WORKER)?.is_none_or(|children| children.is_empty()));
     std::fs::remove_file(text_path)?;
@@ -307,7 +311,7 @@ async fn voice_local_download_and_silence() -> Result<(), HarnessError> {
     download_state(gw, reference, "missing").await?;
 
     register(gw, OPENAI, KEY).await?;
-    assert_eq!(transcription(gw, wav(0)).await?["data"]["text"], "");
+    assert_eq!(transcription(gw, wav(0, 1600)).await?["data"]["text"], "");
     assert!(stub.state.calls.lock().unwrap().is_empty());
     s.finish().await
 }
@@ -319,7 +323,7 @@ async fn voice_providers_use_selected_credentials_and_wire_format() -> Result<()
     let s = stub.scenario("VOICE-PROVIDERS").await?;
     let gw = &s.gw;
     let default = gw.get(SETTINGS).await?.data()["selected"].clone();
-    let audio = wav(1000);
+    let audio = wav(1000, 1600);
     for (reference, path) in [
         (OPENAI, "/v1/audio/transcriptions"),
         ("google/gemini-transcribe-1", "/v1beta/interactions"),
@@ -424,7 +428,7 @@ async fn voice_custom_key_is_scoped_and_deleted() -> Result<(), HarnessError> {
         select(gw, json!({"model_ref":reference})).await?;
         assert!(!gw.get(SETTINGS).await?.text.contains(key));
         assert_eq!(
-            transcription(gw, wav(1000)).await?["data"]["text"],
+            transcription(gw, wav(1000, 1600)).await?["data"]["text"],
             "spoken"
         );
         let call = custom.state.calls.lock().unwrap().pop().unwrap();

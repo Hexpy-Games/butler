@@ -26,15 +26,19 @@ pub(in crate::host) fn voice_manifest(pinned: &[&str]) -> Option<Manifest> {
     local_manifest("BUTLER_E2E_VOICE_MANIFEST", pinned)
 }
 
-pub(in crate::host) fn voice_text(model: &std::path::Path) -> Option<String> {
+pub(in crate::host) fn voice_text(model: &std::path::Path, pcm_bytes: usize) -> Option<String> {
     std::env::var_os("BUTLER_E2E_VOICE_MANIFEST")?;
     let mut path = model.as_os_str().to_owned();
     path.push(".txt");
     let path = std::path::Path::new(&path);
     while !path.exists() {
+        if !model.exists() {
+            return None;
+        }
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    std::fs::read_to_string(path).ok()
+    let content = std::fs::read_to_string(path).ok()?;
+    Some(format!("{} {pcm_bytes}", content))
 }
 
 fn local_manifest(variable: &str, pinned: &[&str]) -> Option<Manifest> {

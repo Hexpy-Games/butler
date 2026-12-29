@@ -65,7 +65,7 @@ pub(in crate::host) fn run(model: &OsStr) -> ExitCode {
 
 fn transcribe_pcm(model: &Path, pcm: &[u8]) -> Result<String, whisper_rs::WhisperError> {
     #[cfg(feature = "e2e-fixtures")]
-    if let Some(text) = crate::host::faults::voice_text(model) {
+    if let Some(text) = crate::host::faults::voice_text(model, pcm.len()) {
         return Ok(text);
     }
     whisper_rs::install_logging_hooks();
