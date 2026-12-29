@@ -261,7 +261,7 @@ export interface LocalModelDiscoveryResult {
 export interface LocalModelRegistrationRequest extends LocalModelDiscoveryRequest {
   model_id: string;
   display_name?: string;
-  context_window_tokens: number;
+  context_window_tokens?: number;
   max_output_tokens?: number;
   reasoning_budget_ratio?: number;
   source?: "discovered" | "manual";

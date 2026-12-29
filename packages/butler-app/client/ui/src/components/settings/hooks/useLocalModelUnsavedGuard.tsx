@@ -80,7 +80,7 @@ function localModelBaseline(model: AppModelSummary | null) {
     serverUrl: model.api_base_url ?? model.server_url ?? "",
     modelId: model.model_id,
     displayName: model.display_name,
-    context: String(model.context_window_tokens),
+    context: String(model.context_window_tokens ?? ""),
     responseTimeout: responseTimeoutSeconds(model.response_timeout_ms),
   };
 }
