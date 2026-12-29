@@ -2,6 +2,9 @@ mod authority;
 mod contracts;
 pub(crate) mod evidence;
 mod query;
+pub(super) mod steps;
+
+pub use steps::{operation_result_page_sql, operation_result_through_sql};
 
 pub use contracts::*;
 

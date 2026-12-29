@@ -72,6 +72,7 @@ pub trait ExactProjectWorkResultAuthority: Send + Sync {
 pub(crate) struct OperationResultDiscoveryInput {
     pub evidence: Option<String>,
     pub turn_id: String,
+    pub session_id: String,
     pub work_id: Option<String>,
     pub cursor: f64,
     pub through: Option<f64>,

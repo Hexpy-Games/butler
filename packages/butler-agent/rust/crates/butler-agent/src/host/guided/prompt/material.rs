@@ -1,12 +1,19 @@
+#[path = "earlier_steps.rs"]
+mod earlier_steps;
+
 use super::{GuidedTextState, documents, phase_memory};
 use butler_turn::btcc::{BtccError, GuidedInvocation, GuidedPhase, TurnRecord};
 use serde_json::Value;
+
+pub(super) const RESUME_EXCLUDED: &[&str] =
+    &["history-heading", "recent-conversation", "earlier-steps"];
 
 pub(super) struct Material {
     documents: documents::DocumentProjection,
     pub effects: String,
     pub canon: String,
     pub prior_tools: String,
+    earlier_steps: Option<String>,
     pub attachments: String,
     pub work_stream: String,
     pub images: Vec<Value>,
@@ -29,6 +36,7 @@ pub(super) async fn read(
         .await
         .map_err(BtccError::from)?;
     let prior_tools = super::prior_tool::render(prior)?;
+    let earlier_steps = earlier_steps::read(state, turn).await?;
     let effects = match state.work.context.as_ref() {
         Some(work) => state
             .effects
@@ -52,10 +60,19 @@ pub(super) async fn read(
         effects,
         canon,
         prior_tools,
+        earlier_steps,
         attachments,
         work_stream,
         images,
     })
+}
+
+impl Material {
+    pub(super) fn push_earlier_steps(&self, entries: &mut super::diagnostics::Sections) {
+        if let Some(text) = &self.earlier_steps {
+            entries.push("earlier-steps", text.clone());
+        }
+    }
 }
 
 // Describe the selected bounded projection, never the discarded candidate.

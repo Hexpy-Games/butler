@@ -8,7 +8,7 @@ use std::{
     fmt::Write,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
 use tokio::sync::watch;
@@ -57,6 +57,8 @@ pub(crate) struct Script {
     pub(crate) worker_report_release: Gate,
     /// The parent only reports a delegated result instead of delegating again.
     pub(crate) delegate_once: AtomicBool,
+    pub(super) own_steps: AtomicUsize,
+    pub(super) own_step_pad: AtomicUsize,
 }
 impl Script {
     pub(crate) fn release(&self, key: &str) {
@@ -96,6 +98,8 @@ pub(crate) async fn start(
         worker_reporting: Gate::new(),
         worker_report_release: Gate::new(),
         delegate_once: AtomicBool::new(false),
+        own_steps: AtomicUsize::new(0),
+        own_step_pad: AtomicUsize::new(0),
     });
     let app = Router::new()
         .route("/codex/responses", post(reply))
@@ -227,6 +231,7 @@ async fn reply(
     {
         script.fourth.wait().await;
     }
+    let own_steps = script.own_steps.load(Ordering::SeqCst);
     let item = if script.wait_regression.load(Ordering::SeqCst) {
         super::requires_e2e_fixtures::response(role, &key.user_request, step, script.count, &body)
     } else {
@@ -266,11 +271,39 @@ async fn reply(
                     json!({"relation_id":relation,"instruction":"Verify the updated source"}),
                 )
             }
+            "steward"
+                if !key.user_request.starts_with("Delegated result")
+                    && (2..2 + own_steps).contains(&step) =>
+            {
+                let pad = script.own_step_pad.load(Ordering::SeqCst);
+                let suffix = if pad == 0 {
+                    String::new()
+                } else {
+                    format!(" {}", "x".repeat(pad))
+                };
+                let cwd = body["input"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|item| item["role"] == "user")
+                    .filter_map(|item| {
+                        item["content"]
+                            .as_str()
+                            .or_else(|| item["content"][0]["text"].as_str())
+                    })
+                    .flat_map(str::lines)
+                    .find_map(|line| line.strip_prefix("- workspace: "))
+                    .unwrap();
+                call(
+                    "run_command",
+                    json!({"command":format!("echo EARLIER-STEP-{:03}{suffix}", step - 2),"summary":"Check value","cwd":cwd}),
+                )
+            }
             "steward" => steward(
                 if key.user_request.starts_with("Delegated result") {
                     step + script.count + 2
                 } else {
-                    step
+                    step - if step >= 2 { own_steps } else { 0 }
                 },
                 group,
                 script.count,
