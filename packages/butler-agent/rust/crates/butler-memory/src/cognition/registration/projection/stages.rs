@@ -206,8 +206,8 @@ async fn resume_saved(
     Ok((output, plan))
 }
 
-/// Runs the extractor for the window under its timeout (10 minutes for a
-/// GLM rebuild, else 3), cancelled with the caller or at shutdown.
+/// Runs the extractor for the window under its timeout (10 minutes for
+/// rebuilds, 3 minutes otherwise), cancelled with the caller or at shutdown.
 async fn run_window(
     operation: &Operation,
     claim: &Arc<ClaimedProjectionWindow>,

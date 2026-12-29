@@ -192,6 +192,8 @@ def apply_fields(row, fields, facts, source):
             row[FIELDS[field]] = facts[field]
             continue
         pricing = row.setdefault("pricing", {})
+        pricing.pop("valid_until", None)
+        pricing.pop("next", None)
         for name, value in facts["price"].items():
             if value is not None:
                 pricing[f"{name}_per_mtok_usd"] = value
@@ -203,7 +205,7 @@ def apply_fields(row, fields, facts, source):
         row["source_url"] = source
 
 
-def new_row(args, models, rows, model, facts):
+def new_row(args, models, rows, model, facts, subscription):
     if not args.source:
         raise ValueError("New models require --source.")
     provider, model_id = args.ref.split("/", 1)
@@ -226,12 +228,13 @@ def new_row(args, models, rows, model, facts):
     )
     row.pop("aliases", None)
     pricing = row.get("pricing", {})
-    pricing.pop("valid_until", None)
-    pricing.pop("next", None)
     if facts["price"] is None:
-        row["pricing"] = {"status": "unknown"}
-        if "source_url" in pricing:
-            row["pricing"]["source_url"] = pricing["source_url"]
+        row["pricing"] = {
+            "status": "unknown",
+            "source_url": pricing.get("source_url", args.source),
+            "as_of": datetime.now(timezone.utc).date().isoformat(),
+            "reason": "subscription_plan" if subscription else "not_listed_on_price_page",
+        }
     else:
         for name in COST_KEYS:
             pricing.pop(f"{name}_per_mtok_usd", None)
@@ -239,7 +242,7 @@ def new_row(args, models, rows, model, facts):
     return row
 
 
-def take(args, catalog, rows, upstream, facts, kept):
+def take(args, catalog, rows, upstream, facts, kept, subscriptions):
     ref = args.ref
     if ref not in upstream:
         raise ValueError(f"Unknown upstream model: {ref}")
@@ -254,7 +257,8 @@ def take(args, catalog, rows, upstream, facts, kept):
                 raise ValueError(f"models.dev has no {field} for {ref}")
         apply_fields(row, fields, values, args.source)
     else:
-        row = new_row(args, catalog["models"], rows, upstream[ref], values)
+        subscription = ref.split("/", 1)[0] in subscriptions
+        row = new_row(args, catalog["models"], rows, upstream[ref], values, subscription)
         fields = [field for field, value in values.items() if value is not None]
         apply_fields(row, fields, values, args.source)
         efforts = row["reasoning_efforts"]
@@ -271,7 +275,13 @@ def take(args, catalog, rows, upstream, facts, kept):
         write_kept(kept)
 
     print(f"Check these against {row['source_url']}:")
-    for field in ("default_reasoning_effort", "tier", "reasoning_wire", "explicit_prompt_cache"):
+    for field in ("context", "output", "efforts"):
+        key = FIELDS[field]
+        if values[field] is None and key in row:
+            print(f"{key}  {compact(row[key])}")
+    for field in (
+        "default_reasoning_effort", "tier", "hosted_api_shape", "reasoning_wire", "explicit_prompt_cache"
+    ):
         if field in row:
             print(f"{field}  {compact(row[field])}")
     pricing = row.get("pricing", {})
@@ -342,7 +352,7 @@ def main():
     if args.command == "check":
         check(rows, upstream, facts, kept)
     elif args.command == "take":
-        take(args, catalog, rows, upstream, facts, kept)
+        take(args, catalog, rows, upstream, facts, kept, subscriptions)
     else:
         keep(args.items, rows, facts, kept)
 
