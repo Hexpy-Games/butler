@@ -326,7 +326,7 @@ interface ConversationCopy {
   voice: {
     title: string; input: string; off: string; localDescription: string; remoteDescription: (name: string | null) => string;
     chooseModel: string; download: (size: number) => string; downloading: (name: string) => string;
-    downloadFailed: string; retry: string; done: string; sentTo: (name: string | null) => string; failed: string;
+    downloadFailed: string; retry: string; done: string; failed: string;
     keyRejected: string; empty: string; permission: string; noDevice: string; local: string; recommended: string;
     light: string; recording: string; transcribing: string; size: (size: number) => string;
   };
