@@ -60,6 +60,7 @@ pub(super) fn publish(
             subscribers,
             chat,
             turn,
+            label_key: status_label_key(kind, &row),
             row,
             event_type: "agent.turn_event.progress",
             source_event: Some(&actual_event_id),

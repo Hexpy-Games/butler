@@ -5,7 +5,7 @@ use serde_json::json;
 use super::{
     AppApplication, AppStorageError, app_error,
     events::EventSubscribers,
-    projection::{ProgressAppend, append_progress, row_from_runtime_event},
+    projection::{ProgressAppend, append_progress, row_from_runtime_event, status_label_key},
     service,
 };
 use crate::gateway::GatewayApplicationError;
@@ -116,6 +116,7 @@ fn append_tool_step(
             subscribers,
             chat,
             turn,
+            label_key: status_label_key(kind, &row),
             row,
             event_type: "agent.turn_event.progress",
             source_event: None,

@@ -17,7 +17,7 @@ pub(super) use non_final::{
     FailedProjection, ProjectionIds, project_failed, settle_confirmed_stop,
 };
 pub(in crate::gateway::application) use non_final::{
-    ProgressAppend, append_progress, row_from_runtime_event,
+    ProgressAppend, append_progress, row_from_runtime_event, status_label_key,
 };
 mod observers;
 mod owner;

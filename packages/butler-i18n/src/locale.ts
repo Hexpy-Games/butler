@@ -46,6 +46,9 @@ export function getInterfaceProgressLabel(key: string | undefined, locale: AppLo
   if (key?.startsWith("operation:")) return copy.progress.operations[key.slice(10)] ?? copy.progress.fallback;
   if (key === "working") return copy.interfaceStatus.working;
   if (key === "accepted") return copy.conversation.work.pendingStateLabels.accepted;
+  if (key === "thinking") return copy.conversation.work.pendingStateLabels.thinking;
+  if (key === "waiting_for_form") return copy.conversation.work.pendingStateLabels.waiting_for_form;
+  if (key === "failed") return copy.interfaceStatus.failedPast;
   if (key === "generating") return copy.interfaceStatus.generating;
   if (key === "storageRecovery") return copy.progress.storageRecovery;
   if (key === "reconnecting") return parameters ? `${copy.progress.reconnecting} (${parameters.attempt}/${parameters.maxAttempts})` : copy.progress.reconnecting;
