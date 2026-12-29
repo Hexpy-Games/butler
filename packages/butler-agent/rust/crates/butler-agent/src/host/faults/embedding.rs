@@ -1,5 +1,6 @@
 //! Local asset fixtures for the explicitly selected fault build.
 use serde::Deserialize;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Deserialize)]
 pub(in crate::host) struct Asset {
@@ -26,13 +27,17 @@ pub(in crate::host) fn voice_manifest(pinned: &[&str]) -> Option<Manifest> {
     local_manifest("BUTLER_E2E_VOICE_MANIFEST", pinned)
 }
 
-pub(in crate::host) fn voice_text(model: &std::path::Path, pcm_bytes: usize) -> Option<String> {
+pub(in crate::host) fn voice_text(
+    model: &std::path::Path,
+    pcm_bytes: usize,
+    owner_gone: &AtomicBool,
+) -> Option<String> {
     std::env::var_os("BUTLER_E2E_VOICE_MANIFEST")?;
     let mut path = model.as_os_str().to_owned();
     path.push(".txt");
     let path = std::path::Path::new(&path);
     while !path.exists() {
-        if !model.exists() {
+        if owner_gone.load(Ordering::Relaxed) {
             return None;
         }
         std::thread::sleep(std::time::Duration::from_millis(20));

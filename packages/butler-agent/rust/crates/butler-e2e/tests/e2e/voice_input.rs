@@ -15,7 +15,7 @@ use butler_e2e::e2e::{
     scenario::{Fixture, Scenario, Setup},
 };
 use butler_models::models::LOCAL_VOICE_MODELS;
-use butler_platform::process_control::usage::private_children;
+use butler_platform::process_control::{Liveness, liveness, usage::private_children};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -259,6 +259,16 @@ async fn wait_for_voice_children(pid: u32, count: usize) -> Result<(), HarnessEr
     .map_err(|_| HarnessError(format!("Voice worker count did not reach {count}")))?
 }
 
+async fn download_and_select(
+    gw: &Gateway,
+    reference: &str,
+    path: &str,
+) -> Result<(), HarnessError> {
+    assert_eq!(gw.post(path, json!({})).await?.status, 200);
+    download_state(gw, reference, "ready").await?;
+    select(gw, json!({"model_ref":reference})).await
+}
+
 #[tokio::test]
 async fn voice_local_download_and_silence() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -273,10 +283,8 @@ async fn voice_local_download_and_silence() -> Result<(), HarnessError> {
     assert_eq!(gw.post(&path, json!({})).await?.status, 200);
     download_state(gw, reference, "failed").await?;
     stub.state.download.store(1, SeqCst);
-    assert_eq!(gw.post(&path, json!({})).await?.status, 200);
-    download_state(gw, reference, "ready").await?;
+    download_and_select(gw, reference, &path).await?;
     assert!(stub.state.ranges.load(SeqCst) > 0);
-    select(gw, json!({"model_ref":reference})).await?;
     let pid = s.agent.pid().unwrap();
     let pending = tokio::spawn({
         let gw = gw.clone();
@@ -313,6 +321,33 @@ async fn voice_local_download_and_silence() -> Result<(), HarnessError> {
     register(gw, OPENAI, KEY).await?;
     assert_eq!(transcription(gw, wav(0, 1600)).await?["data"]["text"], "");
     assert!(stub.state.calls.lock().unwrap().is_empty());
+    s.finish().await
+}
+
+#[tokio::test]
+async fn voice_worker_stops_with_its_agent() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let stub = Stub::start().await?;
+    let mut s = stub.scenario("VOICE-WORKER-OWNER").await?;
+    let gw = s.gw.clone();
+    let settings = gw.get(SETTINGS).await?;
+    let reference = settings.data()["selected"].as_str().unwrap();
+    let path = format!("{SETTINGS}/downloads/{}", reference.replace('/', "%2F"));
+    stub.state.download.store(1, SeqCst);
+    download_and_select(&gw, reference, &path).await?;
+    let pid = s.agent.pid().unwrap();
+    let pending = tokio::spawn(async move { transcription(&gw, wav(1000, 1600)).await });
+    wait_for_voice_children(pid, 1).await?;
+    let worker = private_children(pid, WORKER)?.unwrap()[0];
+    s.agent.kill9()?;
+    tokio::time::timeout(Duration::from_secs(15), async {
+        while liveness(worker) != Liveness::Gone {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .map_err(|_| HarnessError(format!("Voice worker {worker} survived its agent")))?;
+    pending.abort();
     s.finish().await
 }
 

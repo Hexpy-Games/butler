@@ -3,6 +3,10 @@ use std::{
     io::{self, Read, Write},
     path::Path,
     process::{ExitCode, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use tokio::{
@@ -32,10 +36,13 @@ pub(super) async fn transcribe(model: &Path, pcm: &[u8]) -> Result<String, &'sta
     let mut stdin = child.stdin.take().ok_or(FAILED)?;
     let mut stdout = child.stdout.take().ok_or(FAILED)?;
     let mut output = Vec::new();
-    let (_, read) = tokio::join!(
-        async move { stdin.write_all(pcm).await },
-        stdout.read_to_end(&mut output),
-    );
+    stdin
+        .write_all(&(pcm.len() as u64).to_le_bytes())
+        .await
+        .map_err(|_| FAILED)?;
+    stdin.write_all(pcm).await.map_err(|_| FAILED)?;
+    let read = stdout.read_to_end(&mut output).await;
+    drop(stdin);
     let status = child.wait().await.map_err(|_| FAILED)?;
     read.map_err(|_| FAILED)?;
     if !status.success() {
@@ -45,11 +52,25 @@ pub(super) async fn transcribe(model: &Path, pcm: &[u8]) -> Result<String, &'sta
 }
 
 pub(in crate::host) fn run(model: &OsStr) -> ExitCode {
-    let mut pcm = Vec::new();
-    if io::stdin().read_to_end(&mut pcm).is_err() {
+    let mut stdin = io::stdin();
+    let mut length = [0; 8];
+    if stdin.read_exact(&mut length).is_err() {
         return ExitCode::FAILURE;
     }
-    let Ok(text) = transcribe_pcm(Path::new(model), &pcm) else {
+    let Ok(length) = usize::try_from(u64::from_le_bytes(length)) else {
+        return ExitCode::FAILURE;
+    };
+    let mut pcm = vec![0; length];
+    if stdin.read_exact(&mut pcm).is_err() {
+        return ExitCode::FAILURE;
+    }
+    let owner_gone = Arc::new(AtomicBool::new(false));
+    let watcher_flag = Arc::clone(&owner_gone);
+    std::thread::spawn(move || {
+        let _read = stdin.read(&mut [0]);
+        watcher_flag.store(true, Ordering::Relaxed);
+    });
+    let Ok(text) = transcribe_pcm(Path::new(model), &pcm, owner_gone) else {
         return ExitCode::FAILURE;
     };
     let mut stdout = io::stdout().lock();
@@ -63,9 +84,13 @@ pub(in crate::host) fn run(model: &OsStr) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn transcribe_pcm(model: &Path, pcm: &[u8]) -> Result<String, whisper_rs::WhisperError> {
+fn transcribe_pcm(
+    model: &Path,
+    pcm: &[u8],
+    owner_gone: Arc<AtomicBool>,
+) -> Result<String, whisper_rs::WhisperError> {
     #[cfg(feature = "e2e-fixtures")]
-    if let Some(text) = crate::host::faults::voice_text(model, pcm.len()) {
+    if let Some(text) = crate::host::faults::voice_text(model, pcm.len(), &owner_gone) {
         return Ok(text);
     }
     whisper_rs::install_logging_hooks();
@@ -88,6 +113,9 @@ fn transcribe_pcm(model: &Path, pcm: &[u8]) -> Result<String, whisper_rs::Whispe
     params.set_print_realtime(false);
     params.set_print_timestamps(false);
     params.set_print_special(false);
+    // whisper-rs casts its stored pointer back to the supplied callback type.
+    let abort: Box<dyn FnMut() -> bool> = Box::new(move || owner_gone.load(Ordering::Relaxed));
+    params.set_abort_callback_safe(abort);
     state.full(params, &samples)?;
     let mut text = String::new();
     for segment in state.as_iter() {
