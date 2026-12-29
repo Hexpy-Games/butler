@@ -21,7 +21,7 @@ pub struct LocalModelMutation {
     pub platform: LocalModelPlatform,
     pub model_id: String,
     pub display_name: Option<String>,
-    pub context_window_tokens: f64,
+    pub context_window_tokens: Option<f64>,
     pub max_output_tokens: Option<f64>,
     pub reasoning_budget_ratio: Option<f64>,
     /// Outer None preserves the declaration; Some(None) clears it.

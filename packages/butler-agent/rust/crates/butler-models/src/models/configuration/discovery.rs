@@ -22,7 +22,7 @@ pub struct DiscoveredLocalModel {
     pub platform: LocalModelPlatform,
     pub server_url: String,
     pub api_base_url: String,
-    pub context_window_tokens: f64,
+    pub context_window_tokens: Option<f64>,
     pub max_output_tokens: Option<f64>,
     pub reasoning_budget_ratio: Option<f64>,
     pub image_discovery: Option<crate::models::LocalImageDiscovery>,
@@ -144,8 +144,7 @@ async fn discover_entry(
     let context = props
         .as_ref()
         .and_then(context_from_props)
-        .or_else(|| context_from_model(model))
-        .unwrap_or(0.0);
+        .or_else(|| context_from_model(model));
     Some(DiscoveredLocalModel {
         provider_id: "local",
         provider_label: "Custom",
@@ -170,8 +169,7 @@ async fn discover_entry(
         .await
         .or_else(|| image::explicit(model)),
         source_url: SOURCE_URL,
-        // Unknown capacity must be configured explicitly before selection.
-        runtime_supported: context > 0.0,
+        runtime_supported: true,
     })
 }
 
@@ -278,22 +276,20 @@ fn has_scheme(value: &str) -> bool {
         })
 }
 
-fn context_from_props(value: &Value) -> Option<f64> {
+pub(super) fn context_from_props(value: &Value) -> Option<f64> {
     [
         "/default_generation_settings/n_ctx",
         "/default_generation_settings/params/n_ctx",
         "/n_ctx",
         "/model_meta/n_ctx",
-        "/model_meta/n_ctx_train",
     ]
     .into_iter()
     .find_map(|path| positive(value.pointer(path)))
 }
 
-fn context_from_model(value: &Value) -> Option<f64> {
+pub(super) fn context_from_model(value: &Value) -> Option<f64> {
     positive(value.pointer("/meta/n_ctx"))
         .or_else(|| context_from_args(value.pointer("/status/args")))
-        .or_else(|| positive(value.pointer("/meta/n_ctx_train")))
         .or_else(|| positive(value.get("max_model_len")))
         .or_else(|| positive(value.get("max_context_len")))
         .or_else(|| positive(value.get("context_length")))
@@ -313,7 +309,7 @@ fn context_from_args(value: Option<&Value>) -> Option<f64> {
     })
 }
 
-fn positive(value: Option<&Value>) -> Option<f64> {
+pub(super) fn positive(value: Option<&Value>) -> Option<f64> {
     positive_number(value?.as_f64()?)
 }
 fn positive_number(value: f64) -> Option<f64> {

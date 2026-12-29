@@ -8,6 +8,7 @@ pub struct LocalCapabilities {
     pub lm_studio: Option<String>,
     pub llama_cpp: Option<bool>,
     pub input_modalities: Option<Vec<String>>,
+    pub loaded_context: Option<u64>,
 }
 
 pub fn carries_image(body: &Value) -> bool {
@@ -26,6 +27,9 @@ pub(super) fn response(cap: &LocalCapabilities, seen: &Seen) -> Option<Response<
         ("GET", path) if path.starts_with("/api/v0/models/") => {
             json!({"type":cap.lm_studio.as_ref()?})
         }
+        ("GET", "/api/ps") => json!({"models":[{
+            "name":super::LOCAL_MODEL,"model":super::LOCAL_MODEL,"context_length":cap.loaded_context?
+        }]}),
         ("GET", "/props") => json!({"modalities":{"vision":cap.llama_cpp?}}),
         ("GET", "/v1/models") if cap.input_modalities.is_some() => json!({"data":[{
             "id":super::LOCAL_MODEL,"context_length":131_072,"input_modalities":cap.input_modalities

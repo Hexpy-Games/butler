@@ -118,7 +118,9 @@ impl ChatState {
         if let Some(error) = event
             .get("error")
             .or_else(|| event.pointer("/response/error"))
-            .filter(|value| value.is_object())
+            .filter(|value| {
+                value.is_object() || value.as_str().is_some_and(|text| !text.is_empty())
+            })
         {
             let status = error
                 .get("status")

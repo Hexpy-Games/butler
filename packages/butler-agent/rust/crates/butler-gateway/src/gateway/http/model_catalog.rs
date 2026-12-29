@@ -170,7 +170,7 @@ fn local_registration(value: &Value) -> bool {
             && local_platform(input.get("platform"))
             && nonempty_string(input.get("server_url"))
             && nonempty_string(input.get("model_id"))
-            && positive_number(input.get("context_window_tokens"))
+            && optional_positive_number(input.get("context_window_tokens"))
             && optional_positive_number(input.get("max_output_tokens"))
             && optional_ratio(input.get("reasoning_budget_ratio"))
             && input

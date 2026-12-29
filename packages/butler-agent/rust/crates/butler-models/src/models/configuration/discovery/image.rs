@@ -106,7 +106,7 @@ async fn probe_props(
     }
 }
 
-async fn fetch_object(
+pub(in super::super) async fn fetch_object(
     client: &butler_log::http::Client,
     url: &str,
     key: Option<&str>,

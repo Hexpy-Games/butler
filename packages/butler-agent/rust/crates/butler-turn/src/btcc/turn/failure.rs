@@ -33,10 +33,10 @@ fn short_reason(code: &str, korean: bool) -> Option<&'static str> {
         }
         ("provider_pause_not_resumed", false) => Some("The model paused and did not resume."),
         ("provider_context_limit_exceeded", true) => Some(
-            "필요한 입력이 모델 컨텍스트에 들어가지 않습니다. 첨부를 줄이거나 요청을 나누어 주세요.",
+            "요청이 모델 컨텍스트보다 큽니다. 요청을 줄이거나, 사용자 지정 모델이면 서버와 모델 설정의 컨텍스트를 확인해 주세요.",
         ),
         ("provider_context_limit_exceeded", false) => Some(
-            "The required input cannot fit the model context. Reduce the required attachments or split the request into smaller parts so I can continue.",
+            "This request is larger than the model's context. Shorten it or, for a Custom model, check the context size on its server and in model settings.",
         ),
         ("provider_stop_unrecognized", true) => Some("모델 응답이 중단되었습니다."),
         ("provider_stop_unrecognized", false) => Some("The model response stopped."),

@@ -125,20 +125,7 @@ impl<'a> PreparedRequestAdmission<'a> {
                 })
                 .flatten()
         });
-        let context_window = match context_window {
-            Some(value) => value,
-            None if self.provider == "opencode-go" => MAX_SAFE_INTEGER,
-            None => {
-                return Err(admission_error(
-                    ModelRequestAdmissionCode::MetadataUnknown,
-                    format!(
-                        "No exact context capacity is registered for {}/{}.",
-                        self.provider, parsed.model_id
-                    ),
-                    None,
-                ));
-            }
-        };
+        let context_window = context_window.unwrap_or(MAX_SAFE_INTEGER);
         let requested_output = positive_integer(self.requested_output_tokens)
             .or(max_output)
             .unwrap_or(0.0);

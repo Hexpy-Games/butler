@@ -119,6 +119,17 @@ pub trait ProviderRequestConfigPort: Send + Sync {
 
     fn resolve<'a>(&'a self, request: ProviderConfigRequest<'a>) -> ProviderConfigFuture<'a>;
 
+    /// Asks a Custom model's server for the loaded context size when none is
+    /// saved and saves it. Returns false when the stated size cannot hold
+    /// `needed` tokens.
+    fn learn_local_size<'a>(
+        &'a self,
+        _model_ref: &'a str,
+        _needed: f64,
+    ) -> Pin<Box<dyn Future<Output = bool> + Send + 'a>> {
+        Box::pin(std::future::ready(true))
+    }
+
     /// Source sizing is synchronous and rereads the selected Butler data root.
     /// The returned snapshot is held only by the resulting measure closure.
     fn sizing_snapshot(
