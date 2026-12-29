@@ -3,7 +3,7 @@ import { appCopy, useAppLocale } from "@/app/copy";
 import { notifyError } from "@/app/notifications";
 import { Button, Settings, SettingsFieldGroup, SettingsSection } from "@/butler-ds";
 import { useSettingsUIStore } from "@/stores/settingsUIStore";
-import { type VoiceSelection, voiceMegabytes, voiceModelName, voiceSettings } from "../voice/voiceApi";
+import { type VoiceSelection, voiceMegabytes, voiceSettings } from "../voice/voiceApi";
 import { refreshVoiceSettings, useVoiceDownloadPolling, useVoiceStore } from "../voice/voiceStore";
 import { ProviderMark } from "./ProviderMark";
 import { SettingsSelect } from "./SettingsSelect";
@@ -41,7 +41,7 @@ export function VoiceModelsSettings() {
       <SettingsSelect label={copy.input} settingId="voice" controlWidth="full" value={selected?.model_ref ?? "off"}
         disabled={busy || !settings} options={[{ value: "off", label: copy.off }, ...options]}
         onChange={ref => void save(ref === "off" ? { enabled: false } : { model_ref: ref })}
-        description={selected && (selected.state === null ? copy.remoteDescription(voiceModelName(selected)) : copy.localDescription)}
+        description={selected && selected.state !== null ? copy.localDescription : undefined}
         action={<Button type="button" size="lg" variant="outline" disabled={!settings} onClick={openManagement}>
           <Settings size="md" /> {appCopy.settings.modelManagement.manageButton}
         </Button>} />

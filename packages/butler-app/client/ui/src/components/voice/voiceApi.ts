@@ -49,9 +49,6 @@ export function voiceDownload(ref: string, method: "POST" | "DELETE") {
   return api<VoiceSettings>(`/settings/voice/downloads/${encodeURIComponent(ref)}`, { method });
 }
 
-export const voiceModelName = (model: VoiceModel) =>
-  model.provider_id === "custom-voice" ? null : model.provider_label;
-
 export const voiceModelDownloading = (model: VoiceModel) =>
   model.state === "downloading" || model.state === "verifying";
 

@@ -1313,7 +1313,6 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
     voice: {
       title: "Voice", input: "Voice input", off: "Off",
       localDescription: "Turns speech into text on this computer.",
-      remoteDescription: (name) => `Sends your recording to ${name ?? "your server"} for transcription.`,
       chooseModel: "Choose model", download: (size) => `Download ${size} MB`,
       downloading: (name) => `Downloading ${name}`, downloadFailed: "Download failed", retry: "Retry",
       done: "Finish recording", failed: "Transcription failed",
