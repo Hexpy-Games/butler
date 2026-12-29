@@ -7,6 +7,7 @@ use butler_core::{
     plugins::{ConnectorStore, ConnectorStoreRef as SharedStore, connector_failure as failure},
     plugins::{PluginError, PluginFuture},
 };
+pub(super) use delivery::{answers_delivery, nothing_to_tell};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 use std::sync::{Arc, Weak};

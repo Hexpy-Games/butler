@@ -178,10 +178,10 @@ pub use storage::{
     SessionWorkRepository, SqliteProjectWorkRuntime, SqlitePurgeRepository,
     SqliteSubsessionRepository, StorageActivation, StorageCode, StorageEffectJournal, StorageError,
     StorageProfile, StorageProgressPublication, StoredSubsessionDelegation,
-    StoredSubsessionDirection, SubsessionCreate, ToolJournalCloseoutRow, ToolJournalFinish,
-    ToolJournalFinishStatus, ToolJournalRecord, ToolJournalRepository, ToolJournalSignature,
-    ToolJournalStart, WorkStatusObservation, begin_storage_startup, bootstrap_fresh_storage,
-    read_activated_storage_manifest, run_startup_correction, stop_within,
+    StoredSubsessionDirection, SubsessionCreate, ToolJournalCall, ToolJournalCloseoutRow,
+    ToolJournalFinish, ToolJournalFinishStatus, ToolJournalRecord, ToolJournalRepository,
+    ToolJournalSignature, ToolJournalStart, WorkStatusObservation, begin_storage_startup,
+    bootstrap_fresh_storage, read_activated_storage_manifest, run_startup_correction, stop_within,
     storage_error_is_corruption, storage_scan_delay, validate_storage_background,
 };
 pub use storage::{
