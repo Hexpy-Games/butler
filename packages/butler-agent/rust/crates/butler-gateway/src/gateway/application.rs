@@ -385,6 +385,8 @@ impl AppApplication {
 
     /// Finish any claimed queue admission while native enqueue is still ready.
     pub async fn stop_queue_dispatch(&self) -> Result<(), GatewayApplicationError> {
+        // The dispatcher may be waiting for the writer lane.
+        self.purge_worker.stop();
         match &self.queue_dispatcher {
             Some(dispatcher) => dispatcher.close().await,
             None => Ok(()),
