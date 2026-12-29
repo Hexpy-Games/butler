@@ -26,6 +26,17 @@ pub(in crate::host) fn voice_manifest(pinned: &[&str]) -> Option<Manifest> {
     local_manifest("BUTLER_E2E_VOICE_MANIFEST", pinned)
 }
 
+pub(in crate::host) fn voice_text(model: &std::path::Path) -> Option<String> {
+    std::env::var_os("BUTLER_E2E_VOICE_MANIFEST")?;
+    let mut path = model.as_os_str().to_owned();
+    path.push(".txt");
+    let path = std::path::Path::new(&path);
+    while !path.exists() {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    std::fs::read_to_string(path).ok()
+}
+
 fn local_manifest(variable: &str, pinned: &[&str]) -> Option<Manifest> {
     let raw = std::env::var(variable).ok()?;
     let value = serde_json::from_str::<Manifest>(&raw).ok()?;

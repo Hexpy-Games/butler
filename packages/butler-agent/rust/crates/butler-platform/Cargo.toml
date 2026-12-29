@@ -50,6 +50,10 @@ libproc.workspace = true
 sysinfo.workspace = true
 zip.workspace = true
 
+[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
+# Enable Metal for the agent through feature unification; OS choices live in this crate.
+whisper-rs = { workspace = true, features = ["metal"] }
+
 # The process table (identity, liveness, host facts), Job Objects that
 # contain command trees, paths without a needless `\\?\` prefix, and the
 # system time zone's IANA name.

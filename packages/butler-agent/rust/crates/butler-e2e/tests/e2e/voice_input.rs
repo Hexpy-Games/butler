@@ -14,6 +14,8 @@ use butler_e2e::e2e::{
     gateway::Gateway,
     scenario::{Fixture, Scenario, Setup},
 };
+use butler_models::models::LOCAL_VOICE_MODELS;
+use butler_platform::process_control::usage::private_children;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -29,6 +31,7 @@ const KEY: &str = "voice-provider-stub-key";
 const OPENAI: &str = "openai/gpt-transcribe";
 const FILES: [&str; 2] = ["ggml-large-v3-turbo-q5_0.bin", "ggml-small-q5_1.bin"];
 const BYTES: usize = 4096;
+const WORKER: &str = "--private-voice-worker";
 
 #[derive(Default)]
 struct StubState {
@@ -239,6 +242,19 @@ async fn download_state(gw: &Gateway, reference: &str, state: &str) -> Result<()
     .map_err(|_| HarnessError(format!("Voice download did not reach {state}")))?
 }
 
+async fn wait_for_voice_children(pid: u32, count: usize) -> Result<(), HarnessError> {
+    tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            if private_children(pid, WORKER)?.is_none_or(|children| children.len() == count) {
+                return Ok(());
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .map_err(|_| HarnessError(format!("Voice worker count did not reach {count}")))?
+}
+
 #[tokio::test]
 async fn voice_local_download_and_silence() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -257,6 +273,34 @@ async fn voice_local_download_and_silence() -> Result<(), HarnessError> {
     download_state(gw, reference, "ready").await?;
     assert!(stub.state.ranges.load(SeqCst) > 0);
     select(gw, json!({"model_ref":reference})).await?;
+    let pid = s.agent.pid().unwrap();
+    let pending = tokio::spawn({
+        let gw = gw.clone();
+        async move { transcription(&gw, wav(1000)).await }
+    });
+    wait_for_voice_children(pid, 1).await?;
+    assert_eq!(
+        transcription(gw, wav(1000)).await?["error"]["code"],
+        "voice_busy"
+    );
+    pending.abort();
+    wait_for_voice_children(pid, 0).await?;
+    let index = LOCAL_VOICE_MODELS
+        .iter()
+        .position(|model| model.model_ref == reference)
+        .unwrap();
+    let text_path = s
+        .sandbox
+        .data
+        .join("cache/models/ggerganov/whisper.cpp")
+        .join(format!("{}.txt", FILES[index]));
+    std::fs::write(&text_path, "spoken")?;
+    assert_eq!(
+        transcription(gw, wav(1000)).await?["data"]["text"],
+        "spoken"
+    );
+    assert!(private_children(pid, WORKER)?.is_none_or(|children| children.is_empty()));
+    std::fs::remove_file(text_path)?;
     let deleted = gw.delete(&path).await?;
     assert_eq!(deleted.status, 200);
     assert_eq!(deleted.data()["is_default"], true);

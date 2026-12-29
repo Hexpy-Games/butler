@@ -1,7 +1,8 @@
 mod downloads;
 mod wav;
+pub(in crate::host) mod worker;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use butler_models::models::{
     LOCAL_VOICE_MODELS, ModelConfiguration, VoiceSelection, transcribe_voice,
@@ -23,8 +24,8 @@ impl Voice {
         configuration: &ModelConfiguration,
         audio: &[u8],
     ) -> Result<String, &'static str> {
-        let speech = wav::speech(wav::pcm(audio).ok_or("voice_audio_invalid")?);
-        if !speech {
+        let pcm = wav::pcm(audio).ok_or("voice_audio_invalid")?;
+        if !wav::speech(pcm) {
             return Ok(String::new());
         }
         match configuration.resolve_voice_model().await? {
@@ -36,12 +37,8 @@ impl Voice {
                     tokio::task::spawn_blocking(move || downloads::ready_path(&root, model))
                         .await
                         .map_err(|_| "voice_worker_failed")??;
-                transcribe_local(&model_path, audio)
+                worker::transcribe(&model_path, pcm).await
             }
         }
     }
-}
-
-fn transcribe_local(_model_path: &Path, _audio: &[u8]) -> Result<String, &'static str> {
-    Err("voice_worker_failed")
 }
