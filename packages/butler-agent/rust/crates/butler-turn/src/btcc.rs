@@ -270,6 +270,11 @@ impl Btcc {
         self.inner.active_turns()
     }
 
+    /// Keeps new replies waiting until dropped. `None` while one runs.
+    pub fn hold_replies(&self) -> Option<tokio::sync::OwnedRwLockWriteGuard<()>> {
+        self.inner.hold_replies()
+    }
+
     /// Whether the turn has a committed reply for App delivery.
     pub async fn reply_committed(&self, turn_id: &str) -> Result<bool, BtccError> {
         self.inner.reply_committed(turn_id).await

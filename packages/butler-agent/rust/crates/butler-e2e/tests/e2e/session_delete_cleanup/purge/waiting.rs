@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 /// Chats whose stores are purged and whose receipt waits for the copies.
-fn purged_receipts(s: &Scenario) -> i64 {
+pub(super) fn purged_receipts(s: &Scenario) -> i64 {
     open(s, APP)
         .and_then(|db| {
             Ok(db.query_row(

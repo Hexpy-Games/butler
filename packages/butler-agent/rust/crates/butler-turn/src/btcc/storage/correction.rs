@@ -229,8 +229,10 @@ pub(super) fn writer(path: &Path) -> StorageResult<sqlite::Connection> {
     let mut db = sqlite::open(path).map_err(StorageError::sqlite)?;
     configure(&mut db, StorageProfile::Durable)?;
     super::timing::install_writer(&db);
-    // Overflow pages must be freed without rewriting their former contents.
-    db.pragma_update(None, "secure_delete", false)
+    // While the file waits for its one-time rewrite, freeing overflow pages can leave
+    // their former contents. After the rewrite, those contents must be erased.
+    let rewritten = sqlite::is_rewritten(&db).map_err(StorageError::sqlite)?;
+    db.pragma_update(None, "secure_delete", rewritten)
         .map_err(StorageError::sqlite)?;
     Ok(db)
 }

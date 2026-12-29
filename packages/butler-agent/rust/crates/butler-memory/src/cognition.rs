@@ -110,7 +110,7 @@ pub use generation::{
     ProjectionMode, SemanticCounts, StageCounts, active_memory_descriptor_exists,
     advance_rebuild_cache, assert_mutation_authority, bind_native_embedding_identity,
     initialize_empty_memory_generation, prepare_fresh_memory_generation, purge_conversations,
-    resolve_active_generation, resolve_generation,
+    resolve_active_generation, resolve_generation, rewrite_graphs,
 };
 pub use generation_vectors::GenerationVectorAdapter;
 pub use graph::{GRAPH_BUSY_TIMEOUT, GraphProgress, JobOutcome, StageState, StageStatus};
