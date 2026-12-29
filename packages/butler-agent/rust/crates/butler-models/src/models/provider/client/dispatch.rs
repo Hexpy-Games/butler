@@ -134,7 +134,13 @@ impl ModelProvider {
         })
         .await;
         let response = self
-            .check_loaded_size(config, api, &prepared.admission, response)
+            .check_loaded_size(
+                config,
+                api,
+                &prepared.admission,
+                &request.cancellation,
+                response,
+            )
             .await
             .inspect_err(|error| watch.discard_after(error));
         DispatchedResponse {

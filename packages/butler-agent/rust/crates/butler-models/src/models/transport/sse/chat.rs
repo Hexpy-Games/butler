@@ -122,12 +122,13 @@ impl ChatState {
                 value.is_object() || value.as_str().is_some_and(|text| !text.is_empty())
             })
         {
+            // Plain error text defaults to a retryable status.
             let status = error
                 .get("status")
                 .or_else(|| error.get("code"))
                 .and_then(Value::as_u64)
                 .and_then(|value| u16::try_from(value).ok())
-                .unwrap_or(400);
+                .unwrap_or(if error.is_string() { 500 } else { 400 });
             return Err(Box::new(diagnostics::http(
                 provider,
                 api,

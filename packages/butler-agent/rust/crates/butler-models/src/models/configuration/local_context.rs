@@ -26,9 +26,10 @@ async fn stated_size(
         fetch_object(client, &native_models_url, key),
     );
     let entry = model_entry(models.as_ref(), model_id);
-    let size = entry
-        .and_then(context_from_model)
-        .or_else(|| props.as_ref().and_then(context_from_props))
+    let size = props
+        .as_ref()
+        .and_then(context_from_props)
+        .or_else(|| entry.and_then(context_from_model))
         .or_else(|| positive(model_entry(ps.as_ref(), model_id)?.get("context_length")))
         .or_else(|| {
             model_entry(native_models.as_ref(), model_id)?

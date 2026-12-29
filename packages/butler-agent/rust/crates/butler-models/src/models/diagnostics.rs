@@ -132,7 +132,7 @@ pub(super) fn http(
             detail.as_deref(),
         )
     };
-    let context = detail.as_deref().is_some_and(context::is_context_limit);
+    let context = status != 429 && detail.as_deref().is_some_and(context::is_context_limit);
     let code = normalized.unwrap_or({
         if context {
             "provider_context_limit_exceeded"
