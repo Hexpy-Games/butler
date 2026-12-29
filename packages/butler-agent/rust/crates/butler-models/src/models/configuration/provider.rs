@@ -293,10 +293,13 @@ fn registered_config(
         })
         .cloned()
         .or_else(|| {
-            let preset = read.catalog.search_planning_preset(provider)?;
-            if preset.model != parsed.canonical_ref {
-                return None;
-            }
+            // A turn or queued message keeps the default model it started with
+            // after a newer catalog names another one.
+            read.catalog
+                .find_model_metadata(Some(&parsed.canonical_ref))
+                .filter(|row| {
+                    row.provider_id == provider && row.runtime_supported && !row.is_image_output()
+                })?;
             let connection = read
                 .registered
                 .iter()
@@ -309,10 +312,10 @@ fn registered_config(
                         .as_ref()
                         .filter(|entry| entry.provider_id == provider)
                 })?;
-            let mut planning = connection.clone();
-            planning.model_ref = parsed.canonical_ref;
-            planning.model_id = parsed.model_id;
-            Some(planning)
+            let mut connection = connection.clone();
+            connection.model_ref = parsed.canonical_ref;
+            connection.model_id = parsed.model_id;
+            Some(connection)
         })
 }
 #[expect(

@@ -50,14 +50,14 @@ async fn attempt(
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let bytes = source.fetch(stop).await?;
     tokio::task::spawn_blocking(move || {
-        if configuration.replace_catalog(&bytes)? {
+        configuration.replace_catalog(&bytes, |bytes| {
             std::fs::create_dir_all(data_root.join("cache"))?;
             butler_platform::secure_fs::replace_private(
                 &data_root.join(ModelCatalog::CACHE_FILE),
-                |file| file.write_all(&bytes),
+                |file| file.write_all(bytes),
                 std::convert::identity,
-            )?;
-        }
+            )
+        })?;
         Ok(())
     })
     .await?

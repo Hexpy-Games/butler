@@ -29,6 +29,16 @@ async fn a_newer_catalog_applies_without_restart_and_survives_offline() -> Resul
 {
     butler_e2e::gate!();
     let (newer, fallback) = newer_catalog()?;
+    let mut repaired: Value = serde_json::from_slice(&newer)?;
+    repaired["updated_at"] = json!("2098-01-01T00:00:00Z");
+    let next = repaired["models"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["model_ref"] == NEXT)
+        .unwrap();
+    next["display_name"] = json!("E2E Repaired");
+    let repaired = serde_json::to_vec(&repaired)?;
     let body = Arc::new(Mutex::new(newer.clone()));
     let requests = Arc::new(AtomicUsize::new(0));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
@@ -52,6 +62,16 @@ async fn a_newer_catalog_applies_without_restart_and_survives_offline() -> Resul
         .env("BUTLER_MODEL_CATALOG_URL", source);
     fixtures::scheduler_ran_today(&setup.sandbox.data, fixtures::FIXTURE_TIME)?;
     fixtures::onboarding_complete(&setup.sandbox.data)?;
+    let routine = routine_model("qwen");
+    let (_, model_id) = routine.split_once('/').unwrap();
+    std::fs::write(
+        setup.sandbox.data.join("butler.config.json"),
+        json!({"models":{"registered":[{
+            "provider_id":"qwen", "model_id":model_id, "auth_type":"api_key",
+            "credential_id":"qwen-e2e", "api_base_url":format!("{}/v1", provider.base_url)
+        }]}})
+        .to_string(),
+    )?;
     std::fs::create_dir_all(setup.sandbox.data.join("auth"))?;
     std::fs::write(
         setup.sandbox.data.join("auth/model-provider-credentials.json"),
@@ -74,24 +94,19 @@ async fn a_newer_catalog_applies_without_restart_and_survives_offline() -> Resul
             .find(|row| row["model_ref"] == built_in["model_ref"])
             .unwrap();
         assert_eq!(row["display_name"], built_in["display_name"]);
+        assert!(row.get("image_output").is_none(), "{row}");
     }
-    let registered = scenario
-        .gw
-        .post(
-            "/model-catalog/registered-models",
-            json!({
-                "provider_id":"qwen", "model_id":"e2e-next", "auth_type":"api_key",
-                "credential_id":"qwen-e2e", "api_base_url":format!("{}/v1", provider.base_url)
-            }),
-        )
-        .await?;
-    assert_eq!(registered.status, 201, "{}", registered.text);
+    wait_for(|| async {
+        let events = scenario.gw.events_since(0).await?;
+        Ok(events
+            .iter()
+            .any(|event| event["type"] == "model_catalog.updated")
+            .then_some(()))
+    })
+    .await?;
     let settings = scenario
         .gw
-        .patch(
-            "/settings",
-            json!({"model":NEXT, "access_mode":"full_access"}),
-        )
+        .patch("/settings", json!({"access_mode":"full_access"}))
         .await?;
     assert_eq!(settings.status, 200, "{}", settings.text);
     let (_, turn) = scenario.turn("general", "Reply with one word.").await?;
@@ -105,19 +120,35 @@ async fn a_newer_catalog_applies_without_restart_and_survives_offline() -> Resul
 
     let cache = scenario.sandbox.data.join("cache/model-catalog.json");
     let modified = std::fs::metadata(&cache)?.modified()?;
-    for (index, bytes) in [newer, br#"{"format":1"#.to_vec(), BUILT_IN.to_vec()]
-        .into_iter()
-        .enumerate()
+    for (index, (bytes, name)) in [
+        (newer, "E2E Next"),
+        (br#"{"format":1"#.to_vec(), "E2E Next"),
+        (BUILT_IN.to_vec(), "E2E Next"),
+        (repaired, "E2E Repaired"),
+    ]
+    .into_iter()
+    .enumerate()
     {
         let prior = requests.load(Ordering::SeqCst);
         *body.lock().unwrap() = bytes;
         scenario.restart().await?;
         wait_for(|| async { Ok((requests.load(Ordering::SeqCst) > prior).then_some(())) }).await?;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        if name == "E2E Repaired" {
+            wait_for(|| async {
+                Ok(catalog_models(&scenario.gw)
+                    .await?
+                    .iter()
+                    .any(|row| row["model_ref"] == NEXT && row["display_name"] == name)
+                    .then_some(()))
+            })
+            .await?;
+        }
         assert!(
             catalog_models(&scenario.gw)
                 .await?
                 .iter()
-                .any(|row| row["model_ref"] == NEXT)
+                .any(|row| row["model_ref"] == NEXT && row["display_name"] == name)
         );
         if index == 0 {
             assert_eq!(std::fs::metadata(&cache)?.modified()?, modified);
@@ -130,7 +161,7 @@ async fn a_newer_catalog_applies_without_restart_and_survives_offline() -> Resul
         catalog_models(&scenario.gw)
             .await?
             .iter()
-            .any(|row| row["model_ref"] == NEXT)
+            .any(|row| row["model_ref"] == NEXT && row["display_name"] == "E2E Repaired")
     );
     scenario.finish().await
 }
@@ -138,7 +169,21 @@ async fn a_newer_catalog_applies_without_restart_and_survives_offline() -> Resul
 fn newer_catalog() -> Result<(Vec<u8>, Vec<Value>), HarnessError> {
     let mut catalog: Value = serde_json::from_slice(BUILT_IN)?;
     catalog["updated_at"] = json!("2099-01-01T00:00:00Z");
+    let qwen = catalog["providers"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|entry| entry["provider_id"] == "qwen")
+        .unwrap();
+    qwen["presets"]["routine"]["model"] = json!(NEXT);
     let rows = catalog["models"].as_array_mut().unwrap();
+    let image_output = rows
+        .iter()
+        .find(|row| {
+            row["provider_id"] == "openai" && row["image_output"]["endpoint"] == "openai_images"
+        })
+        .unwrap()["image_output"]
+        .clone();
     let routine = routine_model("qwen");
     let mut next = rows
         .iter()
@@ -158,6 +203,7 @@ fn newer_catalog() -> Result<(Vec<u8>, Vec<Value>), HarnessError> {
     for (field, value, label) in [
         ("requires", json!(1_000_000), "Too new"),
         ("context_window_tokens", json!("broken"), "Broken"),
+        ("image_output", image_output, "Wrong image endpoint"),
     ] {
         let row = other.next().unwrap();
         fallback.push(row.clone());

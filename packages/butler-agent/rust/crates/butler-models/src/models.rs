@@ -156,6 +156,7 @@ impl ModelCatalog {
         self.current.read().clone()
     }
 
+    /// An applicable publication can replace a current catalog dated later.
     pub(crate) fn combined(
         &self,
         bytes: &[u8],
