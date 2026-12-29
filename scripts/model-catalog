@@ -5,7 +5,7 @@ Stamp the catalog after manual changes or publish it as a release asset.
 
 import argparse
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -325,9 +325,11 @@ def download_catalog(directory, allow_missing=False):
     if result.returncode:
         message = result.stderr.strip()
         if allow_missing and message == "release not found":
-            return None
+            return False, None
+        if allow_missing and message == "no assets match the file pattern":
+            return True, None
         raise ValueError(message or f"Catalog download failed (exit {result.returncode})")
-    return (directory / ASSET_NAME).read_bytes()
+    return True, (directory / ASSET_NAME).read_bytes()
 
 
 def publish_problems(content, published, removed):
@@ -335,10 +337,15 @@ def publish_problems(content, published, removed):
     problems = []
     if type(catalog.get("format")) is not int or catalog["format"] != 1:
         problems.append("Catalog format must be 1.")
+    now = datetime.now(timezone.utc)
+    updated_at = datetime.fromisoformat(catalog["updated_at"])
+    if updated_at > now + timedelta(minutes=5):
+        problems.append("updated_at must not be more than five minutes in the future.")
     rows = {row["model_ref"]: row for row in catalog["models"]}
     if published is not None and content != published:
         previous = json.loads(published)
-        if datetime.fromisoformat(catalog["updated_at"]) <= datetime.fromisoformat(previous["updated_at"]):
+        previous_updated_at = datetime.fromisoformat(previous["updated_at"])
+        if updated_at <= previous_updated_at <= now:
             problems.append("updated_at must be later than the published catalog.")
         old_rows = {row["model_ref"]: row for row in previous["models"]}
         for ref in sorted(old_rows.keys() - rows.keys() - set(removed)):
@@ -349,6 +356,16 @@ def publish_problems(content, published, removed):
             for field in fields:
                 if old_rows[ref].get(field, missing) != rows[ref].get(field, missing):
                     problems.append(f"{ref} changes {field}. This requires an app release.")
+
+        image_endpoints = {}
+        for row in old_rows.values():
+            if output := row.get("image_output"):
+                image_endpoints.setdefault(row["provider_id"], set()).add(output["endpoint"])
+        for ref, row in rows.items():
+            if output := row.get("image_output"):
+                endpoints = image_endpoints.get(row["provider_id"])
+                if endpoints and endpoints != {output["endpoint"]}:
+                    problems.append(f"{ref} differs from the provider's published image endpoint.")
 
     preset_groups = (
         ((entry["provider_id"], entry["presets"]) for entry in catalog["providers"]),
@@ -370,6 +387,8 @@ def publish_problems(content, published, removed):
                 label = f"{provider} {name} preset"
                 if row is None:
                     problems.append(f"{label} names missing model {ref}.")
+                elif row["provider_id"] != provider:
+                    problems.append(f"{label} names model {ref} from another provider.")
                 elif not row["runtime_supported"]:
                     problems.append(f"{label} names model {ref} without runtime support.")
                 elif effort not in (row["reasoning_efforts"] or ["none"]):
@@ -380,7 +399,7 @@ def publish_problems(content, published, removed):
 def publish(args):
     with TemporaryDirectory() as directory:
         root = Path(directory)
-        published = download_catalog(root, allow_missing=True)
+        release_exists, published = download_catalog(root, allow_missing=True)
         content = CATALOG.read_bytes()
         problems = publish_problems(content, published, args.removed)
         if problems:
@@ -398,7 +417,7 @@ def publish(args):
         outgoing.mkdir()
         asset = outgoing / ASSET_NAME
         asset.write_bytes(content)
-        if published is None:
+        if not release_exists:
             head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
             command = [
                 "gh", "release", "create", RELEASE_TAG, "--prerelease", "--latest=false",
@@ -411,7 +430,8 @@ def publish(args):
         subprocess.run(command, check=True)
         verification = root / "verification"
         verification.mkdir()
-        if download_catalog(verification) != content:
+        _, uploaded = download_catalog(verification)
+        if uploaded != content:
             raise ValueError("Published catalog bytes differ from the uploaded file.")
 
 
