@@ -21,6 +21,7 @@ pub(super) struct FinalCandidate {
     pub processed_claim_verified: bool,
     pub text: String,
     pub no_visible_reply: bool,
+    pub observed_only: bool,
     pub changed_files: Vec<Value>,
     pub outputs: Vec<String>,
     pub documents: Vec<String>,
@@ -82,7 +83,6 @@ pub(super) fn candidate(
         .or_else(|| metadata.get("plan"))
         .and_then(project_plan)
         .filter(|plan| plan["kind"] != "proposal" || !text_body.is_empty());
-    let delivery_metadata = delivery_metadata(&metadata);
     Ok(Some(FinalCandidate {
         action_id,
         event_id: event.event_id.clone(),
@@ -93,6 +93,7 @@ pub(super) fn candidate(
         processed_claim_verified,
         text: text_body,
         no_visible_reply: metadata.get("noVisibleReply") == Some(&Value::Bool(true)),
+        observed_only: metadata.get("observedOnly") == Some(&Value::Bool(true)),
         changed_files,
         outputs: ids(&message, "outputs"),
         documents: ids(&message, "documents"),
@@ -101,7 +102,7 @@ pub(super) fn candidate(
             .get("answerBlocks")
             .filter(|v| v.is_array())
             .cloned(),
-        delivery_metadata,
+        delivery_metadata: delivery_metadata(&metadata),
         materialization: ArtifactMaterializationRequest {
             allowed_roots,
             file_grants,

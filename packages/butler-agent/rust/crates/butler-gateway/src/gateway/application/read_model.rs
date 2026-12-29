@@ -159,7 +159,7 @@ pub(super) fn list_turns(
     let cursor = turn_cursor(after_cursor);
     let mut statement = connection.prepare_cached(
         "SELECT rowid,id,chat_id,user_message_id,state,safe_status_label,safe_error_code,\
-         retryable,cancellable,attempt,execution_controls_json,execution_model_json,created_at,updated_at \
+         retryable,cancellable,attempt,execution_controls_json,execution_model_json,created_at,updated_at,quiet \
          FROM turns WHERE chat_id=?1 AND rowid>?2 ORDER BY rowid ASC LIMIT 200",
     ).map_err(AppStorageError::sqlite)?;
     let rows = statement
@@ -184,7 +184,7 @@ pub(super) fn latest_turn(
     connection
         .query_row_cached(
             "SELECT rowid,id,chat_id,user_message_id,state,safe_status_label,safe_error_code,\
-             retryable,cancellable,attempt,execution_controls_json,execution_model_json,created_at,updated_at \
+             retryable,cancellable,attempt,execution_controls_json,execution_model_json,created_at,updated_at,quiet \
              FROM turns WHERE chat_id=?1 ORDER BY rowid DESC LIMIT 1",
             [chat_id],
             turn_row,
@@ -202,7 +202,7 @@ pub(super) fn exact_turn(
     connection
         .query_row_cached(
             "SELECT rowid,id,chat_id,user_message_id,state,safe_status_label,safe_error_code,\
-             retryable,cancellable,attempt,execution_controls_json,execution_model_json,created_at,updated_at \
+             retryable,cancellable,attempt,execution_controls_json,execution_model_json,created_at,updated_at,quiet \
              FROM turns WHERE id=?1",
             [turn_id],
             turn_row,
@@ -268,6 +268,7 @@ struct TurnRow {
     execution_model_json: Option<String>,
     created_at: String,
     updated_at: String,
+    quiet: bool,
 }
 
 fn turn_row(row: &Row<'_>) -> rusqlite::Result<TurnRow> {
@@ -286,6 +287,7 @@ fn turn_row(row: &Row<'_>) -> rusqlite::Result<TurnRow> {
         execution_model_json: row.get(11)?,
         created_at: row.get(12)?,
         updated_at: row.get(13)?,
+        quiet: row.get(14)?,
     })
 }
 
@@ -370,6 +372,7 @@ fn turn(row: TurnRow) -> Result<TurnRecord, AppStorageError> {
         cursor: row.cursor,
         execution_controls: parse_optional(row.execution_controls_json.as_deref())?,
         execution_model: parse_optional(row.execution_model_json.as_deref())?,
+        quiet: row.quiet,
     })
 }
 

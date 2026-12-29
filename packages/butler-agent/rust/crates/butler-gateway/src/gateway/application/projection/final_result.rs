@@ -1,6 +1,7 @@
 //! Claim-fenced App projection of transport final results.
 
 mod ended;
+mod unreported;
 pub(super) use ended::check_owner;
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -39,6 +40,7 @@ pub(super) fn apply_library(
         tx.savepoint().map_err(AppStorageError::sqlite)?,
         input,
         apply,
+        !outputs.is_empty(),
     )?;
     if outcome {
         for item in outputs {
@@ -52,7 +54,8 @@ pub(super) fn apply_library(
 fn apply(
     tx: rusqlite::Savepoint<'_>,
     input: &FinalCandidate,
-    apply: FinalApply<'_>,
+    mut apply: FinalApply<'_>,
+    has_library_outputs: bool,
 ) -> Result<bool, AppStorageError> {
     let ended::Gate::Apply { ended, current } = ended::gate(&tx, input)? else {
         return ended::retire(tx, input, &apply);
@@ -66,105 +69,16 @@ fn apply(
             "Assistant message changed during artifact materialization.",
         ));
     }
-    let visible = visible_result(&tx, input, &apply.files)?;
-    if input.no_visible_reply || !visible {
+    let unreported = !has_library_outputs && unreported::applies(&tx, input, &apply.files, ended)?;
+    if unreported {
+        unreported::project(&tx, input, &apply)?;
+    } else if !visible_result(&tx, input, &apply.files)? || input.no_visible_reply {
         if ended && !current {
             return ended::retire(tx, input, &apply);
         }
         project_unanswered(&tx, input, &apply)?;
     } else {
-        let message_id = current_existing.as_deref().unwrap_or(apply.reply_id);
-        super::final_turn_events::append_if_missing(
-            &tx,
-            apply.subscribers,
-            &super::final_turn_events::TurnEventInput {
-                session_id: &input.chat_id,
-                turn_id: &input.turn_id,
-                kind: "message.final.started",
-                payload: object_value(&json!({"safeLabel":"Preparing final answer"}))?,
-                event_id: &apply.turn_event_ids.started,
-                created_at: apply.now,
-            },
-        )?;
-        save_message(
-            &tx,
-            input,
-            (apply.now, apply.facts, ended),
-            message_id,
-            current_existing.is_some(),
-        )?;
-        if ended {
-            retry::delete_assistant_messages(
-                &tx,
-                apply.subscribers,
-                &input.turn_id,
-                &input.chat_id,
-                apply.now,
-            )?;
-        }
-        attach_files(&tx, &input.chat_id, message_id, apply.files)?;
-        for (position, detail) in input.changed_files.iter().enumerate() {
-            tx.execute("INSERT INTO message_changed_files(message_id,position,safe_path_label,detail_json) VALUES(?1,?2,?3,?4)",
-                params![message_id,position,detail.get("path").and_then(Value::as_str).unwrap_or(""),detail.to_string()]).map_err(AppStorageError::sqlite)?;
-        }
-        super::final_turn_events::append_if_missing(
-            &tx,
-            apply.subscribers,
-            &super::final_turn_events::TurnEventInput {
-                session_id: &input.chat_id,
-                turn_id: &input.turn_id,
-                kind: "message.final.completed",
-                payload: object_value(
-                    &json!({"safeLabel":"Final answer ready","textChars":input.text.encode_utf16().count()}),
-                )?,
-                event_id: &apply.turn_event_ids.completed,
-                created_at: apply.now,
-            },
-        )?;
-        tx.execute("UPDATE turns SET state='delivered',safe_status_label='Delivered',safe_error_code=NULL,retryable=0,cancellable=0,updated_at=?1 WHERE id=?2",params![apply.now,input.turn_id]).map_err(AppStorageError::sqlite)?;
-        append_turn_state_changed(
-            &tx,
-            apply.subscribers,
-            &input.chat_id,
-            &input.turn_id,
-            apply.now,
-        )?;
-        let completion_payload = super::handoffs::record_delivery(&tx, input, apply.now)?;
-        super::final_turn_events::append_if_missing(
-            &tx,
-            apply.subscribers,
-            &super::final_turn_events::TurnEventInput {
-                session_id: &input.chat_id,
-                turn_id: &input.turn_id,
-                kind: "turn.completed",
-                payload: completion_payload,
-                event_id: &apply.turn_event_ids.turn_completed,
-                created_at: apply.now,
-            },
-        )?;
-        settle(
-            &tx,
-            apply.subscribers,
-            input,
-            "",
-            Some(message_id),
-            apply.now,
-            apply.language,
-        )?;
-        if let Some(message) = ended::message_event(&tx, &input.chat_id, message_id)? {
-            super::super::events::append(
-                &tx,
-                apply.subscribers,
-                if current_existing.is_some() {
-                    "message.updated"
-                } else {
-                    "message.created"
-                },
-                Some(&input.turn_id),
-                object_value(&json!({"message":message}))?,
-                apply.now,
-            )?;
-        }
+        project_visible(&tx, input, &mut apply, ended, current_existing.as_deref())?;
     }
     staging::delete(&tx, &input.action_id)?;
     staging::mark(
@@ -174,16 +88,135 @@ fn apply(
         &input.chat_id,
         apply.now,
     )?;
-    tx.execute(
-        "UPDATE chats SET updated_at=?1 WHERE id=?2",
-        params![apply.now, input.chat_id],
-    )
-    .map_err(AppStorageError::sqlite)?;
+    if !unreported {
+        tx.execute(
+            "UPDATE chats SET updated_at=?1 WHERE id=?2",
+            params![apply.now, input.chat_id],
+        )
+        .map_err(AppStorageError::sqlite)?;
+    }
     if let Some(checkpoint) = apply.checkpoint {
         super::checkpoint::save(&tx, checkpoint, apply.now)?;
     }
     tx.commit().map_err(AppStorageError::sqlite)?;
     Ok(true)
+}
+
+fn project_visible(
+    tx: &Connection,
+    input: &FinalCandidate,
+    apply: &mut FinalApply<'_>,
+    ended: bool,
+    current_existing: Option<&str>,
+) -> Result<(), AppStorageError> {
+    let message_id = current_existing.unwrap_or(apply.reply_id);
+    super::final_turn_events::append_if_missing(
+        tx,
+        apply.subscribers,
+        &super::final_turn_events::TurnEventInput {
+            session_id: &input.chat_id,
+            turn_id: &input.turn_id,
+            kind: "message.final.started",
+            payload: object_value(&json!({"safeLabel":"Preparing final answer"}))?,
+            event_id: &apply.turn_event_ids.started,
+            created_at: apply.now,
+        },
+    )?;
+    save_message(
+        tx,
+        input,
+        (apply.now, apply.facts, ended),
+        message_id,
+        current_existing.is_some(),
+    )?;
+    if ended {
+        retry::delete_assistant_messages(
+            tx,
+            apply.subscribers,
+            &input.turn_id,
+            &input.chat_id,
+            apply.now,
+        )?;
+    }
+    attach_files(
+        tx,
+        &input.chat_id,
+        message_id,
+        std::mem::take(&mut apply.files),
+    )?;
+    for (position, detail) in input.changed_files.iter().enumerate() {
+        tx.execute("INSERT INTO message_changed_files(message_id,position,safe_path_label,detail_json) VALUES(?1,?2,?3,?4)",
+            params![message_id,position,detail.get("path").and_then(Value::as_str).unwrap_or(""),detail.to_string()]).map_err(AppStorageError::sqlite)?;
+    }
+    super::final_turn_events::append_if_missing(
+        tx,
+        apply.subscribers,
+        &super::final_turn_events::TurnEventInput {
+            session_id: &input.chat_id,
+            turn_id: &input.turn_id,
+            kind: "message.final.completed",
+            payload: object_value(
+                &json!({"safeLabel":"Final answer ready","textChars":input.text.encode_utf16().count()}),
+            )?,
+            event_id: &apply.turn_event_ids.completed,
+            created_at: apply.now,
+        },
+    )?;
+    tx.execute("UPDATE turns SET state='delivered',safe_status_label='Delivered',safe_error_code=NULL,retryable=0,cancellable=0,updated_at=?1 WHERE id=?2",params![apply.now,input.turn_id]).map_err(AppStorageError::sqlite)?;
+    complete_delivery(tx, input, apply, Some(message_id))?;
+    if let Some(message) = ended::message_event(tx, &input.chat_id, message_id)? {
+        super::super::events::append(
+            tx,
+            apply.subscribers,
+            if current_existing.is_some() {
+                "message.updated"
+            } else {
+                "message.created"
+            },
+            Some(&input.turn_id),
+            object_value(&json!({"message":message}))?,
+            apply.now,
+        )?;
+    }
+    Ok(())
+}
+
+fn complete_delivery(
+    tx: &Connection,
+    input: &FinalCandidate,
+    apply: &FinalApply<'_>,
+    message_id: Option<&str>,
+) -> Result<(), AppStorageError> {
+    append_turn_state_changed(
+        tx,
+        apply.subscribers,
+        &input.chat_id,
+        &input.turn_id,
+        apply.now,
+    )?;
+    let completion_payload = super::handoffs::record_delivery(tx, input, apply.now)?;
+    super::final_turn_events::append_if_missing(
+        tx,
+        apply.subscribers,
+        &super::final_turn_events::TurnEventInput {
+            session_id: &input.chat_id,
+            turn_id: &input.turn_id,
+            kind: "turn.completed",
+            payload: completion_payload,
+            event_id: &apply.turn_event_ids.turn_completed,
+            created_at: apply.now,
+        },
+    )?;
+    settle(
+        tx,
+        apply.subscribers,
+        input,
+        "",
+        message_id,
+        apply.now,
+        apply.language,
+    )?;
+    Ok(())
 }
 
 fn project_unanswered(
@@ -438,10 +471,14 @@ fn visible_result(
         || !input.changed_files.is_empty()
         || input.plan.is_some()
         || input.answer_blocks.is_some()
-        || input.delivery_metadata.as_ref().is_some_and(|metadata| {
-            metadata
-                .get("limitation_codes")
-                .and_then(Value::as_array)
-                .is_some_and(|codes| !codes.is_empty())
-        }))
+        || has_limitations(input))
+}
+
+fn has_limitations(input: &FinalCandidate) -> bool {
+    input.delivery_metadata.as_ref().is_some_and(|metadata| {
+        metadata
+            .get("limitation_codes")
+            .and_then(Value::as_array)
+            .is_some_and(|codes| !codes.is_empty())
+    })
 }

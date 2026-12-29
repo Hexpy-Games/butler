@@ -346,6 +346,7 @@ function notifyDesktopEvent(
     !settings.task_completions ||
     event.type !== "turn.state_changed" ||
     !turn?.id ||
+    turn.quiet === true ||
     !TERMINAL_TURN_STATES.has(turn.state) ||
     turnIdsRef.current.has(turn.id)
   ) {

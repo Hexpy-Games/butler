@@ -2,11 +2,16 @@
 use butler_e2e::e2e::cassette::{Chunk, ResponseRecord};
 use serde_json::{Value, json};
 pub(crate) fn run(body: &Value) -> Option<ResponseRecord> {
-    let input = body["input"].as_array()?;
+    body["input"].as_array()?;
     let spec = find_spec(&body["input"]);
     let Some(spec) = spec else {
         return Some(answer());
     };
+    call(body, &spec)
+}
+
+pub(super) fn call(body: &Value, spec: &Value) -> Option<ResponseRecord> {
+    let input = body["input"].as_array()?;
     let done = |id: &str| {
         input
             .iter()
@@ -74,19 +79,24 @@ pub(super) fn answer() -> ResponseRecord {
     )
 }
 pub(super) fn response(item: &Value) -> ResponseRecord {
+    responses(std::slice::from_ref(item))
+}
+pub(super) fn responses(items: &[Value]) -> ResponseRecord {
     let mut events = vec![
         json!({"type":"response.created","response":{"id":"resp_artifact","status":"in_progress","output":[]}}),
-        json!({"type":"response.output_item.added","output_index":0,"item":item}),
     ];
-    if item["type"] == "function_call" {
-        events.push(json!({"type":"response.function_call_arguments.delta","item_id":item["id"],"output_index":0,"delta":item["arguments"]}));
-        events.push(json!({"type":"response.function_call_arguments.done","item_id":item["id"],"output_index":0,"arguments":item["arguments"]}));
-    } else {
-        events.push(json!({"type":"response.output_text.delta","item_id":item["id"],"output_index":0,"content_index":0,"delta":item["content"][0]["text"]}));
+    for (index, item) in items.iter().enumerate() {
+        events.push(json!({"type":"response.output_item.added","output_index":index,"item":item}));
+        if item["type"] == "function_call" {
+            events.push(json!({"type":"response.function_call_arguments.delta","item_id":item["id"],"output_index":index,"delta":item["arguments"]}));
+            events.push(json!({"type":"response.function_call_arguments.done","item_id":item["id"],"output_index":index,"arguments":item["arguments"]}));
+        } else {
+            events.push(json!({"type":"response.output_text.delta","item_id":item["id"],"output_index":index,"content_index":0,"delta":item["content"][0]["text"]}));
+        }
+        events.push(json!({"type":"response.output_item.done","output_index":index,"item":item}));
     }
-    events.push(json!({"type":"response.output_item.done","output_index":0,"item":item}));
     events.push(json!({"type":"response.completed","response":{"id":"resp_artifact","object":"response","status":"completed",
-        "model":"gpt-6-luna","output":[item],"usage":{"input_tokens":100,"output_tokens":20,"total_tokens":120}}}));
+        "model":"gpt-6-luna","output":items,"usage":{"input_tokens":100,"output_tokens":20,"total_tokens":120}}}));
     ResponseRecord {
         status: 200,
         headers: vec![],
