@@ -326,13 +326,21 @@ def download_catalog(directory, allow_missing=False):
         message = result.stderr.strip()
         if allow_missing and message == "release not found":
             return False, None
-        if allow_missing and message == "no assets match the file pattern":
+        if allow_missing and message in ("no assets to download", "no assets match the file pattern"):
             return True, None
         raise ValueError(message or f"Catalog download failed (exit {result.returncode})")
     return True, (directory / ASSET_NAME).read_bytes()
 
 
 def publish_problems(content, published, removed):
+    if published is not None:
+        try:
+            previous = json.loads(published)
+            previous_updated_at = datetime.fromisoformat(previous["updated_at"])
+            if previous_updated_at.tzinfo is None:
+                raise ValueError("Missing time zone")
+        except (ValueError, KeyError, TypeError) as error:
+            raise ValueError("The published catalog is unreadable. Delete its asset from the model-catalog release and publish again.") from error
     catalog = json.loads(content)
     problems = []
     if type(catalog.get("format")) is not int or catalog["format"] != 1:
@@ -343,8 +351,6 @@ def publish_problems(content, published, removed):
         problems.append("updated_at must not be more than five minutes in the future.")
     rows = {row["model_ref"]: row for row in catalog["models"]}
     if published is not None and content != published:
-        previous = json.loads(published)
-        previous_updated_at = datetime.fromisoformat(previous["updated_at"])
         if updated_at <= previous_updated_at <= now:
             problems.append("updated_at must be later than the published catalog.")
         old_rows = {row["model_ref"]: row for row in previous["models"]}
@@ -355,7 +361,7 @@ def publish_problems(content, published, removed):
         for ref in sorted(old_rows.keys() & rows.keys()):
             for field in fields:
                 if old_rows[ref].get(field, missing) != rows[ref].get(field, missing):
-                    problems.append(f"{ref} changes {field}. This requires an app release.")
+                    print(f"{ref} changes {field}. Agents use it only from the app version that contains it.")
 
         image_endpoints = {}
         for row in old_rows.values():
@@ -365,7 +371,7 @@ def publish_problems(content, published, removed):
             if output := row.get("image_output"):
                 endpoints = image_endpoints.get(row["provider_id"])
                 if endpoints and endpoints != {output["endpoint"]}:
-                    problems.append(f"{ref} differs from the provider's published image endpoint.")
+                    print(f"{ref} changes the image endpoint. Agents use it only from the app version that contains it.")
 
     preset_groups = (
         ((entry["provider_id"], entry["presets"]) for entry in catalog["providers"]),
