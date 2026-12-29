@@ -13,6 +13,12 @@ License: https://huggingface.co/Xenova/bge-m3/resolve/4de13258303883538bd53b696b
 Copyright (c) 2022 staoxiao
 
 =====
+ggerganov/whisper.cpp (OpenAI Whisper) 5359861c739e955e79d9a303bcbc70fb988958b1
+MIT
+License: https://raw.githubusercontent.com/openai/whisper/31243bad24cc746f07d4c8bfdd2d974872cb1803/LICENSE
+Copyright (c) 2022 OpenAI
+
+=====
 Eigen 1d8b82b0740839c0de7f1242a3585e3390ff5f33
 MPL-2.0
 License: https://gitlab.com/libeigen/eigen/-/raw/1d8b82b0740839c0de7f1242a3585e3390ff5f33/COPYING.MPL2
@@ -175,6 +181,12 @@ Copyright (c) 2020     , Advanced Micro Devices, Inc. (Xiaoyan Zhou)
 Copyright (c) 2021-2022, Advanced Micro Devices, Inc. (Jianfeng Yan)
 Copyright (c) 2018-2023, Advanced Micro Devices, Inc. All rights reserved.
 Copyright 2017-2023 The Dawn & Tint Authors
+
+=====
+whisper.cpp 1.8.3
+MIT
+License: https://github.com/ggml-org/whisper.cpp/blob/v1.8.3/LICENSE
+Copyright (c) 2023-2024 The ggml authors
 
 =====
 @dnd-kit/accessibility 3.1.1
@@ -7646,6 +7658,17 @@ MIT OR Apache-2.0
 License: https://github.com/image-rs/weezl/blob/dd369670cdaefaa3f04f55cac547ca7c4c44ff6f/LICENSE-APACHE
 License: https://github.com/image-rs/weezl/blob/dd369670cdaefaa3f04f55cac547ca7c4c44ff6f/LICENSE-MIT
 Copyright (c) HeroicKatora 2020
+
+=====
+whisper-rs-sys 0.15.0
+Unlicense
+License: https://crates.io/crates/whisper-rs-sys/0.15.0
+Copyright (c) 2023-2024 The ggml authors
+
+=====
+whisper-rs 0.16.0
+Unlicense
+License: https://crates.io/crates/whisper-rs/0.16.0
 
 =====
 widestring 1.2.1
