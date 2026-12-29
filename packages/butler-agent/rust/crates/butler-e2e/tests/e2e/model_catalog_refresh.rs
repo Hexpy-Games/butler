@@ -18,6 +18,7 @@ use butler_e2e::e2e::{
     static_catalog::routine_model,
 };
 use serde_json::{Value, json};
+use tokio::sync::Notify;
 use tokio_util::task::AbortOnDropHandle;
 
 const BUILT_IN: &[u8] =
@@ -45,12 +46,20 @@ async fn a_newer_catalog_applies_without_restart_and_survives_offline() -> Resul
     let source = format!("http://{}/catalog", listener.local_addr()?);
     let served = body.clone();
     let counted = requests.clone();
+    let release = Arc::new(Notify::new());
+    let released = release.clone();
     let feed = axum::Router::new().route(
         "/catalog",
         axum::routing::get(move || {
             let bytes = served.lock().unwrap().clone();
-            counted.fetch_add(1, Ordering::SeqCst);
-            async move { bytes }
+            let first = counted.fetch_add(1, Ordering::SeqCst) == 0;
+            let released = released.clone();
+            async move {
+                if first {
+                    released.notified().await;
+                }
+                bytes
+            }
         }),
     );
     let task = AbortOnDropHandle::new(tokio::spawn(async move {
@@ -78,6 +87,12 @@ async fn a_newer_catalog_applies_without_restart_and_survives_offline() -> Resul
         json!({"credentials":[{"id":"qwen-e2e", "provider_id":"qwen", "auth_type":"api_key", "secret":"e2e-placeholder"}]}).to_string(),
     )?;
     let mut scenario = setup.start().await?;
+    let settings = scenario
+        .gw
+        .patch("/settings", json!({"access_mode":"full_access"}))
+        .await?;
+    assert_eq!(settings.status, 200, "{}", settings.text);
+    release.notify_one();
     let models = wait_for(|| async {
         let models = catalog_models(&scenario.gw).await?;
         Ok(models
@@ -88,13 +103,22 @@ async fn a_newer_catalog_applies_without_restart_and_survives_offline() -> Resul
     .await?;
     let next = models.iter().find(|row| row["model_ref"] == NEXT).unwrap();
     assert!(next.get("api_base_url").is_none(), "{next}");
+    let image_settings = scenario.gw.get("/settings/image-model").await?;
+    assert_eq!(image_settings.status, 200, "{}", image_settings.text);
+    let image_models = image_settings.data()["models"].as_array().unwrap();
     for built_in in fallback {
-        let row = models
+        let is_image = built_in.get("image_output").is_some();
+        let candidates = if is_image { image_models } else { &models };
+        let row = candidates
             .iter()
             .find(|row| row["model_ref"] == built_in["model_ref"])
             .unwrap();
         assert_eq!(row["display_name"], built_in["display_name"]);
-        assert!(row.get("image_output").is_none(), "{row}");
+        if is_image {
+            assert_eq!(row["sizes"], built_in["image_output"]["sizes"]);
+        } else {
+            assert!(row.get("image_output").is_none(), "{row}");
+        }
     }
     wait_for(|| async {
         let events = scenario.gw.events_since(0).await?;
@@ -104,11 +128,6 @@ async fn a_newer_catalog_applies_without_restart_and_survives_offline() -> Resul
             .then_some(()))
     })
     .await?;
-    let settings = scenario
-        .gw
-        .patch("/settings", json!({"access_mode":"full_access"}))
-        .await?;
-    assert_eq!(settings.status, 200, "{}", settings.text);
     let (_, turn) = scenario.turn("general", "Reply with one word.").await?;
     assert_eq!(turn["state"], "delivered", "{turn}");
     assert!(
@@ -177,13 +196,15 @@ fn newer_catalog() -> Result<(Vec<u8>, Vec<Value>), HarnessError> {
         .unwrap();
     qwen["presets"]["routine"]["model"] = json!(NEXT);
     let rows = catalog["models"].as_array_mut().unwrap();
-    let image_output = rows
-        .iter()
+    let image_row = rows
+        .iter_mut()
         .find(|row| {
             row["provider_id"] == "openai" && row["image_output"]["endpoint"] == "openai_images"
         })
-        .unwrap()["image_output"]
-        .clone();
+        .unwrap();
+    let mut fallback = vec![image_row.clone()];
+    let image_output = image_row["image_output"].clone();
+    image_row["image_output"]["sizes"][0] = json!("1024 x1024");
     let routine = routine_model("qwen");
     let mut next = rows
         .iter()
@@ -199,7 +220,6 @@ fn newer_catalog() -> Result<(Vec<u8>, Vec<Value>), HarnessError> {
             && row["model_ref"] != routine
             && row["runtime_supported"] == true
     });
-    let mut fallback = Vec::new();
     for (field, value, label) in [
         ("requires", json!(1_000_000), "Too new"),
         ("context_window_tokens", json!("broken"), "Broken"),

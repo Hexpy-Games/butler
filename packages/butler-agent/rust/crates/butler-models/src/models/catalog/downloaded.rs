@@ -141,17 +141,14 @@ fn combine_presets(
         .iter()
         .map(|(row, _)| (row.model_ref.as_str(), row))
         .collect();
-    let usable = |provider: &str, model: &str, effort: ReasoningEffort| {
-        models_by_ref.get(model).is_some_and(|row| {
+    let mut restore = HashSet::new();
+    let mut check = |provider: &str, model: &str, effort: ReasoningEffort, fallback| {
+        let valid = models_by_ref.get(model).is_some_and(|row| {
             row.provider_id == provider
                 && row.runtime_supported
                 && !row.is_image_output()
                 && row.supports_preset_effort(effort)
-        })
-    };
-    let mut restore = HashSet::new();
-    let mut check = |provider: &str, model: &str, effort, fallback| {
-        let valid = usable(provider, model, effort);
+        });
         if fallback && !valid {
             restore.insert(model.to_owned());
         }
@@ -172,6 +169,10 @@ fn combine_presets(
                 .find(|row| row["provider_id"].as_str() == Some(&built_in.provider_id))
                 .and_then(|row| StaticProviderEntry::deserialize(row).ok())
                 .filter(|entry| valid(entry, false))
+                .map(|entry| StaticProviderEntry {
+                    presets: entry.presets,
+                    ..built_in.clone()
+                })
                 .unwrap_or_else(|| {
                     valid(built_in, true);
                     built_in.clone()
@@ -182,26 +183,26 @@ fn combine_presets(
         .presets
         .iter()
         .map(|built_in| {
+            let provider = &built_in.provider_id;
             let mut valid = |entry: &WorkerModelPreset, fallback| {
                 [&entry.deep_work, &entry.routine_work]
                     .into_iter()
-                    .all(|rule| {
-                        check(
-                            &entry.provider_id,
-                            &rule.model,
-                            rule.reasoning_effort,
-                            fallback,
-                        )
-                    })
+                    .all(|rule| check(provider, &rule.model, rule.reasoning_effort, fallback))
             };
-            rows(file, "presets")
-                .find(|row| row["provider_id"].as_str() == Some(&built_in.provider_id))
+            let mut merged = built_in.clone();
+            if let Some(entry) = rows(file, "presets")
+                .find(|row| row["provider_id"].as_str() == Some(provider))
                 .and_then(|row| WorkerModelPreset::deserialize(row).ok())
                 .filter(|entry| valid(entry, false))
-                .unwrap_or_else(|| {
-                    valid(built_in, true);
-                    built_in.clone()
-                })
+            {
+                merged.deep_work.model = entry.deep_work.model;
+                merged.deep_work.reasoning_effort = entry.deep_work.reasoning_effort;
+                merged.routine_work.model = entry.routine_work.model;
+                merged.routine_work.reasoning_effort = entry.routine_work.reasoning_effort;
+            } else {
+                valid(built_in, true);
+            }
+            merged
         })
         .collect();
 
@@ -272,7 +273,10 @@ fn merge_model(
     let merged = match original {
         Some(original) => serde_json::to_value(original).ok()?,
         None => {
-            let first = app.models.iter().find(|row| row.provider_id == provider)?;
+            let provider_rows = || app.models.iter().filter(|row| row.provider_id == provider);
+            let first = provider_rows()
+                .find(|row| !row.is_image_output())
+                .or_else(|| provider_rows().next())?;
             json!({
                 "provider_id": provider,
                 "provider_label": first.provider_label,
@@ -293,22 +297,26 @@ fn merge_model(
     let label = safe_label(merged.get("display_name"), model_id);
     merged.insert("display_name".into(), label.into());
     let model = serde_json::from_value::<ModelProviderMetadata>(Value::Object(merged)).ok()?;
-    let valid_name = |name: &str| {
-        (1..=128).contains(&name.len())
-            && name
-                .bytes()
-                .all(|ch| ch.is_ascii_alphanumeric() || b"._:/@+-".contains(&ch))
-    };
     (model.model_ref == format!("{provider}/{}", model.model_id)
         && valid_name(&model.model_id)
-        && model
-            .aliases
-            .iter()
-            .flatten()
-            .all(|alias| valid_name(alias))
+        && model.aliases.iter().flatten().all(|alias| {
+            valid_name(alias)
+                && !app.models.iter().any(|row| {
+                    row.provider_id != provider
+                        && (&row.model_ref == alias
+                            || row.aliases.iter().flatten().any(|name| name == alias))
+                })
+        })
         && model.image_output.as_ref().is_none_or(|output| {
             // The endpoint decides which company receives the provider key.
             output.validate().is_ok()
+                && output
+                    .sizes
+                    .iter()
+                    .chain(&output.qualities)
+                    .chain(&output.extra_qualities)
+                    .chain(&output.default_quality)
+                    .all(|name| valid_name(name))
                 && app.models.iter().any(|row| {
                     row.provider_id == provider
                         && row
@@ -318,4 +326,11 @@ fn merge_model(
                 })
         }))
     .then_some(model)
+}
+
+fn valid_name(name: &str) -> bool {
+    (1..=128).contains(&name.len())
+        && name
+            .bytes()
+            .all(|ch| ch.is_ascii_alphanumeric() || b"._:/@+-".contains(&ch))
 }

@@ -15,9 +15,10 @@ use super::{
     auth::{AuthError, AuthOwner},
 };
 use crate::models::{
-    ModelCatalogSnapshot, PromptCacheRetention, ProviderAuth, ProviderAuthMethod,
-    ProviderConfigFuture, ProviderConfigRequest, ProviderPromptCachePolicy, ProviderRequestConfig,
-    ProviderRequestConfigPort, ProviderRoundPolicy, RegisteredHostedModelConfig, parse_model_ref,
+    ModelCatalog, ModelCatalogSnapshot, ModelProviderMetadata, PromptCacheRetention, ProviderAuth,
+    ProviderAuthMethod, ProviderConfigFuture, ProviderConfigRequest, ProviderPromptCachePolicy,
+    ProviderRequestConfig, ProviderRequestConfigPort, ProviderRoundPolicy,
+    RegisteredHostedModelConfig, parse_model_ref,
 };
 use butler_turn::btcc::{BtccError, ModelRoundError, ProviderRequestError};
 
@@ -120,7 +121,7 @@ impl ModelConfiguration {
                 "Configured model is unavailable.",
             ));
         }
-        let registered = registered_config(&read, &parsed.provider_id, &metadata.model_ref);
+        let registered = registered_config(&self.catalog, &read, &metadata);
         if metadata.provider_id != "openai"
             && metadata.provider_id != "local"
             && registered.is_none()
@@ -275,11 +276,12 @@ fn effective_model(
 }
 
 fn registered_config(
+    catalog: &ModelCatalog,
     read: &ModelConfigurationRead,
-    provider: &str,
-    model_ref: &str,
+    metadata: &ModelProviderMetadata,
 ) -> Option<RegisteredHostedModelConfig> {
-    let parsed = parse_model_ref(model_ref);
+    let provider = metadata.provider_id.as_str();
+    let parsed = parse_model_ref(&metadata.model_ref);
     read.registered
         .iter()
         .find(|value| {
@@ -293,13 +295,26 @@ fn registered_config(
         })
         .cloned()
         .or_else(|| {
-            // A turn or queued message keeps the default model it started with
-            // after a newer catalog names another one.
-            read.catalog
-                .find_model_metadata(Some(&parsed.canonical_ref))
-                .filter(|row| {
-                    row.provider_id == provider && row.runtime_supported && !row.is_image_output()
-                })?;
+            let planning = read
+                .catalog
+                .search_planning_preset(provider)
+                .is_some_and(|preset| preset.model == parsed.canonical_ref);
+            // A turn or queued message of a user who never chose a model
+            // keeps running on the default it started with.
+            let former_default = super::configured_default(&read.config).is_none()
+                && catalog.was_default(&parsed.canonical_ref)
+                && read
+                    .catalog
+                    .find_model_metadata(Some(&parsed.canonical_ref))
+                    .is_some_and(|row| {
+                        row.model_ref == parsed.canonical_ref
+                            && row.provider_id == provider
+                            && row.runtime_supported
+                            && !row.is_image_output()
+                    });
+            if !planning && !former_default {
+                return None;
+            }
             let connection = read
                 .registered
                 .iter()

@@ -9,7 +9,7 @@ pub(crate) struct StaticCatalog {
     pub(crate) updated_at: String,
     pub(super) models: Vec<ModelProviderMetadata>,
     pub(crate) presets: Vec<WorkerModelPreset>,
-    pub(super) providers: Vec<StaticProviderEntry>,
+    pub(in crate::models) providers: Vec<StaticProviderEntry>,
 }
 
 impl StaticCatalog {
