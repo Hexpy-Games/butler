@@ -90,8 +90,14 @@ export function useLocalModelOperations({
       setSelectedModelRef(result.models[0]?.model_ref ?? "");
       setManualModelId(result.models[0]?.model_id ?? manualModelId);
       setManualDisplayName(result.models[0]?.display_name ?? manualDisplayName);
+      const foundModel = result.models[0];
       setManualContext(
-        result.models[0] ? String(result.models[0].context_window_tokens ?? "") : manualContext,
+        foundModel
+          ? String(
+              foundModel.context_window_tokens ??
+                (foundModel.model_id === manualModelId ? manualContext : ""),
+            )
+          : manualContext,
       );
       seedImageInput(result.models[0] ?? null);
       setStatus(copy.discoveredStatus(result.models.length));
