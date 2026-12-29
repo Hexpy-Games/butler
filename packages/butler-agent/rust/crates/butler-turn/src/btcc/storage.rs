@@ -85,6 +85,7 @@ pub use subsessions::{
 pub use tool_journal::{
     ToolJournalCall, ToolJournalCloseoutRow, ToolJournalFinish, ToolJournalFinishStatus,
     ToolJournalRecord, ToolJournalRepository, ToolJournalSignature, ToolJournalStart,
+    earlier_steps_sql,
 };
 pub(crate) use wake::WakeAuthorization;
 pub use work::{

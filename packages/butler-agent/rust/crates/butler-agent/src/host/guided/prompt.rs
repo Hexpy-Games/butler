@@ -110,6 +110,7 @@ fn source_prompt(
     if let Some(work) = current_work(state) {
         entries.push("work", work);
     }
+    material.push_earlier_steps(&mut entries);
     if !material.work_stream.is_empty() {
         entries.push("work-stream", material.work_stream.clone());
     }
@@ -132,7 +133,7 @@ fn source_prompt(
     }
     entries.current_request(turn);
     let prompt_without_history =
-        (!budget_only).then(|| entries.text_without(&["history-heading", "recent-conversation"]));
+        (!budget_only).then(|| entries.text_without(material::RESUME_EXCLUDED));
     let (prompt, sections) = entries.finish();
     Ok((prompt, sections, prompt_without_history))
 }
