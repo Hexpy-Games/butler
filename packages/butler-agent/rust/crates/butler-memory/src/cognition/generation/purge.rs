@@ -23,7 +23,9 @@ use crate::cognition::{
     ensure_data_authority, graph::GraphRepository,
 };
 use crate::coordination::{CognitionWriteCoordinator, CognitionWriteLease};
+use butler_platform::fs_space;
 use butler_platform::sqlite::{self, FtsErase};
+use rusqlite::OpenFlags;
 
 #[derive(Clone)]
 struct Generation {
@@ -58,6 +60,69 @@ pub async fn purge_conversations(
         empty_wal(&graph).await?;
     }
     Ok(quoted)
+}
+
+/// Rewrites every unmarked graph. False while a running reply leaves one for later.
+pub async fn rewrite_graphs<H: Send>(
+    data_root: &Path,
+    paths: &CognitionPathEnvironment,
+    coordinator: Arc<CognitionWriteCoordinator>,
+    hold: impl Fn() -> Option<H>,
+    stop: &CancellationToken,
+) -> CognitionResult<bool> {
+    let lock = paths.consolidation_lock(data_root);
+    let mut first_error = None;
+    for Generation { graph, .. } in discover(data_root, paths).await? {
+        match rewrite_graph(graph, &coordinator, &lock, &hold, stop).await {
+            Ok(true) => {}
+            Ok(false) => return Ok(false),
+            Err(error) => {
+                first_error.get_or_insert(error);
+            }
+        }
+    }
+    first_error.map_or(Ok(true), Err)
+}
+
+async fn rewrite_graph<H: Send>(
+    graph: PathBuf,
+    coordinator: &CognitionWriteCoordinator,
+    lock: &Path,
+    hold: &impl Fn() -> Option<H>,
+    stop: &CancellationToken,
+) -> CognitionResult<bool> {
+    let path = graph.clone();
+    let rewritten = blocking(move || {
+        let db = sqlite::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(failed)?;
+        sqlite::is_rewritten(&db).map_err(failed)
+    })
+    .await?;
+    if rewritten {
+        return Ok(true);
+    }
+    // Replies may run while we wait for the lease.
+    let lease = super::stage::acquire(coordinator, lock, "graph_rewrite", stop).await?;
+    let Some(held) = hold() else {
+        blocking(move || lease.release(false).map_err(failed)).await?;
+        return Ok(false);
+    };
+    let path = graph.clone();
+    let stopped = stop.clone();
+    let result = blocking(move || {
+        sqlite::rewrite(path, fs_space::available_bytes, &stopped).map_err(failed)
+    })
+    .await;
+    let succeeded = result.is_ok();
+    let released = blocking(move || lease.release(succeeded).map_err(failed)).await;
+    let path = result?;
+    released?;
+    // The first write may copy the log itself: no reply runs until that is over.
+    let copied = sqlite::copy_back(path, stop).await.map_err(failed)?;
+    drop(held);
+    if copied {
+        empty_wal(&graph).await?;
+    }
+    Ok(true)
 }
 
 async fn purge_leased(
