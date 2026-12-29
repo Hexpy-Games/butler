@@ -1,7 +1,7 @@
 //! Publish crash/deadline outcomes before the App can replace their durable claims.
 
-use super::{IngressDispatcher, IngressError, dispatch, recover_stale};
-use std::{collections::HashSet, sync::Arc};
+use super::{IngressDispatcher, IngressError, dispatch};
+use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
 impl IngressDispatcher {
@@ -9,7 +9,6 @@ impl IngressDispatcher {
         &self,
         stop: &CancellationToken,
     ) -> Result<(), IngressError> {
-        recover_stale(self.queue.clone(), HashSet::new()).await?;
         // A queued stop cuts its turn at once and its record then ends it. A stop
         // queued before a restart cuts its turn again here; that matters for one
         // whose write is deferred.

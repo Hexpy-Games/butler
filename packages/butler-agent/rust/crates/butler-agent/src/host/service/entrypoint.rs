@@ -1,6 +1,6 @@
 //! Native App HTTP and durable file-queue entrypoint with one shutdown sequence.
 
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use butler_gateway::gateway::TranscriptWriter;
 use butler_models::models::ModelConfigurationClock;
@@ -439,10 +439,14 @@ async fn mark_ready(
 async fn recover_inbound_queue(
     queue: Arc<butler_gateway::gateway::InboundQueue>,
 ) -> Result<(), BtccError> {
-    tokio::task::spawn_blocking(move || queue.recover_runtime_interruptions())
-        .await
-        .map_err(|error| failure("inbound_queue_worker_failed", error.to_string()))?
-        .map_err(|error| failure(error.code(), error.message()))?;
+    tokio::task::spawn_blocking(move || {
+        // A leftover claim would hide its interrupted failure from the second recovery.
+        queue.recover_stale_processing_except(&HashSet::new())?;
+        queue.recover_runtime_interruptions()
+    })
+    .await
+    .map_err(|error| failure("inbound_queue_worker_failed", error.to_string()))?
+    .map_err(|error| failure(error.code(), error.message()))?;
     Ok(())
 }
 
