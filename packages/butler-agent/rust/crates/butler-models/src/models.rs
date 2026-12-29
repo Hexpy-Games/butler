@@ -63,10 +63,6 @@ pub use provider::{
 };
 
 pub use catalog::{
-    ANTHROPIC_ADAPTIVE_MODELS, ANTHROPIC_BUDGET_MODEL, KIMI_ADAPTIVE_MODELS,
-    OPENAI_EXPLICIT_CACHE_MODELS, ZAI_IMAGE_MODEL, ZAI_THINKING_REFS,
-};
-pub use catalog::{
     ApiKeyBilling, BilledImageCall, BrowsingResolution, BrowsingRule, CredentialStorage,
     CredentialView, DEFAULT_PROVIDER, HostedApiShape, ImageLimitField, ImageLimitSources,
     ImageMask, ImageOutputCapability, ImageOutputEndpoint, ImageOutputPricing, ImageOutputRate,
@@ -80,9 +76,10 @@ pub use catalog::{
     default_hosted_provider_api_base_url, default_model_at, external_cli_model_metadata,
     local_response_timeout_ms, model_family, normalize_hosted_api_base_url,
     normalize_local_model_config, normalize_registered_hosted_model, parse_model_ref,
-    registered_hosted_model_metadata, resolve_browsing_model, upgrade_routine_preset,
+    registered_hosted_model_metadata, resolve_browsing_model,
 };
 pub use catalog::{ChatReasoningHistory, ChatStructuredOutput, ChatWirePolicy};
+pub use catalog::{ReasoningWire, ZAI_IMAGE_MODEL};
 
 use std::borrow::Cow;
 use std::sync::Arc;

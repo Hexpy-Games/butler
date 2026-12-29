@@ -58,7 +58,8 @@ def categories(path, event=None):
         return {'mobile'}
     if path.startswith('.github/'):
         return github_categories(path)
-    if path in ('scripts/premerge', 'scripts/prepush', '.gitattributes') or path.startswith('.githooks/'):
+    if path in ('scripts/premerge', 'scripts/prepush', 'scripts/model-catalog',
+                'scripts/model-catalog-kept.json', '.gitattributes') or path.startswith('.githooks/'):
         return {'workflows'}
     if matches(path, NO_CHECKS):
         return set()
