@@ -63,6 +63,7 @@ pub(in crate::gateway::inbound_queue) fn settle(
     );
     atomic_write(&record_path(root, state, &record.queue_id), &record)?;
     // The terminal record is durable before the claimed copy is removed.
+    butler_platform::secure_fs::abort_point("inbound_settle_recorded");
     let _ = fs::remove_file(&item.path);
     Ok(true)
 }
