@@ -1,8 +1,9 @@
 use super::{ModelConfiguration, configured_default, read_object_sync};
-use crate::models::{ModelCatalogError, ModelPreset};
+use crate::models::{ModelCatalogError, ModelCatalogSnapshot, ModelPreset};
 impl ModelConfiguration {
     pub fn effective_default_model(&self) -> Result<String, ModelCatalogError> {
-        let model = self.default_model_from(&self.data_root).model;
+        let known = self.registration_catalog();
+        let model = self.default_model_from(&self.data_root, &known).model;
         if model.is_empty() {
             return Err(ModelCatalogError::rejected(
                 "Connected provider has no default model.",
@@ -10,10 +11,16 @@ impl ModelConfiguration {
         }
         Ok(model)
     }
-    pub(super) fn default_model_from(&self, root: &std::path::Path) -> ModelPreset {
+    pub(super) fn default_model_from(
+        &self,
+        root: &std::path::Path,
+        known: &ModelCatalogSnapshot,
+    ) -> ModelPreset {
         let config = read_object_sync(&root.join("butler.config.json"));
         let credentials = read_object_sync(&root.join(super::credentials::CREDENTIALS_FILE));
-        let mut preset = self.catalog.default_preset(&config, &credentials);
+        let mut preset = known
+            .static_catalog
+            .configured_preset(&config, &credentials);
         if let Some(model) = configured_default(&config) {
             preset.model = crate::models::parse_model_ref(model).canonical_ref;
         }

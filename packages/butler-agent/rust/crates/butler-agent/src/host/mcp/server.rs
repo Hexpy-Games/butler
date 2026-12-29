@@ -342,17 +342,19 @@ impl McpServer {
 
 #[tool_handler(router = (Self::tool_router() + Self::canon_router()))]
 impl ServerHandler for McpServer {
-    fn list_tools(
+    async fn list_tools(
         &self,
         _request: Option<rmcp::model::PaginatedRequestParams>,
         context: rmcp::service::RequestContext<rmcp::RoleServer>,
-    ) -> impl std::future::Future<Output = Result<rmcp::model::ListToolsResult, rmcp::ErrorData>>
-    {
+    ) -> Result<rmcp::model::ListToolsResult, rmcp::ErrorData> {
         let mut tools = (Self::tool_router() + Self::canon_router()).list_all();
         let cache_hints = context
             .protocol_version()
             .is_some_and(|version| version >= rmcp::model::ProtocolVersion::V_2026_07_28);
-        let result = butler_models::models::ModelCatalog::new()
+        let data_root = self.data_root.clone();
+        tokio::task::spawn_blocking(move || butler_models::models::ModelCatalog::open(&data_root))
+            .await
+            .map_err(|error| rmcp::ErrorData::internal_error(error.to_string(), None))?
             .map(|catalog| {
                 for tool in &mut tools {
                     if tool.name == "model_set" {
@@ -366,8 +368,7 @@ impl ServerHandler for McpServer {
                     ..Default::default()
                 }
             })
-            .map_err(|error| rmcp::ErrorData::internal_error(error.to_string(), None));
-        std::future::ready(result)
+            .map_err(|error| rmcp::ErrorData::internal_error(error.to_string(), None))
     }
 
     fn get_info(&self) -> ServerConfig {

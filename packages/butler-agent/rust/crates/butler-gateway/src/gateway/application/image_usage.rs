@@ -1,9 +1,10 @@
 //! Image-only usage with historical costs and indexed time-range aggregation.
 use super::{AppApplication, AppStorageError, GatewayApplicationError, app_error};
-use butler_models::models::{BilledImageCall, ImageOutputPricing, ModelCatalog};
+use butler_models::models::{BilledImageCall, ImageOutputPricing, ModelProviderMetadata};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -51,7 +52,7 @@ impl AppApplication {
             })?
             .with_timezone(&chrono::Utc)
             .to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-        let models = image_models()?;
+        let models = self.dependencies.model_catalog.image_output_models();
         let pricing = models
             .iter()
             .find(|m| m.model_ref == row.model_ref && m.provider_id == row.provider_id)
@@ -79,7 +80,7 @@ impl AppApplication {
                         "Invalid range.",
                     ));
                 }
-                let models = image_models()?;
+                let models = self.dependencies.model_catalog.image_output_models();
                 let since = (chrono::Utc::now() - chrono::Duration::days(i64::from(days)))
                     .to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
                 self.storage
@@ -89,21 +90,6 @@ impl AppApplication {
             }
         }
     }
-}
-fn image_models()
--> Result<&'static [butler_models::models::ModelProviderMetadata], GatewayApplicationError> {
-    static MODELS: std::sync::LazyLock<
-        Result<
-            Vec<butler_models::models::ModelProviderMetadata>,
-            butler_models::models::ModelCatalogError,
-        >,
-    > = std::sync::LazyLock::new(|| {
-        ModelCatalog::new().map(|catalog| catalog.image_output_models())
-    });
-    MODELS
-        .as_ref()
-        .map(Vec::as_slice)
-        .map_err(|_| GatewayApplicationError::internal())
 }
 fn record(
     db: &Connection,
@@ -133,7 +119,7 @@ fn stats(
     db: &Connection,
     days: u32,
     since: &str,
-    models: &[butler_models::models::ModelProviderMetadata],
+    models: Vec<ModelProviderMetadata>,
 ) -> Result<Value, AppStorageError> {
     let mut query = db.prepare_cached("SELECT model_ref,provider_id,
       SUM(CASE WHEN op='generate' THEN images ELSE 0 END),SUM(CASE WHEN op='edit' THEN images ELSE 0 END),
@@ -156,9 +142,13 @@ fn stats(
         .map_err(AppStorageError::sqlite)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(AppStorageError::sqlite)?;
+    let names: HashMap<_, _> = models
+        .into_iter()
+        .map(|model| (model.model_ref, model.display_name))
+        .collect();
     let rows = rows.into_iter().map(|(model_ref,provider_id,g,e,cost)| {
         generated += g; edited += e; total = total.zip(cost).map(|(a,b)|a+b);
-        let name = models.iter().find(|m|m.model_ref==model_ref).map_or(model_ref.as_str(),|m|m.display_name.as_str());
+        let name = names.get(&model_ref).map_or(model_ref.as_str(), String::as_str);
         json!({"model_ref":model_ref,"provider_id":provider_id,"display_name":name,"generated":g,"edited":e,"estimated_usd":cost})
     }).collect::<Vec<_>>();
     Ok(

@@ -52,13 +52,20 @@ impl ModelConfiguration {
         credentials: &Value,
     ) -> Result<ModelContextMetadataRead, ModelCatalogError> {
         let local = self.local_models(&config);
+        let known = self.registration_catalog();
         let catalog = if local.is_empty() {
-            self.registration_catalog.clone()
+            known
         } else {
             let default = configured_default(&config)
                 .map(str::to_owned)
-                .unwrap_or_else(|| self.catalog.default_preset(&config, credentials).model);
-            Arc::new(self.catalog.snapshot(
+                .unwrap_or_else(|| {
+                    known
+                        .static_catalog
+                        .configured_preset(&config, credentials)
+                        .model
+                });
+            Arc::new(ModelCatalogSnapshot::new(
+                known.static_catalog.clone(),
                 ModelCatalogSnapshotInput {
                     configured_local: local.iter().map(ModelProviderMetadata::from).collect(),
                     extra_models: Vec::new(),

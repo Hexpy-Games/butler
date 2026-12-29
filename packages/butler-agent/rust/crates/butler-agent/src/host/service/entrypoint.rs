@@ -275,7 +275,7 @@ async fn serve(
     }
     startup.phase("dispatch_recovery_and_instance_ready");
     log_effective_model(&gateway, logs).await?;
-    finish_startup(&config.data_root, ready, stop, queue.clone());
+    finish_startup(&config.data_root, ready, stop, queue.clone(), &runtime);
     let result = storage_health::while_serving(
         &config.data_root,
         poll_service(
@@ -307,8 +307,14 @@ fn finish_startup(
     ready: tokio::sync::oneshot::Sender<()>,
     stop: &StopSignal,
     queue: Arc<butler_gateway::gateway::InboundQueue>,
+    runtime: &AgentRuntime,
 ) {
     let _ = ready.send(());
+    super::model_catalog_refresh::start(
+        runtime.models.configuration.clone(),
+        data.to_path_buf(),
+        stop.cancellation().clone(),
+    );
     let outputs = butler_runtime::outputs::OutputStore::new(data);
     let stop = stop.cancellation().clone();
     let output_stop = stop.clone();

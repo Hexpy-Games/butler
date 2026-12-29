@@ -8,6 +8,7 @@ pub(super) mod foreground_lease;
 pub(super) mod ingress;
 pub(super) mod instance;
 pub(super) mod instance_identity;
+mod model_catalog_refresh;
 pub(super) mod progress_publisher;
 pub(super) mod restart_handoff;
 pub(crate) mod shutdown_trace;

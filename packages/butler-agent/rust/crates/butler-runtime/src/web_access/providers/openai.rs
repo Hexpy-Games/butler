@@ -43,10 +43,8 @@ impl SearchProvider for OpenAIWebSearchProvider {
     ) -> futures_util::future::BoxFuture<'a, Result<SearchOutput, WebAccessError>> {
         async move {
             let started = Instant::now();
-            let catalog = butler_models::models::ModelCatalog::new().map_err(|error|
-                WebAccessError::new(WebAccessCode::WebSearchProviderModelMissing, error.to_string()))?;
-            let default_model = butler_models::models::parse_model_ref(
-                &catalog.default_preset(&Value::Null, &Value::Null).model).model_id;
+            let default_model =
+                butler_models::models::parse_model_ref(&access.fresh_default_model()?).model_id;
             let mut tool = json!({"type":"web_search"});
             if !input.allowed_domains.is_empty() {
                 tool["filters"] = json!({"allowed_domains":input.allowed_domains});

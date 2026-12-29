@@ -10,8 +10,8 @@ use super::super::catalog::{hosted_provider, normalize_display_label};
 use super::credential_admin::{CredentialDraft, CredentialError};
 use super::{ModelConfiguration, array, read_object_sync};
 use crate::models::{
-    CredentialView, LocalModelPlatform, LocalModelSource, ModelCatalogError, ProviderAuthMethod,
-    RegisteredHostedModelConfig, normalize_registered_hosted_model,
+    CredentialView, LocalModelPlatform, LocalModelSource, ModelCatalogError, ModelCatalogSnapshot,
+    ProviderAuthMethod, RegisteredHostedModelConfig, normalize_registered_hosted_model,
 };
 
 #[derive(Clone)]
@@ -74,13 +74,10 @@ impl ModelConfiguration {
             ));
         }
         let requested = format!("{}/{}", input.provider_id, input.model_id);
-        let available = self
-            .registration_catalog
+        let known = self.registration_catalog();
+        let available = known
             .find_static_model_metadata(Some(&requested))
-            .or_else(|| {
-                self.registration_catalog
-                    .find_static_model_metadata(Some(&input.model_id))
-            })
+            .or_else(|| known.find_static_model_metadata(Some(&input.model_id)))
             .is_some_and(|model| {
                 model.provider_id == input.provider_id
                     && model.runtime_supported
@@ -95,7 +92,10 @@ impl ModelConfiguration {
             .and_then(clean)
             .map(str::to_owned);
         if input.auth_type == ProviderAuthMethod::ApiKey {
-            credential_id = Some(self.ensure_credential(input, root, credential_id).await?);
+            credential_id = Some(
+                self.ensure_credential(input, root, credential_id, &known)
+                    .await?,
+            );
         }
         let _change = lock_config(root).await?;
         let mut config = read_object_sync(&root.join("butler.config.json"));
@@ -106,12 +106,12 @@ impl ModelConfiguration {
             "display_name":input.display_name, "api_base_url":input.api_base_url,
             "auth_profile":input.auth_profile
         });
-        let model = normalize_registered_hosted_model(&raw, &self.registration_catalog, &now)
+        let model = normalize_registered_hosted_model(&raw, &known, &now)
             .ok_or_else(|| error("Provider model is not available for registration."))?;
         if input.api_base_url.as_deref().and_then(clean).is_some() && model.api_base_url.is_none() {
             return Err(error("Provider API base URL must be a valid http(s) URL."));
         }
-        let mut current = normalized_registered(&config, self, &now);
+        let mut current = normalized_registered(&config, &known, &now);
         let created = current
             .iter()
             .find(|value| value.model_ref == model.model_ref)
@@ -141,7 +141,8 @@ impl ModelConfiguration {
         let _change = lock_config(root).await?;
         let mut config = read_object_sync(&root.join("butler.config.json"));
         let now = self.clock.now_iso();
-        let mut current = normalized_registered(&config, self, &now);
+        let known = self.registration_catalog();
+        let mut current = normalized_registered(&config, &known, &now);
         let lookup = butler_core::public_text::trim_js_whitespace(lookup);
         let previous = current
             .iter()
@@ -171,7 +172,8 @@ impl ModelConfiguration {
             hosted_provider(&input.provider_id).ok_or_else(|| error("Unsupported provider."))?;
         let secret = clean(&input.api_key).ok_or_else(|| error("Provider API key is required."))?;
         let (_lock, mut file) = self.open_credentials(root).await.map_err(catalog_error)?;
-        let records = file.records(&self.registration_catalog, self.clock.as_ref());
+        let known = self.registration_catalog();
+        let records = file.records(&known, self.clock.as_ref());
         let previous = input
             .credential_id
             .as_deref()
@@ -182,8 +184,7 @@ impl ModelConfiguration {
                 "Credential provider does not match the selected provider.",
             ));
         }
-        let provider_label = self
-            .registration_catalog
+        let provider_label = known
             .view()
             .models
             .iter()
@@ -221,10 +222,11 @@ impl ModelConfiguration {
         input: &HostedModelMutation,
         root: &Path,
         credential_id: Option<String>,
+        known: &ModelCatalogSnapshot,
     ) -> Result<String, ModelCatalogError> {
         let (_lock, mut file) = self.open_credentials(root).await.map_err(catalog_error)?;
         if let Some(id) = credential_id {
-            let records = file.records(&self.registration_catalog, self.clock.as_ref());
+            let records = file.records(known, self.clock.as_ref());
             let valid = records
                 .iter()
                 .any(|record| record.id == id && record.provider_id == input.provider_id);
@@ -259,15 +261,13 @@ impl ModelConfiguration {
 
 pub(super) fn normalized_registered(
     config: &Value,
-    owner: &ModelConfiguration,
+    known: &ModelCatalogSnapshot,
     now: &str,
 ) -> Vec<RegisteredHostedModelConfig> {
     let mut seen = std::collections::HashSet::new();
     array(config.pointer("/models/registered"))
         .iter()
-        .filter_map(|value| {
-            normalize_registered_hosted_model(value, &owner.registration_catalog, now)
-        })
+        .filter_map(|value| normalize_registered_hosted_model(value, known, now))
         .filter(|value| seen.insert(value.model_ref.clone()))
         .collect()
 }

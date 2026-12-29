@@ -23,8 +23,8 @@ impl ModelConfiguration {
                 .map_err(|_| "provider_model_unavailable")?
                 .map_err(|_| "provider_model_unavailable")?
         };
-        let metadata = self
-            .registration_catalog
+        let known = self.registration_catalog();
+        let metadata = known
             .find_model_metadata(Some(&model))
             .ok_or("provider_model_unavailable")?;
         if metadata.provider_id != "openai" {

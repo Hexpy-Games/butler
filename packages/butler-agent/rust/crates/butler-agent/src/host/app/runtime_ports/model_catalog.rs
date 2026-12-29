@@ -14,7 +14,7 @@ use butler_gateway::gateway::{
 };
 use butler_models::models::{
     HostedModelMutation, LocalModelMutation, ModelCatalogError, ModelConfiguration,
-    ProviderAuthMethod, ProviderCredentialMutation,
+    ModelProviderMetadata, ProviderAuthMethod, ProviderCredentialMutation,
 };
 
 use super::AppSettingsFactsAdapter;
@@ -308,6 +308,14 @@ impl AppModelCatalog {
 }
 
 impl AppModelCatalogPort for AppModelCatalog {
+    fn image_output_models(&self) -> Vec<ModelProviderMetadata> {
+        self.configuration.image_output_models()
+    }
+
+    fn revision(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.configuration.catalog_revision()
+    }
+
     fn execute(
         &self,
         command: AppModelCatalogCommand,

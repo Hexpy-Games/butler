@@ -207,12 +207,11 @@ impl ModelConfiguration {
     /// plain-text key, or a file key while `upgrade` (the system store is
     /// chosen). Every other entry of an id is a duplicate.
     fn plan(&self, file: &CredentialsFile, upgrade: bool) -> Plan {
+        let known = self.registration_catalog();
         let entries = file.entries();
         let mut canonical: HashMap<&str, usize> = HashMap::new();
         for (index, entry) in entries.iter().enumerate() {
-            let usable =
-                credentials::record(entry, &self.registration_catalog, self.clock.as_ref())
-                    .is_some();
+            let usable = credentials::record(entry, &known, self.clock.as_ref()).is_some();
             if let Some(id) = text(entry.get("id")).filter(|_| usable) {
                 canonical.entry(id).or_insert(index);
             }

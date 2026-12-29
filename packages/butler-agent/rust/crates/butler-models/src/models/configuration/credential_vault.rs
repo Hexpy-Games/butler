@@ -195,7 +195,8 @@ impl ModelConfiguration {
         if pending.is_empty() {
             return 0;
         }
-        let records = file.records(&self.registration_catalog, self.clock.as_ref());
+        let known = self.registration_catalog();
+        let records = file.records(&known, self.clock.as_ref());
         let mut done = Vec::new();
         for removal in &pending {
             let in_use = records.iter().any(|record| {

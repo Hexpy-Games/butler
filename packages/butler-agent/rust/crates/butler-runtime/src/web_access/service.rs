@@ -235,6 +235,21 @@ impl WebAccess {
             .filter(|value| !value.is_empty()))
     }
 
+    pub(super) fn fresh_default_model(&self) -> Result<String, WebAccessError> {
+        if let Some(configuration) = self.configuration() {
+            return Ok(configuration.fresh_default_model());
+        }
+        let catalog = butler_models::models::ModelCatalog::new().map_err(|error| {
+            WebAccessError::new(
+                super::WebAccessCode::WebSearchProviderModelMissing,
+                error.to_string(),
+            )
+        })?;
+        Ok(catalog
+            .default_preset(&serde_json::Value::Null, &serde_json::Value::Null)
+            .model)
+    }
+
     pub(super) fn configuration(&self) -> Option<&Arc<butler_models::models::ModelConfiguration>> {
         self.inner.configuration.as_ref()
     }
