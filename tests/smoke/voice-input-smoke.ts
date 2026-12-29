@@ -174,6 +174,12 @@ async function verifyDrafts(page: ElectronPage, first: string, second: string, t
   await openComposer(page);
   await page.insertText("Existing draft");
   await start();
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('[data-test-class="composer-card"] canvas');
+    if (!canvas?.width || canvas.height < 4) return false;
+    return canvas.getContext("2d")?.getImageData(0, 0, canvas.width, Math.floor(canvas.height / 4))
+      .data.some((value, index) => index % 4 === 3 && value > 0) ?? false;
+  });
   await openComposer(page);
   await page.press("Enter");
   assert.equal(await page.expression('voiceSmokeTracks.some(track => track.readyState === "live")'), true);

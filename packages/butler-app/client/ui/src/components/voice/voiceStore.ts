@@ -11,6 +11,7 @@ import { recordVoice } from "./voiceRecorder";
 interface VoiceJob {
   phase: "recording" | "busy" | "failed";
   startedAt: number;
+  /** Appended to in place while recording; the meter reads it every frame. */
   levels: number[];
   wav?: Uint8Array;
   errorCode?: string;
@@ -58,12 +59,10 @@ function setJob(sessionId: string, job?: VoiceJob) {
 
 export function startVoiceRecording(sessionId: string) {
   if (recording || useVoiceStore.getState().jobs.has(sessionId)) return;
-  const recorder = recordVoice(level => {
-    const job = useVoiceStore.getState().jobs.get(sessionId);
-    if (job?.phase === "recording") setJob(sessionId, { ...job, levels: [...job.levels.slice(-39), level] });
-  }, () => finishVoiceRecording(sessionId));
+  const levels: number[] = [];
+  const recorder = recordVoice(level => { levels.push(level); }, () => finishVoiceRecording(sessionId));
   recording = { sessionId, recorder };
-  setJob(sessionId, { phase: "recording", startedAt: Date.now(), levels: [] });
+  setJob(sessionId, { phase: "recording", startedAt: Date.now(), levels });
   void recorder.ready.catch(error => {
     if (recording?.recorder !== recorder) return;
     cancelVoiceJob(sessionId);

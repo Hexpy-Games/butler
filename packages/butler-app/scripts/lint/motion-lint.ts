@@ -294,6 +294,11 @@ export const CANVAS_MOTION_ENGINES: readonly CanvasMotionEngine[] = [
     constants: {},
   },
   {
+    prefix: "libs/design-system/blocks/VoiceLevel/",
+    justification: "Live microphone meter: scrolls one bar per audio level at the rate levels are recorded; the frame loop exists only while recording.",
+    constants: {},
+  },
+  {
     prefix: "libs/design-system/components/ButlerThinkingMark/",
     justification: "Riso halftone thinking mark: a spring-driven morph and an orbiting-light simulation drawn per frame on a canvas.",
     constants: {

@@ -2274,11 +2274,11 @@ A glass pill that summarizes running work: title · detail · progress, each par
 
 `import { VoiceLevel } from "@/butler-ds";` · stable · viewer: `?visual=design-system&page=blocks/VoiceLevel`
 
-Show recent microphone levels in a recording toolbar.
+Show microphone levels as 2px bars with 2px gaps at any width. Quiet levels are dots. Louder levels are taller and darker.
 
 - Use for: Show that voice input is picking up sound.
 - Not for: A task is progressing toward completion. → `ProgressMeter`
-- Tokens: `--text-secondary`, `--radius-pill`, `--motion-fast`, `--motion-ease-standard`
+- Tokens: `--text-primary`
 
 ## Blocks · Conversation & Activity
 

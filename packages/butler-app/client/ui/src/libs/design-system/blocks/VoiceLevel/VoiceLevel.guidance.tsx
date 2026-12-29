@@ -8,14 +8,14 @@ function Recording() {
 // #endregion
 
 export const guidance: ShowcaseGuidance = {
-  purpose: "Show recent microphone levels in a recording toolbar.",
+  purpose: "Show microphone levels as 2px bars with 2px gaps at any width. Quiet levels are dots. Louder levels are taller and darker.",
   whenToUse: ["Show that voice input is picking up sound."],
   whenNotToUse: [{ when: "A task is progressing toward completion.", use: "ProgressMeter" }],
   recipes: [
-    { name: "Voice levels during recording", description: "Pass levels from 0 to 1, newest last.", render: () => <Recording /> },
+    { name: "Voice levels during recording", description: "For live scrolling, append levels from 0 to 1 to the same array at VOICE_LEVELS_PER_SECOND. Reduced motion steps.", render: () => <Recording /> },
   ],
   doDont: [],
   content: ["Keep text labels outside the level meter."],
   accessibility: ["The bars are decorative. Announce the recording state separately."],
-  tokens: ["--text-secondary", "--radius-pill", "--motion-fast", "--motion-ease-standard"],
+  tokens: ["--text-primary"],
 };

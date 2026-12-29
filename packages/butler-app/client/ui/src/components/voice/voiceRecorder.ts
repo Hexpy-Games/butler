@@ -1,4 +1,7 @@
+import { VOICE_LEVELS_PER_SECOND } from "@/butler-ds";
+
 const SAMPLE_RATE = 16_000;
+const LEVEL_SAMPLES = SAMPLE_RATE / VOICE_LEVELS_PER_SECOND;
 const MAX_SECONDS = 300;
 const HEADER_BYTES = 44;
 
@@ -27,6 +30,12 @@ function encodeWav(blocks: Int16Array[], length: number): Uint8Array {
   return wav;
 }
 
+/** 0 at the loudness the agent treats as no speech (-50 dBFS), 1 at -8 dBFS; the curve keeps quiet speech low. */
+function meterLevel(rms: number) {
+  const decibels = 20 * Math.log10(rms);
+  return Math.max(0, Math.min(1, (decibels + 50) / 42)) ** 1.4;
+}
+
 export function recordVoice(onLevel: (level: number) => void, onLimit: () => void) {
   let stream: MediaStream | undefined;
   let context: AudioContext | undefined;
@@ -34,7 +43,9 @@ export function recordVoice(onLevel: (level: number) => void, onLimit: () => voi
   let timeout: number | undefined;
   let closed = false;
   let length = 0;
-  let lastLevel = 0;
+  let nextLevel = LEVEL_SAMPLES;
+  let energy = 0;
+  let measured = 0;
   const blocks: Int16Array[] = [];
 
   function cancel() {
@@ -67,10 +78,12 @@ export function recordVoice(onLevel: (level: number) => void, onLimit: () => voi
         const samples = data.samples.subarray(0, SAMPLE_RATE * MAX_SECONDS - length);
         blocks.push(samples);
         length += samples.length;
-        if (length - lastLevel >= SAMPLE_RATE / 20) {
-          lastLevel = length;
-          const decibels = 20 * Math.log10(data.level);
-          onLevel(Math.max(0, Math.min(1, (decibels + 60) / 50)));
+        energy += data.level ** 2 * data.samples.length;
+        measured += data.samples.length;
+        if (length >= nextLevel) {
+          nextLevel += LEVEL_SAMPLES;
+          onLevel(meterLevel(Math.sqrt(energy / measured)));
+          energy = measured = 0;
         }
         if (length >= SAMPLE_RATE * MAX_SECONDS) onLimit();
       };

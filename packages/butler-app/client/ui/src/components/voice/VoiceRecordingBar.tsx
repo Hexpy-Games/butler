@@ -36,7 +36,7 @@ export function VoiceRecordingBar({ sessionId }: { sessionId: string }) {
       </> : <>
         <IconButton label={appCopy.common.cancel} onClick={() => cancelVoiceJob(sessionId)}><X size="md" /></IconButton>
         {phase === "recording" ? <Stack align="row" cross="center" gap="sm" grow minWidth="0">
-          <VoiceLevel levels={job.levels} />
+          <VoiceLevel levels={job.levels} live />
           <Typo.Caption tone="secondary"><span aria-hidden="true">{time}</span></Typo.Caption>
         </Stack> : <ComposerCardToolbarSpacer />}
         <ComposerSendButton aria-label={copy.done} type="button" busy={phase === "busy"} onClick={() => finishVoiceRecording(sessionId)}>
