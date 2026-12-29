@@ -151,8 +151,8 @@ export function useLiveSessionEvents(): void {
         navigationReconciliation.noteLiveNavigationEvent();
         advanceEventCursor(eventCursorRef, event.id);
         navigationReconciliation.requestRefresh();
-        reconciliation.requestRefresh();
-        refreshSessionViewSubscriptions();
+        reconciliation.requestRefresh(false, true);
+        refreshSessionViewSubscriptions(event);
         return;
       }
       const state = useButlerStore.getState();
@@ -233,7 +233,11 @@ export function useLiveSessionEvents(): void {
       );
       refreshSessionViewSubscriptions(event);
       if (refreshesCanonicalParent) {
-        reconciliation.requestRefresh(event.type === "subsession.changed", event.type === "outputs.changed");
+        // A replacement row can reuse the deleted row's cursor.
+        reconciliation.requestRefresh(
+          event.type === "subsession.changed",
+          event.type === "outputs.changed" || event.type === "message.deleted",
+        );
         if (eventSessionId(event) !== activeSessionId) {
           navigationReconciliation.requestRefresh();
         }
@@ -350,6 +354,7 @@ function notifyDesktopEvent(
     !settings.task_completions ||
     event.type !== "turn.state_changed" ||
     !turn?.id ||
+    turn.quiet === true ||
     !TERMINAL_TURN_STATES.has(turn.state) ||
     turnIdsRef.current.has(turn.id)
   ) {

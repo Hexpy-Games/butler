@@ -11,8 +11,8 @@ use std::sync::Arc;
 
 use super::{BtccStorage, StorageResult};
 pub use contracts::{
-    ToolJournalCloseoutRow, ToolJournalFinish, ToolJournalFinishStatus, ToolJournalRecord,
-    ToolJournalSignature, ToolJournalStart,
+    ToolJournalCall, ToolJournalCloseoutRow, ToolJournalFinish, ToolJournalFinishStatus,
+    ToolJournalRecord, ToolJournalSignature, ToolJournalStart,
 };
 
 /// The guided tool-call journal.
@@ -89,6 +89,13 @@ impl ToolJournalRepository {
     ) -> StorageResult<Vec<ToolJournalCloseoutRow>> {
         self.storage
             .execute(move |db| read::closeout_page(db, &turn_id, after_rowid, limit))
+            .await
+    }
+
+    /// Each of the turn's calls: the tool it ran, its status and its refusal code.
+    pub async fn turn_calls(&self, turn_id: String) -> StorageResult<Vec<ToolJournalCall>> {
+        self.storage
+            .execute(move |db| read::turn_calls(db, &turn_id))
             .await
     }
 

@@ -22,19 +22,22 @@ impl ModelConfiguration {
             )
             .await;
             if let Some(result) = result {
-                self.store_local_image_discovery(model, result).await?;
+                let value = serde_json::to_value(result).map_err(super::mutations::json_error)?;
+                self.store_local_fact(model, "image_discovery", value)
+                    .await?;
             }
         }
         Ok(())
     }
 
-    async fn store_local_image_discovery(
+    pub(super) async fn store_local_fact(
         &self,
         original: LocalModelConfig,
-        result: crate::models::LocalImageDiscovery,
+        key: &str,
+        value: serde_json::Value,
     ) -> Result<(), ModelCatalogError> {
-        let _write = self.configuration_writes.acquire().await;
-        let _change = super::mutations::lock_config(&self.data_root).await?;
+        let write = self.configuration_writes.acquire_owned().await;
+        let change = super::mutations::lock_config(&self.data_root).await?;
         let mut config = read_object(&self.data_root.join("butler.config.json")).await;
         let Some(models) = config
             .pointer_mut("/models/local")
@@ -45,21 +48,23 @@ impl ModelConfiguration {
         let now = original.updated_at.clone();
         let original = serde_json::to_value(original).map_err(super::mutations::json_error)?;
         // A concurrent edit/removal wins over the startup snapshot.
-        for value in models {
-            let current = crate::models::normalize_local_model_config(value, &now)
+        for entry in models {
+            let current = crate::models::normalize_local_model_config(entry, &now)
                 .and_then(|model| serde_json::to_value(model).ok());
             if current.as_ref() == Some(&original) {
-                value["image_discovery"] =
-                    serde_json::to_value(&result).map_err(super::mutations::json_error)?;
+                entry[key] = value;
                 break;
             }
         }
         let path = self.data_root.join("butler.config.json");
-        tokio::task::spawn_blocking(move || super::mutations::write_json(&path, &config))
-            .await
-            .map_err(|source| ModelCatalogError::Storage {
-                message: "Local image discovery write task failed.",
-                source: source.into(),
-            })?
+        tokio::task::spawn_blocking(move || {
+            let (_write, _change) = (write, change);
+            super::mutations::write_json(&path, &config)
+        })
+        .await
+        .map_err(|source| ModelCatalogError::Storage {
+            message: "Local model write task failed.",
+            source: source.into(),
+        })?
     }
 }

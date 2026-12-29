@@ -20,7 +20,7 @@ use tokio::{sync::Mutex, task::JoinSet};
 use crate::host::service::restart_handoff::RestartHandoff;
 use butler_gateway::gateway::{InboundQueue, InboundQueueError};
 use butler_models::{mcp_client::McpClient, models::ModelConfiguration};
-use butler_turn::btcc::{Btcc, PrincipalAuthority};
+use butler_turn::btcc::{Btcc, PrincipalAuthority, ToolJournalRepository};
 use butler_turn::workspace::SessionBindingStore;
 
 pub(crate) type DeliveryFuture = Pin<Box<dyn Future<Output = Result<bool, IngressError>> + Send>>;
@@ -104,6 +104,7 @@ pub(crate) struct IngressDispatcher {
     restart_handoff: Arc<RestartHandoff>,
     models: Arc<ModelConfiguration>,
     mcp: Arc<McpClient>,
+    journal: Arc<ToolJournalRepository>,
     lifecycle: Mutex<Lifecycle>,
     shutdown: tokio_util::sync::CancellationToken,
 }
@@ -125,6 +126,7 @@ impl IngressDispatcher {
         restart_handoff: Arc<RestartHandoff>,
         models: Arc<ModelConfiguration>,
         mcp: Arc<McpClient>,
+        journal: Arc<ToolJournalRepository>,
     ) -> Self {
         Self {
             queue,
@@ -138,6 +140,7 @@ impl IngressDispatcher {
             restart_handoff,
             models,
             mcp,
+            journal,
             shutdown: tokio_util::sync::CancellationToken::new(),
             lifecycle: Mutex::new(Lifecycle {
                 completed: VecDeque::new(),
@@ -254,6 +257,7 @@ impl IngressDispatcher {
             restart_handoff: self.restart_handoff.clone(),
             models: self.models.clone(),
             mcp: self.mcp.clone(),
+            journal: self.journal.clone(),
         }
     }
 

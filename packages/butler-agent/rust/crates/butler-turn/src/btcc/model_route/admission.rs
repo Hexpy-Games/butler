@@ -54,8 +54,6 @@ pub struct ModelRequestContextPlan {
 /// Why a model request was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ModelRequestAdmissionCode {
-    #[serde(rename = "model_request_metadata_unknown")]
-    MetadataUnknown,
     #[serde(rename = "model_request_output_capacity_exceeded")]
     OutputCapacityExceeded,
     #[serde(rename = "model_request_context_capacity_exceeded")]

@@ -18,7 +18,7 @@ export function useLocalModelState() {
   const [selectedModelRef, setSelectedModelRef] = useState("");
   const [manualModelId, setManualModelId] = useState("");
   const [manualDisplayName, setManualDisplayName] = useState("");
-  const [manualContext, setManualContext] = useState("16384");
+  const [manualContext, setManualContext] = useState("");
   const [responseTimeout, setResponseTimeout] = useState("");
   const [editingModelRef, setEditingModelRef] = useState("");
   const [busy, setBusy] = useState<"discover" | "register" | "delete" | null>(null);
@@ -44,7 +44,7 @@ export function useLocalModelState() {
     !busy &&
     serverUrl.trim().length > 0 &&
     manualModelId.trim().length > 0 &&
-    Number(manualContext) > 0 &&
+    Number(manualContext) >= 0 &&
     !responseTimeoutInvalid;
   const imageInput = {
     checked: imageInputChoice ?? imageInputInitial,
@@ -61,7 +61,7 @@ export function useLocalModelState() {
     setServerUrl(model.api_base_url ?? model.server_url ?? "");
     setManualModelId(model.model_id);
     setManualDisplayName(model.display_name);
-    setManualContext(String(model.context_window_tokens));
+    setManualContext(String(model.context_window_tokens ?? ""));
     setResponseTimeout(responseTimeoutSeconds(model.response_timeout_ms));
     setImageInputInitial(model.image_input_support === "supported");
     setImageInputChoice(undefined);
@@ -81,7 +81,7 @@ export function useLocalModelState() {
     if (!model) return;
     setManualModelId(model.model_id);
     setManualDisplayName(model.display_name);
-    setManualContext(String(model.context_window_tokens));
+    setManualContext(String(model.context_window_tokens ?? ""));
     seedImageInput(model);
   }
 
