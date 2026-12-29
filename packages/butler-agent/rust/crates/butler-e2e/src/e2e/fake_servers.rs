@@ -252,11 +252,11 @@ async fn handle(state: Arc<State>, request: Request<Body>) -> Response<Body> {
     if matches!(state.kind, Kind::Favicons) {
         return favicons::response(seen.path.as_str(), &seen.headers);
     }
-    if matches!(state.kind, Kind::LocalModels)
-        && let Some(response) =
-            local_capabilities::response(&lock(&state.local_capabilities), &seen)
-    {
-        return response;
+    if matches!(state.kind, Kind::LocalModels) {
+        let capabilities = lock(&state.local_capabilities).clone();
+        if let Some(response) = local_capabilities::response(&capabilities, &seen).await {
+            return response;
+        }
     }
     match (state.kind, &parts.method, seen.path.as_str()) {
         (Kind::LocalModels, &Method::GET, "/api/tags") => json_response(200, &ollama_tags()),

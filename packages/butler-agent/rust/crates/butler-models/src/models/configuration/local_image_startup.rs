@@ -36,8 +36,8 @@ impl ModelConfiguration {
         key: &str,
         value: serde_json::Value,
     ) -> Result<(), ModelCatalogError> {
-        let _write = self.configuration_writes.acquire().await;
-        let _change = super::mutations::lock_config(&self.data_root).await?;
+        let write = self.configuration_writes.acquire_owned().await;
+        let change = super::mutations::lock_config(&self.data_root).await?;
         let mut config = read_object(&self.data_root.join("butler.config.json")).await;
         let Some(models) = config
             .pointer_mut("/models/local")
@@ -57,11 +57,14 @@ impl ModelConfiguration {
             }
         }
         let path = self.data_root.join("butler.config.json");
-        tokio::task::spawn_blocking(move || super::mutations::write_json(&path, &config))
-            .await
-            .map_err(|source| ModelCatalogError::Storage {
-                message: "Local model write task failed.",
-                source: source.into(),
-            })?
+        tokio::task::spawn_blocking(move || {
+            let (_write, _change) = (write, change);
+            super::mutations::write_json(&path, &config)
+        })
+        .await
+        .map_err(|source| ModelCatalogError::Storage {
+            message: "Local model write task failed.",
+            source: source.into(),
+        })?
     }
 }

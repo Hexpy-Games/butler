@@ -199,28 +199,31 @@ async fn fetch_object(
     url: &str,
     api_key: Option<&str>,
 ) -> Option<Value> {
-    fetch_request(client.get(url), api_key).await
+    fetch_request(client.get(url), api_key).await.ok().flatten()
 }
 
 async fn fetch_request(
     mut request: butler_log::http::RequestBuilder,
     api_key: Option<&str>,
-) -> Option<Value> {
+) -> Result<Option<Value>, ()> {
     if let Some(key) = api_key.filter(|value| !value.is_empty()) {
         request = request.bearer_auth(key);
     }
     let result = async {
-        let response = request.send().await.ok()?;
-        if !response.status().is_success() {
-            return None;
+        let response = request.send().await.map_err(|_| ())?;
+        if response.status().is_server_error() {
+            return Err(());
         }
-        let bytes = response.bytes().await.ok()?;
-        serde_json::from_slice::<Value>(&bytes)
+        if !response.status().is_success() {
+            return Ok(None);
+        }
+        let bytes = response.bytes().await.map_err(|_| ())?;
+        Ok(serde_json::from_slice::<Value>(&bytes)
             .ok()
-            .filter(Value::is_object)
+            .filter(Value::is_object))
     }
     .await;
-    if result.is_none() {
+    if !matches!(result, Ok(Some(_))) {
         tracing::debug!("Local model discovery endpoint returned no usable evidence");
     }
     result

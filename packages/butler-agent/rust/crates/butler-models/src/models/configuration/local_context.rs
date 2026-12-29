@@ -25,6 +25,9 @@ async fn stated_size(
         fetch_object(client, &ps_url, key),
         fetch_object(client, &native_models_url, key),
     );
+    let replies = [models, props, ps, native_models];
+    let all_replied = replies.iter().all(Result::is_ok);
+    let [models, props, ps, native_models] = replies.map(|reply| reply.ok().flatten());
     let entry = model_entry(models.as_ref(), model_id);
     let size = props
         .as_ref()
@@ -39,7 +42,7 @@ async fn stated_size(
                 .filter_map(|instance| positive(instance.pointer("/config/context_length")))
                 .min_by(f64::total_cmp)
         });
-    (size, entry.is_some())
+    (size, entry.is_some() && all_replied)
 }
 
 fn model_entry<'a>(reply: Option<&'a Value>, model_id: &str) -> Option<&'a Value> {
@@ -77,7 +80,7 @@ impl ModelConfiguration {
                 return true;
             }
         };
-        let (size, listed) = stated_size(
+        let (size, listed_and_all_replied) = stated_size(
             &self.client,
             &model.api_base_url,
             &model.model_id,
@@ -85,7 +88,7 @@ impl ModelConfiguration {
         )
         .await;
         let Some(size) = size else {
-            if listed {
+            if listed_and_all_replied {
                 self.unstated_sizes.lock().insert(pair);
             }
             return true;

@@ -14,7 +14,9 @@ pub(crate) async fn probe(
     if let Some(result) = native(client, root, id, platform, key, props.as_ref()).await {
         return Some(result);
     }
-    let models = fetch_object(client, &format!("{api_base}/models"), key).await?;
+    let models = fetch_object(client, &format!("{api_base}/models"), key)
+        .await
+        .ok()??;
     let entry = models
         .get("data")
         .or_else(|| models.get("models"))?
@@ -43,7 +45,7 @@ pub(super) async fn native(
             let request = client
                 .post(format!("{root}/api/show"))
                 .json(&json!({"model":id}));
-            let value = fetch_request(request, key).await?;
+            let value = fetch_request(request, key).await.ok()??;
             value
                 .get("capabilities")?
                 .as_array()?
@@ -52,7 +54,9 @@ pub(super) async fn native(
         }
         LocalModelPlatform::LmStudio => {
             let id: String = url::form_urlencoded::byte_serialize(id.as_bytes()).collect();
-            let value = fetch_object(client, &format!("{root}/api/v0/models/{id}"), key).await?;
+            let value = fetch_object(client, &format!("{root}/api/v0/models/{id}"), key)
+                .await
+                .ok()??;
             match value.get("type")?.as_str()? {
                 "vlm" => true,
                 "llm" => false,
@@ -101,8 +105,11 @@ async fn probe_props(
     }
     let id: String = url::form_urlencoded::byte_serialize(id.as_bytes()).collect();
     match fetch_object(client, &format!("{root}/props?model={id}"), key).await {
-        Some(value) => Some(value),
-        None => fetch_object(client, &format!("{root}/props"), key).await,
+        Ok(Some(value)) => Some(value),
+        _ => fetch_object(client, &format!("{root}/props"), key)
+            .await
+            .ok()
+            .flatten(),
     }
 }
 
@@ -110,14 +117,14 @@ pub(in super::super) async fn fetch_object(
     client: &butler_log::http::Client,
     url: &str,
     key: Option<&str>,
-) -> Option<Value> {
+) -> Result<Option<Value>, ()> {
     fetch_request(client.get(url), key).await
 }
 
 async fn fetch_request(
     request: butler_log::http::RequestBuilder,
     key: Option<&str>,
-) -> Option<Value> {
+) -> Result<Option<Value>, ()> {
     super::fetch_request(
         request
             .timeout(std::time::Duration::from_secs(2))

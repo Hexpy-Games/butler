@@ -117,6 +117,94 @@ async fn unknown_size_is_asked_after_the_first_request() -> Result<(), HarnessEr
 }
 
 #[tokio::test]
+async fn a_failed_size_lookup_is_repeated() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let capabilities = LocalCapabilities {
+        input_modalities: Some(vec!["text".into()]),
+        loaded_context: Some(131_072),
+        ps_delay: Some(Duration::from_secs(5)),
+        ..LocalCapabilities::default()
+    };
+    let server = FakeServer::local_models(ChatBehavior {
+        local_capabilities: capabilities.clone(),
+        ..ChatBehavior::default()
+    })
+    .await?;
+    let s = with_local_server("CUSTOM-SIZE-LOOKUP-RETRY", &server).await?;
+    register(&s, &server.base_url, None).await?;
+    let (first, _) = turn(&s, "Hello there.").await?;
+    assert_eq!(turn_state(&first), "delivered", "{first}");
+    assert_eq!(catalog_size(&s).await?, None);
+
+    server.set_local_capabilities(LocalCapabilities {
+        ps_delay: None,
+        ..capabilities
+    });
+    let (second, _) = turn(&s, "Hello again.").await?;
+    assert_eq!(turn_state(&second), "delivered", "{second}");
+    assert_eq!(catalog_size(&s).await?, Some(131_072.0));
+    s.finish().await?;
+
+    let server = FakeServer::local_models(ChatBehavior {
+        local_capabilities: LocalCapabilities {
+            input_modalities: Some(vec!["text".into()]),
+            ..LocalCapabilities::default()
+        },
+        ..ChatBehavior::default()
+    })
+    .await?;
+    let s = with_local_server("CUSTOM-SIZE-UNSTATED", &server).await?;
+    register(&s, &server.base_url, None).await?;
+    for text in ["Hello there.", "Hello again."] {
+        let (ended, _) = turn(&s, text).await?;
+        assert_eq!(turn_state(&ended), "delivered", "{ended}");
+    }
+    assert_eq!(
+        server
+            .seen()
+            .iter()
+            .filter(|seen| seen.path == "/api/ps")
+            .count(),
+        1
+    );
+    s.finish().await
+}
+
+#[tokio::test]
+async fn stop_ends_the_size_lookup() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let server = FakeServer::local_models(ChatBehavior {
+        local_capabilities: LocalCapabilities {
+            input_modalities: Some(vec!["text".into()]),
+            loaded_context: Some(131_072),
+            ps_delay: Some(Duration::from_secs(5)),
+            ..LocalCapabilities::default()
+        },
+        ..ChatBehavior::default()
+    })
+    .await?;
+    let s = with_local_server("CUSTOM-SIZE-LOOKUP-STOP", &server).await?;
+    register(&s, &server.base_url, None).await?;
+    let accepted = s.gw.say("general", "Hello there.").await?;
+    let id = s.gw.accepted_turn(&accepted).await?;
+    tokio::time::timeout(Duration::from_secs(30), async {
+        while !server.seen().iter().any(|seen| seen.path == "/api/ps") {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("size lookup did not start");
+    let reply = s.gw.post(&format!("/turns/{id}/cancel"), json!({})).await?;
+    assert_eq!(reply.status, 202, "{}", reply.text);
+    let ended =
+        s.gw.wait_terminal("general", &id, Duration::from_secs(30))
+            .await?;
+    assert_eq!(turn_state(&ended), "cancelled", "{ended}");
+    assert_eq!(catalog_size(&s).await?, None);
+    s.finish().await
+}
+
+#[tokio::test]
 async fn too_small_a_size_is_one_failure() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let server = FakeServer::local_models(ChatBehavior::default()).await?;
