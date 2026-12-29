@@ -44,20 +44,29 @@ export function startVoiceLevel(canvas: HTMLCanvasElement, { levels, live, reduc
   let head = levels.length;
   let last: number | undefined;
   let frame = 0;
+  let width = 0;
+  let height = 0;
+  let ratio = 0;
   const grow = live && !reduced;
+  const fit = () => {
+    ratio = window.devicePixelRatio;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    draw(canvas, levels, head, grow);
+  };
   const tick = (time: number) => {
     const previous = head;
     const glide = reduced ? levels.length : head + (time - (last ?? time)) / 1000 * VOICE_LEVELS_PER_SECOND;
     last = time;
     // Stay within two levels of the newest, so late or bunched levels never leave the meter behind.
     head = Math.min(levels.length, Math.max(levels.length - 2, glide));
-    if (head !== previous) draw(canvas, levels, head, grow);
+    if (window.devicePixelRatio !== ratio) fit();
+    else if (head !== previous) draw(canvas, levels, head, grow);
     frame = window.requestAnimationFrame(tick);
   };
   const observer = new ResizeObserver(([entry]) => {
-    canvas.width = Math.round(entry!.contentRect.width * window.devicePixelRatio);
-    canvas.height = Math.round(entry!.contentRect.height * window.devicePixelRatio);
-    draw(canvas, levels, head, grow);
+    ({ width, height } = entry!.contentRect);
+    fit();
   });
   observer.observe(canvas);
   if (live) frame = window.requestAnimationFrame(tick);
