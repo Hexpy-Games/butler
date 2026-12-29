@@ -10,6 +10,7 @@ use butler_e2e::e2e::{
     HarnessError,
     cassette::Cassette,
     scenario::{Fixture, Setup},
+    static_catalog::routine_model,
 };
 use serde_json::{Value, json};
 
@@ -17,12 +18,15 @@ use serde_json::{Value, json};
 async fn fresh_connected_provider_without_model_uses_routine_on_wire() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let mut cassette = Cassette::load("Q-02")?;
-    let model = "openai/gpt-6.2-sol";
-    cassette.meta.model = model.into();
+    let model = routine_model("openai");
+    let (_, model_id) = model
+        .split_once('/')
+        .expect("routine model must include a provider");
+    cassette.meta.model = model.clone();
     cassette.meta.effort = Some("medium".into());
     for exchange in &mut cassette.exchanges {
         exchange.request.key.effort = Some("medium".into());
-        exchange.request.key.model = model.strip_prefix("openai/").unwrap().into();
+        exchange.request.key.model = model_id.into();
     }
     let prompt = cassette.exchanges[0].request.key.user_request.clone();
     let setup = Setup::new("DEFAULT-MODEL")?
@@ -43,11 +47,9 @@ async fn fresh_connected_provider_without_model_uses_routine_on_wire() -> Result
         );
     }
     assert_eq!(s.gw.settings().await?["model"], model);
-    assert!(
-        s.agent
-            .logs()
-            .contains("[native-butler] ready model=openai/gpt-6.2-sol provider=openai")
-    );
+    assert!(s.agent.logs().contains(&format!(
+        "[native-butler] ready model={model} provider=openai"
+    )));
     s.gw.patch("/settings", json!({"access_mode":"full_access"}))
         .await?;
     let (_, turn) = s.turn("general", &prompt).await?;
@@ -55,18 +57,16 @@ async fn fresh_connected_provider_without_model_uses_routine_on_wire() -> Result
     let requests = s.provider()?.requests();
     assert_ne!(requests, [] as [serde_json::Value; 0]);
     assert!(
-        requests.iter().all(|r| r["model"] == "gpt-6.2-sol"),
+        requests.iter().all(|r| r["model"] == model_id),
         "{requests:?}"
     );
     let status = s.agent.cli(&["model", "status", "--json"])?.json()?;
     assert_eq!(status["data"]["modelRef"], model, "{status}");
     s.restart().await?;
     assert_eq!(s.gw.settings().await?["model"], model);
-    assert!(
-        s.agent
-            .logs()
-            .contains("[native-butler] ready model=openai/gpt-6.2-sol provider=openai")
-    );
+    assert!(s.agent.logs().contains(&format!(
+        "[native-butler] ready model={model} provider=openai"
+    )));
     s.finish().await
 }
 
@@ -92,12 +92,15 @@ async fn connected_provider_routine_shares_connection_without_saving_a_model()
     std::fs::write(setup.sandbox.data.join("auth/model-provider-credentials.json"),
         json!({"credentials":[{"id":"qwen-e2e", "provider_id":"qwen", "auth_type":"api_key", "secret":"e2e-placeholder"}]}).to_string())?;
     let s = setup.start().await?;
-    let model = "qwen/qwen3.7-plus";
+    let model = routine_model("qwen");
+    let (_, model_id) = model
+        .split_once('/')
+        .expect("routine model must include a provider");
     assert_eq!(s.gw.settings().await?["model"], model);
     assert!(
         s.agent
             .logs()
-            .contains("ready model=qwen/qwen3.7-plus provider=qwen")
+            .contains(&format!("ready model={model} provider=qwen"))
     );
     s.gw.patch("/settings", json!({"access_mode":"full_access"}))
         .await?;
@@ -108,7 +111,7 @@ async fn connected_provider_routine_shares_connection_without_saving_a_model()
     let requests = requests_after_extraction(&server).await;
     assert_eq!(requests.iter().filter(|r| r["tools"].is_array()).count(), 1);
     assert!(
-        requests.iter().all(|r| r["model"] == "qwen3.7-plus"),
+        requests.iter().all(|r| r["model"] == model_id),
         "{requests:#?}"
     );
     assert!(

@@ -1,28 +1,20 @@
 //! Model identities with provider-specific wire behavior, owned by the catalog.
 pub const ZAI_IMAGE_MODEL: &str = include_str!("zai-image-model.txt");
-pub const ANTHROPIC_ADAPTIVE_MODELS: &[&str] = &[
-    "claude-fable-5",
-    "claude-opus-5",
-    "claude-sonnet-5",
-    "claude-haiku-5",
-    "claude-opus-4-8",
-    "claude-opus-4-7",
-    "claude-sonnet-4-6",
-];
-pub const ANTHROPIC_BUDGET_MODEL: &str = "claude-haiku-4-5";
-pub const OPENAI_EXPLICIT_CACHE_MODELS: &[&str] = &["gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"];
-pub const KIMI_ADAPTIVE_MODELS: &[&str] = &["kimi-k3", "kimi-k3.1-pro"];
-pub const ZAI_THINKING_REFS: &[&str] = &[
-    "zai/glm-5.4",
-    "zai/glm-5.3",
-    "zai/glm-5.3-flash",
-    "zai-api/glm-5.4",
-    "zai-api/glm-5.3",
-    "zai-api/glm-5.3-flash",
-];
-
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+
+/// How a model's API takes the reasoning choice, where models of one provider differ.
+/// A row without it uses the provider's usual form.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReasoningWire {
+    /// Adaptive thinking with an effort.
+    Adaptive,
+    /// Thinking with a token budget.
+    Budget,
+    /// An effort field.
+    Effort,
+}
 
 /// Hosted chat extensions, declared by the provider rather than the carrier.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
