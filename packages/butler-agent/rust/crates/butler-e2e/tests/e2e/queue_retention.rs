@@ -20,6 +20,8 @@ async fn settled_records_age_out_after_startup() -> Result<(), HarnessError> {
         ("failed/old-failed.json", "old-failed"),
         ("failed/old.json.recovered", "old"),
         ("failed/old.json.withdrawn", "old"),
+        ("processing/left.json", "left"),
+        ("failed/left.json", "left"),
     ];
     let held = [
         ("failed/held.json", "held"),
@@ -47,6 +49,15 @@ async fn settled_records_age_out_after_startup() -> Result<(), HarnessError> {
             )?;
         }
     }
+    let path = root.join("processing/held.json");
+    let mut record: serde_json::Value = serde_json::from_slice(&fs::read(&path)?)?;
+    record["processing"] = json!({
+        "claimId": "e2e-held",
+        "ownerId": format!("{}:e2e", std::process::id()),
+        "claimedAt": "2026-01-01T00:00:00.000Z",
+        "leaseExpiresAt": "2999-01-01T00:00:00.000Z",
+    });
+    fs::write(&path, serde_json::to_vec(&record)?)?;
     let s = setup.start().await?;
     let deadline = Instant::now() + Duration::from_secs(10);
     // Cleanup visits failed before processed, so removing processed/old.json exercises the failed/held.json guard.
@@ -59,6 +70,8 @@ async fn settled_records_age_out_after_startup() -> Result<(), HarnessError> {
     for (name, _) in held.into_iter().chain(recent) {
         assert!(root.join(name).exists(), "retained record missing: {name}");
     }
-    assert!(!root.join("pending/held.json").exists());
+    for id in ["held", "left"] {
+        assert!(!root.join(format!("pending/{id}.json")).exists());
+    }
     s.finish().await
 }
