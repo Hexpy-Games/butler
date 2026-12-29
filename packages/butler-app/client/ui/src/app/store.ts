@@ -1454,12 +1454,13 @@ export const useButlerStore = create<ButlerStore>()((set, get) => ({
         }
       }
       const query = new URLSearchParams({ session_id: chatId });
-      if (cached?.next_cursor_token) {
+      if (cached?.next_cursor_token && !pendingSessionViewSnapshots.has(chatId)) {
         query.set("cursor_token", cached.next_cursor_token);
       }
       const snapshot = await api<SessionView>(`/session-view?${query.toString()}`);
       if (!isCurrentRequest()) return;
       set((state) => applySessionView(state, snapshot));
+      pendingSessionViewSnapshots.delete(chatId);
       void writeCachedMessageList(
         chatId,
         messageListViewFromSessionView(snapshot),
@@ -1479,12 +1480,13 @@ export const useButlerStore = create<ButlerStore>()((set, get) => ({
           ? get().sessionView?.message_window.next_cursor_token
           : undefined;
       const query = new URLSearchParams({ session_id: chatId });
-      if (cursorToken) {
+      if (cursorToken && !pendingSessionViewSnapshots.has(chatId)) {
         query.set("cursor_token", cursorToken);
       }
       const data = await api<SessionView>(`/session-view?${query.toString()}`);
       if (!isCurrentRequest()) return;
       set((state) => applySessionView(state, data));
+      pendingSessionViewSnapshots.delete(chatId);
       void writeCachedMessageList(chatId, messageListViewFromSessionView(data));
     } catch {
       // Preserve the visible turn summary on transient refresh failures.
