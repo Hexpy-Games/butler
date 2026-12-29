@@ -7,7 +7,7 @@ use std::{
 
 use butler_log::http::{self, Purpose, RedirectPolicy};
 use butler_memory::cognition::ensure_data_authority;
-use butler_models::models::voice::{LOCAL_MODELS, LocalVoiceModel};
+use butler_models::models::{LOCAL_VOICE_MODELS, LocalVoiceModel};
 use serde_json::{Value, json};
 use tokio::{runtime::Handle, sync::Mutex, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
@@ -77,12 +77,12 @@ impl Files {
     }
 }
 
-fn manifest() -> ([Asset; LOCAL_MODELS.len()], Vec<String>) {
+fn manifest() -> ([Asset; LOCAL_VOICE_MODELS.len()], Vec<String>) {
     #[cfg(feature = "e2e-fixtures")]
     if let Some(fixture) =
-        crate::host::faults::voice_manifest(&LOCAL_MODELS.map(|model| model.file))
+        crate::host::faults::voice_manifest(&LOCAL_VOICE_MODELS.map(|model| model.file))
     {
-        let assets = LOCAL_MODELS.each_ref().map(|model| {
+        let assets = LOCAL_VOICE_MODELS.each_ref().map(|model| {
             let entry = fixture
                 .assets
                 .iter()
@@ -98,7 +98,7 @@ fn manifest() -> ([Asset; LOCAL_MODELS.len()], Vec<String>) {
         return (assets, fixture.sources);
     }
     (
-        LOCAL_MODELS.map(|model| Asset {
+        LOCAL_VOICE_MODELS.map(|model| Asset {
             relative: model.file.into(),
             bytes: model.bytes,
             sha256: model.sha256.into(),
@@ -108,7 +108,7 @@ fn manifest() -> ([Asset; LOCAL_MODELS.len()], Vec<String>) {
 }
 
 fn index(model_ref: &str) -> Result<usize, &'static str> {
-    LOCAL_MODELS
+    LOCAL_VOICE_MODELS
         .iter()
         .position(|model| model.model_ref == model_ref)
         .ok_or("voice_model_missing")

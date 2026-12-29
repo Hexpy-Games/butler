@@ -3,14 +3,16 @@ mod wav;
 
 use std::path::{Path, PathBuf};
 
-use butler_models::models::{ModelConfiguration, VoiceSelection, voice};
+use butler_models::models::{
+    LOCAL_VOICE_MODELS, ModelConfiguration, VoiceSelection, transcribe_voice,
+};
 use tokio::sync::Mutex;
 
 use downloads::Slot;
 
 #[derive(Default)]
 pub(in crate::host) struct Voice {
-    slots: [Slot; voice::LOCAL_MODELS.len()],
+    slots: [Slot; LOCAL_VOICE_MODELS.len()],
     local: Mutex<()>,
 }
 
@@ -27,7 +29,7 @@ impl Voice {
         }
         match configuration.resolve_voice_model().await? {
             VoiceSelection::Off => Err("voice_off"),
-            VoiceSelection::Remote(endpoint) => voice::transcribe(&endpoint, audio).await,
+            VoiceSelection::Remote(endpoint) => transcribe_voice(&endpoint, audio).await,
             VoiceSelection::Local(model) => {
                 let _guard = self.local.try_lock().map_err(|_| "voice_busy")?;
                 let model_path =

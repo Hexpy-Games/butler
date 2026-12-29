@@ -22,7 +22,10 @@ mod tokenizer;
 mod transport;
 mod visual_admission;
 mod visual_manifest;
-pub mod voice;
+mod voice;
+pub use voice::{
+    LOCAL_MODELS as LOCAL_VOICE_MODELS, LocalVoiceModel, transcribe as transcribe_voice,
+};
 
 pub use visual_admission::{
     ImageCapabilityEvidence, ImageCarrierTuple, VisualImageAdmissionResult,
