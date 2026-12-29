@@ -1,5 +1,7 @@
 mod browsing;
 mod defaults;
+mod downloaded;
+pub(super) use downloaded::combine;
 mod facts;
 mod generation;
 mod image_output;
@@ -310,7 +312,7 @@ pub struct ModelCatalogSnapshotInput {
 }
 
 pub struct ModelCatalogSnapshot {
-    static_catalog: Arc<StaticCatalog>,
+    pub(super) static_catalog: Arc<StaticCatalog>,
     lookup_models: Arc<[ModelProviderMetadata]>,
     browsing_auto: Arc<Map<String, Value>>,
     view: ModelCatalogView,

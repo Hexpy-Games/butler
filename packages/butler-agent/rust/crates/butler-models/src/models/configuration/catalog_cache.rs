@@ -7,7 +7,7 @@ use serde_json::json;
 use butler_core::locale::LocaleCollation;
 
 use crate::models::{
-    ModelCatalog, ModelCatalogError, ModelCatalogSnapshot, ModelCatalogSnapshotInput,
+    ModelCatalogError, ModelCatalogSnapshot, ModelCatalogSnapshotInput, StaticCatalog,
 };
 
 const CACHE_ENTRIES: usize = 8;
@@ -19,14 +19,14 @@ pub(super) struct Cache(Mutex<VecDeque<(String, Arc<ModelCatalogSnapshot>)>>);
 impl Cache {
     pub(super) fn snapshot(
         &self,
-        catalog: &ModelCatalog,
+        current: Arc<StaticCatalog>,
         input: ModelCatalogSnapshotInput,
         collation: &LocaleCollation,
     ) -> Result<ModelCatalogSnapshot, ModelCatalogError> {
-        // This cache belongs to one configuration owner: its static catalog
-        // and collation never change. Include every dynamic construction fact,
+        // The collation is fixed for this owner. Include every dynamic construction fact,
         // preserving field order; only observation time is request-owned.
         let key = butler_core::json::stringify(&json!({
+            "catalog":current.updated_at,
             "configured_local":input.configured_local,
             "extra_models":input.extra_models,
             "registered_models":input.registered_models,
@@ -43,7 +43,7 @@ impl Cache {
             cache.push_back((key, snapshot));
             return Ok(result);
         }
-        let snapshot = catalog.snapshot(input, collation)?;
+        let snapshot = ModelCatalogSnapshot::new(current, input, collation)?;
         if key.len() <= KEY_BYTES {
             let retained =
                 Arc::new(snapshot.with_generated_at(snapshot.view().generated_at.clone()));

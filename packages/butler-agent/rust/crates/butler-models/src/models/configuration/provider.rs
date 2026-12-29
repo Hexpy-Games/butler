@@ -29,7 +29,10 @@ impl ProviderRequestConfigPort for ModelConfiguration {
             .filter(|value| !value.is_empty())
             .map(str::to_owned)
             .or_else(|| super::configured_default(&config).map(str::to_owned))
-            .unwrap_or_else(|| self.default_model_from(&self.data_root).model);
+            .unwrap_or_else(|| {
+                let known = self.registration_catalog();
+                self.default_model_from(&self.data_root, &known).model
+            });
         let provider = parse_model_ref(&model).provider_id;
         if [
             "openai",
@@ -67,12 +70,15 @@ impl ProviderRequestConfigPort for ModelConfiguration {
         butler_data: Option<&str>,
     ) -> Result<Arc<ModelCatalogSnapshot>, ModelRoundError> {
         let root = self.selected_root(butler_data);
-        self.sizing_catalog(&root).map(Arc::new).map_err(|error| {
-            ModelRoundError::Integrity(BtccError::relayed(
-                "model_configuration_read_failed",
-                error.to_string(),
-            ))
-        })
+        let known = self.registration_catalog();
+        self.sizing_catalog(&root, &known)
+            .map(Arc::new)
+            .map_err(|error| {
+                ModelRoundError::Integrity(BtccError::relayed(
+                    "model_configuration_read_failed",
+                    error.to_string(),
+                ))
+            })
     }
 }
 

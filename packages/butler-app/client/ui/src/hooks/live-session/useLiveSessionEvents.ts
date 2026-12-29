@@ -14,6 +14,7 @@ import { subscribeNativeUpdateProgress, refreshUpdateProgress } from "@/stores/u
 import { receiveUpdateProgress } from "@/stores/updateProgressStore";
 import { authorityPermissionsChanged } from "@/app/authorityPermissionEvents.ts";
 import { receiveTaskGraphEvent, refreshVisibleTaskGraphs } from "@/app/taskGraphState.ts";
+import { receiveModelCatalogEvent } from "@/app/modelCatalogEvents.ts";
 import { publishMemoryEvent } from "@/app/memoryEvents.ts";
 import { publishComputerEvent } from "@/app/computerEvents.ts";
 import { publishConnectorEvent } from "@/components/settings/connections/connectorEvents";
@@ -134,6 +135,7 @@ export function useLiveSessionEvents(): void {
       publishCanonProposalEvent(event);
       if (event.type.startsWith("authority.")) authorityPermissionsChanged();
       receiveTaskGraphEvent(event);
+      receiveModelCatalogEvent(event);
       if (event.type === "security.device_paired" || event.type === "security.device_revoked") pairedDevicesChanged();
       if (event.type === "data.reset_started" && chromeEnvironment() === "browser") useButlerStore.setState({ agentNotice: "reset" });
       // Read on any device: clear the dot here and drop navigation loads from before the read.

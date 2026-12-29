@@ -110,8 +110,8 @@ pub(super) async fn auth_logout(
     )
 }
 
-pub(super) fn model_list(options: &Options, command: Command) -> ExitCode {
-    let catalog = match models::ModelCatalog::new() {
+pub(super) fn model_list(options: &Options, command: Command, data_root: &Path) -> ExitCode {
+    let catalog = match models::ModelCatalog::open(data_root) {
         Ok(catalog) => catalog,
         Err(error) => {
             return report_error(
@@ -126,7 +126,7 @@ pub(super) fn model_list(options: &Options, command: Command) -> ExitCode {
         .into_iter()
         .filter(|model| model.starts_with("openai/"))
         .collect::<Vec<_>>();
-    let data = json!({ "source": "bundled-catalog", "models": refs });
+    let data = json!({ "source": "model-catalog", "models": refs });
     report_success(options, command.name(), &data, &refs.join("\n"))
 }
 

@@ -109,7 +109,8 @@ impl ModelConfiguration {
             .map_err(storage)?;
         self.save_custom_image_change(None, id).await?;
         if let Some(id) = entry.credential_id {
-            let records = file.records(&self.registration_catalog, self.clock.as_ref());
+            let known = self.registration_catalog();
+            let records = file.records(&known, self.clock.as_ref());
             if let Some(record) = records
                 .iter()
                 .find(|record| record.id == id && record.provider_id == "custom-image")
