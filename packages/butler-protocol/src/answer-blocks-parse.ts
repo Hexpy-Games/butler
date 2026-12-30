@@ -6,7 +6,7 @@ import type { AnswerBlockView, AnswerBlocksView, ReportBlockView } from "./answe
 type Rule = { $ref?: string; const?: unknown; enum?: unknown[]; type?: string | string[];
   oneOf?: Rule[]; required?: string[]; properties?: Record<string, Rule>; items?: Rule;
   minimum?: number; exclusiveMinimum?: number; minItems?: number; maxItems?: number; minLength?: number; maxLength?: number;
-  additionalProperties?: boolean; pattern?: string; format?: string; not?: { required: string[] } };
+  pattern?: string; format?: string; not?: { required: string[] } };
 const definitions = { ...schema.$defs, ...reportSchema.$defs } as unknown as Record<string, Rule>;
 const invalid = Symbol("invalid");
 function object(value: unknown): value is Record<string, unknown> {
@@ -22,7 +22,7 @@ function scalar(value: unknown, rule: Rule): unknown {
   const length = [...value].length;
   if (length < (rule.minLength ?? 0) || length > (rule.maxLength ?? Infinity)) return invalid;
   if (rule.pattern && !new RegExp(rule.pattern, "u").test(value)) return invalid;
-  if (rule.format === "date-time" && (!(rule.pattern || /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/u.test(value)) || !Number.isFinite(Date.parse(value)))) return invalid;
+  if (rule.format === "date-time" && (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/u.test(value) || !Number.isFinite(Date.parse(value)))) return invalid;
   if (rule === definitions.source) {
     try { if (!["http:", "https:"].includes(new URL(value).protocol)) return invalid; }
     catch { return invalid; }
@@ -31,13 +31,13 @@ function scalar(value: unknown, rule: Rule): unknown {
 }
 
 /** The schema's subset, with invalid array items dropped and legacy blocks read leniently. */
-function parse(value: unknown, rule: Rule, strict = false): unknown {
-  if (rule.$ref) return parse(value, definitions[rule.$ref.split("/").at(-1)!], strict);
+function parse(value: unknown, rule: Rule): unknown {
+  if (rule.$ref) return parse(value, definitions[rule.$ref.split("/").at(-1)!]);
   if (rule.const !== undefined && value !== rule.const) return invalid;
   if (rule.enum && !rule.enum.includes(value)) return invalid;
   if (rule.oneOf) {
     for (const candidate of rule.oneOf) {
-      const result = parse(value, candidate, strict);
+      const result = parse(value, candidate);
       if (result !== invalid) return result;
     }
     return invalid;
@@ -45,7 +45,7 @@ function parse(value: unknown, rule: Rule, strict = false): unknown {
   if (rule.type === "array") {
     if (!Array.isArray(value) || value.length > (rule.maxItems ?? Infinity)) return invalid;
     const itemRule = rule.items!.$ref ? definitions[rule.items!.$ref.split("/").at(-1)!] : rule.items!;
-    const parsed = value.map(item => parse(item, rule.items!, strict));
+    const parsed = value.map(item => parse(item, rule.items!));
     // Cells, axis labels and series values retain their positions; only whole items may be dropped.
     if (parsed.includes(invalid) && itemRule.type !== "object" && itemRule.type !== "array" && !itemRule.oneOf) return invalid;
     const items = parsed.filter(item => item !== invalid);
@@ -53,12 +53,11 @@ function parse(value: unknown, rule: Rule, strict = false): unknown {
   }
   if (rule.type === "object") {
     if (!object(value) || rule.not?.required.every(key => key in value)) return invalid;
-    if (strict && rule.additionalProperties === false && Object.keys(value).some(key => !Object.hasOwn(rule.properties ?? {}, key))) return invalid;
-    const result: Record<string, unknown> = {};
+      const result: Record<string, unknown> = {};
     for (const [key, child] of Object.entries(rule.properties ?? {})) {
       if (!(key in value)) continue;
-      const parsed = parse(value[key], child, strict);
-      if (parsed === invalid && (strict || child.minimum !== undefined || child.exclusiveMinimum !== undefined)) return invalid;
+      const parsed = parse(value[key], child);
+      if (parsed === invalid && child.exclusiveMinimum !== undefined) return invalid;
       if (parsed !== invalid) result[key] = parsed;
     }
     // HTTP decoration is transport metadata, outside the model-facing spec.
@@ -98,7 +97,7 @@ export function parseAnswerBlocks(value: unknown): AnswerBlocksView | null {
 }
 
 function parseReport(value: unknown): ReportBlockView | null {
-  const parsed = parse(value, reportSchema, true);
+  const parsed = parse(value, reportSchema);
   return parsed === invalid ? null : parsed as ReportBlockView;
 }
 

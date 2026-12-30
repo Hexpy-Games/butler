@@ -21,7 +21,7 @@ export type ReportItemView = {
   at?: string;
   condition?: "clear" | "cloudy" | "fog" | "rain" | "sleet" | "snow" | "thunder";
   progress?: { value: number; max: number };
-  ref?: Partial<Record<"ask_id" | "session_id" | "message_id" | "project_id" | "epic_id" | "automation_id", string>>;
+  ref?: Partial<Record<"ask_id" | "ask_session_id" | "session_id" | "message_id" | "project_id" | "epic_id" | "automation_id", string>>;
 };
 export type ReportGroupView = {
   key: "today" | "decide" | "chats" | "epics" | "schedules" | "mail";

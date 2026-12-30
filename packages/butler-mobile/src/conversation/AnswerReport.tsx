@@ -6,6 +6,7 @@ import { getAppCopy } from "../../../butler-i18n/src/index.ts";
 import type { ReportBlockView, ReportItemView } from "../../../butler-protocol/src/answer-blocks-view.ts";
 import type { SessionPendingAsks } from "../../../butler-protocol/src/pending-asks-contracts.ts";
 import { Button, icons, ListGroup, ListGroupItem, ListRow, Meter, Text, useTokens } from "@/ds";
+import { GROUP_INNER_GAP, InListGroup } from "../ds/internal/listGroup";
 import { useAppLocale } from "@/i18n";
 import { useConversation } from "./live";
 
@@ -30,7 +31,7 @@ export function AnswerReport({ report }: { report: ReportBlockView }) {
     {report.groups.map(group => <ListGroup key={group.key} label={group.key === "today" ? group.title : `${group.title} · ${group.items.length}`}
       footer={group.omitted === undefined ? undefined : copy.more(group.omitted)}>
       {group.items.map(item => <ReportRow key={item.id} item={item} decide={group.key === "decide"}
-        page={item.ref?.session_id ? pages[item.ref.session_id] : undefined} />)}
+        page={item.ref?.ask_session_id ? pages[item.ref.ask_session_id] : undefined} />)}
     </ListGroup>)}
   </View>;
 }
@@ -44,7 +45,7 @@ function useReportAsks(report: ReportBlockView) {
     setPages({});
     if (!client) return;
     const sessions = new Set(report.groups.filter(group => group.key === "decide")
-      .flatMap(group => group.items.flatMap(item => item.ref?.session_id ? [item.ref.session_id] : [])));
+      .flatMap(group => group.items.flatMap(item => item.ref?.ask_session_id ? [item.ref.ask_session_id] : [])));
     const requests = new Map<string, AbortController>();
     const load = (id: string) => {
       requests.get(id)?.abort();
@@ -87,13 +88,16 @@ function ReportRow({ item, decide, page }: { item: ReportItemView; decide: boole
     : meta && !done && onPress ? <Button label={item.kind === "question" ? copy.conversation.report.answer : copy.conversation.report.review}
       size="sm" variant="secondary" onPress={onPress} /> : null;
   return <>
-    <ListRow title={item.title} titleLines={2} description={item.text} descriptionLines={3} meta={progress ? undefined : status} onPress={onPress}
+    <ListRow title={item.title} titleLines={2} meta={progress ? undefined : status} onPress={onPress}
       icon={<HugeiconsIcon icon={glyph} size={t.length("--icon-size-sm")} color={t.color(markColors[tone])} />} />
-    {progress || meta || action ? <ListGroupItem>
+    {item.text || progress || meta || action ? <InListGroup.Provider value={false}><ListGroupItem>
+      {item.text ? <View style={{ marginStart: t.length("--icon-size-lg") + GROUP_INNER_GAP }}>
+        <Text variant="caption" tone="secondary">{item.text}</Text>
+      </View> : null}
       {progress ? <Meter label={item.title} meta={status ?? ""} value={Math.min(100, progress.value / progress.max * 100)} /> : null}
       {meta ? <Text variant="caption" tone="tertiary">{meta}</Text> : null}
       {action}
-    </ListGroupItem> : null}
+    </ListGroupItem></InListGroup.Provider> : null}
   </>;
 }
 

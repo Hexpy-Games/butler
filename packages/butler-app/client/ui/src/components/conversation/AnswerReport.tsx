@@ -47,7 +47,7 @@ export function AnswerReport({ report }: { report: ReportBlockView }) {
 
 function DecisionFoot({ item, onOpen }: { item: ReportItemView; onOpen?: () => void }) {
   const copy = appCopy.conversation.report;
-  const page = usePendingAsks(item.ref?.session_id ?? "");
+  const page = usePendingAsks(item.ref?.ask_session_id ?? "");
   useMinuteClock(Boolean(item.at));
   const askId = item.ref?.ask_id;
   const done = page && askId && !page.asks.some(ask => ask.ask_id === askId);

@@ -50,6 +50,8 @@ pub struct ReportRef {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ask_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub ask_session_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message_id: Option<String>,

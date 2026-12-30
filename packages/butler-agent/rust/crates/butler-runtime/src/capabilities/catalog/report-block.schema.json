@@ -40,8 +40,7 @@
         "text": {"type": "string"},
         "at": {
           "type": "string",
-          "format": "date-time",
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:[Zz]|[+-]\\d{2}:\\d{2})$"
+          "format": "date-time"
         },
         "condition": {"enum": ["clear", "cloudy", "fog", "rain", "sleet", "snow", "thunder"]},
         "progress": {"$ref": "#/$defs/reportProgress"},
@@ -62,6 +61,7 @@
       "additionalProperties": false,
       "properties": {
         "ask_id": {"type": "string"},
+        "ask_session_id": {"type": "string"},
         "session_id": {"type": "string"},
         "message_id": {"type": "string"},
         "project_id": {"type": "string"},
