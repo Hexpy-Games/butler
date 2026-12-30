@@ -3,8 +3,8 @@ use super::GuidedTools;
 use butler_core::{json::JsonDocument, tool_protocol::ToolName};
 use butler_turn::btcc::{
     AccessDecision, AuthorityAdmissionInput, AuthorityAdmissionResult, AuthorityExecutionInput,
-    AuthorityOutcomeInput, CapabilityKind, FullOnlyAction, GuidedInvocation, ModelRoundToolCall,
-    RequestDecision, ToolExecutionError,
+    AuthorityOutcomeInput, CapabilityKind, DenyReason, FullOnlyAction, GuidedInvocation,
+    ModelRoundToolCall, RequestDecision, ToolExecutionError,
 };
 use serde_json::{Value, json};
 
@@ -33,6 +33,11 @@ pub(super) async fn execute(
         CapabilityKind::of_call(&call.name, &call.arguments, false),
     );
     let reference = match decision {
+        AccessDecision::Deny(DenyReason::FullAccessRequired) => {
+            return super::dispatch::encoded(
+                &json!({"ok":false,"error":{"code":"full_access_required","message":"Full access is required for this action."}}),
+            );
+        }
         AccessDecision::Deny(_) => {
             return super::dispatch::encoded(
                 &json!({"ok":false,"error":{"code":"access_read_only","message":"This action is not allowed in this access mode."}}),
