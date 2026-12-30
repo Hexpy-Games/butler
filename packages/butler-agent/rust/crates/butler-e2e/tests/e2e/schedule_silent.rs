@@ -85,6 +85,12 @@ fn respond(body: &Value) -> Option<ResponseRecord> {
                 json!({"command":"exit 0","summary":"Check entries"}),
             ));
         }
+        "Call an unknown tool." if output("sq-unknown").is_none() => {
+            return Some(wire::response(&json!({
+                "type":"function_call","id":"sq-unknown","call_id":"sq-unknown",
+                "name":"unregistered_schedule_tool","arguments":"{}","status":"completed"
+            })));
+        }
         "Read two files." if output("sq-read").is_none() => {
             return Some(call(
                 "sq-read",
@@ -314,6 +320,12 @@ async fn a_run_with_something_to_show_keeps_its_reply() -> Result<(), HarnessErr
             Some("not_a_scheduled_run"),
         ),
         ("Complete Work.", "delivered", true, None),
+        (
+            "Call an unknown tool.",
+            "delivered",
+            false,
+            Some("run_has_something_to_show"),
+        ),
     ]
     .into_iter()
     .enumerate()
