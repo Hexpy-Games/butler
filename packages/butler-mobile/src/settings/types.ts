@@ -33,9 +33,9 @@ export interface SettingsView {
   recall_mode: "faster" | "accurate";
   recall_judge_model: string;
   proactive_level: "off" | "sometimes" | "often";
-  briefing_enabled: boolean;
-  briefing_times: string[];
-  briefing_place: { id: string; name: string; region: string; country: string } | null;
+  briefing_enabled?: boolean;
+  briefing_times?: string[];
+  briefing_place?: { id: string; name: string; region: string; country: string } | null;
   proactive_research_enabled?: boolean;
   proactive_research_browser?: boolean;
   quiet_hours_start: string;

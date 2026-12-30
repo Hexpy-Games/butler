@@ -58,10 +58,7 @@ function BriefingGroup({ settings, update }: { settings: SettingsView; update: R
   const copy = getAppCopy(useAppLocale()).settings.briefing;
   const { client } = useConversation();
   const [saving, setSaving] = useState(false);
-  const { briefing_times: times, briefing_enabled: enabled, briefing_place: place } = settings;
-  const disabled = saving || !enabled;
-  const atLimit = times.length >= 10;
-  const clear = { value: "", label: copy.noPlace };
+  const { briefing_times: times, briefing_enabled: enabled = true, briefing_place: place } = settings;
   const load = useCallback(async (query: string, signal: AbortSignal) => {
     const result = await client?.request<{ places: NonNullable<SettingsView["briefing_place"]>[] }>(
       `/places?q=${encodeURIComponent(query)}`, { signal },
@@ -72,6 +69,10 @@ function BriefingGroup({ settings, update }: { settings: SettingsView; update: R
       return { value: place.id, label: [place.name, ambiguous && place.region !== place.name && place.region, place.country].filter(Boolean).join(", ") };
     })];
   }, [client, copy.noPlace]);
+  if (times === undefined) return null;
+  const disabled = saving || !enabled;
+  const atLimit = times.length >= 10;
+  const clear = { value: "", label: copy.noPlace };
   const save = async (patch: Parameters<typeof update>[0]) => {
     setSaving(true);
     try { await update(patch); } finally { setSaving(false); }

@@ -350,7 +350,7 @@ pub(in crate::gateway::application) fn settings_changed(
     times_changed: bool,
 ) -> Result<(), AppStorageError> {
     if enabled.is_some() {
-        store::merge(db)?;
+        store::merge(db, (enabled == Some(false)).then_some(now))?;
     }
     if enabled == Some(true) || times_changed {
         store::mark(db, now, enabled == Some(true))?;

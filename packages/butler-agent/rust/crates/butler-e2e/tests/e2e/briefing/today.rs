@@ -38,7 +38,7 @@ fn forecast(days: &[&str]) -> Value {
 async fn briefing_retries_and_carries_over() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let weather = Arc::<Weather>::default();
-    *weather.forecast.lock().unwrap() = Some(forecast(&["2026-10-05"]));
+    *weather.forecast.lock().unwrap() = Some(forecast(&["2026-10-05", "2026-10-06"]));
     let place = butler_runtime::almanac::search("Seoul", 1)?.remove(0);
     let (mut s, address) = setup("BRIEFING-RETRY", START, json!({
         "timezone":"UTC","language":"ko","briefing_place":null,"briefing_times":["08:00","13:00","18:00","20:00"]
@@ -147,8 +147,38 @@ async fn briefing_retries_and_carries_over() -> Result<(), HarnessError> {
     advance(&address, disabled_due).await?;
     s.agent.launch.set_env("BUTLER_E2E_APP_NOW", disabled_due);
     s.restart().await?;
+    let live = LiveEvents::subscribe(&s.gw, 0).await?;
     assert_eq!(requests(&s)?.len(), calls.len());
     assert_eq!(s.gw.messages("general").await?.len(), 2);
+    advance(&address, "2026-10-06T07:30:00.000Z").await?;
+    expect_status(
+        &s.gw
+            .patch("/settings", json!({"briefing_enabled":true}))
+            .await?,
+        200,
+        "enable the next briefing",
+    )?;
+    let due = "2026-10-06T08:00:00.000Z";
+    advance(&address, "2026-10-06T07:59:00.000Z").await?;
+    slot(&s, due, "sent", 1).await?;
+    assert_eq!(s.gw.messages("general").await?.len(), 2);
+    expect_status(
+        &s.gw
+            .patch("/settings", json!({"briefing_enabled":false}))
+            .await?,
+        200,
+        "withdraw the prepared briefing",
+    )?;
+    expect_status(
+        &s.gw
+            .patch("/settings", json!({"briefing_enabled":true}))
+            .await?,
+        200,
+        "enable the briefing again before it is due",
+    )?;
+    advance(&address, due).await?;
+    assert_eq!(report(&live, due).await?["created_at"], due);
+    assert_eq!(s.gw.messages("general").await?.len(), 3);
     s.finish().await
 }
 

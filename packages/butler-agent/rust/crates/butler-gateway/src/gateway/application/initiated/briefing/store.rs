@@ -63,7 +63,10 @@ pub(super) fn mark(db: &Connection, now: &str, cover: bool) -> Result<(), AppSto
     Ok(())
 }
 
-pub(super) fn merge(db: &Connection) -> Result<Option<(String, Option<String>)>, AppStorageError> {
+pub(super) fn merge(
+    db: &Connection,
+    discard_after: Option<&str>,
+) -> Result<Option<(String, Option<String>)>, AppStorageError> {
     let row: Option<(String, Option<String>)> = db.query_row(
         "SELECT due_at,today_json FROM app_briefings WHERE state='pending' OR
          (due_at=(SELECT MAX(due_at) FROM app_briefings WHERE state='sent')
@@ -72,11 +75,16 @@ pub(super) fn merge(db: &Connection) -> Result<Option<(String, Option<String>)>,
         [], |r| Ok((r.get(0)?, r.get(1)?))
     ).optional().map_err(SQL)?;
     if let Some((due, _)) = &row {
-        db.execute(
-            "UPDATE app_briefings SET state='merged',today_json=NULL WHERE due_at=?1",
-            [due],
-        )
-        .map_err(SQL)?;
+        if discard_after.is_some_and(|now| due.as_str() > now) {
+            db.execute("DELETE FROM app_briefings WHERE due_at=?1", [due])
+                .map_err(SQL)?;
+        } else {
+            db.execute(
+                "UPDATE app_briefings SET state='merged',today_json=NULL WHERE due_at=?1",
+                [due],
+            )
+            .map_err(SQL)?;
+        }
         db.execute(
             "DELETE FROM app_initiated_messages WHERE source_key='briefing:'||?1 AND state='held'",
             [due],
@@ -92,7 +100,7 @@ pub(super) fn merge(db: &Connection) -> Result<Option<(String, Option<String>)>,
 }
 
 pub(super) fn prepare(db: &Connection, due: &str, gate: &Gate) -> Result<(), AppStorageError> {
-    let today = merge(db)?.and_then(|(_, today)| today);
+    let today = merge(db, None)?.and_then(|(_, today)| today);
     db.execute(
         "INSERT INTO app_briefings(due_at,state,today_json) VALUES(?1,'pending',?2)",
         params![due, today],
@@ -165,10 +173,7 @@ pub(in crate::gateway::application::initiated) fn openings(
         .map_err(SQL)?
         .map(|row| {
             let (at, raw) = row.map_err(SQL)?;
-            Ok((
-                at,
-                serde_json::from_str(&raw).map_err(outbox::json_error)?,
-            ))
+            Ok((at, serde_json::from_str(&raw).map_err(outbox::json_error)?))
         })
         .collect()
 }
