@@ -18,7 +18,12 @@ pub(in crate::btcc::storage) const OUTCOME: &str = r"CASE
 END";
 
 // Use the turns' own session rows; the binding indexes identify Work membership.
-pub(in crate::btcc::storage) const EARLIER_TURNS: &str = "SELECT earlier.turn_id
+/// A turn that did not begin outside does not get the steps of one that did.
+pub(in crate::btcc::storage) fn earlier_turns(session: &str) -> String {
+    let caller = outside_turn_sql("caller");
+    let member = outside_turn_sql("member");
+    format!(
+        "SELECT earlier.turn_id
 FROM btcc_guided_turn_work_bindings current INDEXED BY idx_btcc_guided_turn_current_work
 CROSS JOIN btcc_turns caller ON caller.turn_id = current.turn_id
 CROSS JOIN btcc_guided_turn_work_bindings earlier INDEXED BY idx_btcc_guided_turn_work_history
@@ -26,10 +31,46 @@ CROSS JOIN btcc_guided_turn_work_bindings earlier INDEXED BY idx_btcc_guided_tur
 CROSS JOIN btcc_turns member ON member.turn_id = earlier.turn_id
 WHERE current.turn_id = ?1 AND current.is_current = 1
   AND earlier.is_current = 1 AND earlier.turn_id != current.turn_id
-  AND caller.session_id = {session} AND member.session_id = caller.session_id";
+  AND caller.session_id = {session} AND member.session_id = caller.session_id
+  AND ({caller} OR NOT {member})"
+    )
+}
+
+/// Whether the turn `alias` began with content from outside Butler, as SQL.
+pub(in crate::btcc::storage) fn outside_turn_sql(alias: &str) -> String {
+    format!(
+        "(COALESCE(json_extract({alias}.context_json,'$.messageOrigin'),'') IN ('connector','outside_step') \
+         OR COALESCE(json_extract({alias}.context_json,'$.scheduleRun.connector_event'),0)=1)"
+    )
+}
+
+/// Whether `viewer` did not begin outside while one of `turns` did.
+pub(in crate::btcc::storage) fn withheld(
+    db: &Connection,
+    viewer: &str,
+    turns: &[String],
+) -> StorageResult<bool> {
+    let viewer_outside = outside_turn_sql("viewer");
+    let writer_outside = outside_turn_sql("writer");
+    let turns = serde_json::to_string(turns).map_err(|source| {
+        StorageError::new(
+            StorageCode::DurableWorkSerializationFailed,
+            source.to_string(),
+        )
+        .with_source(source)
+    })?;
+    db.query_row(
+        &format!("SELECT NOT {viewer_outside} AND EXISTS(SELECT 1 FROM btcc_turns writer WHERE writer.turn_id IN (SELECT value FROM json_each(?2)) AND {writer_outside}) FROM btcc_turns viewer WHERE viewer.turn_id=?1"),
+        params![viewer, turns],
+        |row| row.get(0),
+    )
+    .map_err(StorageError::sqlite)
+}
 
 fn candidates(session: &str) -> String {
-    let earlier = EARLIER_TURNS.replace("{session}", session);
+    let earlier = earlier_turns(session);
+    let caller = outside_turn_sql("caller");
+    let member = outside_turn_sql("member");
     format!(
         "WITH earlier_turns AS ({earlier}),
 candidate_calls AS MATERIALIZED (
@@ -42,7 +83,9 @@ candidate_calls AS MATERIALIZED (
   UNION
   SELECT c.rowid FROM btcc_guided_work_results attached
   CROSS JOIN btcc_guided_tool_calls c ON c.call_id = attached.tool_call_id
-  WHERE attached.work_id = ?2
+  CROSS JOIN btcc_turns member ON member.turn_id = c.turn_id
+  CROSS JOIN btcc_turns caller ON caller.turn_id = ?1
+  WHERE attached.work_id = ?2 AND ({caller} OR NOT {member})
 )"
     )
 }
@@ -139,7 +182,7 @@ pub(super) fn discover_work(
 }
 
 pub(super) fn direct_turn(db: &Connection, input: &ExactResultRangeInput) -> StorageResult<String> {
-    let earlier = EARLIER_TURNS.replace("{session}", "?3");
+    let earlier = earlier_turns("?3");
     let sql = format!(
         "SELECT c.turn_id FROM btcc_guided_tool_calls c
         WHERE c.call_id = ?2 AND (c.turn_id = ?1 OR c.turn_id IN ({earlier}))"

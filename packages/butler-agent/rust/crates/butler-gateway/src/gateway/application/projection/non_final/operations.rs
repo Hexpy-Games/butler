@@ -178,7 +178,9 @@ pub(super) fn project_resumed(
 ) -> Result<(), AppStorageError> {
     let resumed = db
         .execute(
-            "UPDATE turns SET state='thinking',safe_status_label='Thinking',cancellable=1,updated_at=?1 WHERE id=?2 AND state='waiting_for_form'",
+            "UPDATE turns SET state='thinking',safe_status_label='Thinking',safe_status_label_key='thinking',\
+             safe_status_label_parameters_json=NULL,safe_status_content_json=NULL,\
+             cancellable=1,updated_at=?1 WHERE id=?2 AND state='waiting_for_form'",
             params![now, turn],
         )
         .map_err(AppStorageError::sqlite)?;

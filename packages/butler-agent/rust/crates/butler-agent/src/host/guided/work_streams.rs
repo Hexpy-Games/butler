@@ -26,6 +26,8 @@ pub(crate) struct WorkStreamScope {
     pub origin_chat_id: Option<String>,
     pub project_id: Option<String>,
     pub turn_id: String,
+    /// The turn began outside, or Butler started it and it opened outside text.
+    pub outside: bool,
 }
 
 pub(crate) struct WorkStreamPrompt {
@@ -40,7 +42,7 @@ enum Job {
     Transition(WorkStreamScope, Value, Reply),
     Active(AppWorkStreamQuery, Reply),
     Reconcile(AppWorkStreamTurnOutcome, Reply),
-    Prompt(String, Option<String>, Reply),
+    Prompt(String, Option<String>, String, Reply),
     Link(WorkStreamScope, String, &'static str, Reply),
     Purge(BTreeSet<String>, Reply),
 }
@@ -79,9 +81,10 @@ impl WorkStreams {
                         Job::Reconcile(outcome, reply) => {
                             (store.reconcile_turn(&outcome).map(|()| Value::Null), reply)
                         }
-                        Job::Prompt(session, project, reply) => {
-                            (store.prompt_context(&session, project.as_deref()), reply)
-                        }
+                        Job::Prompt(session, project, turn_id, reply) => (
+                            store.prompt_context(&session, project.as_deref(), &turn_id),
+                            reply,
+                        ),
                         Job::Link(scope, target_id, field, reply) => {
                             (store.link(&scope, &target_id, field), reply)
                         }
@@ -194,8 +197,9 @@ impl WorkStreams {
         &self,
         session_id: String,
         project_id: Option<String>,
+        turn_id: String,
     ) -> Result<WorkStreamPrompt, BtccError> {
-        self.submit(|reply| Job::Prompt(session_id, project_id, reply))
+        self.submit(|reply| Job::Prompt(session_id, project_id, turn_id, reply))
             .await
             .and_then(|value| {
                 let text = value.get("text").and_then(Value::as_str).ok_or_else(|| {

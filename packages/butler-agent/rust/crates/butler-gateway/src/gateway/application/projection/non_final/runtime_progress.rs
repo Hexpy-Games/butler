@@ -4,6 +4,16 @@ use serde_json::{Map, Value, json};
 
 use crate::gateway::application::service;
 
+pub(super) fn status_label_key(kind: &str) -> Option<&'static str> {
+    if kind.starts_with("turn.") || kind.starts_with("guard.") {
+        Some("working")
+    } else if kind.starts_with("message.final.") {
+        Some("generating")
+    } else {
+        None
+    }
+}
+
 pub(in crate::gateway::application) fn row_from_runtime_event(
     kind: &str,
     payload: &Map<String, Value>,

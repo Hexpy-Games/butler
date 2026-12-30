@@ -19,7 +19,11 @@ pub(super) fn read(ext: Option<&Value>, package: &mut Package) -> Result<()> {
         {
             return Err(error("plugin_connector_invalid"));
         }
-        for tool in std::iter::once(&c.context.tool).chain(c.actions.iter().map(|a| &a.tool)) {
+        for tool in std::iter::once(&c.context.tool)
+            .chain(c.actions.iter().map(|a| &a.tool))
+            .chain(&c.reads)
+            .chain(c.reply.iter().flat_map(|r| [&r.tool, &r.status]))
+        {
             let (server, tool) = tool
                 .split_once('/')
                 .ok_or_else(|| error("plugin_connector_tool_invalid"))?;

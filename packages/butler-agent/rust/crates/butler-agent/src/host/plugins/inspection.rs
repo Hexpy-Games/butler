@@ -40,7 +40,15 @@ impl Plugins {
                     );
                 }
             }
-            let package = manifest::read(&stage)?;
+            let mut package = manifest::read(&stage)?;
+            // Only the shipped copy's declarations count.
+            for connector in &mut package.connectors {
+                connector.reads.clear();
+                connector.reply = None;
+                for action in &mut connector.actions {
+                    action.labels = None;
+                }
+            }
             if input
                 .get("name")
                 .or_else(|| input.get("bundled"))

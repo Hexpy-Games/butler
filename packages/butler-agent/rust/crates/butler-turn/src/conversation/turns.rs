@@ -93,6 +93,18 @@ impl AgentConversationStore {
             Ok(serde_json::Value::Object(result))
         }).await
     }
+    /// Exclude a completed turn from subsequent model history.
+    pub async fn mark_silent(&self, turn_id: String) -> ConversationResult<()> {
+        self.execute(move |db| {
+            db.execute(
+                "UPDATE conversation_turns SET silent=1 WHERE id=?1",
+                [turn_id],
+            )
+            .map(|_| ())
+            .map_err(ConversationError::sqlite)
+        })
+        .await
+    }
     /// A turn by id.
     pub async fn read_turn(&self, id: &str) -> ConversationResult<Option<ConversationTurn>> {
         let id = id.to_owned();

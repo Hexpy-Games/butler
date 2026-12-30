@@ -1128,6 +1128,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "idna",
  "image",
  "indexmap 2.14.2",
  "notify",

@@ -205,6 +205,7 @@ pub(super) fn unique_message_for_turn(
     Ok((rows.len() == 1).then(|| rows[0].clone()))
 }
 
+/// Turns that began with content from outside Butler are left out.
 pub(super) fn app_context(
     db: &Connection,
     message: &BranchSourceMessage,
@@ -217,7 +218,13 @@ pub(super) fn app_context(
                      AND safe_error_code IN ('app_turn_queue_failed','goal_completion_incomplete')) \
                  AND ",
                 owner_visible!(),
-                " ORDER BY rowid DESC LIMIT 100"
+                " AND NOT EXISTS (SELECT 1 FROM turns o LEFT JOIN session_queued_messages q ON q.turn_id=o.id
+                   WHERE (o.id=m.turn_id OR o.user_message_id=m.id) AND (
+                     CASE WHEN json_valid(q.control_resolution_json)
+                       THEN json_extract(q.control_resolution_json,'$.message_origin') END IN ('connector','outside_step')
+                     OR CASE WHEN json_valid(o.execution_controls_json)
+                       THEN json_extract(o.execution_controls_json,'$.schedule_run.connector_event') END=1))
+                 ORDER BY rowid DESC LIMIT 100"
             ),
         )
         .map_err(AppStorageError::sqlite)?;

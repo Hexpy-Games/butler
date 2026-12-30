@@ -247,6 +247,9 @@ pub struct MessageRecord {
     pub chat_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turn_id: Option<String>,
+    /// When the reply's turn started: its prompt may be hidden from the reader.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn_started_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_ref: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

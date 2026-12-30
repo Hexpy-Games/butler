@@ -20,6 +20,7 @@ import { MessageLiveGroup, MessageTurnActivity, useKeptLiveActivity } from "./Me
 import type { LiveTurnActivity } from "./TurnActivityPanel";
 import { CompletedWorkBlocks } from "./CompletedWorkBlocks";
 import { AnswerBlocks } from "./AnswerBlocks";
+import { ReplyTurnContext } from "./answerBlockActions";
 import { AssistantReply, AssistantReplyText } from "./AssistantReply";
 import { PlanDocumentMessage } from "./PlanDocumentMessage";
 import { ProposalCard } from "./ProposalCard";
@@ -52,7 +53,7 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
   }, [message]);
   const attachments = <AssistantAttachments message={message} proposals={proposals} refresh={refresh}>{attachedParts}</AssistantAttachments>;
   return (
-    <>
+    <ReplyTurnContext.Provider value={message.turn_id}>
       {!bubble && !turnLiveBelow && <MessageTurnActivity message={message} live={liveActivity} kept={kept} />}
       {!bubble && !running && !hasPhaseActivity && <CompletedWorkBlocks
         blocks={message.work_blocks}
@@ -81,7 +82,7 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
           {attachments}
         </>}
       </MessageLiveGroup>
-    </>
+    </ReplyTurnContext.Provider>
   );
 }
 

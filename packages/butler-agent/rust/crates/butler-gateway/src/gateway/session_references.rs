@@ -59,6 +59,7 @@ pub async fn resolve_session_references(
                 })
                 .await
                 .map_err(GatewayApplicationError::internal_from)?;
+            messages.retain(|message| !message.message.from_outside());
             messages.reverse();
             let text = messages
                 .iter()

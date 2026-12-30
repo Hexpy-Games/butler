@@ -1,7 +1,7 @@
 //! Delegation starts at the parent's admitted effective tier, with prior ceilings retained.
 use super::{StewardDelegationRequest, SubsessionService};
 use crate::btcc::guided_turn::GuidedExecutionPolicy;
-use crate::btcc::{AccessMode, AttachmentRef, BtccError};
+use crate::btcc::{AccessMode, AttachmentRef, BtccError, ScheduleRunContext};
 
 impl SubsessionService {
     pub(super) async fn inherit_steward_access(
@@ -34,8 +34,24 @@ impl SubsessionService {
         } else {
             None
         };
+        if self.follows_outside(&request).await? {
+            request
+                .schedule_run
+                .get_or_insert_with(ScheduleRunContext::attended)
+                .connector_event = true;
+        }
         request.attachments = self.parent_attachments(&request.parent_turn_id).await?;
         Ok(request)
+    }
+
+    async fn follows_outside(&self, request: &StewardDelegationRequest) -> Result<bool, BtccError> {
+        let Some(relation_id) = &request.previous_relation_id else {
+            return Ok(false);
+        };
+        let Some(relation) = self.repository.relation_by_id(relation_id.clone()).await? else {
+            return Ok(false);
+        };
+        self.began_outside(&relation.child_session_id).await
     }
 
     async fn parent_attachments(&self, turn: &str) -> Result<Vec<AttachmentRef>, BtccError> {

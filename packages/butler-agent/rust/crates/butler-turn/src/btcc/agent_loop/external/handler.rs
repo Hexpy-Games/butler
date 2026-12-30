@@ -80,7 +80,9 @@ impl TurnToolHandler<'_, '_> {
         let executed = if refused {
             ExecutedCall::settled(final_report::refuse(self.input, &call).await?)
         } else {
-            resume::execute_single_call(self.input, self.state, self.tools, &call).await?
+            let earlier_calls = self.reply.as_ref().map_or(&[][..], |(_, ran)| ran.calls());
+            resume::execute_single_call(self.input, self.state, self.tools, &call, earlier_calls)
+                .await?
         };
         if let Some(request_ref) = executed.pending_authority {
             let _ = reply.send(Ok(Value::String(APPROVAL_WAIT_TEXT.into())));

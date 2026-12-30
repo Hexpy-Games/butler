@@ -33,10 +33,10 @@ function assistantFooterMeta(
   locale: AppLocale,
 ): AssistantFooterMeta {
   const completedAt = parseMessageDate(message.updated_at ?? message.created_at);
-  const startedAt = parseMessageDate(userMessage?.created_at ?? message.created_at);
+  const startedAt = parseMessageDate(userMessage?.created_at ?? message.turn_started_at);
   return {
     durationLabel:
-      completedAt && startedAt
+      message.turn_id && completedAt && startedAt
         ? formatWorkedDuration(completedAt.getTime() - startedAt.getTime(), locale)
         : null,
     timeLabel: completedAt ? formatClock(completedAt, locale) : null,
@@ -49,10 +49,11 @@ function findTurnUserMessage(
   messageIndex: number,
   turnId?: string,
 ): MessageRecord | undefined {
+  if (!turnId) return undefined;
   for (let index = messageIndex - 1; index >= 0; index -= 1) {
     const candidate = messages[index];
     if (!candidate || candidate.role !== "user") continue;
-    if (!turnId || candidate.turn_id === turnId) return candidate;
+    if (candidate.turn_id === turnId) return candidate;
   }
   return undefined;
 }

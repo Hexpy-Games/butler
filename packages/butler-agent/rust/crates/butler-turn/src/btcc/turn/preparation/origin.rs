@@ -79,6 +79,13 @@ pub(super) fn resolve(
     if connector_taint(request)? {
         decision.evidence.push(item("connector_taint", &reference));
     }
+    if request
+        .app_turn_context
+        .as_ref()
+        .is_some_and(|c| c["messageOrigin"] == crate::btcc::OUTSIDE_STEP_ORIGIN)
+    {
+        decision.evidence.push(item("outside_step", &reference));
+    }
     Ok(decision)
 }
 
