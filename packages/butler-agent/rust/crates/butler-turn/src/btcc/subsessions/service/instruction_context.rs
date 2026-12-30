@@ -3,12 +3,13 @@ use super::*;
 use crate::btcc::ScheduleRunContext;
 
 impl SubsessionService {
-    /// Whether this child's work began with content from outside Butler.
+    /// Whether this child's work began with or opened content from outside Butler.
     pub(super) async fn began_outside(&self, child_session: &str) -> Result<bool, BtccError> {
         Ok(self
             .instruction_run_context(child_session)
             .await?
-            .is_some_and(|run| run.connector_event))
+            .is_some_and(|run| run.connector_event)
+            || self.repository.opened_below(child_session.into()).await?)
     }
 
     /// Connector origin accumulates; attendance comes from the latest instruction,

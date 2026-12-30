@@ -6,6 +6,7 @@
     reason = "test assertions"
 )]
 mod carryover;
+mod carryover_memory;
 mod carryover_work;
 mod icons;
 mod intake;

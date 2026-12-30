@@ -1,6 +1,21 @@
 //! Latest instruction attendance and sticky connector origin for a child.
 use super::*;
 use crate::btcc::ScheduleRunContext;
+use butler_canon::store::opened_below_sql;
+use rusqlite::Connection;
+
+use super::super::StorageResult;
+
+pub(in crate::btcc::storage) fn opened_below(
+    db: &Connection,
+    child_session: &str,
+) -> StorageResult<bool> {
+    let opened = opened_below_sql("?1");
+    db.query_row(&format!("SELECT {opened}"), [child_session], |row| {
+        row.get(0)
+    })
+    .map_err(StorageError::sqlite)
+}
 
 impl SqliteSubsessionRepository {
     pub(crate) async fn instruction_run_context(
@@ -14,6 +29,12 @@ impl SqliteSubsessionRepository {
             ).optional().map_err(StorageError::sqlite)?.flatten();
             raw.map(|raw| serde_json::from_str(&raw).map_err(context_error)).transpose()
         }).await
+    }
+
+    pub(crate) async fn opened_below(&self, child_session: String) -> StorageResult<bool> {
+        self.storage
+            .execute(move |db| opened_below(db, &child_session))
+            .await
     }
 
     pub(crate) async fn restrict_instruction_context(

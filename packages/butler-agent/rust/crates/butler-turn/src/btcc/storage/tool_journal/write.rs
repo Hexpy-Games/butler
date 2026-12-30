@@ -1,5 +1,6 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
+use super::requested::requested_by_user;
 use super::{ToolJournalFinish, ToolJournalStart};
 use crate::btcc::StorageCode;
 use crate::btcc::identity::digest;
@@ -59,7 +60,7 @@ pub(super) fn start(
 }
 
 pub(super) fn finish(
-    db: &Connection,
+    db: &mut Connection,
     input: ToolJournalFinish,
     clock: &dyn Fn() -> String,
 ) -> StorageResult<()> {
@@ -76,12 +77,13 @@ pub(super) fn finish(
         .map(stringify)
         .transpose()?;
     let finished_at = clock();
-    let updated = db
-        .execute(
+    let tx = db.transaction().map_err(StorageError::sqlite)?;
+    let updated = tx
+        .query_row(
             "UPDATE btcc_guided_tool_calls SET status=?1,result_json=?2,result_sha256=?3,
         changed_files_json=?4,error_code=?5,finished_at=?6,
         external_content=CASE WHEN external_content=1 THEN 1 ELSE ?7 END
-        WHERE call_id=?8 AND status IN ('started','awaiting_authority')",
+        WHERE call_id=?8 AND status IN ('started','awaiting_authority') RETURNING turn_id",
             params![
                 input.status.as_str(),
                 result_json,
@@ -92,12 +94,22 @@ pub(super) fn finish(
                 input.external_content,
                 input.call_id
             ],
+            |row| row.get::<_, String>(0),
         )
+        .optional()
         .map_err(StorageError::sqlite)?;
-    if updated == 1 {
-        return Ok(());
+    if let Some(turn_id) = updated {
+        if input.opened_outside && !requested_by_user(&tx, &turn_id)? {
+            tx.execute(
+                "UPDATE btcc_turns SET context_json=json_set(context_json,'$.openedOutside',json('true'))
+                 WHERE turn_id=?1",
+                [turn_id],
+            )
+            .map_err(StorageError::sqlite)?;
+        }
+        return tx.commit().map_err(StorageError::sqlite);
     }
-    let current = db.query_row(
+    let current = tx.query_row(
         "SELECT status,result_json,changed_files_json,error_code FROM btcc_guided_tool_calls WHERE call_id=?1",
         [&input.call_id],
         |row| Ok((row.get::<_, String>(0)?,row.get::<_, Option<String>>(1)?,row.get::<_, Option<String>>(2)?,row.get::<_, Option<String>>(3)?)),
@@ -114,7 +126,7 @@ pub(super) fn finish(
                 input.call_id
             );
         }
-        return Ok(());
+        return tx.commit().map_err(StorageError::sqlite);
     }
     Err(error(
         StorageCode::GuidedToolResultIdentityConflict,

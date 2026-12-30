@@ -234,11 +234,18 @@ fn result_input(
             reasoning_effort: packet.reasoning_effort.clone(),
             access_mode: packet.access_mode.as_str().into(),
             timestamp: now.into(),
-            schedule_run: super::instruction_context::current(
-                tx,
-                &completion.session,
-                packet.schedule_run.clone(),
-            )?,
+            schedule_run: {
+                let mut run = super::instruction_context::current(
+                    tx,
+                    &completion.session,
+                    packet.schedule_run.clone(),
+                )?;
+                if opened_below(tx, &completion.session)? {
+                    run.get_or_insert_with(crate::btcc::ScheduleRunContext::attended)
+                        .connector_event = true;
+                }
+                run
+            },
         })),
     })
 }
