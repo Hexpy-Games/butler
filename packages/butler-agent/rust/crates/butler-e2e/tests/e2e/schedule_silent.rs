@@ -102,7 +102,9 @@ fn respond(body: &Value) -> Option<ResponseRecord> {
             return Some(call("sq-invalid", "tool_call", json!({})));
         }
         "Leave Work blocked." | "Complete Work." if work.is_none() => return Some(start()),
-        "Leave Work blocked." | "Complete Work." if output("sq-dispose").is_none() => {
+        "Leave Work blocked." | "Complete Work."
+            if quiet_done && output("sq-dispose").is_none() =>
+        {
             let work = work.as_ref()?;
             let id = work
                 .pointer("/output/work/work_id")
@@ -308,12 +310,20 @@ async fn a_run_with_something_to_show_keeps_its_reply() -> Result<(), HarnessErr
             false,
             Some("run_has_something_to_show"),
         ),
-        ("Leave Work blocked.", false, None),
+        (
+            "Leave Work blocked.",
+            false,
+            Some("It is shown only if a later step"),
+        ),
         ("No quiet call.", false, None),
         ("Blank final.", true, Some("previous response was empty")),
         ("Run now.", false, Some("not_a_scheduled_run")),
         ("Ordinary turn.", false, Some("not_a_scheduled_run")),
-        ("Complete Work.", true, None),
+        (
+            "Complete Work.",
+            true,
+            Some("It is shown only if a later step"),
+        ),
         (
             "Call an unknown tool.",
             false,

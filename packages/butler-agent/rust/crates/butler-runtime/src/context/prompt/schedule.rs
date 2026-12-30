@@ -27,6 +27,6 @@ pub(super) fn late_notice(
 pub(super) fn quiet_notice(request: &TurnRequest) -> Option<&'static str> {
     let controls = request.execution_controls.as_ref()?.verify().ok()?;
     controls.schedule_run?.scheduler_started().then_some(
-        "If this schedule's request wants a message only when there is something to report, and this run finds nothing, call end_quietly and end with one short line. If it asks for a report every time, or you are unsure, reply normally. A command that fails or has no state_effect keeps the run visible, so declare state_effect and write checks that succeed when they find nothing.",
+        "If this schedule's request wants a message only when there is something to report, and this run finds nothing, call end_quietly and end with one short line. If you started Work, call it before you record that Work completed. If it asks for a report every time, or you are unsure, reply normally. A command that fails or has no state_effect keeps the run visible, so declare state_effect and write checks that succeed when they find nothing.",
     )
 }

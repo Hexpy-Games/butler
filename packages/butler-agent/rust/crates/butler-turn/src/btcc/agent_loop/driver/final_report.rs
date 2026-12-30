@@ -3,14 +3,14 @@ use super::super::contracts::{LoopPhase, ToolError};
 use super::*;
 use butler_core::tool_protocol::ToolName;
 
-/// Answer blocks, the proposal mark, and quiet endings are part of the final
-/// reply itself. A reply round that only calls them still runs.
+/// Answer blocks and the proposal mark are part of the final reply itself, not
+/// further execution: a reply round that only calls them still runs.
 pub(super) fn reply_part(reply: &Reply) -> bool {
     reply.text_call_names.is_empty() && reply.calls.iter().all(|call| replies_with(&call.name))
 }
 
 pub(in crate::btcc::agent_loop) fn replies_with(name: &str) -> bool {
-    name == ToolName::AnswerBlocks || name == ToolName::ProposePlan || name == ToolName::EndQuietly
+    name == ToolName::AnswerBlocks || name == ToolName::ProposePlan
 }
 
 pub(super) async fn reject_tools(
