@@ -46,6 +46,9 @@ pub struct SubsessionResultContext {
     pub safe_title: String,
 }
 
+/// Message origin of a step written from outside content that the user accepted.
+pub const OUTSIDE_STEP_ORIGIN: &str = "outside_step";
+
 /// The schedule run a turn executes. `unattended` runs (started by the
 /// scheduler, not "run now") never wait for an approval (D8).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,6 +65,25 @@ pub struct ScheduleRunContext {
     pub connector_event: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheduled_at: Option<String>,
+}
+
+impl ScheduleRunContext {
+    /// An attended run of no schedule.
+    pub fn attended() -> Self {
+        Self {
+            automation_id: String::new(),
+            run_id: String::new(),
+            unattended: false,
+            connector_event: false,
+            scheduled_at: None,
+            browser: None,
+        }
+    }
+
+    /// Whether this is the turn the scheduler started.
+    pub fn scheduler_started(&self) -> bool {
+        self.scheduled_at.is_some()
+    }
 }
 
 /// Per-run browser permissions. Existing site grants still decide where.

@@ -214,6 +214,7 @@ fn gemini_level(value: ReasoningEffort) -> &'static str {
         ReasoningEffort::None => "MINIMAL",
         ReasoningEffort::Minimal | ReasoningEffort::Low => "LOW",
         ReasoningEffort::Medium => "MEDIUM",
+        ReasoningEffort::Xhigh => "XHIGH",
         _ => "HIGH",
     }
 }

@@ -59,7 +59,8 @@ pub use crate::workspace::TargetScope;
 pub enum TurnTaint {
     Clean,
     External,
-    /// The turn was admitted from an untrusted connector event.
+    /// The turn was admitted from an untrusted connector event, or from a step
+    /// written from outside content.
     ConnectorEvent,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,6 +109,8 @@ pub fn decide(mode: &AccessMode, request: AccessRequest) -> AccessDecision {
     {
         return if *mode == AccessMode::ReadOnly {
             Deny(DenyReason::ReadOnly)
+        } else if *mode != AccessMode::FullAccess && matches!(request.kind, FullOnly(_)) {
+            Deny(DenyReason::FullAccessRequired)
         } else {
             Ask(GrantUse::Ignore)
         };

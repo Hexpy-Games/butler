@@ -264,7 +264,7 @@ impl GuidedTurnFactory for GuidedTurnFactoryAdapter {
                         .authority
                         .as_ref()
                         .map(|cursor| cursor.call_id.clone()),
-                    turn_guard: self.guard(start.turn, semantic.authority.as_ref()).await?,
+                    turn_guard: self.guard(start.turn, &semantic, &policy.role).await?,
                     hooks: hooks.clone(),
                     current_user_message: start.turn.original_message.clone(),
                     trusted_user_message,
@@ -383,7 +383,7 @@ impl GuidedTurnFactoryAdapter {
             turn.original_message.clone(),
         )?
         .with_outside_request(turn.text_from_outside())
-        .with_capability_recovery(&phase.authorized_names, self.preparation.journal.clone());
+        .with_capability_recovery(phase, self.preparation.journal.clone());
         let tools = GuidedWorkTools::new(
             self.preparation.work.clone(),
             scope.clone(),

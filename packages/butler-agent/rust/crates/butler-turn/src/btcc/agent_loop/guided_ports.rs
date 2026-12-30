@@ -26,6 +26,8 @@ pub struct GuidedInvocation<'a> {
     pub cancellation: &'a tokio_util::sync::CancellationToken,
     pub model_execution: &'a dyn crate::btcc::model_route::ModelExecution,
     pub operation_results: Option<&'a dyn super::operation_result_replay::OperationResultRuntime>,
+    /// Calls of the external program's current reply that ran before this one; empty for the native loop.
+    pub earlier_calls: &'a [ModelRoundToolCall],
 }
 
 impl<'a, 'input: 'a> From<&'a super::driver::Invocation<'input>> for GuidedInvocation<'a> {
@@ -40,6 +42,7 @@ impl<'a, 'input: 'a> From<&'a super::driver::Invocation<'input>> for GuidedInvoc
             cancellation: &input.cancellation,
             model_execution: input.model_execution,
             operation_results: input.operation_results,
+            earlier_calls: &[],
         }
     }
 }

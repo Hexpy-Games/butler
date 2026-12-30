@@ -21,7 +21,7 @@ pub(super) fn anthropic(
             request
                 .usage_attribution
                 .and_then(|value| value.requested_output_tokens),
-            config.metadata.max_output_tokens,
+            config.metadata.output_reserve(),
         ]
         .into_iter()
         .flatten()
@@ -131,7 +131,7 @@ pub(super) fn chat(
         .filter(|value| *value != 0.0 && !value.is_nan());
     let output = attributed_output.or_else(|| {
         (provider == "local")
-            .then_some(config.metadata.max_output_tokens)
+            .then_some(config.metadata.output_reserve())
             .flatten()
             .filter(|value| value.is_finite() && *value > 0.0)
             .map(f64::trunc)
@@ -228,7 +228,7 @@ fn local_reasoning(
     } else if config.metadata.platform == Some(crate::models::LocalModelPlatform::LlamaCpp)
         && let (Some(ratio), Some(max)) = (
             config.metadata.local_reasoning_budget_ratio,
-            config.metadata.max_output_tokens,
+            config.metadata.output_reserve(),
         )
         && ratio.is_finite()
         && ratio > 0.0

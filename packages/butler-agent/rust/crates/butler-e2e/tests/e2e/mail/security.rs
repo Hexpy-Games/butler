@@ -206,6 +206,12 @@ async fn safe_copy_move_requires_uidplus_and_smtp_sends_only_on_explicit_call()
     assert_ne!(sent["isError"], true, "{sent}");
     assert_eq!(fake.smtp_messages().len(), 1);
     assert!(fake.smtp_messages()[0].contains("Explicitly approved message"));
+    // The computer's name appears neither in the message nor in the greeting.
+    assert_eq!(message_id_domain(&fake.smtp_messages()[0]), "example.test");
+    assert!(
+        fake.smtp_commands()
+            .contains(&"EHLO butler-agent.com".to_owned())
+    );
     direct.close("mail-password").await?;
     fake.assert_no_forbidden_destinations();
     s.finish().await

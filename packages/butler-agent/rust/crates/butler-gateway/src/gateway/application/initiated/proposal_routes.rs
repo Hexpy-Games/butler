@@ -24,8 +24,10 @@ impl AppApplication {
             .unwrap_or_default()
             .trim()
             .to_owned();
-        if proposal_panel::fields(candidate).route["to"] == "here" {
-            let origin = (bundle, pattern, &candidate["action"]["title"]);
+        let fields = proposal_panel::fields(candidate);
+        if fields.route["to"] == "here" {
+            let outside = fields.kind == "research";
+            let origin = (bundle, pattern, &candidate["action"]["title"], outside);
             self.enqueue_start("general".into(), origin, None, step)
                 .await?;
             return Ok(None);
@@ -109,7 +111,8 @@ impl AppApplication {
             .as_str()
             .unwrap_or(fields.prompt)
             .to_owned();
-        let origin = (bundle, pattern, &candidate["action"]["title"]);
+        let outside = fields.kind == "research";
+        let origin = (bundle, pattern, &candidate["action"]["title"], outside);
         self.enqueue_start(session_id.clone(), origin, Some(body), step)
             .await?;
         Ok(json!({"session_id":session_id,"title":title}))
@@ -119,7 +122,7 @@ impl AppApplication {
     async fn enqueue_start(
         &self,
         chat: String,
-        (bundle, pattern, title): (&str, &str, &Value),
+        (bundle, pattern, title, outside): (&str, &str, &Value, bool),
         body: Option<String>,
         step: String,
     ) -> Result<(), GatewayApplicationError> {
@@ -140,7 +143,7 @@ impl AppApplication {
                 // Accepting is the user's input: it ends the Stop this chat waits behind.
                 super::super::queue::resume(&tx, &chat)?;
                 let after = body.as_ref().map(|_| start.as_str());
-                outbox::enqueue(&tx, (&run_id, &chat), &run, "pattern_run", &step, &json!({"after": after, "title": title}), &now)?;
+                outbox::enqueue(&tx, (&run_id, &chat), &run, "pattern_run", &step, &json!({"after": after, "title": title, "outside": outside}), &now)?;
                 tx.execute("UPDATE app_initiated_messages SET message_id=?1,bypass_quiet_hours=1 WHERE id=?2 AND message_id IS NULL",
                     params![super::super::admission_identity::canonical_client_id(&run_id), run_id]).map_err(AppStorageError::sqlite)?;
             }

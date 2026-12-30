@@ -6,7 +6,7 @@ mod ordering;
 #[path = "pause.rs"]
 mod pause;
 #[tokio::test]
-async fn ss2_schedule_origin_hides_only_the_general_prompt() -> Result<(), HarnessError> {
+async fn ss2_schedule_origin_hides_the_prompt() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (s, _) = setup("SS2-REPORT", "2026-10-27T12:00:00.000Z").await?;
     create(&s, "general-report", "general", "2026-10-28T12:00:00.000Z").await?;
@@ -71,7 +71,8 @@ async fn ss2_schedule_origin_hides_only_the_general_prompt() -> Result<(), Harne
     s.gw.wait_terminal(chat, turn, Duration::from_secs(90))
         .await?;
     assert!(
-        s.gw.messages(chat)
+        !s.gw
+            .messages(chat)
             .await?
             .iter()
             .any(|m| m["turn_id"] == turn && m["role"] == "user")

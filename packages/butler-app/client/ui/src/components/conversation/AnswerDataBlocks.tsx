@@ -5,14 +5,13 @@ import type { AnswerGalleryView } from "../../../../../../butler-protocol/src/an
 import { Button, ButtonContainer, ChartContainer, ChartLegend, ChartTooltip, ChartTooltipContent, CHART_COLORS, chartColor,
   animateMotion, motionDuration, Clickable, Collapsible, CopyButton, DoneIconButton, Library, MarkdownContent, MarkdownTable, MediaFrame, ScrollArea, Skeleton, Stack, Typo } from "@/butler-ds";
 import { AnswerItem, useAnswerItemRef } from "./AnswerItem";
-import { faviconSrc } from "@/app/favicons";
 import { openImageViewer } from "../media/imageViewerState";
-import { answerActionFailed, answerImages, answerPart, answerSource, saveAnswerItem, useAnswerSession } from "./answerBlockActions";
+import { answerActionFailed, answerImages, answerPart, answerSource, saveAnswerItem, useAnswerSession, useReplyFavicon } from "./answerBlockActions";
 import { appCopy, useAppLocale } from "@/app/copy";
 
 export const AnswerSourceLine = memo(function AnswerSourceLine({ item }: { item: { source?: string; checked?: string } }) {
   useAppLocale();
-  const source = answerSource(item, useAnswerSession());
+  const source = answerSource(item, useAnswerSession(), useReplyFavicon());
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!ref.current || !item.source) return;
@@ -54,6 +53,7 @@ export const AnswerTable = memo(function AnswerTable({ block, streaming = false,
 /** Each picture opens the viewer on the gallery's pictures; the viewer opens its source page. */
 export const AnswerGallery = memo(function AnswerGallery({ block, incoming }: { block: AnswerGalleryView; incoming?: unknown[] }) {
   useAppLocale();
+  const faviconSrc = useReplyFavicon();
   const copy = appCopy.conversation.answerBlocks;
   const sessionId = useAnswerSession();
   const images = useMemo(() => answerImages(block.items, sessionId, copy.image), [block.items, sessionId, copy.image]);

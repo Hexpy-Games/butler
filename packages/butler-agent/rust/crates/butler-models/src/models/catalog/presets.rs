@@ -60,7 +60,22 @@ fn no_effort() -> ReasoningEffort {
     ReasoningEffort::None
 }
 
+/// Output tokens to keep free of a context window. The window holds input and
+/// output together, so output never keeps more than half of it.
+pub(crate) fn output_reserve(context: Option<f64>, max_output: Option<f64>) -> Option<f64> {
+    max_output.map(|max| {
+        context
+            .filter(|value| *value > 0.0)
+            .map_or(max, |value| max.min((value / 2.0).floor()))
+    })
+}
+
 impl super::ModelProviderMetadata {
+    /// The output limit as requests and context sizing use it.
+    pub fn output_reserve(&self) -> Option<f64> {
+        output_reserve(self.context_window_tokens, self.max_output_tokens)
+    }
+
     /// Models without effort controls run presets with no effort.
     pub fn supports_preset_effort(&self, effort: ReasoningEffort) -> bool {
         if self.reasoning_efforts.is_empty() {

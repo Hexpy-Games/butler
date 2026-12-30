@@ -12,6 +12,7 @@ pub(super) mod preparation;
 pub(super) mod project_tools;
 pub(super) mod project_work_provider;
 pub(super) mod prompt;
+pub(super) mod quiet_run;
 pub(super) mod registered_edit;
 pub(super) mod scope_selected_work;
 pub(super) mod steering;

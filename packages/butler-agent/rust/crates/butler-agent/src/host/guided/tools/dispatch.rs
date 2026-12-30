@@ -141,6 +141,7 @@ async fn state_tool(
                     origin_chat_id: None,
                     project_id: owner.binding.memory.project_id.clone(),
                     turn_id: owner.binding.turn_id.clone(),
+                    outside: owner.taint() == butler_turn::btcc::TurnTaint::ConnectorEvent,
                 },
                 Value::Object(call.arguments.clone()),
             )
@@ -378,6 +379,9 @@ pub(super) async fn domain_tool(
         return Some(encoded(
             &result.unwrap_or_else(|e| json!({"ok":false,"error":{"code":e.code}})),
         ));
+    }
+    if call.name == ToolName::EndQuietly {
+        return Some(super::super::quiet_run::execute(owner, invocation.earlier_calls).await);
     }
     if super::documents::supports(&call.name) {
         return Some(super::documents::execute(owner, call, invocation).await);

@@ -34,6 +34,7 @@ pub use local::{
     LocalModelSource, local_response_timeout_ms, normalize_local_model_config,
 };
 pub use lookup::{default_hosted_provider_api_base_url, parse_model_ref};
+pub(super) use presets::output_reserve;
 pub use presets::{ApiKeyBilling, ModelPreset, ProviderPresets};
 pub use pricing::{ModelPricing, NextPrices, PromptPriceTier, RequestTokens, TokenPrices};
 pub use registered::{

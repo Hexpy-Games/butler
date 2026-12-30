@@ -4,7 +4,7 @@ import { Button, Collapsible, CopyButton, DoneIconButton, Grid, ItemCard, Librar
 import { appCopy, useAppLocale } from "@/app/copy";
 import { openConversationLink } from "../browser/browserBridge";
 import { openImageViewer, type ViewerImage } from "../media/imageViewerState";
-import { answerActionFailed, answerCardCopy, answerImages, answerPart, answerSource, runAnswerAction, saveAnswerItem, useAnswerSession } from "./answerBlockActions";
+import { answerActionFailed, answerCardCopy, answerImages, answerPart, answerSource, runAnswerAction, saveAnswerItem, useAnswerSession, useReplyFavicon } from "./answerBlockActions";
 import { useButlerStore } from "@/app/store";
 import { useAnswerCardGrid } from "./useAnswerCardGrid";
 import { AnswerItem } from "./AnswerItem";
@@ -15,7 +15,7 @@ const AnswerCard = memo(function AnswerCard({ item, media, images, picture, inde
   const locale = useAppLocale();
   const sessionId = useAnswerSession();
   const copy = appCopy.conversation.answerBlocks;
-  const source = answerSource(item, sessionId);
+  const source = answerSource(item, sessionId, useReplyFavicon());
   const reducedMotion = useButlerStore(state => state.settings.reduce_motion);
 
   return <ItemCard title={item.title} eyebrow={item.label} subtitle={item.sub}

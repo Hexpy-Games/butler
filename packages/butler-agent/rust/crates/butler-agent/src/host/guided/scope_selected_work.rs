@@ -163,10 +163,16 @@ impl DurableWorkRepository for ScopeSelectedWorkRepository {
 
     fn load_context(&self, scope: WorkTurnScope) -> PortFuture<'_, Option<WorkContext>> {
         Box::pin(async move {
-            self.store_for_scope(&scope)
+            let turn_id = scope.turn_id.clone();
+            let context = self
+                .store_for_scope(&scope)
                 .await?
                 .load_context(scope)
-                .await
+                .await?;
+            match context {
+                Some(context) => self.session.withhold(turn_id, context).await.map(Some),
+                None => Ok(None),
+            }
         })
     }
     fn import_open_legacy_work(

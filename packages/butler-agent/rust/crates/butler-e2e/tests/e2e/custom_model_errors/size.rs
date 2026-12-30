@@ -8,6 +8,7 @@ async fn register(
     s: &Scenario,
     server_url: &str,
     size: Option<u64>,
+    max_output: Option<u64>,
 ) -> Result<Value, HarnessError> {
     let mut body = json!({
         "provider_id": "local", "api_type": "openai_compatible", "platform": "custom",
@@ -16,6 +17,9 @@ async fn register(
     });
     if let Some(size) = size {
         body["context_window_tokens"] = json!(size);
+    }
+    if let Some(max_output) = max_output {
+        body["max_output_tokens"] = json!(max_output);
     }
     let reply = s.gw.post("/model-catalog/local-models", body).await?;
     assert_eq!(reply.status, 201, "{}", reply.text);
@@ -88,7 +92,7 @@ async fn unknown_size_is_asked_after_the_first_request() -> Result<(), HarnessEr
     })
     .await?;
     let s = with_local_server("CUSTOM-UNKNOWN-SIZE", &server).await?;
-    let model = register(&s, &server.base_url, None).await?;
+    let model = register(&s, &server.base_url, None, None).await?;
     assert!(model["context_window_tokens"].is_null(), "{model}");
     let (answer, _) = failed_turn(&s, "Hello there.", CONTEXT_LIMIT).await?;
     assert!(
@@ -131,7 +135,7 @@ async fn a_failed_size_lookup_is_repeated() -> Result<(), HarnessError> {
     })
     .await?;
     let s = with_local_server("CUSTOM-SIZE-LOOKUP-RETRY", &server).await?;
-    register(&s, &server.base_url, None).await?;
+    register(&s, &server.base_url, None, None).await?;
     let (first, _) = turn(&s, "Hello there.").await?;
     assert_eq!(turn_state(&first), "delivered", "{first}");
     assert_eq!(catalog_size(&s).await?, None);
@@ -154,7 +158,7 @@ async fn a_failed_size_lookup_is_repeated() -> Result<(), HarnessError> {
     })
     .await?;
     let s = with_local_server("CUSTOM-SIZE-UNSTATED", &server).await?;
-    register(&s, &server.base_url, None).await?;
+    register(&s, &server.base_url, None, None).await?;
     for text in ["Hello there.", "Hello again."] {
         let (ended, _) = turn(&s, text).await?;
         assert_eq!(turn_state(&ended), "delivered", "{ended}");
@@ -171,11 +175,37 @@ async fn a_failed_size_lookup_is_repeated() -> Result<(), HarnessError> {
 }
 
 #[tokio::test]
+async fn an_output_limit_as_large_as_the_context_leaves_room_for_the_chat()
+-> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    for (name, size) in [
+        ("CUSTOM-OUTPUT-RESERVE", Some(131_072)),
+        ("CUSTOM-OUTPUT-RESERVE-UNKNOWN-SIZE", None),
+    ] {
+        let server = FakeServer::local_models(ChatBehavior {
+            local_capabilities: LocalCapabilities {
+                loaded_context: Some(131_072),
+                ..LocalCapabilities::default()
+            },
+            ..ChatBehavior::default()
+        })
+        .await?;
+        let s = with_local_server(name, &server).await?;
+        register(&s, &server.base_url, size, Some(131_072)).await?;
+        let (ended, _) = turn(&s, "Hello there.").await?;
+        assert_eq!(turn_state(&ended), "delivered", "{ended}");
+        assert_eq!(catalog_size(&s).await?, Some(131_072.0));
+        s.finish().await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn too_small_a_size_is_one_failure() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let server = FakeServer::local_models(ChatBehavior::default()).await?;
     let s = with_local_server("CUSTOM-SMALL-SIZE", &server).await?;
-    register(&s, &server.base_url, Some(16_384)).await?;
+    register(&s, &server.base_url, Some(16_384), None).await?;
     failed_turn(&s, "Hello there.", CONTEXT_LIMIT).await?;
     assert!(
         !server
@@ -206,7 +236,7 @@ async fn too_small_a_size_is_one_failure() -> Result<(), HarnessError> {
         })
         .await?;
         let s = with_local_server("CUSTOM-SIZE-REFUSAL", &server).await?;
-        register(&s, &server.base_url, size).await?;
+        register(&s, &server.base_url, size, None).await?;
         failed_turn(&s, "Hello there.", CONTEXT_LIMIT).await?;
         assert_eq!(
             server

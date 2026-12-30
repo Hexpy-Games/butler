@@ -149,9 +149,9 @@ pub use effects::workspace_edit::{
 pub use effects::workspace_file::{WorkspaceFileEffectAdapter, normalized_workspace_effect_path};
 pub use effects::{EffectService, accepted_plan_effect_id};
 pub use execution_controls::{
-    ControlResolution, ControlSource, ExecutionControls, ModelFallback, ScheduleBrowserOptions,
-    ScheduleRunContext, SubsessionResultContext, TurnOptions, TurnRunLimits,
-    VerifiedExecutionControls, turn_options,
+    ControlResolution, ControlSource, ExecutionControls, ModelFallback, OUTSIDE_STEP_ORIGIN,
+    ScheduleBrowserOptions, ScheduleRunContext, SubsessionResultContext, TurnOptions,
+    TurnRunLimits, VerifiedExecutionControls, turn_options,
 };
 pub use guided_budget::{GuidedContinuationBudgetFactory, TurnContinuationBudgetPort};
 pub use guided_turn::{

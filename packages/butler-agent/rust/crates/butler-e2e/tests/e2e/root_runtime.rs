@@ -45,6 +45,7 @@ mod schedule_handoff;
 mod schedule_model;
 mod schedule_replay_after_hold;
 mod schedule_runs_page;
+mod schedule_silent;
 mod schedule_sleep_wake;
 mod schedule_store;
 mod schedule_wake_catchup;

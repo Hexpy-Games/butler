@@ -1,11 +1,12 @@
 //! Provider-current catalog models must be selectable with their documented wire.
 //! https://platform.claude.com/docs/en/build-with-claude/extended-thinking
+//! https://ai.google.dev/gemini-api/docs/thinking
 //! https://docs.x.ai/developers/models/grok-4.3
 //! https://www.alibabacloud.com/help/en/model-studio/deep-thinking
 #![allow(clippy::unwrap_used, reason = "E2E assertions")]
 use axum::{
     Json, Router,
-    extract::State,
+    extract::{Path, State},
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -45,6 +46,22 @@ async fn anthropic(State(requests): State<Requests>, Json(body): Json<Value>) ->
     .into_response()
 }
 
+async fn gemini(
+    Path(segment): Path<String>,
+    State(requests): State<Requests>,
+    Json(body): Json<Value>,
+) -> Response {
+    requests.lock().unwrap().push(body);
+    let model = segment.split(':').next().unwrap();
+    let frame = json!({"candidates":[{"index":0,"content":{"role":"model",
+        "parts":[{"text":"Delivered."}]},"finishReason":"STOP"}],"modelVersion":model});
+    (
+        [("content-type", "text/event-stream")],
+        format!("data: {frame}\n\n"),
+    )
+        .into_response()
+}
+
 async fn responses(State(requests): State<Requests>, Json(body): Json<Value>) -> Response {
     requests.lock().unwrap().push(body);
     let record = title_response("Delivered.");
@@ -71,6 +88,7 @@ async fn start() -> Result<(Scenario, Requests, Server), HarnessError> {
     let requests = Requests::default();
     let app = Router::new()
         .route("/v1/messages", post(anthropic))
+        .route("/v1/models/{segment}", post(gemini))
         .route("/v1/responses", post(responses))
         .route("/v1/chat/completions", post(chat))
         .route("/v1/models", get(|| async { Json(json!({"data":[]})) }))
@@ -80,6 +98,7 @@ async fn start() -> Result<(Scenario, Requests, Server), HarnessError> {
     }));
     let s = Setup::new("CATALOG-PROVIDER-TRUTH")?
         .env("BUTLER_ANTHROPIC_BASE_URL", &base)
+        .env("BUTLER_GOOGLE_BASE_URL", &base)
         .env("BUTLER_XAI_BASE_URL", &base)
         .env("BUTLER_QWEN_BASE_URL", &base)
         .env("BUTLER_E2E_HOLD_MEMORY_BOOTSTRAP", "1")
@@ -88,11 +107,16 @@ async fn start() -> Result<(Scenario, Requests, Server), HarnessError> {
     Ok((s, requests, server))
 }
 
-async fn register(s: &Scenario, provider: &str, models: &[&str]) -> Result<String, HarnessError> {
+async fn register(
+    s: &Scenario,
+    provider: &str,
+    key: &str,
+    models: &[&str],
+) -> Result<String, HarnessError> {
     let saved =
         s.gw.post(
             "/credentials",
-            json!({"provider_id":provider,"api_key":"e2e-placeholder"}),
+            json!({"provider_id":provider,"api_key":key}),
         )
         .await?;
     assert_eq!(saved.status, 201, "{}", saved.text);
@@ -152,6 +176,7 @@ async fn provider_current_models_follow_their_wire_contracts() -> Result<(), Har
     butler_e2e::gate!();
     let (s, requests, _server) = start().await?;
     anthropic_models(&s, &requests).await?;
+    google_models(&s, &requests).await?;
     let xai_credential = grok_model(&s, &requests).await?;
     reject_multi_agent(&s, &xai_credential).await?;
     qwen_model(&s, &requests).await?;
@@ -159,7 +184,13 @@ async fn provider_current_models_follow_their_wire_contracts() -> Result<(), Har
 }
 
 async fn anthropic_models(s: &Scenario, requests: &Requests) -> Result<(), HarnessError> {
-    register(s, "anthropic", &["claude-opus-4-7", "claude-sonnet-4-6"]).await?;
+    register(
+        s,
+        "anthropic",
+        "e2e-placeholder",
+        &["claude-opus-4-7", "claude-sonnet-4-6"],
+    )
+    .await?;
     for (model, effort) in [("claude-opus-4-7", "xhigh"), ("claude-sonnet-4-6", "max")] {
         for body in turn(s, &format!("anthropic/{model}"), effort, requests).await? {
             assert_eq!(body["model"], model);
@@ -179,8 +210,32 @@ async fn anthropic_models(s: &Scenario, requests: &Requests) -> Result<(), Harne
     Ok(())
 }
 
+async fn google_models(s: &Scenario, requests: &Requests) -> Result<(), HarnessError> {
+    register(
+        s,
+        "google",
+        "AIza-e2e-placeholder",
+        &["gemini-4-neon", "gemini-3.8-flash"],
+    )
+    .await?;
+    for (model, effort, level) in [
+        ("gemini-4-neon", "xhigh", "XHIGH"),
+        ("gemini-3.8-flash", "high", "HIGH"),
+    ] {
+        for body in turn(s, &format!("google/{model}"), effort, requests).await? {
+            assert_eq!(
+                body.pointer("/generationConfig/thinkingConfig/thinkingLevel")
+                    .and_then(Value::as_str),
+                Some(level),
+                "{model}: {body}"
+            );
+        }
+    }
+    Ok(())
+}
+
 async fn grok_model(s: &Scenario, requests: &Requests) -> Result<String, HarnessError> {
-    let credential_id = register(s, "xai", &["grok-4.3"]).await?;
+    let credential_id = register(s, "xai", "e2e-placeholder", &["grok-4.3"]).await?;
     for body in turn(s, "xai/grok-4.3", "xhigh", requests).await? {
         assert_eq!(body["model"], "grok-4.3");
         assert_eq!(body["reasoning"]["effort"], "xhigh");
@@ -196,7 +251,7 @@ async fn grok_model(s: &Scenario, requests: &Requests) -> Result<String, Harness
 }
 
 async fn qwen_model(s: &Scenario, requests: &Requests) -> Result<(), HarnessError> {
-    register(s, "qwen", &["qwen3.6-plus"]).await?;
+    register(s, "qwen", "e2e-placeholder", &["qwen3.6-plus"]).await?;
     for (effort, enabled) in [("high", true), ("none", false)] {
         for body in turn(s, "qwen/qwen3.6-plus", effort, requests).await? {
             assert_eq!(body["model"], "qwen3.6-plus");
