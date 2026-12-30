@@ -565,6 +565,9 @@ export interface SettingsView {
   proactive_research_enabled: boolean;
   proactive_research_browser: boolean;
   proactive_level: "off" | "sometimes" | "often";
+  briefing_enabled: boolean;
+  briefing_times: string[];
+  briefing_place: { id: string; name: string; region: string; country: string } | null;
   quiet_hours_start: string;
   quiet_hours_end: string;
   consolidation_time: string;

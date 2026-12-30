@@ -2,7 +2,6 @@ import { Fragment } from "react";
 import { appCopy } from "@/app/copy.ts";
 import { EmptyLine, ExpandableText, IconButton, ScrollArea, Separator, SettingsField, SkeletonRows, Stack, Button, Spinner, Trash2, Typo } from "@/butler-ds";
 import { patternMeta, usePatterns } from "./hooks/usePatterns";
-import { ProactiveFields } from "./ProactiveFields";
 
 export function PatternsSection({ consentOn }: { consentOn?: boolean }) {
   const patterns = usePatterns();
@@ -12,7 +11,7 @@ export function PatternsSection({ consentOn }: { consentOn?: boolean }) {
     {patterns.state === "loading" ? <SkeletonRows rows={2} /> : patterns.state === "error" ?
       <Stack gap="sm"><Typo.Caption tone="secondary" role="alert">{copy.sectionState.error}</Typo.Caption>
         <Button variant="outline" size="sm" onClick={patterns.reload}>{copy.sectionState.retry}</Button></Stack> : patterns.state === "empty" ?
-        <EmptyLine message={copy.memory.patternsEmpty} /> :
+        <Stack data-test-class="patterns-empty" tabIndex={-1}><EmptyLine message={copy.memory.patternsEmpty} /></Stack> :
         <ScrollArea maxHeight="sm" dataTestClass="pattern-list"><Stack gap="md">
           {patterns.rows.map((item, index) => <Fragment key={item.id}>
             {index > 0 && <Separator space="none" />}
@@ -26,7 +25,6 @@ export function PatternsSection({ consentOn }: { consentOn?: boolean }) {
             </Stack>
           </Fragment>)}
         </Stack></ScrollArea>}
-    <ProactiveFields />
     {patterns.muted.length > 0 && <SettingsField settingId="muted-topics" label={copy.memory.mutedTopics} controlWidth="full"
       control={<Stack gap="xs">{patterns.muted.map(topic => <Stack key={topic} data-test-class="muted-topic-row" align="row" cross="center" gap="md">
         <Stack.Item grow minWidth="0"><Typo.Body wrap="anywhere">{topic}</Typo.Body></Stack.Item>

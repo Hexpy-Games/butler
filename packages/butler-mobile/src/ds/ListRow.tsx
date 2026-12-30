@@ -18,6 +18,7 @@ export interface ListRowProps {
   meta?: string;
   icon?: IconGlyph | React.ReactElement;
   trailing?: React.ReactNode;
+  footer?: React.ReactNode;
   disclosure?: { expanded: boolean };
   /** Pushes a deeper page; ListRow draws the trailing chevron. Leave unset for pickers, toggles and actions. */
   navigates?: boolean;
@@ -33,15 +34,16 @@ export interface ListRowProps {
   /** Accent-toned title for a neutral action row (e.g. "Check for updates"). */
   accent?: boolean;
   titleLines?: 1 | 2;
-  descriptionLines?: 1 | 2 | 3;
+  descriptionLines?: 1 | 2 | 3 | "all";
+  accessibilityAction?: { label: string; onPress: () => void };
   accessibilityLabel?: string;
   accessibilityHint?: string;
   testID?: string;
 }
 
 export function ListRow({
-  title, description, meta, icon, trailing, onPress, onLongPress, selected, disabled, destructive, accent, titleLines = 1, descriptionLines = 2,
-  accessibilityLabel, accessibilityHint, testID, disclosure, navigates, selection,
+  title, description, meta, icon, trailing, footer, onPress, onLongPress, selected, disabled, destructive, accent, titleLines = 1, descriptionLines = 2,
+  accessibilityAction, accessibilityLabel, accessibilityHint, testID, disclosure, navigates, selection,
 }: ListRowProps) {
   const t = useTokens();
   const reduced = useReducedMotion();
@@ -68,6 +70,7 @@ export function ListRow({
   const padY = t.length(grouped ? "--space-4" : "--space-md");
   const iconSize = t.length(grouped ? "--icon-size-lg" : "--sidebar-icon-size");
   const iconGap = grouped ? GROUP_INNER_GAP : t.length("--sidebar-row-gap");
+  const contentInset = padX + (selection || icon ? iconSize + iconGap : 0);
   const fg = (key: "--text-primary" | "--text-secondary" | "--text-tertiary") =>
     t.color(disabled ? "--interactive-disabled-fg" : key);
   const titleColor = disabled ? t.color("--interactive-disabled-fg") : t.color(destructive ? "--color-danger-text" : accent ? "--accent-text" : "--text-primary");
@@ -87,7 +90,7 @@ export function ListRow({
 
   const body = (
     <>
-      {grouped ? <GroupDivider inset={padX + (selection || icon ? iconSize + iconGap : 0)} /> : null}
+      {grouped ? <GroupDivider inset={contentInset} /> : null}
       <Animated.View
         pointerEvents="none"
         style={[StyleSheet.absoluteFill, { borderRadius: radius, backgroundColor: t.color("--selection-strong"), opacity: underlay }]}
@@ -127,7 +130,7 @@ export function ListRow({
         </View>
         {description ? (
           <BaseText
-            numberOfLines={descriptionLines}
+            numberOfLines={descriptionLines === "all" ? undefined : descriptionLines}
             ellipsizeMode="tail"
             maxFontSizeMultiplier={maxFontScale.control}
             style={{ ...textStyle(t, "caption"), color: fg("--text-secondary"), marginTop: t.length("--space-xs") }}
@@ -145,11 +148,13 @@ export function ListRow({
     </>
   );
 
+  const hasFooter = footer != null && typeof footer !== "boolean";
   const container = {
     flexDirection: "row",
     alignItems: "flex-start",
-    minHeight: titleLine + 2 * padY,
-    paddingVertical: padY,
+    minHeight: hasFooter ? undefined : titleLine + 2 * padY,
+    paddingTop: padY,
+    paddingBottom: hasFooter ? t.length("--space-2") : padY,
     paddingHorizontal: padX,
     columnGap: iconGap,
     borderRadius: radius,
@@ -160,8 +165,12 @@ export function ListRow({
     accessibilityRole: selection === "single" ? "radio" as const : "checkbox" as const,
     accessibilityState: { checked: !!selected, disabled: !!disabled },
   } : undefined;
-  if (!onPress && !onLongPress) return <View style={container} testID={testID}>{body}</View>;
-  return (
+  const customAction = disabled ? undefined : accessibilityAction;
+  const actions = [
+    ...(onLongPress ? [{ name: "longpress" }] : []),
+    ...(customAction ? [{ name: "custom", label: customAction.label }] : []),
+  ];
+  const row = !onPress && !onLongPress && !customAction ? <View style={container} testID={testID}>{body}</View> : (
     <Pressable
       accessible
       accessibilityRole="button"
@@ -173,12 +182,21 @@ export function ListRow({
       disabled={disabled}
       onPress={onPress}
       onLongPress={onLongPress}
-      accessibilityActions={onLongPress ? [{ name: "longpress" }] : undefined}
-      onAccessibilityAction={event => { if (event.nativeEvent.actionName === "longpress") onLongPress?.(); }}
+      accessibilityActions={actions.length ? actions : undefined}
+      onAccessibilityAction={event => {
+        if (event.nativeEvent.actionName === "longpress") onLongPress?.();
+        if (event.nativeEvent.actionName === "custom") customAction?.onPress();
+      }}
       {...press.handlers}
       style={container}
     >
       {body}
     </Pressable>
   );
+  return hasFooter ? (
+    <View>
+      {row}
+      <View style={{ paddingStart: contentInset, paddingEnd: padX, paddingBottom: padY }}>{footer}</View>
+    </View>
+  ) : row;
 }

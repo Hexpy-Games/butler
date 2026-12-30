@@ -145,6 +145,10 @@ pub const APP_PERSON_ID: &str = "app-user";
 
 #[derive(Clone, Debug)]
 pub enum AppCanonOperation {
+    ActivitySince {
+        at: i64,
+        limit: usize,
+    },
     Queue {
         session_id: String,
         action: String,

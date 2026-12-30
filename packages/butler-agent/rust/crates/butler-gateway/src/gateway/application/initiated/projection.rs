@@ -93,6 +93,11 @@ fn origin_on(
     ).optional().map_err(AppStorageError::sqlite)?;
     if let Some((kind, payload, quiet)) = stored {
         let mut value: Value = serde_json::from_str(&payload).map_err(super::outbox::json_error)?;
+        if kind == "briefing" {
+            return Ok(Some(
+                json!({"kind":kind,"quiet":quiet,"label":value["title"]}),
+            ));
+        }
         if let Some(panel) = value.get_mut("panel") {
             super::proposal_panel::redact(panel);
         }

@@ -262,7 +262,11 @@ export const useSettingsUIStore = create<SettingsUIStore>((set, get) => ({
     try {
       const result = await api<SettingsData>("/settings", {
         method: "PATCH",
-        body: JSON.stringify(partial),
+        body: JSON.stringify({
+          ...partial,
+          briefing_place: typeof partial.briefing_place === "object" && partial.briefing_place
+            ? partial.briefing_place.id : partial.briefing_place,
+        }),
       });
       const { draft, baseline } = get();
       const saved = settingsDraftFrom({ ...(baseline ?? draft), ...result } as SettingsData);

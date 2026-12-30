@@ -27,5 +27,10 @@ pub(super) fn create(db: &Connection) -> Result<(), AppStorageError> {
         id TEXT PRIMARY KEY, account TEXT NOT NULL, payload TEXT NOT NULL, created_at INTEGER NOT NULL, admitted_at TEXT);
         CREATE INDEX IF NOT EXISTS connector_delivery_retention ON app_connector_deliveries(created_at);
         CREATE INDEX IF NOT EXISTS connector_delivery_pending ON app_connector_deliveries(account,admitted_at);")
+        .map_err(AppStorageError::sqlite)?;
+    super::migration::ensure_column(db, "app_connector_events", "briefed_at", "TEXT")?;
+    db.execute_batch("CREATE INDEX IF NOT EXISTS connector_briefing_arrival ON app_connector_events(arrived_at)
+        WHERE lane='later' AND briefed_at IS NULL;
+        CREATE INDEX IF NOT EXISTS connector_briefed_at ON app_connector_events(briefed_at) WHERE briefed_at IS NOT NULL;")
         .map_err(AppStorageError::sqlite)
 }

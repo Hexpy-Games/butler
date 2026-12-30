@@ -1,7 +1,7 @@
 import { ChatEpicCards } from "../canon/ChatEpicCards";
 import { memo, useMemo } from "react";
 import type { AnswerBlockSet } from "../../../../../../butler-protocol/src/app-contracts";
-import type { AnswerBlockView } from "../../../../../../butler-protocol/src/answer-blocks-view";
+import type { AnswerBlockView, AnswerBlocksView } from "../../../../../../butler-protocol/src/answer-blocks-view";
 import { parseAnswerBlocks } from "../../../../../../butler-protocol/src/answer-blocks-parse";
 import { answerMetricTrend } from "../../../../../../butler-protocol/src/answer-metric-trend";
 import { Button, Popup, Inline, KeyValueRow, MetricCard, MetricGrid, Notice, PillButton, Presence, usePresence, Reply, ItemCardSkeleton, Skeleton, Stack } from "@/butler-ds";
@@ -11,6 +11,7 @@ import { receiptEpicIds, type ReplyProposal } from "@/app/canonProposals";
 import { useAnswerDrafts, draftBlocks } from "@/app/answerDrafts";
 import { openConversationLink } from "../browser/browserBridge";
 import { AnswerItem } from "./AnswerItem";
+import { AnswerReport } from "./AnswerReport";
 import { AnswerCards } from "./AnswerCards";
 import { AnswerChart, AnswerGallery, AnswerSourceLine, AnswerTable } from "./AnswerDataBlocks";
 import { AnswerSessionContext, ReplyTurnContext, runAnswerAction, useAnswerSession } from "./answerBlockActions";
@@ -23,6 +24,7 @@ const Block = memo(function Block({ block, path, streaming, incoming }: { block:
   const sendMessage = useButlerStore(state => state.sendMessage);
   const sessionId = useAnswerSession();
   switch (block.type) {
+    case "report": return <AnswerReport report={block} />;
     case "epics": return <ChatEpicCards projectId={block.project_id} ids={block.ids} render={cards =>
       <AnswerBlockFrame block={block} path={path}>{cards}{streaming ? <Skeleton height="row" width="full" /> : null}</AnswerBlockFrame>} />;
     case "columns": case "tabs": case "group": return <AnswerContainers block={block} render={(leaf, suffix) => <AnswerBlockFrame block={leaf} path={`${path}${suffix}`} child><Block block={leaf} path={`${path}${suffix}`} /></AnswerBlockFrame>} />;
@@ -46,7 +48,7 @@ const Block = memo(function Block({ block, path, streaming, incoming }: { block:
 });
 
 /** Domain records are parsed once per changed block snapshot; all presentation belongs to DS blocks. */
-export const AnswerBlocks = memo(function AnswerBlocks({ sets, sessionId, turnId, messageId, replyText, saved, preview, proposals }: { proposals?: readonly ReplyProposal[]; sets?: AnswerBlockSet[]; sessionId?: string; turnId?: string; messageId?: string; replyText?: string; saved?: boolean; preview?: boolean }) {
+export const AnswerBlocks = memo(function AnswerBlocks({ sets, sessionId, turnId, messageId, replyText, saved, preview, proposals }: { proposals?: readonly ReplyProposal[]; sets?: (Omit<AnswerBlockSet, "spec"> & { spec: AnswerBlocksView })[]; sessionId?: string; turnId?: string; messageId?: string; replyText?: string; saved?: boolean; preview?: boolean }) {
   const parsed = useMemo(() => sets?.flatMap(set => {
     const spec = parseAnswerBlocks(set?.spec);
     return spec ? spec.blocks : [];
@@ -71,6 +73,7 @@ export const AnswerBlocks = memo(function AnswerBlocks({ sets, sessionId, turnId
       const streaming = entry?.open === true;
       const incoming = entry?.incoming;
       const key = ("id" in block ? block.id : undefined) ?? `${index}:${block.type}`;
+      if (ready && block.type === "report") return <Block key={key} block={block} path={`/blocks/${index}`} />;
       if (ready && block.type === "epics") {
         const ids = block.ids.filter(id => !owned.has(id));
         return ids.length ? <Block key={key} block={ids.length < block.ids.length ? { ...block, ids } : block} path={`/blocks/${index}`} streaming={streaming} /> : null;

@@ -8,7 +8,7 @@ export { root, sha256, inputDigest } from "./inputs.mjs";
 
 export const allowlist = new Set([
   "MIT", "MIT-0", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC",
-  "0BSD", "Unlicense", "CC0-1.0", "Unicode-3.0", "Unicode-DFS-2016",
+  "0BSD", "Unlicense", "CC0-1.0", "CC-BY-4.0", "Unicode-3.0", "Unicode-DFS-2016",
   "Zlib", "zlib-acknowledgement", "BSL-1.0", "OFL-1.1", "Python-2.0",
   "Apache-2.0 WITH LLVM-exception", "blessing",
 ]);

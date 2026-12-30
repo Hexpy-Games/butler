@@ -51,7 +51,17 @@ try {
   await section.getByText(copy.settings.memory.profileBuildingOff, { exact: true }).waitFor();
   await section.scrollIntoViewIfNeeded();
   if (cell === "ko-light-1280") await capture(page, "settings-learning-off");
-  const pickerRects = await section.locator('[data-slot="time-picker"]').evaluateAll(nodes => nodes.map(node => {
+  const search = page.locator("#settings-navigation-search");
+  if (!await search.isVisible()) await page.getByRole("button", { name: copy.settings.back, exact: true }).click();
+  await search.fill(copy.settings.briefing.searchPlaces);
+  await page.locator('[data-settings-section-id="briefing"] [data-setting-id="briefing-place"]').getByText(copy.settings.briefing.place, { exact: true }).waitFor();
+  const proactive = page.locator('[data-settings-section-id="proactive"]');
+  await proactive.scrollIntoViewIfNeeded();
+  await capture(page, "general-proactive");
+  const briefing = page.locator('[data-settings-section-id="briefing"]');
+  await briefing.scrollIntoViewIfNeeded();
+  await capture(page, "general-briefing");
+  const pickerRects = await proactive.locator('[data-slot="time-picker"]').evaluateAll(nodes => nodes.map(node => {
     const rect = node.getBoundingClientRect();
     return { top: rect.top, left: rect.left, right: rect.right, width: rect.width };
   }));
@@ -60,6 +70,9 @@ try {
   assert(pickerRects[0].right < pickerRects[1].left, "time fields have room for the dash");
   await installMemoryDesktopBridge(page, server);
   await checkControls(page, server);
+  if (cell === "ko-light-1280") await checkBriefing(page, server);
+  await page.goto(`${server.url}?settings=memory`);
+  await installMemoryDesktopBridge(page, server);
   await checkUnmute(page, server);
   await checkDelete(page, server);
   if (language === "ko" && theme === "light" && size === "1280") {
@@ -67,7 +80,9 @@ try {
     while (await section.locator('[data-test-class="pattern-row"]').count()) await deleteFirst(page);
     await section.getByText(copy.settings.memory.patternsEmpty, { exact: true }).waitFor();
     await capture(page, "empty");
-    assert.equal(await section.getByRole("radiogroup").count(), 1, "empty list keeps settings");
+    await page.goto(`${server.url}?settings=general`);
+    await proactive.getByRole("radiogroup").waitFor();
+    assert.equal(await proactive.getByRole("radiogroup").count(), 1, "empty list keeps settings");
   }
   assert.deepEqual(errors, []);
   assert.equal(server.stubModelCalls.length, 0);
@@ -86,6 +101,9 @@ async function captureBaseline(root: string) {
     await section.locator('[data-test-class="pattern-row"]').nth(2).waitFor();
     await section.scrollIntoViewIfNeeded();
     await capture(page, "before-settings");
+    await page.goto(`${server.url}?settings=general`);
+    await page.locator('[data-settings-section-id="notifications"]').scrollIntoViewIfNeeded();
+    await capture(page, "before-general");
   } finally { await page.close(); }
 }
 
@@ -146,6 +164,54 @@ async function checkControls(page: Page, host: NativeAppServerHandle) {
     assert.equal((await host.api<SettingsView>("/settings"))[key], expected);
     await page.waitForFunction(() => !document.querySelector('[role="radio"]:disabled'));
   }
+}
+
+async function checkBriefing(page: Page, host: NativeAppServerHandle) {
+  const labels = copy.settings.briefing;
+  const section = page.locator('[data-settings-section-id="briefing"]');
+  const times = section.locator('[data-slot="time-picker"]');
+  const add = section.getByRole("button", { name: labels.addTime, exact: true });
+  const remove = section.getByRole("button", { name: labels.removeTime, exact: true });
+  const toggle = section.getByRole("switch", { name: labels.enabled, exact: true });
+  const place = section.locator('[data-setting-id="briefing-place"] [data-test-class="settings-searchable-select-trigger"]');
+  const saved = async (action: () => Promise<void>) => {
+    const response = page.waitForResponse(r => r.url().endsWith("/settings") && r.request().method() === "PATCH");
+    await action();
+    assert.equal((await response).status(), 200);
+    return host.api<SettingsView>("/settings");
+  };
+  assert.equal(await remove.count(), 0);
+  assert.deepEqual((await saved(() => add.click())).briefing_times, ["08:00", "11:00"]);
+  const minute = times.nth(1).locator('[data-segment="minute"]');
+  await minute.press("ArrowUp");
+  assert.deepEqual((await host.api<SettingsView>("/settings")).briefing_times, ["08:00", "11:00"]);
+  assert.deepEqual((await saved(() => add.focus())).briefing_times, ["08:00", "11:01"]);
+  const hour = times.nth(1).locator('[data-segment="hour"]');
+  await hour.press("ArrowDown");
+  await hour.press("ArrowDown");
+  await hour.press("ArrowDown");
+  await times.nth(1).locator('[data-segment="minute"]').press("ArrowDown");
+  await add.focus();
+  await page.getByText(labels.duplicateTime, { exact: true }).waitFor();
+  assert.deepEqual((await host.api<SettingsView>("/settings")).briefing_times, ["08:00", "11:01"]);
+  assert.equal(await times.nth(1).locator('[data-segment="hour"]').getAttribute("aria-valuenow"), "11");
+  assert.deepEqual((await saved(() => remove.last().click())).briefing_times, ["08:00"]);
+  for (let count = 2; count <= 10; count++) assert.equal((await saved(() => add.click())).briefing_times.length, count);
+  assert.equal(await add.isDisabled(), true);
+  await add.hover();
+  await page.getByRole("tooltip", { name: labels.timeLimit }).waitFor();
+  await place.click();
+  await page.getByLabel(labels.searchPlaces, { exact: true }).fill("서울");
+  const city = page.getByText("서울, 대한민국", { exact: true });
+  assert.equal((await saved(() => city.click())).briefing_place?.name, "서울");
+  const before = await host.api<SettingsView>("/settings");
+  const off = await saved(() => toggle.click());
+  assert.equal(off.briefing_enabled, false);
+  await page.waitForFunction(() => document.querySelectorAll('[data-setting-id="briefing-times"] [data-slot="time-picker"][data-disabled]').length === 10);
+  assert.equal(await add.isDisabled(), true);
+  assert.equal(await place.isDisabled(), true);
+  assert.deepEqual(off.briefing_times, before.briefing_times);
+  assert.deepEqual(off.briefing_place, before.briefing_place);
 }
 
 async function checkUnmute(page: Page, host: NativeAppServerHandle) {

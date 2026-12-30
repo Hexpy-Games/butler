@@ -2,6 +2,7 @@ use super::router::Handler;
 
 pub(super) const ROUTES: &[(&str, Handler)] = &[
     ("/pending-asks", Handler::PendingAsks),
+    ("/places", Handler::Places),
     ("/sessions/{id}/pending-asks", Handler::PendingAsks),
     (
         "/sessions/{id}/pending-asks/{ask_id}/dismiss",

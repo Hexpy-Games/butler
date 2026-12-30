@@ -5,8 +5,6 @@ import { useConversation } from "@/conversation/live";
 import { ListGroup, Button, IconButton, icons, ListRow, Sheet, showToast } from "@/ds";
 import { useAppLocale, useMobileCopy } from "@/i18n";
 import { LoadState } from "../layout";
-import { SelectRow, SwitchRow, TimeRow } from "../rows";
-import { useSettings } from "../useSettings";
 import { uuid } from "../format";
 import type { Instruction, NoticedPattern } from "../types";
 import type { useMemoryData } from "./useMemoryData";
@@ -45,7 +43,7 @@ export function InstructionsGroup({ data, locked }: { data: Data; locked: boolea
 
 export function PatternsGroup({ data }: { data: Data }) {
   const app = getAppCopy(useAppLocale()), S = app.settings, M = useMobileCopy();
-  const { client } = useConversation(), { settings, update } = useSettings();
+  const { client } = useConversation();
   const [selected, select] = useState<NoticedPattern>();
   const [deleting, setDeleting] = useState<string>();
   const remove = async () => {
@@ -70,19 +68,6 @@ export function PatternsGroup({ data }: { data: Data }) {
         action={<Button variant="destructive" label={app.common.delete} loading={Boolean(deleting)} onPress={() => void remove()} />}>
         {selected ? <ListRow title={selected.title} /> : null}
       </Sheet>
-    </ListGroup>
-    <ListGroup>
-      <SelectRow title={S.memory.proactiveLevel} value={settings?.proactive_level ?? "sometimes"}
-        options={[{ value: "off", label: S.memory.proactiveOff }, { value: "sometimes", label: S.memory.proactiveSometimes }, { value: "often", label: S.memory.proactiveOften }]}
-        onSelect={proactive_level => void update({ proactive_level })} />
-      <SwitchRow title={S.memory.researchAhead} value={settings?.proactive_research_enabled ?? true} disabled={settings?.proactive_level === "off"}
-        onChange={proactive_research_enabled => void update({ proactive_research_enabled })} />
-      <SwitchRow title={S.memory.researchBrowser} value={settings?.proactive_research_browser ?? true}
-        disabled={settings?.proactive_level === "off" || settings?.proactive_research_enabled === false}
-        onChange={proactive_research_browser => void update({ proactive_research_browser })} />
-      <TimeRow title={S.memory.quietHoursStart} value={settings?.quiet_hours_start ?? "22:00"}
-        onChange={quiet_hours_start => void update({ quiet_hours_start })} />
-      <TimeRow title={S.memory.quietHoursEnd} value={settings?.quiet_hours_end ?? "07:00"} onChange={quiet_hours_end => void update({ quiet_hours_end })} />
     </ListGroup>
   </>;
 }

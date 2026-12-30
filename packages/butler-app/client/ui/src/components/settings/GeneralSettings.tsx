@@ -11,6 +11,7 @@ import { useSettingsUIStore } from "@/stores/settingsUIStore.ts";
 import type { SettingsView as SettingsData } from "@/app/types.ts";
 import { SettingsPage, SettingsSection, SettingsSwitch } from "./SettingsFormComponents";
 import { languageRegionSection, notificationSections } from "./generalPreferenceSections";
+import { briefingSections } from "./BriefingSections";
 import { RepairConversationsField } from "./RepairConversationsField";
 import { RerunSetupField } from "./RerunSetupField";
 import { FullResetSection } from "./FullResetSection";
@@ -64,6 +65,7 @@ export const GeneralSettings = memo(function GeneralSettings() {
       <SettingsSection id="default-permission" kind="form" title={sections.defaultPermission}>
         <DefaultPermissionFields />
       </SettingsSection>
+      {briefingSections()}
       {notificationSections(draft.desktop_notifications, updateNotifications)}
       <SettingsSection id="app-behavior" kind="form" title={sections.appBehavior}>
         <SettingsSwitch

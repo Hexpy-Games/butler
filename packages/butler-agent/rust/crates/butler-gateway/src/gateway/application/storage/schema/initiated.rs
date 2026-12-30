@@ -15,6 +15,23 @@ pub(super) fn create(db: &Connection) -> Result<(), AppStorageError> {
          bypass_quiet_hours INTEGER NOT NULL DEFAULT 0,
          state TEXT NOT NULL, message_id TEXT, quiet INTEGER NOT NULL DEFAULT 0,
          created_at TEXT NOT NULL, posted_at TEXT);
+         CREATE TABLE IF NOT EXISTS app_briefings(
+         due_at TEXT PRIMARY KEY, state TEXT NOT NULL, covered_until TEXT, sent_day TEXT,
+         attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at TEXT, today_json TEXT);
+         CREATE TABLE IF NOT EXISTS app_briefing_install(
+         id INTEGER PRIMARY KEY CHECK(id=1), lead_minutes INTEGER NOT NULL, place_asked_at TEXT);
+         CREATE TRIGGER IF NOT EXISTS briefing_release_place_ask
+         AFTER DELETE ON app_initiated_messages
+         WHEN OLD.kind='briefing' AND OLD.state='held' AND EXISTS(
+           SELECT 1 FROM json_each(OLD.payload_json,'$.report.groups') AS g,
+                         json_each(g.value,'$.items') AS i
+           WHERE json_extract(i.value,'$.kind')='place'
+         )
+         BEGIN
+           UPDATE app_briefing_install SET place_asked_at=NULL WHERE id=1;
+         END;
+         CREATE INDEX IF NOT EXISTS initiated_briefings_chat ON app_initiated_messages(chat_id,posted_at)
+         WHERE kind='briefing' AND state='posted';
          CREATE INDEX IF NOT EXISTS initiated_state_created_idx
          ON app_initiated_messages(state,created_at);
          CREATE UNIQUE INDEX IF NOT EXISTS initiated_message_idx

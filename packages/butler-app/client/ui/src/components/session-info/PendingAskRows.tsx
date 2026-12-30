@@ -2,8 +2,7 @@ import type { PendingAsk } from "@/app/pendingAsks.ts";
 import { appCopy } from "@/app/copy.ts";
 import { relativeAge } from "@/app/utils.ts";
 import { useMinuteClock } from "@/app/space/minute-clock.ts";
-import { useButlerStore } from "@/app/store.ts";
-import { useMessageNavigation } from "@/app/messageNavigation.ts";
+import { openMessageSource } from "@/app/openMessageSource";
 import { Clickable, IconSlot, MessageSquare, Notebook, ShieldQuestion, Stack, Typo } from "@/butler-ds";
 
 export function PendingAskRows({ asks }: { asks: PendingAsk[] }) {
@@ -19,7 +18,9 @@ export function PendingAskRows({ asks }: { asks: PendingAsk[] }) {
         <Typo.Caption tone="secondary">{askMeta(ask)}</Typo.Caption>
       </Stack>
     </Stack>;
-    return ask.source_message_id ? <Clickable variant="text" key={ask.ask_id} stretch onClick={() => void openAskSource(ask)}>{row}</Clickable>
+    const messageId = ask.source_message_id;
+    return messageId ? <Clickable variant="text" key={ask.ask_id} stretch
+      onClick={() => void openMessageSource({ sessionId: ask.source_session_id, messageId })}>{row}</Clickable>
       : <div key={ask.ask_id}>{row}</div>;
   });
 }
@@ -28,11 +29,4 @@ function askMeta(ask: PendingAsk): string {
   const c = appCopy.sessionInfo;
   const time = relativeAge(ask.waiting_since);
   return [ask.kind === "approval" ? c.approval : ask.kind === "canon_proposal" ? appCopy.canon.epic : c.question, time, ask.deferred ? c.deferred : null].filter(Boolean).join(" · ");
-}
-
-async function openAskSource(ask: PendingAsk) {
-  if (!ask.source_message_id) return;
-  const store = useButlerStore.getState();
-  if (store.activeChatId !== ask.source_session_id) await store.openSession(ask.source_session_id);
-  useMessageNavigation.setState({ target: { sessionId: ask.source_session_id, messageId: ask.source_message_id } });
 }

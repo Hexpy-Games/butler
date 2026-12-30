@@ -44,7 +44,7 @@ pub(super) fn dependencies(domain: &str) -> Option<&'static [&'static str]> {
         // butler-runtime: capability adapters consume the skills facade; catalog
         // internals remain private. Operations and web access build on Context.
         "capabilities" => &["skills"],
-        "context" | "skills" | "outputs" | "browser" | "background_commands" => &[],
+        "almanac" | "context" | "skills" | "outputs" | "browser" | "background_commands" => &[],
         // Markdown documents are pure codecs; storage and turn evidence stay in adapters.
         "documents" => &[],
         // Imported sign-ins key on the browser policy's registrable site.

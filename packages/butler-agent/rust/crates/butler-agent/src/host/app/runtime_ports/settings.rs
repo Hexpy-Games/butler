@@ -146,6 +146,7 @@ async fn load(
         },
         "web_search_credentials": web_search_credentials(&private_environment),
         "proactive_settings": proactive_settings(&read.config),
+        "briefing": read.config.get("briefing"),
         "consolidation": {
             "time_of_day": read.config.pointer("/cognition/consolidationCycle/timeOfDay").and_then(Value::as_str).unwrap_or("04:00"),
             "model": extractor.configured_model,
