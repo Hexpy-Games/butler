@@ -5,7 +5,7 @@
 use butler_core::json::JsonDocument;
 use butler_turn::btcc::{
     AccessDecision, AccessMode, AuthorityLoopContinuation, BtccError, CapabilityKind, GrantUse,
-    ToolExecutionError, TurnTaint,
+    PolicyRole, ScheduleRunContext, ToolExecutionError, TurnTaint,
 };
 use parking_lot::Mutex;
 use serde_json::{Map, Value, json};
@@ -27,6 +27,8 @@ pub(crate) struct TurnGuard {
     /// The user wrote this turn's message: the App did not compose it (no
     /// `appPosted`, no `messageOrigin`) and no schedule posted it.
     pub(super) user_started: bool,
+    /// The user asked for this turn: typed it in Butler's own chat, or made the schedule it runs.
+    requested: bool,
     pub(super) owning_schedule: Option<OwningSchedule>,
 }
 
@@ -48,6 +50,7 @@ impl TurnGuard {
         context: &Value,
         restored: Option<&AuthorityLoopContinuation>,
         lineage_schedule: Option<String>,
+        role: &PolicyRole,
     ) -> Self {
         let owning_schedule = lineage_schedule
             .or_else(|| {
@@ -60,6 +63,14 @@ impl TurnGuard {
                 automation_id,
                 last_read: Arc::default(),
             });
+        let user_started = context["appPosted"] != true
+            && context.get("messageOrigin").is_none()
+            && !context["scheduleRun"].is_object();
+        let requested = (user_started && *role == PolicyRole::Butler)
+            || (context["scheduleRun"]["automation_id"]
+                .as_str()
+                .is_some_and(|id| !id.is_empty())
+                && context["scheduleRun"]["connector_event"] != true);
         Self {
             owning_schedule,
             schedule_run: context
@@ -67,9 +78,8 @@ impl TurnGuard {
                 .cloned()
                 .and_then(|run| serde_json::from_value(run).ok()),
             initial_taint: initial_taint(context, restored),
-            user_started: context["appPosted"] != true
-                && context.get("messageOrigin").is_none()
-                && !context["scheduleRun"].is_object(),
+            user_started,
+            requested,
         }
     }
 }
@@ -161,6 +171,11 @@ pub(super) fn reads_external(name: &str, args: &Value) -> bool {
         )
 }
 
+/// Butler's own store says the result holds text from a turn that began outside.
+pub(super) fn holds_outside(result: &JsonDocument) -> bool {
+    result.field("outside_content").ok().flatten() == Some("true")
+}
+
 impl GuidedTools {
     pub(super) fn taint(&self) -> TurnTaint {
         *self.turn_taint.lock()
@@ -171,6 +186,16 @@ impl GuidedTools {
         let mut taint = self.turn_taint.lock();
         if *taint == TurnTaint::Clean {
             *taint = TurnTaint::External;
+        }
+    }
+
+    /// The turn opened text an outside turn left. Only a turn the user
+    /// asked for keeps its permission; any other counts as begun outside.
+    pub(super) fn mark_opened(&self) {
+        if self.binding.turn_guard.requested {
+            self.mark_external();
+        } else {
+            *self.turn_taint.lock() = TurnTaint::ConnectorEvent;
         }
     }
 
@@ -200,11 +225,13 @@ impl GuidedTools {
             .completed_marks(self.binding.turn_id.clone())
             .await
             .map_err(BtccError::from)?;
-        for (name, external) in calls {
+        for (name, external, opened) in calls {
             if super::resume::reads_tool_output(&name) {
                 self.state.lock().has_other_tool_result = true;
             }
-            if external {
+            if opened {
+                self.mark_opened();
+            } else if external {
                 self.mark_external();
             }
         }
@@ -272,16 +299,9 @@ impl GuidedTools {
     /// The run's attendance, browser options and connector provenance pass to the turns it causes. Its due time does not: only the turn the scheduler started can be late.
     pub(super) fn inherited_run(&self) -> Option<butler_turn::btcc::ScheduleRunContext> {
         let connector_event = self.taint() == TurnTaint::ConnectorEvent;
-        let mut result = self.current_run().or_else(|| {
-            connector_event.then(|| butler_turn::btcc::ScheduleRunContext {
-                automation_id: String::new(),
-                run_id: String::new(),
-                unattended: false,
-                connector_event,
-                scheduled_at: None,
-                browser: None,
-            })
-        })?;
+        let mut result = self
+            .current_run()
+            .or_else(|| connector_event.then(ScheduleRunContext::attended))?;
         result.connector_event |= connector_event;
         result.scheduled_at = None;
         Some(result)

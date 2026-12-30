@@ -30,11 +30,33 @@ fn optional_text(path: &Path) -> CognitionResult<Option<String>> {
     Ok((!text.is_empty()).then(|| text.to_owned()))
 }
 
-pub(super) fn continuity(memory_root: &Path, session: &str) -> CognitionResult<Option<String>> {
+pub(super) fn continuity(
+    data_root: &Path,
+    memory_root: &Path,
+    session: &str,
+) -> CognitionResult<Option<String>> {
     let summary =
         crate::cognition::continuity::read(memory_root, session).map_err(|e| failure(&e))?;
     let text = summary.text.trim();
-    Ok((!text.is_empty()).then(|| format!("{}\n\n{text}", crate::cognition::continuity::HEADER)))
+    if text.is_empty() {
+        return Ok(None);
+    }
+    // An older summary may hold text from outside; it stays hidden until it is folded again.
+    if !summary.outside_excluded && holds_outside_turn(data_root, session).unwrap_or(true) {
+        return Ok(None);
+    }
+    Ok(Some(format!(
+        "{}\n\n{text}",
+        crate::cognition::continuity::HEADER
+    )))
+}
+
+fn holds_outside_turn(data_root: &Path, session: &str) -> CognitionResult<bool> {
+    let reader = ConversationSourceReader::open(&conversation_store_path(data_root))
+        .map_err(CognitionError::from)?;
+    let outside = reader.has_outside_turn(session);
+    reader.close().map_err(CognitionError::from)?;
+    outside.map_err(CognitionError::from)
 }
 
 /// The project's page in the active generation; absent when there is no

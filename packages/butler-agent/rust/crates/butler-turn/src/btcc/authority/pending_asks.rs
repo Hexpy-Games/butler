@@ -142,7 +142,7 @@ impl PrincipalAuthority {
             .map_err(|e| AuthorityError::storage(e.code(), e.message()))??;
         records
             .into_iter()
-            .map(|r| {
+            .map(|(r, outside)| {
                 let receipt = r
                     .outcome_receipt_json
                     .as_deref()
@@ -152,9 +152,15 @@ impl PrincipalAuthority {
                 let resolved_at = r.updated_at.clone();
                 let ask = project(r)?;
                 Ok(serde_json::json!({"ask_id":ask.ask_id,"kind":ask.kind,
-                "title":ask.title.chars().take(160).collect::<String>(),
+                "title":(!outside).then(|| ask.title.chars().take(160).collect::<String>()),
                 "created_at":ask.created_at,"resolved_at":receipt.as_ref().map(|_|resolved_at),
-                "response":receipt.as_ref().map(reminder_response)}))
+                "response":receipt.as_ref().map(|receipt| {
+                    if outside {
+                        serde_json::json!({"status":receipt.get("status")})
+                    } else {
+                        reminder_response(receipt)
+                    }
+                })}))
             })
             .collect()
     }

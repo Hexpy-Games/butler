@@ -3,8 +3,8 @@ use std::sync::Arc;
 use super::GuidedTurnFactoryAdapter;
 use crate::host::{GuidedActivity, TurnGuard};
 use butler_turn::btcc::{
-    AuthorityLoopContinuation, AuthorityPort, BtccError, GuidedInvocation, GuidedPresentation,
-    PortFuture, TurnRecord,
+    AuthorityPort, BtccError, GuidedInvocation, GuidedPresentation, PolicyRole, PortFuture,
+    SemanticTurn, TurnRecord,
 };
 
 impl GuidedTurnFactoryAdapter {
@@ -12,10 +12,16 @@ impl GuidedTurnFactoryAdapter {
     pub(super) async fn guard(
         &self,
         turn: &TurnRecord,
-        restored: Option<&AuthorityLoopContinuation>,
+        semantic: &SemanticTurn,
+        role: &PolicyRole,
     ) -> Result<TurnGuard, BtccError> {
         let schedule = self.subsessions.owning_schedule(&turn.session_id).await?;
-        Ok(TurnGuard::new(&turn.context, restored, schedule))
+        Ok(TurnGuard::new(
+            &turn.context,
+            semantic.authority.as_ref(),
+            schedule,
+            role,
+        ))
     }
 }
 

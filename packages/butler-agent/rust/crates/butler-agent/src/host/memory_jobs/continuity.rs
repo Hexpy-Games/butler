@@ -149,13 +149,17 @@ impl Continuity {
         visible: Option<&VisibleHistory>,
         stop: &CancellationToken,
     ) -> Result<(), HostError> {
-        let root = self.memory_root.clone();
-        let id = notice.conversation_session_id.clone();
-        let mut summary =
-            tokio::task::spawn_blocking(move || cognition::read_continuity(&root, &id))
+        let mut summary = self.read_summary(&notice.conversation_session_id).await?;
+        // Folded before outside turns were left out: start again from the first turn.
+        if !summary.outside_excluded
+            && self
+                .conversations
+                .has_outside_turn(&notice.conversation_session_id)
                 .await
                 .map_err(failure)?
-                .map_err(failure)?;
+        {
+            summary = cognition::ContinuitySummary::default();
+        }
         loop {
             let Some(binding) = self
                 .bindings
@@ -199,6 +203,7 @@ impl Continuity {
                 .await?;
             summary = cognition::ContinuitySummary {
                 through_seq: batch.through_seq,
+                outside_excluded: true,
                 text,
             };
             if !self
@@ -212,6 +217,15 @@ impl Continuity {
                 return Ok(());
             }
         }
+    }
+
+    async fn read_summary(&self, session: &str) -> Result<cognition::ContinuitySummary, HostError> {
+        let root = self.memory_root.clone();
+        let id = session.to_owned();
+        tokio::task::spawn_blocking(move || cognition::read_continuity(&root, &id))
+            .await
+            .map_err(failure)?
+            .map_err(failure)
     }
 
     async fn summarize(
@@ -274,6 +288,7 @@ impl Continuity {
         let summary = cognition::ContinuitySummary {
             through_seq: summary.through_seq,
             text: summary.text.clone(),
+            outside_excluded: summary.outside_excluded,
         };
         let model = model.to_owned();
         tokio::task::spawn_blocking(move || {

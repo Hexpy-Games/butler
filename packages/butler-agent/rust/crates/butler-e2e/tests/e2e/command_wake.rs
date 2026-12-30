@@ -6,6 +6,7 @@
     clippy::panic,
     reason = "test assertions"
 )]
+mod delegated;
 mod replies;
 
 use crate::access_tiers::stub::{Script, call};
@@ -21,7 +22,7 @@ use butler_e2e::e2e::{
 };
 use replies::{
     GATE, assert_names, before_now, command_counts, drop_held_titles, release, seed_posted,
-    untitled,
+    untitled, wait_count,
 };
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
@@ -113,15 +114,6 @@ fn read_only(path: PathBuf) -> Result<Connection, HarnessError> {
 
 fn count(s: &Scenario, sql: &str) -> Result<i64, HarnessError> {
     Ok(read_only(app_database(s))?.query_row(sql, [], |row| row.get(0))?)
-}
-
-async fn wait_count(s: &Scenario, sql: &str) -> Result<(), HarnessError> {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while count(s, sql)? == 0 {
-        assert!(Instant::now() < deadline, "no row: {sql}");
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    Ok(())
 }
 
 /// Waiting and held command event rows.

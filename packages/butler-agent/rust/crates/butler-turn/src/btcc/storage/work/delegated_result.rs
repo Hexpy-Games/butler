@@ -42,6 +42,7 @@ pub(in crate::btcc::storage) fn settle(
         "blocked" => "blocked",
         _ => "abandoned",
     };
+    let (summary, condition) = result_text(db, relation, disposition, summary)?;
     let mut actions = work.action_progress.clone();
     for action in &mut actions {
         action.status = match disposition {
@@ -51,17 +52,6 @@ pub(in crate::btcc::storage) fn settle(
         };
         action.note = Some(summary.into());
     }
-    let condition = if disposition == "blocked" {
-        let child = common::work(db, &relation.root_work_id)?
-            .map(|_| read::view(db, &relation.root_work_id))
-            .transpose()?;
-        child
-            .and_then(|work| work.latest_disposition)
-            .and_then(|d| d.next_condition)
-            .or_else(|| Some(summary.into()))
-    } else {
-        None
-    };
     let material = Settlement {
         disposition,
         summary,
@@ -82,6 +72,43 @@ pub(in crate::btcc::storage) fn settle(
         record_disposition(db, &parent.work_id, result_turn, result_id, material)?;
     }
     Ok(())
+}
+
+fn result_text<'a>(
+    db: &Connection,
+    relation: &StoredSubsessionDelegation,
+    disposition: &str,
+    summary: &'a str,
+) -> StorageResult<(&'a str, Option<String>)> {
+    let outside = relation
+        .packet
+        .schedule_run
+        .as_ref()
+        .is_some_and(|run| run.connector_event)
+        || db.query_row(
+            "SELECT COALESCE(json_extract(instruction_run_context_json, '$.connector_event') = 1, 0)
+             FROM btcc_subsession_delegations WHERE relation_id=?1",
+            [&relation.relation_id],
+            |row| row.get(0),
+        )
+        .map_err(StorageError::sqlite)?;
+    if outside {
+        let summary =
+            "The steward's result came from content outside Butler, so it is not copied here.";
+        return Ok((summary, (disposition == "blocked").then(|| summary.into())));
+    }
+    let condition = if disposition == "blocked" {
+        let child = common::work(db, &relation.root_work_id)?
+            .map(|_| read::view(db, &relation.root_work_id))
+            .transpose()?;
+        child
+            .and_then(|work| work.latest_disposition)
+            .and_then(|d| d.next_condition)
+            .or_else(|| Some(summary.into()))
+    } else {
+        None
+    };
+    Ok((summary, condition))
 }
 
 #[derive(Clone, Copy)]

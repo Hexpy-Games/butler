@@ -14,6 +14,8 @@ pub struct ContinuityTurn {
     pub hook_context: String,
     pub answer: String,
     pub tools: Vec<String>,
+    /// The turn began with content from outside Butler, so its text is left out.
+    pub outside: bool,
 }
 
 impl AgentConversationStore {
@@ -181,5 +183,6 @@ fn project(turn: &ConversationTurn, material: &PromptMaterial) -> ContinuityTurn
         hook_context,
         answer,
         tools: tools.into_iter().collect(),
+        outside: messages.iter().any(|m| m.message.from_outside()),
     }
 }

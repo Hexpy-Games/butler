@@ -38,12 +38,12 @@ pub(super) async fn read(
     let prior_tools = super::prior_tool::render(prior)?;
     let earlier_steps = earlier_steps::read(state, turn).await?;
     let effects = match state.work.context.as_ref() {
-        Some(work) => state
+        Some(work) if !work.withheld => state
             .effects
             .list_for_work(work.work.work_id.clone(), None)
             .await
             .map_err(butler_turn::btcc::BtccError::from)?,
-        None => Vec::new(),
+        _ => Vec::new(),
     };
     let effects = super::effect_context(&effects);
     let attachment_refs = super::attachments::source_refs(turn)?;
@@ -54,7 +54,7 @@ pub(super) async fn read(
         .map_err(|error| BtccError::relayed(error.code(), error.message()))?;
     let images = super::attachments::provider_images(turn);
     let canon = super::canon::section(state, turn).await?;
-    let work_stream = super::work_stream_context(state, &turn.session_id).await?;
+    let work_stream = work_stream_context(state, &turn.session_id, &turn.turn_id).await?;
     Ok(Material {
         documents,
         effects,
@@ -65,6 +65,43 @@ pub(super) async fn read(
         work_stream,
         images,
     })
+}
+
+async fn work_stream_context(
+    state: &GuidedTextState,
+    session_id: &str,
+    turn_id: &str,
+) -> Result<String, BtccError> {
+    let mut work_stream = if state.phase.execution_policy.tracking_mode == "none" {
+        String::new()
+    } else {
+        let mut projection = state
+            .work_streams
+            .prompt_context(
+                session_id.to_owned(),
+                state.phase.execution_policy.project_id.clone(),
+                turn_id.to_owned(),
+            )
+            .await?;
+        let workers = state
+            .subsessions
+            .worker_prompt_lines(session_id.to_owned(), projection.worker_task_ids)
+            .await?;
+        if !workers.is_empty() {
+            projection.text.push_str("\nLinked Workers:\n");
+            projection.text.push_str(&workers.join("\n"));
+        }
+        projection.text
+    };
+    let delegation = state
+        .subsessions
+        .latest_steward_prompt(session_id.to_owned())
+        .await?;
+    if !delegation.is_empty() {
+        work_stream.push('\n');
+        work_stream.push_str(&delegation);
+    }
+    Ok(work_stream)
 }
 
 impl Material {

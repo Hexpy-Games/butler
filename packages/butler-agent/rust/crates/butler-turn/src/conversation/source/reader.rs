@@ -17,6 +17,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension};
 
 use super::super::codec::read_message;
 use super::super::messages::{cognition, projection};
+use super::super::outside::in_session;
 use super::super::sessions::session_row;
 use super::super::turn_outcome::read_outcome;
 use super::super::turns::get_turn;
@@ -300,6 +301,11 @@ impl ConversationSourceReader {
             )
             .optional()
             .map_err(ConversationError::sqlite)
+    }
+
+    /// Whether a turn of the session began with content from outside Butler.
+    pub fn has_outside_turn(&self, id: &str) -> ConversationResult<bool> {
+        in_session(self.connection()?, id)
     }
 
     /// The sessions marked deleted.

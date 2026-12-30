@@ -2,6 +2,8 @@
 use crate::btcc::authority::contracts::{AuthorityRecord, AuthorityResult};
 use rusqlite::Connection;
 
+use super::{StorageError, operation_results::steps::outside_turn_sql};
+
 pub(in crate::btcc) mod access_revision;
 mod close;
 pub(crate) mod pending_asks;
@@ -20,13 +22,28 @@ impl super::BtccStorage {
         &self,
         owner: String,
         turn: String,
-    ) -> super::StorageResult<AuthorityResult<Vec<AuthorityRecord>>> {
+    ) -> super::StorageResult<AuthorityResult<Vec<(AuthorityRecord, bool)>>> {
         self.read(move |db| {
-            Ok(query::many(
-                db,
-                &pending_asks::reminder_sql(),
-                &[&owner, &turn],
-            ))
+            let records = match query::many(db, &pending_asks::reminder_sql(), &[&owner, &turn]) {
+                Ok(records) => records,
+                Err(error) => return Ok(Err(error)),
+            };
+            let outside = outside_turn_sql("t");
+            let mut statement = db
+                .prepare_cached(&format!(
+                    "SELECT EXISTS(SELECT 1 FROM btcc_turns t WHERE t.turn_id=?1 AND {outside})"
+                ))
+                .map_err(StorageError::sqlite)?;
+            let records = records
+                .into_iter()
+                .map(|record| {
+                    let outside = statement
+                        .query_row([&record.source_turn_id], |row| row.get(0))
+                        .map_err(StorageError::sqlite)?;
+                    Ok((record, outside))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(Ok(records))
         })
         .await
     }

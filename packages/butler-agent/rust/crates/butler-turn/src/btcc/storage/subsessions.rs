@@ -163,6 +163,9 @@ pub(crate) struct ChildCompletion {
     pub failure_code: Option<String>,
     pub evidence_refs: Vec<String>,
     pub handoff: Option<crate::btcc::CapabilityHandoff>,
+    /// A wake handoff an earlier result of this child already carried.
+    #[serde(default)]
+    pub returned_handoff: Option<crate::btcc::CapabilityHandoff>,
     /// Closes without delivering: the result is recorded and starts nothing.
     #[serde(default)]
     pub record_only: bool,

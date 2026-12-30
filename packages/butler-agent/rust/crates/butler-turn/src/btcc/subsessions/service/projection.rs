@@ -141,6 +141,10 @@ impl SubsessionService {
                 .and_then(Value::as_str)
                 .unwrap_or("waiting");
             let phase = relation.packet.execution_mode.as_str();
+            if self.began_outside(&relation.child_session_id).await? {
+                lines.push(format!("- {}: {status}; {phase}", relation.task_id));
+                continue;
+            }
             let summary = projected
                 .pointer("/result/summary")
                 .and_then(Value::as_str)
