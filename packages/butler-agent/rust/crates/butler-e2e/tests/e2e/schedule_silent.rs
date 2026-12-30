@@ -127,6 +127,13 @@ fn respond(body: &Value) -> Option<ResponseRecord> {
         "No quiet call." => VISIBLE_REPLY,
         _ if !quiet_done => return Some(quiet()),
         PROMPT | "Complete Work." => QUIET_REPLY,
+        "Blank final."
+            if body
+                .to_string()
+                .contains("Your previous response was empty.") =>
+        {
+            QUIET_REPLY
+        }
         "Blank final." => "",
         _ => VISIBLE_REPLY,
     };
@@ -282,52 +289,33 @@ async fn a_run_with_something_to_show_keeps_its_reply() -> Result<(), HarnessErr
     s.provider()?.set_chat_responder(respond);
     let chat = "general";
     std::fs::write(s.sandbox.chat_folder(chat)?.join("present.txt"), "Present")?;
-    for (index, (prompt, state, quiet, code)) in [
+    for (index, (prompt, quiet, code)) in [
         (
             "Fail before quiet.",
-            "delivered",
             false,
             Some("run_has_something_to_show"),
         ),
-        ("Fail after quiet.", "delivered", false, None),
-        (
-            "Run a mutation.",
-            "delivered",
-            false,
-            Some("run_has_something_to_show"),
-        ),
+        ("Fail after quiet.", false, None),
+        ("Run a mutation.", false, Some("run_has_something_to_show")),
         (
             "Run without an effect.",
-            "delivered",
             false,
             Some("run_has_something_to_show"),
         ),
-        (
-            "Read two files.",
-            "delivered",
-            false,
-            Some("run_has_something_to_show"),
-        ),
+        ("Read two files.", false, Some("run_has_something_to_show")),
         (
             "Reject invalid arguments.",
-            "delivered",
             false,
             Some("run_has_something_to_show"),
         ),
-        ("Leave Work blocked.", "delivered", false, None),
-        ("No quiet call.", "delivered", false, None),
-        ("Blank final.", "failed", false, Some("no_visible_result")),
-        ("Run now.", "delivered", false, Some("not_a_scheduled_run")),
-        (
-            "Ordinary turn.",
-            "delivered",
-            false,
-            Some("not_a_scheduled_run"),
-        ),
-        ("Complete Work.", "delivered", true, None),
+        ("Leave Work blocked.", false, None),
+        ("No quiet call.", false, None),
+        ("Blank final.", true, Some("previous response was empty")),
+        ("Run now.", false, Some("not_a_scheduled_run")),
+        ("Ordinary turn.", false, Some("not_a_scheduled_run")),
+        ("Complete Work.", true, None),
         (
             "Call an unknown tool.",
-            "delivered",
             false,
             Some("run_has_something_to_show"),
         ),
@@ -375,7 +363,7 @@ async fn a_run_with_something_to_show_keeps_its_reply() -> Result<(), HarnessErr
                 scheduled_turn(&s, chat, &schedule).await?
             }
         };
-        assert_eq!(turn["state"], state, "{prompt}");
+        assert_eq!(turn["state"], "delivered", "{prompt}");
         let messages = s.gw.messages(chat).await?;
         let assistant: Vec<_> = messages
             .iter()
@@ -389,9 +377,7 @@ async fn a_run_with_something_to_show_keeps_its_reply() -> Result<(), HarnessErr
         if quiet {
             assert_eq!(turn["quiet"], true, "{prompt}");
         }
-        if state == "failed" {
-            assert_eq!(turn["safe_error_code"], code.unwrap(), "{prompt}");
-        } else if let Some(code) = code {
+        if let Some(code) = code {
             assert!(
                 s.provider()?
                     .requests_since(before)
