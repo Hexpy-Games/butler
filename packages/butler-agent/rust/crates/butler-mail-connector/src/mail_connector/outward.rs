@@ -1,5 +1,14 @@
 use super::{Mail, Result, Value, imap, json, message, text};
-use mail_send::{SmtpClientBuilder, mail_builder::MessageBuilder, smtp::message::Message};
+use mail_send::{
+    SmtpClientBuilder, mail_builder::MessageBuilder, mail_builder::mime::make_boundary,
+    smtp::message::Message,
+};
+
+/// The name given to mail servers in EHLO. It replaces the library default,
+/// the computer's host name, which servers may record in the message. Some
+/// servers refuse a loopback literal or a name without an address record.
+const EHLO_NAME: &str = "butler-agent.com";
+
 impl Mail {
     pub(super) async fn draft(
         &self,
@@ -44,11 +53,17 @@ impl Mail {
         {
             return Err("mail_header_invalid");
         }
+        let (_, domain) = self
+            .config
+            .address
+            .rsplit_once('@')
+            .ok_or("mail_address_invalid")?;
         let recipients = recipients(to)?;
         let mut builder = MessageBuilder::new()
             .from(self.config.address.as_str())
             .to(recipients)
             .subject(subject)
+            .message_id(format!("{}@{domain}", make_boundary(".")))
             .text_body(body);
         if !cc.is_empty() {
             builder = builder.cc(recipients_list(cc)?);
@@ -93,6 +108,7 @@ impl Mail {
             .await
             .map_err(|_| "mail_smtp_failed")?
             .map_err(|_| "mail_smtp_failed")?
+            .helo_host(EHLO_NAME)
             .credentials((
                 self.config.username.clone(),
                 self.config.smtp_password.clone(),

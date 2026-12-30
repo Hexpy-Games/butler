@@ -132,6 +132,14 @@ fn rfc822(id: &str, subject: &str, to: &str, body: &str, headers: &str) -> Strin
         "From: Sender <sender@example.test>\r\nTo: {to}\r\nSubject: {subject}\r\nMessage-ID: <{id}>\r\n{headers}MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{body}\r\n"
     )
 }
+fn message_id_domain(raw: &str) -> &str {
+    raw.lines()
+        .find_map(|line| line.strip_prefix("Message-ID: <"))
+        .and_then(|id| id.strip_suffix('>'))
+        .and_then(|id| id.rsplit_once('@'))
+        .map(|(_, domain)| domain)
+        .expect("Message-ID")
+}
 fn event(s: &Scenario, key: &str) -> Value {
     let raw: String = db(s)
         .query_row(
