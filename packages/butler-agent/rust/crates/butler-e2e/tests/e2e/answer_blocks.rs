@@ -14,8 +14,10 @@ const PROMPT: &str = "Show the two methods as structured records.";
 #[tokio::test]
 async fn invalid_blocks_corrected_and_reopened() -> Result<(), HarnessError> {
     butler_e2e::gate!();
+    let report = json!({"v":2,"blocks":[{"type":"report","summary":"A report summary.",
+        "groups":[{"key":"chats","title":"Conversations","items":[{"id":"chat","kind":"session","title":"A conversation"}]}]}]});
     let mut s = Setup::new("ANSWER-BLOCKS-TOOL")?
-        .stub_cassette(cassette()?)
+        .stub_cassette(cassette(Some(report))?)
         .start()
         .await?;
     let live = LiveEvents::subscribe(&s.gw, 0).await?;
@@ -91,7 +93,7 @@ fn assert_feedback(
     let results = query
         .query_map([turn], |row| row.get::<_, String>(0))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    assert_eq!(results.len(), 2);
+    assert_eq!(results.len(), 3);
     let rejected: Value = serde_json::from_str(&results[0])?;
     assert_eq!(rejected["ok"], false);
     assert_eq!(rejected["error"]["code"], "invalid_blocks");
@@ -118,7 +120,10 @@ fn assert_feedback(
             .any(|request| request.to_string().contains("at most 60")),
         "cell correction must reach the model"
     );
-    let accepted: Value = serde_json::from_str(&results[1])?;
+    let report: Value = serde_json::from_str(&results[1])?;
+    assert_eq!(report["ok"], false);
+    assert_eq!(report["error"]["code"], "invalid_blocks");
+    let accepted: Value = serde_json::from_str(&results[2])?;
     assert_eq!(accepted, json!({"ok":true,"shown":{"cards":2}}));
     Ok(())
 }
@@ -128,7 +133,7 @@ fn corrected() -> Value {
         {"title":" Method A ","text":"First method."}, {"title":"Method B","text":"Second method."}]}]})
 }
 
-fn cassette() -> Result<Cassette, HarnessError> {
+fn cassette(report: Option<Value>) -> Result<Cassette, HarnessError> {
     let mut c = Cassette::load("TOOL-01")?;
     let template = c.exchanges[0].clone();
     c.exchanges.clear();
@@ -143,8 +148,10 @@ fn cassette() -> Result<Cassette, HarnessError> {
         .push(json!({"type":"table",
         "columns":["Method","Notes"],"rows":[["x".repeat(61),"Complete input"]]}));
 
-    for (step, spec) in [Some(invalid), Some(corrected()), None]
+    for (step, spec) in [Some(invalid)]
         .into_iter()
+        .chain(report.map(Some))
+        .chain([Some(corrected()), None])
         .enumerate()
     {
         let mut exchange = template.clone();
@@ -202,7 +209,7 @@ fn response(item: &Value) -> ResponseRecord {
 #[tokio::test]
 async fn draft_is_ephemeral_and_reconnects_once() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let mut recording = cassette()?;
+    let mut recording = cassette(None)?;
     // Start with the accepted spec and hold the provider between its closed items.
     recording.exchanges.remove(0);
     recording.exchanges[0].request.key.round.clear();
@@ -356,7 +363,7 @@ mod v2;
 async fn image_geometry_is_projected_from_asset_pixel_ratio() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let mut s = Setup::new("ANSWER-IMAGE-GEOMETRY")?
-        .stub_cassette(cassette()?)
+        .stub_cassette(cassette(None)?)
         .start()
         .await?;
     let (_, turn) = s.turn("general", PROMPT).await?;
