@@ -229,6 +229,63 @@ async fn accepted_research_runs_the_offered_step_as_butler_input() -> Result<(),
     Ok(())
 }
 
+#[tokio::test]
+async fn accepted_research_step_asks_before_creating_a_schedule() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (url, script, server) = stub::start().await?;
+    let mut s = setup("PROPOSAL-RESEARCH-ASKS", &url).await?;
+    s.patch_settings(
+        json!({"proactive_research_browser":false}),
+        "research browser",
+    )
+    .await?;
+    seed(&s, false)?;
+    set_rounds(&script, vec![findings()]);
+    script
+        .wait_for_tools
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    script.rounds.lock().unwrap().insert(
+        NEXT.into(),
+        vec![call(
+            "create-schedule",
+            "create_automation",
+            &json!({"title":"Grant follow-up","prompt":"Check the grant deadline",
+                "schedule_type":"interval","interval_minutes":60}),
+        )],
+    );
+    s.restart().await?;
+    proposal(&s).await?;
+    let accepted =
+        s.gw.post(
+            "/memory/pattern-proposals/bundle-grants",
+            json!({"pattern_id":"research-grants","decision":"accepted","expected_revision":1}),
+        )
+        .await?;
+    assert_eq!(accepted.status, 200, "{}", accepted.text);
+
+    let (cards, schedules) = tokio::time::timeout(Duration::from_secs(90), async {
+        loop {
+            let cards = s.gw.approval_requests("general").await?;
+            let schedules = s.gw.get("/automations").await?.data()["automations"].clone();
+            if !cards.is_empty() || schedules != json!([]) {
+                return Ok::<_, HarnessError>((cards, schedules));
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .expect("the offered step reaches its schedule call")?;
+    assert_eq!(schedules, json!([]), "schedule created without approval");
+    let cards = serde_json::to_string(&cards)?;
+    assert!(
+        cards.contains("create_automation") && cards.contains("Check the grant deadline"),
+        "{cards}"
+    );
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}
+
 async fn setup(id: &str, url: &str) -> Result<Scenario, HarnessError> {
     let s = Setup::new(id)?
         .stub_cassette(Cassette::load("TOOL-01")?)
