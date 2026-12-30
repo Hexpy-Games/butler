@@ -244,7 +244,7 @@ const CHAT_PERIOD_SQL: &str = concat!(
       SELECT *,COUNT(*) OVER() total FROM eligible WHERE chat_id NOT IN(SELECT value FROM json_each(?3))
       ORDER BY at DESC,chat_id LIMIT ?4)
      SELECT i.chat_id,i.title,i.at,p.display_name,s.first_request,s.last_reply,
-      (SELECT t.state FROM turns t WHERE t.chat_id=i.chat_id ORDER BY t.created_at DESC,t.rowid DESC LIMIT 1),
+      (SELECT t.state FROM visible v JOIN turns t ON t.id=v.turn_id WHERE v.chat_id=i.chat_id ORDER BY t.created_at DESC,t.rowid DESC LIMIT 1),
       i.total,(SELECT EXISTS(SELECT 1 FROM eligible))
      FROM included i JOIN sources s ON s.chat_id=i.chat_id LEFT JOIN projects p ON p.id=i.project_id
      UNION ALL SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,EXISTS(SELECT 1 FROM eligible) WHERE NOT EXISTS(SELECT 1 FROM included)
