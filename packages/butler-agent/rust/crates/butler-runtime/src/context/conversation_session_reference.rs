@@ -226,7 +226,7 @@ fn read_now(
             ));
         }
         let output = match output {
-            Ok(resolved) => source::read_memory(&resolved, &parsed, source_ref, input),
+            Ok(resolved) => source::read_memory(&snapshot, &resolved, &parsed, source_ref, input),
             Err(error) => Err(error),
         };
         return match output {

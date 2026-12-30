@@ -113,10 +113,14 @@ async fn quiet_arrivals_leave_nothing_in_the_chat() -> Result<(), HarnessError> 
             m["turn_id"] == id && m["role"] == "assistant" && m["status"] == "delivered"
         })
     );
-    assert!(s.provider()?.requests_since(before).iter().any(|request| {
-        let text = request.to_string();
-        text.contains(question) && text.contains("Item later") && text.contains("Item quiet")
-    }));
+    // The later turn learns that something arrived, not what it said.
+    let later = json!(s.provider()?.requests_since(before)).to_string();
+    assert!(later.contains(question));
+    assert!(later.contains("began with content from outside Butler"));
+    assert!(
+        !later.contains("Item later") && !later.contains("Item quiet"),
+        "{later}"
+    );
     s.finish().await
 }
 

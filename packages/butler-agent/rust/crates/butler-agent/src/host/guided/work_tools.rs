@@ -13,6 +13,7 @@ use butler_turn::btcc::{
     BtccError, DurableWorkService, RequestedCapabilityAction, WorkTurnScope, WorkView,
 };
 
+use super::prompt::work_context;
 use decode::Command;
 
 pub(crate) struct GuidedWorkTools {
@@ -67,6 +68,44 @@ impl GuidedWorkTools {
     }
 
     pub(crate) async fn execute(
+        &self,
+        turn_id: &str,
+        name: &str,
+        args: &Map<String, Value>,
+        mutation_call_id: &str,
+        prior_tool_call_ids: &[String],
+        expected_material_fingerprint: Option<&str>,
+    ) -> Result<Value, BtccError> {
+        let response = self
+            .run(
+                turn_id,
+                name,
+                args,
+                mutation_call_id,
+                prior_tool_call_ids,
+                expected_material_fingerprint,
+            )
+            .await?;
+        Ok(self.mark_outside(name, response).await)
+    }
+
+    /// Marks an answer about Work that holds outside text. continue_work also returns the text.
+    async fn mark_outside(&self, name: &str, mut response: Value) -> Value {
+        match self.service.load_context(self.scope.clone()).await {
+            Ok(Some(context)) if context.withheld => {
+                response["outside_content"] = true.into();
+                if name == ToolName::ContinueWork && response["ok"] == true {
+                    response["context"] =
+                        json!(work_context::render(Some(&context), &self.scope.turn_id));
+                }
+            }
+            Err(_) => response["outside_content"] = true.into(),
+            Ok(_) => {}
+        }
+        response
+    }
+
+    async fn run(
         &self,
         turn_id: &str,
         name: &str,

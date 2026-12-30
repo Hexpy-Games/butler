@@ -79,20 +79,7 @@ pub(crate) async fn read_conversation_context(
         limit,
     )
     .await?;
-    let selected = if input.validated_limits.is_some() {
-        selected
-            .into_iter()
-            .filter(|v| {
-                input.include_internal
-                    || matches!(
-                        v.message.origin_kind,
-                        ConversationOriginKind::UserInput | ConversationOriginKind::AssistantPublic
-                    )
-            })
-            .collect()
-    } else {
-        selected
-    };
+    let selected = visible(selected, &input);
     let summaries = store
         .read_summaries(&canonical)
         .await
@@ -113,6 +100,10 @@ pub(crate) async fn read_conversation_context(
         .collect::<Vec<_>>();
     let rendered_count = rendered.len();
     let (messages, truncated) = apply_char_budget(rendered, max_chars);
+    let outside_content = selected
+        .iter()
+        .take(messages.len())
+        .any(|m| m.message.from_outside());
     let requested_anchor = input
         .anchor_message_id
         .as_deref()
@@ -131,7 +122,28 @@ pub(crate) async fn read_conversation_context(
         truncated: truncated || rendered_count > messages.len(),
         messages,
         summaries,
+        outside_content,
     })
+}
+
+fn visible(
+    selected: Vec<ConversationMessageWithParts>,
+    input: &ReadConversationContextInput,
+) -> Vec<ConversationMessageWithParts> {
+    if input.validated_limits.is_some() {
+        selected
+            .into_iter()
+            .filter(|v| {
+                input.include_internal
+                    || matches!(
+                        v.message.origin_kind,
+                        ConversationOriginKind::UserInput | ConversationOriginKind::AssistantPublic
+                    )
+            })
+            .collect()
+    } else {
+        selected
+    }
 }
 
 async fn resolve_anchor(

@@ -120,6 +120,7 @@ async fn link_orchestration(owner: &GuidedTools, result: &Value) -> Result<(), T
                     origin_chat_id: None,
                     project_id: owner.binding.memory.project_id.clone(),
                     turn_id: owner.binding.turn_id.clone(),
+                    outside: owner.taint() == butler_turn::btcc::TurnTaint::ConnectorEvent,
                 },
                 relation_id.to_owned(),
             )

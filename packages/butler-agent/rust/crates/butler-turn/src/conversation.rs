@@ -10,6 +10,7 @@ mod historical_origin;
 mod historical_recovery;
 mod history_window;
 mod messages;
+mod outside;
 mod purge;
 mod schema;
 mod sessions;

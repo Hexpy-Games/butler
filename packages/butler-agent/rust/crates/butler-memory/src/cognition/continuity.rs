@@ -21,6 +21,8 @@ pub struct Summary {
     pub through_seq: u64,
     /// Full Markdown returned by the summarizer.
     pub text: String,
+    /// Folded without the text of turns that began outside Butler.
+    pub outside_excluded: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -29,6 +31,8 @@ struct Marker {
     through_seq: u64,
     model: String,
     updated_at: String,
+    #[serde(default)]
+    outside_excluded: bool,
 }
 
 /// Destination bound to the canonical conversation identity.
@@ -49,6 +53,7 @@ pub fn read(root: &Path, session: &str) -> io::Result<Summary> {
         return Ok(Summary {
             through_seq: 0,
             text: content,
+            outside_excluded: false,
         });
     }
     let (line, text) = content
@@ -65,6 +70,7 @@ pub fn read(root: &Path, session: &str) -> io::Result<Summary> {
     Ok(Summary {
         through_seq: marker.through_seq,
         text: text.to_owned(),
+        outside_excluded: marker.outside_excluded,
     })
 }
 
@@ -77,6 +83,7 @@ pub fn write(root: &Path, session: &str, summary: &Summary, model: &str) -> io::
         through_seq: summary.through_seq,
         model: model.into(),
         updated_at: chrono::Utc::now().to_rfc3339(),
+        outside_excluded: summary.outside_excluded,
     })
     .map_err(io::Error::other)?;
     let body = format!("{PREFIX}{marker} -->\n{}", summary.text);
@@ -104,6 +111,13 @@ pub fn prompt(previous: &str, turns: &[ContinuityTurn]) -> String {
     };
     let mut text = format!("Current summary:\n{previous}\n\nNext turns, oldest first:");
     for turn in turns {
+        if turn.outside {
+            text.push_str(&format!(
+                "\n[turn {}, {}]\nThis turn began with content from outside Butler; its text is left out.",
+                turn.number, turn.status
+            ));
+            continue;
+        }
         let label = if matches!(turn.status.as_str(), "failed" | "cancelled" | "interrupted") {
             format!("butler ({}, not established)", turn.status)
         } else {
