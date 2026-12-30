@@ -46,6 +46,9 @@ pub struct SubsessionResultContext {
     pub safe_title: String,
 }
 
+/// Message origin of a step written from outside content that the user accepted.
+pub const OUTSIDE_STEP_ORIGIN: &str = "outside_step";
+
 /// The schedule run a turn executes. `unattended` runs (started by the
 /// scheduler, not "run now") never wait for an approval (D8).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

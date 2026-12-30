@@ -2,7 +2,7 @@ use serde_json::Value;
 
 use super::{js_truthy, subsession};
 use crate::btcc::BtccError;
-use crate::btcc::{TurnRequest, TurnTrigger};
+use crate::btcc::{OUTSIDE_STEP_ORIGIN, TurnRequest, TurnTrigger};
 use crate::conversation::{
     ConversationLocaleCollation, ConversationOriginDecision, ConversationOriginEvidence,
     ConversationOriginFacts, ConversationOriginKind, classify_conversation_origin,
@@ -91,6 +91,7 @@ fn connector_taint(request: &TurnRequest) -> Result<bool, BtccError> {
         .transpose()?;
     Ok(app.is_some_and(|c| {
         c["messageOrigin"] == "connector"
+            || c["messageOrigin"] == OUTSIDE_STEP_ORIGIN
             || c.pointer("/scheduleRun/connector_event") == Some(&Value::Bool(true))
     }) || controls
         .and_then(|c| c.schedule_run)
