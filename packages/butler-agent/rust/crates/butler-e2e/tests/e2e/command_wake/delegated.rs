@@ -73,7 +73,7 @@ async fn a_steward_hands_its_wake_to_the_conversation() -> Result<(), HarnessErr
     assert_eq!(command_counts(&s).await?, [1]);
     script.rounds.lock().unwrap().remove(RESULT);
     std::fs::write(&worker_go, "")?;
-    assert_no_repeated_handoff(&db).await?;
+    assert_no_repeated_handoff(&db, &watch).await?;
     settled(&s).await?;
     let listed = s.gw.get("/sessions/general/background-commands").await?;
     assert_eq!(listed.status, 200, "{}", listed.text);
@@ -337,7 +337,7 @@ async fn wait_request(script: &Script, predicate: impl Fn(&Value) -> bool) -> Va
     }
 }
 
-async fn assert_no_repeated_handoff(db: &Connection) -> Result<(), HarnessError> {
+async fn assert_no_repeated_handoff(db: &Connection, watch: &str) -> Result<(), HarnessError> {
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         let (results, handoffs): (i64, i64) = db.query_row(
@@ -346,6 +346,16 @@ async fn assert_no_repeated_handoff(db: &Connection) -> Result<(), HarnessError>
         )?;
         if results >= 2 {
             assert_eq!((results, handoffs), (2, 1));
+            let text: String = db.query_row(
+                "SELECT json_extract(input_json,'$.text') FROM btcc_subsession_outbox WHERE json_extract(input_json,'$.route')='butler_app' AND status='delivered' AND instr(json_extract(input_json,'$.text'),char(10)||'capability_handoff: ')=0",
+                [], |row| row.get(0),
+            )?;
+            assert!(text.contains(
+                "This child already handed over this wake command in an earlier result: "
+            ));
+            assert!(text.contains(&serde_json::to_string(watch)?));
+            assert!(!text.contains("Resolve this blocker"));
+            assert!(!text.contains("\nreason: "));
             return Ok(());
         }
         assert!(Instant::now() < deadline, "no second steward result");

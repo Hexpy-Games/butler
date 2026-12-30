@@ -308,6 +308,10 @@ fn result_text(
             &handoff.requested_action,
         ));
     }
+    if let Some(handoff) = completion.returned_handoff.as_ref().filter(|_| !user_stop) {
+        let role = delegation.packet.child_role;
+        text.push_str(&prompt_result::returned_handoff_text(role, &handoff.requested_action)?);
+    }
     append_relay(
         &mut text,
         delegation.packet.child_role,

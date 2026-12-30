@@ -141,7 +141,7 @@ impl GuidedWorkTools {
             Some(_) if serde_json::from_value::<RequestedCapabilityAction>(handoff["requested_action"].clone())
                 .is_ok_and(|action| action.needs_wake()) => return None,
             Some(tools) if tools.iter().any(|name| name == tool) => format!(
-                "{tool} is granted in this session; capability_handoff is only for a tool this session lacks. Record the disposition again without capability_handoff, and say in the summary what failed."
+                "{tool} is granted in this session; capability_handoff is only for a tool this session lacks, or for a run_command that needs wake (keep wake in its arguments). Otherwise record the disposition again without capability_handoff, and say in the summary what failed."
             ),
             Some(_) => return None,
         };

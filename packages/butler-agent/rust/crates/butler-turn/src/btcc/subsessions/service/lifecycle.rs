@@ -183,14 +183,10 @@ impl SubsessionService {
         let blocked = disposition
             .as_ref()
             .filter(|value| value.disposition == crate::btcc::DispositionStatus::Blocked);
-        let handoff = disposition
-            .as_ref()
-            .filter(|value| value.disposition == crate::btcc::DispositionStatus::Blocked)
-            .and_then(|value| value.next_condition.as_deref())
-            .and_then(crate::btcc::CapabilityHandoff::from_condition);
+        let (handoff, returned_handoff) = self.result_handoffs(session, blocked).await?;
         let failure_reason = failure_code.clone().or_else(|| {
             blocked
-                .filter(|_| handoff.is_none())
+                .filter(|_| handoff.is_none() && returned_handoff.is_none())
                 .map(|value| {
                     value
                         .next_condition
@@ -224,6 +220,7 @@ impl SubsessionService {
             failure_code,
             evidence_refs,
             handoff,
+            returned_handoff,
             record_only: recorded,
         })
         .await?;
@@ -251,22 +248,30 @@ impl SubsessionService {
         if status != "cancelled" || self.work.bound_work_for_turn(turn.into()).await?.is_some() {
             self.bind_result_work(session, turn, failure_code).await?;
         }
-        let mut disposition = self
+        Ok(self
             .work
             .bound_work_for_turn(turn.into())
             .await?
-            .and_then(|work| work.latest_disposition);
-        if let Some(value) = &mut disposition
-            && let Some(handoff) = value
-                .next_condition
-                .as_deref()
-                .and_then(CapabilityHandoff::from_condition)
-            && handoff.requested_action.needs_wake()
-            && self.handoff_returned(session, &handoff).await?
+            .and_then(|work| work.latest_disposition))
+    }
+
+    async fn result_handoffs(
+        &self,
+        session: &str,
+        blocked: Option<&crate::btcc::WorkDisposition>,
+    ) -> Result<(Option<CapabilityHandoff>, Option<CapabilityHandoff>), BtccError> {
+        let Some(handoff) = blocked
+            .and_then(|value| value.next_condition.as_deref())
+            .and_then(CapabilityHandoff::from_condition)
+        else {
+            return Ok((None, None));
+        };
+        if handoff.requested_action.needs_wake() && self.handoff_returned(session, &handoff).await?
         {
-            value.next_condition = Some("This handoff was already returned in an earlier result. Do not start that command again if it is running or the user declined it. If it has finished, start it again only if this result needs a new run.".into());
+            Ok((None, Some(handoff)))
+        } else {
+            Ok((Some(handoff), None))
         }
-        Ok(disposition)
     }
 
     async fn handoff_returned(

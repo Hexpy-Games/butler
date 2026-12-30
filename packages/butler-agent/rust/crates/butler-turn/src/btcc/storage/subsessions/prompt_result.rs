@@ -70,6 +70,25 @@ pub(super) fn handoff_text(role: ChildRole, action: &RequestedCapabilityAction) 
     }
 }
 
+pub(super) fn returned_handoff_text(
+    role: ChildRole,
+    action: &RequestedCapabilityAction,
+) -> Result<String, StorageError> {
+    let arguments = serde_json::to_string(&action.arguments)
+        .map_err(|e| StorageError::new(StorageCode::SubsessionResultInvalid, e.to_string()))?;
+    let instruction = match role {
+        ChildRole::Steward => {
+            "Check this conversation and background_command list first. Do not start it again if it is running or the user declined it. If it has finished, start it again only if this result needs a new run. If it never started, start it once here through the normal approval path, with background and wake."
+        }
+        ChildRole::Worker => {
+            "This session cannot be woken. If you have not handed it over yet, end with record_work_disposition blocked and capability_handoff for run_command with these arguments."
+        }
+    };
+    Ok(format!(
+        "\nThis child already handed over this wake command in an earlier result: {arguments}\n{instruction}"
+    ))
+}
+
 pub(super) fn delivery_text(
     db: &rusqlite::Connection,
     id: &str,
