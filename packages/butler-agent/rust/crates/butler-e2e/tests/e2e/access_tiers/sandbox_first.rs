@@ -390,7 +390,11 @@ async fn recording_needs_an_approved_uncontained_command() -> Result<(), Harness
     ] {
         p.command(prompt, &args(MICROPHONE_PROBE, effect));
         let body = p.no_card(prompt).await?;
-        assert!(body.to_string().contains("mic blocked"), "{prompt}: {body}");
+        assert_eq!(
+            body["stdout"].as_str().map(str::trim),
+            Some("mic blocked"),
+            "{prompt}: {body}"
+        );
     }
     let prompt = "Check recording outside the sandbox.";
     let mut uncontained = args(MICROPHONE_PROBE, "mutation");
@@ -402,6 +406,10 @@ async fn recording_needs_an_approved_uncontained_command() -> Result<(), Harness
     approve(&p.s, &p.chat, "allow", Some("once")).await?;
     delivered(&p.s, &p.chat, &turn).await?;
     let body = p.result(&turn, prompt).await?;
-    assert!(body.to_string().contains("mic open"), "{body}");
+    assert_eq!(
+        body["stdout"].as_str().map(str::trim),
+        Some("mic open"),
+        "{body}"
+    );
     p.finish().await
 }
