@@ -233,6 +233,33 @@ async fn briefing_covers_work_once() -> Result<(), HarnessError> {
             .count(),
         1
     );
+    let question = "What work was in the briefing?";
+    assert_eq!(
+        turn_state(&s.turn("general", question).await?.1),
+        "delivered"
+    );
+    let request = s
+        .provider()?
+        .requests()
+        .into_iter()
+        .find(|request| {
+            matching::key("/v1/responses", request, &Placeholders::default()).user_request
+                == question
+        })
+        .expect("General follow-up model request")
+        .to_string();
+    assert!(request.contains(epic_title));
+    for forbidden in [
+        mail_title,
+        mail_subject,
+        "Dispatch Desk",
+        "Worth reviewing.",
+    ] {
+        assert!(
+            !request.contains(forbidden),
+            "{forbidden} reached a General turn"
+        );
+    }
     expect_status(
         &s.gw
             .post("/sessions/general/clear", json!({"title":"Earlier work"}))

@@ -115,19 +115,34 @@ pub fn fallback_text(report: &ReportBlock, omitted: impl Fn(u64) -> String) -> S
 fn escaped(value: &str, keep_lines: bool) -> String {
     let mut output = String::new();
     let mut in_break = false;
-    for character in value.chars() {
-        if !keep_lines && matches!(character, '\n' | '\r') {
-            if !in_break {
+    let mut line_start = true;
+    let mut number = false;
+    let mut characters = value.chars().peekable();
+    while let Some(character) = characters.next() {
+        if matches!(character, '\n' | '\r') {
+            if keep_lines {
+                output.push(character);
+            } else if !in_break {
                 output.push(' ');
             }
             in_break = true;
+            line_start = true;
+            number = false;
             continue;
         }
         in_break = false;
-        if "\\`*_{}[]()<>#+.!|~-".contains(character) {
+        let ordered = number
+            && matches!(character, '.' | ')')
+            && characters.peek().is_none_or(|next| next.is_whitespace());
+        if "\\`*_[]<>|~".contains(character)
+            || (line_start && matches!(character, '#' | '-' | '+'))
+            || ordered
+        {
             output.push('\\');
         }
         output.push(character);
+        number = (line_start || number) && character.is_ascii_digit();
+        line_start = false;
     }
     output
 }

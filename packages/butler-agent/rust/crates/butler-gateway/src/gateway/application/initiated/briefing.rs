@@ -234,7 +234,7 @@ impl AppApplication {
                 let first = store::first_of_day(db, &day)?;
                 let openings = store::openings(db, None, 3)?
                     .into_iter()
-                    .map(|(_, _, payload)| payload["report"]["summary"].clone())
+                    .map(|(_, payload)| payload["report"]["summary"].clone())
                     .collect();
                 Ok((period, mail_from, covered, first, openings))
             })

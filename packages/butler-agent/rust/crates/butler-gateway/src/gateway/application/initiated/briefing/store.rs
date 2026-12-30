@@ -153,20 +153,19 @@ pub(in crate::gateway::application::initiated) fn openings(
     db: &Connection,
     since: Option<&str>,
     limit: i64,
-) -> Result<Vec<(String, String, Value)>, AppStorageError> {
-    let mut query = db.prepare_cached("SELECT m.text,i.posted_at,i.payload_json FROM app_initiated_messages i
+) -> Result<Vec<(String, Value)>, AppStorageError> {
+    let mut query = db.prepare_cached("SELECT i.posted_at,i.payload_json FROM app_initiated_messages i
         CROSS JOIN messages m ON m.id=i.message_id WHERE i.chat_id='general' AND i.kind='briefing' AND i.state='posted'
         AND i.posted_at>=COALESCE(?1,'') AND m.rowid>COALESCE((SELECT MAX(last_rowid) FROM app_general_history),0)
         ORDER BY i.posted_at DESC,i.rowid DESC LIMIT ?2").map_err(SQL)?;
     query
         .query_map(params![since, limit], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?))
+            Ok((r.get(0)?, r.get::<_, String>(1)?))
         })
         .map_err(SQL)?
         .map(|row| {
-            let (text, at, raw) = row.map_err(SQL)?;
+            let (at, raw) = row.map_err(SQL)?;
             Ok((
-                text,
                 at,
                 serde_json::from_str(&raw).map_err(outbox::json_error)?,
             ))
