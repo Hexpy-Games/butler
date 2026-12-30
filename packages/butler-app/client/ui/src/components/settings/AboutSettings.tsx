@@ -1,7 +1,7 @@
 import { faviconSrc } from "@/app/favicons.ts";
 import { useEffect, useId, useState } from "react";
 import { api, setDeveloperMode } from "@/app/api.ts";
-import { privacyPolicyUrl } from "@/app/butlerSite.ts";
+import { BUTLER_SITE_ICON, privacyPolicyUrl } from "@/app/butlerSite.ts";
 import { appCopy, useAppLocale } from "@/app/copy.ts";
 import { notifyError, notifyStatus } from "@/app/notifications.ts";
 import { useButlerStore } from "@/app/store.ts";
@@ -103,7 +103,7 @@ export function AboutSettings() {
         <KeyValueRow data-setting-id="app-privacy-policy" data-test-class="about-app-privacy-policy" label={fields.appPrivacyPolicy}
           value={
             <Typo.Body as="span" tone="primary">
-              <InlineReference kind="external" href={privacyUrl} iconSrc={faviconSrc(privacyUrl)}>{privacyUrl}</InlineReference>
+              <InlineReference kind="external" href={privacyUrl} iconSrc={BUTLER_SITE_ICON}>{privacyUrl}</InlineReference>
             </Typo.Body>
           } />
         <KeyValueRow data-setting-id="app-protocol" data-test-class="about-app-protocol" label={fields.appProtocol}

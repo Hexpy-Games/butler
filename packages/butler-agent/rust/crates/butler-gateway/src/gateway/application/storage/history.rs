@@ -1,5 +1,6 @@
 //! Visits and their search summaries on the existing App SQLite owner lane.
 pub(in crate::gateway::application) mod found;
+mod icons;
 mod indexing;
 mod query;
 mod records;
@@ -30,6 +31,10 @@ pub enum AppHistoryCommand {
         exclude: Option<String>,
     },
     Preview(i64),
+    MayFetchIcon {
+        host: String,
+        turn: Option<String>,
+    },
     Delete(Vec<i64>),
     DeleteUrl(String),
     Clear {
@@ -88,6 +93,11 @@ impl AppApplication {
                 AppHistoryCommand::Preview(id) => {
                     this.storage.read(move |db| start::preview(db, id)).await
                 }
+                AppHistoryCommand::MayFetchIcon { host, turn } => {
+                    this.storage
+                        .read(move |db| icons::may_fetch(db, &host, turn.as_deref()))
+                        .await
+                }
                 mutation => {
                     this.storage
                         .execute(move |db| {
@@ -110,6 +120,9 @@ impl AppApplication {
                                     found::list(&tx, limit, exclude.as_deref())
                                 }
                                 AppHistoryCommand::Preview(id) => start::preview(&tx, id),
+                                AppHistoryCommand::MayFetchIcon { host, turn } => {
+                                    icons::may_fetch(&tx, &host, turn.as_deref())
+                                }
                                 AppHistoryCommand::Page(q) => query::page(&tx, &q),
                                 AppHistoryCommand::Suggestions(q) => query::suggestions(&tx, &q),
                             }?;

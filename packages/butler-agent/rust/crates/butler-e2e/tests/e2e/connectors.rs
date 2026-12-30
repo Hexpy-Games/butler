@@ -7,6 +7,7 @@
 )]
 mod carryover;
 mod carryover_work;
+mod icons;
 mod intake;
 mod lifecycle;
 mod review;
