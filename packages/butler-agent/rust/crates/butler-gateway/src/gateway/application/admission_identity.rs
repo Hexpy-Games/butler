@@ -150,6 +150,17 @@ pub(super) fn resolve_message(
         if connected {
             resolution.persisted["message_origin"] = "connector".into();
         }
+        // A row without the mark was stored before the mark existed, so it counts as outside.
+        let outside_step: bool = db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM app_initiated_messages WHERE id=?1 AND kind='pattern_run' AND json_extract(payload_json,'$.outside') IS NOT 0)",
+                [id],
+                |r| r.get(0),
+            )
+            .map_err(super::storage::AppStorageError::sqlite)?;
+        if outside_step {
+            resolution.persisted["message_origin"] = butler_turn::btcc::OUTSIDE_STEP_ORIGIN.into();
+        }
         let text = request.text.as_ref().and_then(Value::as_str);
         let event = origin == InputOrigin::CommandEvent;
         let text = text.unwrap_or_default();

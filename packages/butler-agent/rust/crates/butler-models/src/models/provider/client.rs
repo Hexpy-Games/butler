@@ -335,7 +335,7 @@ impl ModelRoundPort for ModelProvider {
         };
         let output = request
             .max_output_tokens
-            .or(metadata.max_output_tokens)
+            .or(metadata.output_reserve())
             .unwrap_or(0.0);
         let fixed_value = serde_json::json!({"instructions":request.instructions,"tools":request.tools,"tool_choice":"auto","model":request.model});
         let fixed_json = butler_core::json::stringify(&fixed_value).map_err(|error| {

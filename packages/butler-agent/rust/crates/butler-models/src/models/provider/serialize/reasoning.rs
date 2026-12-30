@@ -17,14 +17,22 @@ pub(super) fn effort(request: &ModelRoundRequest<'_>) -> Option<&'static str> {
     }
 }
 
-pub(super) fn gemini_level(value: &butler_turn::btcc::ReasoningEffort) -> &'static str {
-    match value {
+pub(super) fn gemini_level(
+    metadata: &ModelProviderMetadata,
+    request: &ModelRoundRequest<'_>,
+) -> &'static str {
+    match request.reasoning_effort {
         butler_turn::btcc::ReasoningEffort::None => "MINIMAL",
         butler_turn::btcc::ReasoningEffort::Minimal | butler_turn::btcc::ReasoningEffort::Low => {
             "LOW"
         }
         butler_turn::btcc::ReasoningEffort::Default
         | butler_turn::btcc::ReasoningEffort::Medium => "MEDIUM",
+        butler_turn::btcc::ReasoningEffort::Xhigh
+            if offered(metadata, request) == Some("xhigh") =>
+        {
+            "XHIGH"
+        }
         butler_turn::btcc::ReasoningEffort::High
         | butler_turn::btcc::ReasoningEffort::Xhigh
         | butler_turn::btcc::ReasoningEffort::Max => "HIGH",
@@ -96,7 +104,7 @@ pub(super) fn local(
     if metadata.platform == Some(LocalModelPlatform::LlamaCpp)
         && let (Some(ratio), Some(max)) = (
             metadata.local_reasoning_budget_ratio,
-            metadata.max_output_tokens,
+            metadata.output_reserve(),
         )
         && ratio.is_finite()
         && ratio > 0.0
