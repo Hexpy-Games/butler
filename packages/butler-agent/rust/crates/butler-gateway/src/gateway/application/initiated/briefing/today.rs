@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use butler_runtime::{almanac, capabilities::report_block::ReportItem};
-use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime};
+use chrono::{DateTime, Duration, FixedOffset, NaiveDate, NaiveDateTime};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -18,8 +18,17 @@ const SQL: fn(rusqlite::Error) -> AppStorageError = AppStorageError::sqlite;
 #[derive(Serialize, Deserialize)]
 struct Today {
     day: NaiveDate,
-    items: Vec<ReportItem>,
+    place_id: Option<String>,
+    forecast: Vec<ForecastSample>,
     special_days: Option<Vec<BriefingSpecialDay>>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct ForecastSample {
+    time: DateTime<FixedOffset>,
+    temperature: Option<f64>,
+    condition: Option<(String, i64)>,
+    precipitation: bool,
 }
 
 pub(super) async fn read(
@@ -47,12 +56,8 @@ pub(super) async fn read(
         .ok()?;
 
     let no_place = place.is_none();
-    let (today, send) = collect(app, gate, due, local, place, has_work, raw).await?;
-    if !send {
-        return None;
-    }
-    let mut items: Vec<_> = today
-        .items
+    let (reports, candidates) = collect(app, gate, due, local, place, has_work, raw).await?;
+    let mut items: Vec<_> = reports
         .into_iter()
         .map(|report| Item {
             facts: json!({"text": report.text, "condition": report.condition}),
@@ -60,7 +65,7 @@ pub(super) async fn read(
         })
         .collect();
     let ko = gate.language.starts_with("ko");
-    if let Some(candidates) = today.special_days.filter(|items| !items.is_empty()) {
+    if let Some(candidates) = candidates.filter(|items| !items.is_empty()) {
         items.extend(
             app.storage
                 .read(move |db| Ok(special_days(db, candidates, ko)))
@@ -93,28 +98,28 @@ async fn collect(
     place: Option<String>,
     has_work: bool,
     raw: Option<String>,
-) -> Option<(Today, bool)> {
+) -> Option<(Vec<ReportItem>, Option<Vec<BriefingSpecialDay>>)> {
     let day = local.date();
     let today = raw
         .and_then(|raw| serde_json::from_str::<Today>(&raw).ok())
         .filter(|today| today.day == day);
     let fresh = today.is_none();
-    let no_place = place.is_none();
-    let mut today = match today {
-        Some(today) => today,
-        None => Today {
-            day,
-            items: match place {
-                Some(id) => almanac(app, gate, due, local, id).await,
-                None => Vec::new(),
-            },
-            special_days: None,
-        },
-    };
-    if no_place {
-        today.items.clear();
+    let mut today = today.unwrap_or(Today {
+        day,
+        place_id: None,
+        forecast: Vec::new(),
+        special_days: None,
+    });
+    let fetch = fresh || today.place_id != place;
+    if fetch {
+        today.place_id = place.clone();
+        today.forecast.clear();
     }
-    let send = has_work || !today.items.is_empty();
+    let items = match place {
+        Some(id) => almanac(app, gate, due, day, id, &mut today.forecast, fetch).await,
+        None => Vec::new(),
+    };
+    let send = has_work || !items.is_empty();
     let recall = send && today.special_days.is_none();
     if recall {
         today.special_days = Some(
@@ -125,7 +130,7 @@ async fn collect(
                 .unwrap_or_default(),
         );
     }
-    if fresh || recall {
+    if fetch || recall {
         let key = due.to_owned();
         let raw = serde_json::to_string(&today).ok()?;
         let _ = app
@@ -140,15 +145,17 @@ async fn collect(
             })
             .await;
     }
-    Some((today, send))
+    send.then_some((items, today.special_days))
 }
 
 async fn almanac(
     app: &AppApplication,
     gate: &Gate,
     due: &str,
-    local: NaiveDateTime,
+    day: NaiveDate,
     id: String,
+    samples: &mut Vec<ForecastSample>,
+    fetch: bool,
 ) -> Vec<ReportItem> {
     let Some(place) = tokio::task::spawn_blocking(move || almanac::find(&id))
         .await
@@ -159,11 +166,24 @@ async fn almanac(
         return Vec::new();
     };
     let ko = gate.language.starts_with("ko");
-    let day = local.date();
     let country = place.country.clone();
+    let zone = gate.tz.clone();
+    let from = due.max(&gate.now).to_owned();
+    let forecast = async {
+        if fetch {
+            app.dependencies
+                .briefing
+                .weather(place.lat, place.lon)
+                .await
+                .ok()
+                .flatten()
+        } else {
+            None
+        }
+    };
     let (holidays, forecast) = tokio::join!(
         tokio::task::spawn_blocking(move || almanac::on(&country, day)),
-        app.dependencies.briefing.weather(place.lat, place.lon),
+        forecast,
     );
     let mut items = holidays
         .ok()
@@ -187,15 +207,23 @@ async fn almanac(
             item
         })
         .collect::<Vec<_>>();
-    if let Ok(Some(forecast)) = forecast {
-        let zone = gate.tz.clone();
-        let from = due.max(&gate.now).to_owned();
-        let weather =
-            tokio::task::spawn_blocking(move || weather(&forecast, &place, &zone, &from, day, ko))
-                .await
-                .ok()
-                .flatten();
-        items.extend(weather);
+    let mut cached = std::mem::take(samples);
+    if let Ok((parsed, item)) = tokio::task::spawn_blocking(move || {
+        let zone = butler_platform::time_zone::zone_rules(&zone)
+            .ok()
+            .and_then(|bytes| tz::TimeZone::from_tz_data(&bytes).ok());
+        let item = zone.and_then(|zone| {
+            if let Some(forecast) = forecast {
+                cached = forecast_samples(&forecast, &zone, day);
+            }
+            weather(&cached, &place, &zone, &from, day, ko)
+        });
+        (cached, item)
+    })
+    .await
+    {
+        *samples = parsed;
+        items.extend(item);
     }
     items
 }
@@ -206,7 +234,7 @@ fn special_days(
     ko: bool,
 ) -> Vec<Item> {
     let Ok(mut query) = db.prepare_cached(concat!(
-        "SELECT m.chat_id,m.id FROM turns t JOIN messages m ON m.id=t.user_message_id WHERE t.id=?1 AND ",
+        "SELECT m.chat_id,m.id FROM app_owned_messages m WHERE m.id=(SELECT user_message_id FROM turns WHERE id=?1) AND ",
         owner_visible!(),
     )) else {
         return Vec::new();
@@ -237,16 +265,14 @@ fn special_days(
 }
 
 fn weather(
-    forecast: &Value,
+    forecast: &[ForecastSample],
     place: &almanac::Place,
-    zone: &str,
+    zone: &tz::TimeZone,
     from: &str,
     day: NaiveDate,
     ko: bool,
 ) -> Option<ReportItem> {
     let from = DateTime::parse_from_rfc3339(from).ok()?;
-    let zone =
-        tz::TimeZone::from_tz_data(&butler_platform::time_zone::zone_rules(zone).ok()?).ok()?;
     let midnight = day.succ_opt()?.and_hms_opt(0, 0, 0)?;
     let mut low = f64::INFINITY;
     let mut high = f64::NEG_INFINITY;
@@ -254,13 +280,8 @@ fn weather(
     let mut precipitation: Option<(DateTime<chrono::FixedOffset>, NaiveDateTime, &str, &str)> =
         None;
     let mut coverage = BTreeMap::new();
-    for sample in forecast.pointer("/properties/timeseries")?.as_array()? {
-        let Some(at) = sample["time"]
-            .as_str()
-            .and_then(|at| DateTime::parse_from_rfc3339(at).ok())
-        else {
-            continue;
-        };
+    for sample in forecast {
+        let at = sample.time;
         let offset = zone.find_local_time_type(at.timestamp()).ok()?.ut_offset();
         let local = at
             .naive_utc()
@@ -269,20 +290,17 @@ fn weather(
             continue;
         }
         first = Some(first.map_or(at, |previous: DateTime<_>| previous.min(at)));
-        if let Some(value) = sample
-            .pointer("/data/instant/details/air_temperature")
-            .and_then(Value::as_f64)
-        {
+        if let Some(value) = sample.temperature {
             low = low.min(value);
             high = high.max(value);
         }
-        let Some((code, span)) = weather_symbol(sample) else {
+        let Some((code, span)) = &sample.condition else {
             continue;
         };
-        let (condition, title, wet) = wording::weather(ko, code);
+        let (condition, title, _) = wording::weather(ko, code);
         *coverage.entry((condition, title)).or_insert(0) +=
             (midnight - local).num_seconds().min(span * 3600);
-        if wet && precipitation.is_none_or(|(earliest, ..)| at < earliest) {
+        if sample.precipitation && precipitation.is_none_or(|(earliest, ..)| at < earliest) {
             precipitation = Some((at, local, condition, title));
         }
     }
@@ -312,6 +330,37 @@ fn weather(
     item.state = Some(format!("{}° / {}°", degrees(low), degrees(high)));
     item.text = Some(text);
     Some(item)
+}
+
+fn forecast_samples(forecast: &Value, zone: &tz::TimeZone, day: NaiveDate) -> Vec<ForecastSample> {
+    forecast
+        .pointer("/properties/timeseries")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|sample| {
+            let time = DateTime::parse_from_rfc3339(sample["time"].as_str()?).ok()?;
+            let offset = zone
+                .find_local_time_type(time.timestamp())
+                .ok()?
+                .ut_offset();
+            let local = time
+                .naive_utc()
+                .checked_add_signed(Duration::seconds(i64::from(offset)))?;
+            if local.date() != day {
+                return None;
+            }
+            let symbol = weather_symbol(sample);
+            Some(ForecastSample {
+                time,
+                temperature: sample
+                    .pointer("/data/instant/details/air_temperature")
+                    .and_then(Value::as_f64),
+                condition: symbol.map(|(code, span)| (code.into(), span)),
+                precipitation: symbol.is_some_and(|(code, _)| wording::weather(false, code).2),
+            })
+        })
+        .collect()
 }
 
 fn weather_symbol(sample: &Value) -> Option<(&str, i64)> {

@@ -252,7 +252,14 @@ impl AppApplication {
                 let exclude = decide
                     .items
                     .iter()
-                    .filter_map(|item| item.report.reference.as_ref()?.session_id.as_deref())
+                    .filter_map(|item| item.report.reference.as_ref())
+                    .flat_map(|reference| {
+                        [
+                            reference.session_id.as_deref(),
+                            reference.ask_session_id.as_deref(),
+                        ]
+                    })
+                    .flatten()
                     .collect::<Vec<_>>();
                 let (chats, new_chat) = sources::chats(db, &from, &now, &exclude, &language)?;
                 let schedules = sources::schedules(db, &from, &now, &language)?;

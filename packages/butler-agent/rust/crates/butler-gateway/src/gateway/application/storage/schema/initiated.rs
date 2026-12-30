@@ -28,6 +28,11 @@ pub(super) fn create(db: &Connection) -> Result<(), AppStorageError> {
          ON app_initiated_messages(message_id) WHERE message_id IS NOT NULL;",
     )
     .map_err(AppStorageError::sqlite)?;
+    db.execute(
+        "UPDATE app_briefings SET today_json=NULL WHERE state<>'pending' AND today_json IS NOT NULL",
+        [],
+    )
+    .map_err(AppStorageError::sqlite)?;
     migration::ensure_column(db, "app_initiated_messages", "reason", "TEXT")?;
     migration::ensure_column(
         db,

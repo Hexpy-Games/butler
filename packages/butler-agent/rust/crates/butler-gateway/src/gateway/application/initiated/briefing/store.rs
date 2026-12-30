@@ -73,7 +73,7 @@ pub(super) fn merge(db: &Connection) -> Result<Option<(String, Option<String>)>,
     ).optional().map_err(SQL)?;
     if let Some((due, _)) = &row {
         db.execute(
-            "UPDATE app_briefings SET state='merged' WHERE due_at=?1",
+            "UPDATE app_briefings SET state='merged',today_json=NULL WHERE due_at=?1",
             [due],
         )
         .map_err(SQL)?;
@@ -136,7 +136,7 @@ pub(super) fn attempt(db: &Connection, row: &Pending, now: &str) -> Result<bool,
 }
 
 pub(super) fn empty(db: &Connection, due: &str, read_at: &str) -> Result<(), AppStorageError> {
-    db.execute("UPDATE app_briefings SET state='empty',covered_until=?2 WHERE due_at=?1 AND state='pending'", params![due, read_at]).map_err(SQL)?;
+    db.execute("UPDATE app_briefings SET state='empty',today_json=NULL,covered_until=?2 WHERE due_at=?1 AND state='pending'", params![due, read_at]).map_err(SQL)?;
     Ok(())
 }
 
@@ -192,7 +192,7 @@ pub(super) fn send(db: &mut Connection, written: Written) -> Result<(), AppStora
         report,
         mail,
     } = written;
-    if tx.execute("UPDATE app_briefings SET state='sent',covered_until=?2,sent_day=?3 WHERE due_at=?1 AND state='pending'", params![due, read_at, day]).map_err(SQL)? == 0 {
+    if tx.execute("UPDATE app_briefings SET state='sent',today_json=NULL,covered_until=?2,sent_day=?3 WHERE due_at=?1 AND state='pending'", params![due, read_at, day]).map_err(SQL)? == 0 {
         return Ok(());
     }
     let source = format!("briefing:{due}");

@@ -41,13 +41,26 @@ async fn briefing_retries_and_carries_over() -> Result<(), HarnessError> {
     *weather.forecast.lock().unwrap() = Some(forecast(&["2026-10-05"]));
     let place = butler_runtime::almanac::search("Seoul", 1)?.remove(0);
     let (mut s, address) = setup("BRIEFING-RETRY", START, json!({
-        "timezone":"UTC","language":"ko","briefing_place":place.id,"briefing_times":["08:00","13:00","18:00","20:00"]
+        "timezone":"UTC","language":"ko","briefing_place":null,"briefing_times":["08:00","13:00","18:00","20:00"]
     }), weather.clone(), false).await?;
     let live = LiveEvents::subscribe(&s.gw, 0).await?;
+    advance(&address, "2026-10-05T07:15:00.000Z").await?;
+    let morning_chat = chat(&s, "Morning review").await?;
+    assert_eq!(
+        turn_state(&s.turn(&morning_chat, "Record the morning work.").await?.1),
+        "delivered"
+    );
     s.provider()?.set_chat_responder(failed_reply);
     advance(&address, MORNING).await?;
     wait_for_requests(&s, 1).await?;
     assert_eq!(s.gw.messages("general").await?, [] as [Value; 0]);
+    expect_status(
+        &s.gw
+            .patch("/settings", json!({"briefing_place":place.id}))
+            .await?,
+        200,
+        "choose a place",
+    )?;
     s.provider()?.set_chat_responder(reply);
     let retry = "2026-10-05T08:05:00.000Z";
     advance(&address, retry).await?;
@@ -56,6 +69,11 @@ async fn briefing_retries_and_carries_over() -> Result<(), HarnessError> {
         group(&first, "today")
             .iter()
             .any(|item| item["kind"] == "weather")
+    );
+    assert!(
+        group(&first, "today")
+            .iter()
+            .any(|item| item["kind"] == "holiday")
     );
     assert_eq!(weather.requests.lock().unwrap().len(), 1);
     assert_eq!(requests(&s)?.len(), 2);

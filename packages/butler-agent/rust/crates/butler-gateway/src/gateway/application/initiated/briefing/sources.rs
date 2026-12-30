@@ -180,6 +180,39 @@ pub(super) async fn epics(
     })
 }
 
+const CHAT_PERIOD_SQL: &str = concat!(
+    "WITH period_messages AS (
+       SELECT id,chat_id,role,text,created_at,turn_id,rowid FROM messages INDEXED BY messages_role_created_idx
+       WHERE role='user' AND created_at>?1 AND created_at<=?2
+       UNION ALL
+       SELECT id,chat_id,role,text,updated_at,turn_id,rowid FROM messages INDEXED BY messages_role_updated_idx
+       WHERE role='assistant' AND updated_at>?1 AND updated_at<=?2),
+     visible AS MATERIALIZED (
+       SELECT m.id,m.chat_id,m.role,m.text,m.created_at,m.turn_id FROM period_messages m WHERE ", owner_visible!(),
+    " AND NOT EXISTS(SELECT 1 FROM app_initiated_messages i WHERE i.message_id=m.id AND i.kind='briefing')
+      AND (m.chat_id<>'general' OR m.rowid>COALESCE((SELECT MAX(last_rowid) FROM app_general_history),0))),
+     active AS (
+      SELECT v.chat_id,MAX(v.created_at) at FROM visible v LEFT JOIN turns t ON t.id=v.turn_id
+      WHERE (v.role='assistant' AND length(trim(v.text))>0) OR (v.role='user' AND t.quiet=0) GROUP BY v.chat_id),
+     ranked AS (
+      SELECT *,ROW_NUMBER() OVER(PARTITION BY chat_id,role ORDER BY created_at,id) first,
+       ROW_NUMBER() OVER(PARTITION BY chat_id,role ORDER BY created_at DESC,id DESC) last FROM visible),
+     sources AS (
+      SELECT r.chat_id,MAX(CASE WHEN role='user' AND first=1 THEN substr(text,1,600) END) first_request,
+       MAX(CASE WHEN role='assistant' AND last=1 THEN substr(text,1,600) END) last_reply,
+       MAX(CASE WHEN role='user' THEN created_at END) last_user FROM ranked r GROUP BY r.chat_id),
+     eligible AS (
+      SELECT a.chat_id,a.at,c.title,c.project_id FROM active a CROSS JOIN chats c ON c.id=a.chat_id WHERE c.archived=0),
+     included AS (
+      SELECT *,COUNT(*) OVER() total FROM eligible WHERE chat_id NOT IN(SELECT value FROM json_each(?3))
+      ORDER BY at DESC,chat_id LIMIT ?4)
+     SELECT i.chat_id,i.title,i.at,p.display_name,s.first_request,s.last_reply,s.last_user,
+      (SELECT t.state FROM turns t WHERE t.chat_id=i.chat_id ORDER BY t.created_at DESC,t.rowid DESC LIMIT 1),
+      i.total,(SELECT EXISTS(SELECT 1 FROM eligible))
+     FROM included i JOIN sources s ON s.chat_id=i.chat_id LEFT JOIN projects p ON p.id=i.project_id
+     UNION ALL SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,EXISTS(SELECT 1 FROM eligible) WHERE NOT EXISTS(SELECT 1 FROM included)
+     ORDER BY 3 DESC,1");
+
 pub(super) fn chats(
     db: &Connection,
     from: &str,
@@ -187,34 +220,7 @@ pub(super) fn chats(
     exclude: &[&str],
     language: &str,
 ) -> Result<(Section, bool), AppStorageError> {
-    let sql = concat!(
-        "WITH visible AS MATERIALIZED (
-           SELECT m.id,m.chat_id,m.role,m.text,m.created_at,m.turn_id FROM messages m INDEXED BY messages_role_created_idx
-           WHERE m.role IN ('user','assistant') AND m.created_at>?1 AND m.created_at<=?2 AND ", owner_visible!(),
-        " AND NOT EXISTS(SELECT 1 FROM app_initiated_messages i WHERE i.message_id=m.id AND i.kind='briefing')
-          AND (m.chat_id<>'general' OR m.rowid>COALESCE((SELECT MAX(last_rowid) FROM app_general_history),0))),
-         active AS (
-          SELECT v.chat_id,MAX(v.created_at) at FROM visible v LEFT JOIN turns t ON t.id=v.turn_id
-          WHERE (v.role='assistant' AND length(trim(v.text))>0) OR (v.role='user' AND t.quiet=0) GROUP BY v.chat_id),
-         ranked AS (
-          SELECT *,ROW_NUMBER() OVER(PARTITION BY chat_id,role ORDER BY created_at,id) first,
-           ROW_NUMBER() OVER(PARTITION BY chat_id,role ORDER BY created_at DESC,id DESC) last FROM visible),
-         sources AS (
-          SELECT r.chat_id,MAX(CASE WHEN role='user' AND first=1 THEN substr(text,1,600) END) first_request,
-           MAX(CASE WHEN role='assistant' AND last=1 THEN substr(text,1,600) END) last_reply,
-           MAX(CASE WHEN role='user' THEN created_at END) last_user FROM ranked r GROUP BY r.chat_id),
-         eligible AS (
-          SELECT a.chat_id,a.at,c.title,c.project_id FROM active a CROSS JOIN chats c ON c.id=a.chat_id WHERE c.archived=0),
-         included AS (
-          SELECT *,COUNT(*) OVER() total FROM eligible WHERE chat_id NOT IN(SELECT value FROM json_each(?3))
-          ORDER BY at DESC,chat_id LIMIT ?4)
-         SELECT i.chat_id,i.title,i.at,p.display_name,s.first_request,s.last_reply,s.last_user,
-          (SELECT t.state FROM turns t WHERE t.chat_id=i.chat_id ORDER BY t.created_at DESC,t.rowid DESC LIMIT 1),
-          i.total,(SELECT EXISTS(SELECT 1 FROM eligible))
-         FROM included i JOIN sources s ON s.chat_id=i.chat_id LEFT JOIN projects p ON p.id=i.project_id
-         UNION ALL SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,EXISTS(SELECT 1 FROM eligible) WHERE NOT EXISTS(SELECT 1 FROM included)
-         ORDER BY 3 DESC,1");
-    let mut query = db.prepare_cached(sql).map_err(SQL)?;
+    let mut query = db.prepare_cached(CHAT_PERIOD_SQL).map_err(SQL)?;
     let mut rows = query
         .query(params![from, to, json!(exclude).to_string(), LIMIT])
         .map_err(SQL)?;

@@ -251,7 +251,7 @@ async fn briefing_several_times_a_day() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let times = ["08:00", "13:00", "23:00"];
     let (s, address) = setup("BRIEFING-SEVERAL-TIMES", START, json!({
-        "timezone":"UTC","briefing_times":times,"quiet_hours_start":"22:00","quiet_hours_end":"07:00"
+        "timezone":"UTC","language":"en","briefing_times":times,"quiet_hours_start":"22:00","quiet_hours_end":"07:00"
     }), Arc::default(), false).await?;
     let live = LiveEvents::subscribe(&s.gw, 0).await?;
     let work_at = "2026-10-05T07:15:00.000Z";
@@ -313,11 +313,52 @@ async fn briefing_several_times_a_day() -> Result<(), HarnessError> {
         turn_state(&s.turn(&chat, "Review the new notes.").await?.1),
         "delivered"
     );
+    s.provider()?.set_pacing(butler_e2e::e2e::provider::Pacing {
+        cap_ms: 1500,
+        ..Default::default()
+    });
+    s.provider()?.set_chat_responder(|request| {
+        let mut response = reply(request)?;
+        if matching::key("/v1/responses", request, &Placeholders::default()).user_request
+            == "Finish the notes after the briefing."
+        {
+            response.chunks[3].delay_ms = 1500;
+            response.chunks[4].delay_ms = 1500;
+        }
+        Some(response)
+    });
+    let late =
+        s.gw.say_turn(&chat, "Finish the notes after the briefing.")
+            .await?;
+    live.wait_for(WAIT, |event| {
+        let message = &event["payload"]["message"];
+        event["type"] == "message.updated"
+            && message["turn_id"] == late
+            && message["status"] == "streaming"
+    })
+    .await?;
     let upcoming = "2026-10-06T11:00:00.000Z";
     advance(&address, upcoming).await?;
     assert_eq!(report(&live, upcoming).await?["created_at"], upcoming);
     assert_eq!(requests(&s)?.len(), count + 1);
     assert_eq!(s.gw.messages("general").await?.len(), messages + 1);
+
+    advance(&address, "2026-10-06T11:01:00.000Z").await?;
+    assert_eq!(
+        turn_state(
+            &live
+                .wait_turn(&s.gw, &chat, &late, &["delivered"], WAIT)
+                .await?
+        ),
+        "delivered"
+    );
+    let next = "2026-10-06T13:00:00.000Z";
+    advance(&address, next).await?;
+    let next = report(&live, next).await?;
+    let chats = group(&next, "chats");
+    assert_eq!(chats.len(), 1);
+    assert_eq!(chats[0]["ref"]["session_id"], chat);
+    assert_eq!(chats[0]["state"], "Done");
 
     for invalid in [
         json!(["08:00", "08:00"]),
