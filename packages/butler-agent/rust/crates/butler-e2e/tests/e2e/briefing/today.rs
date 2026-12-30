@@ -127,7 +127,7 @@ async fn briefing_retries_and_carries_over() -> Result<(), HarnessError> {
     );
     assert_eq!(
         prompt(last).unwrap()["period"],
-        json!({"from":"2026-10-05 08:05:00","to":"2026-10-05 18:00:00"})
+        json!({"from":"Oct 5, 8:05 AM","to":"Oct 5, 6 PM"})
     );
     assert_eq!(s.gw.messages("general").await?.len(), 2);
 

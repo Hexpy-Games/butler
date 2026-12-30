@@ -207,6 +207,11 @@ async fn briefing_covers_work_once() -> Result<(), HarnessError> {
     assert_eq!(requests.len(), 1);
     assert!(requests[0]["tools"].as_array().is_none_or(Vec::is_empty));
     let prompt = prompt(&requests[0]).unwrap();
+    assert_eq!(prompt["time"], "5 PM");
+    assert_eq!(
+        prompt["period"],
+        json!({"from":"Oct 5, 4 PM","to":"Oct 5, 5 PM"})
+    );
     assert!(
         prompt["data"]
             .as_str()
@@ -221,7 +226,7 @@ async fn briefing_covers_work_once() -> Result<(), HarnessError> {
         .find(|section| section["key"] == "decide")
         .unwrap()["items"][0];
     assert_eq!(decision["facts"]["last_reply"], last_reply);
-    assert_eq!(decision["at"], "2026-10-05 16:15");
+    assert_eq!(decision["at"], "Oct 5, 4:15 PM");
     let briefing_data = prompt["data"].as_str().unwrap();
     for forbidden in ["waiting_since", "last_user_activity", "\"automation\""] {
         assert!(!briefing_data.contains(forbidden));

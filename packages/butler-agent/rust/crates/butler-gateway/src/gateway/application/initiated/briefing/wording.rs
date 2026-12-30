@@ -1,3 +1,5 @@
+use chrono::{NaiveDateTime, Timelike};
+
 pub(super) fn label(language: &str) -> &'static str {
     if language.starts_with("ko") {
         "브리핑"
@@ -78,12 +80,40 @@ pub(super) fn weather(ko: bool, code: &str) -> (&'static str, &'static str, bool
     (condition, if ko { korean } else { english }, wet)
 }
 
-pub(super) fn weather_from(ko: bool, city: &str, at: chrono::NaiveDateTime) -> String {
-    use chrono::Timelike;
+pub(super) fn clock(ko: bool, at: NaiveDateTime) -> String {
+    let (pm, hour) = at.hour12();
+    let minute = at.minute();
     if ko {
-        let period = if at.hour() < 12 { "오전" } else { "오후" };
-        format!("{city} · {period} {}시부터", at.hour12().1)
+        let period = if pm { "오후" } else { "오전" };
+        if minute == 0 {
+            format!("{period} {hour}시")
+        } else {
+            format!("{period} {hour}시 {minute}분")
+        }
     } else {
-        format!("{city} · from {}", at.format("%-I %p"))
+        let period = if pm { "PM" } else { "AM" };
+        if minute == 0 {
+            format!("{hour} {period}")
+        } else {
+            format!("{hour}:{minute:02} {period}")
+        }
+    }
+}
+
+pub(super) fn moment(ko: bool, at: NaiveDateTime) -> String {
+    let time = clock(ko, at);
+    if ko {
+        format!("{} {time}", at.format("%-m월 %-d일"))
+    } else {
+        format!("{}, {time}", at.format("%b %-d"))
+    }
+}
+
+pub(super) fn weather_from(ko: bool, city: &str, at: NaiveDateTime) -> String {
+    let time = clock(ko, at);
+    if ko {
+        format!("{city} · {time}부터")
+    } else {
+        format!("{city} · from {time}")
     }
 }

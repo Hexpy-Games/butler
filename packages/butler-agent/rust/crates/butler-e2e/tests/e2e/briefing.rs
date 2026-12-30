@@ -383,7 +383,7 @@ async fn briefing_after_days_off() -> Result<(), HarnessError> {
     assert_eq!(calls.len(), 1);
     assert_eq!(
         prompt(&calls[0]).unwrap()["period"],
-        json!({"from":"2026-10-05 07:00:00","to":"2026-10-09 07:00:00"})
+        json!({"from":"Oct 5, 7 AM","to":"Oct 9, 7 AM"})
     );
     assert!(weather.requests.lock().unwrap().is_empty());
 
