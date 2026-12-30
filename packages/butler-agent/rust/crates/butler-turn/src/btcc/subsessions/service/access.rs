@@ -16,20 +16,26 @@ impl SubsessionService {
                 request.previous_relation_id.as_deref(),
             )
             .await?;
-        let parent = self
-            .repository
-            .parent_turn(request.parent_turn_id.clone())
-            .await?;
-        // Text from outside is not handed on as "the user's own words".
-        let outside = parent.as_ref().is_some_and(TurnRecord::text_from_outside);
-        // A later answer hands on only what the user typed or the card showed.
-        request.user_request = if let Some(parent) = parent.as_ref().filter(|turn| {
-            turn.context
-                .get("messageOrigin")
-                .and_then(serde_json::Value::as_str)
-                == Some("question_followup")
-        }) {
-            let text = parent.text_unless_outside();
+        let (outside, followup_text) = {
+            let parent = self
+                .repository
+                .parent_turn(request.parent_turn_id.clone())
+                .await?;
+            // Text from outside is not handed on as "the user's own words".
+            let outside = parent.as_ref().is_some_and(TurnRecord::text_from_outside);
+            // A later answer hands on only what the user typed or the card showed.
+            let followup_text = parent
+                .as_ref()
+                .filter(|turn| {
+                    turn.context
+                        .get("messageOrigin")
+                        .and_then(serde_json::Value::as_str)
+                        == Some("question_followup")
+                })
+                .map(TurnRecord::text_unless_outside);
+            (outside, followup_text)
+        };
+        request.user_request = if let Some(text) = followup_text {
             (!text.trim().is_empty()).then_some(text)
         } else if request.schedule_run.is_none() && !outside {
             self.repository

@@ -401,7 +401,7 @@ async fn a_closing_note_cannot_request_a_tool() -> Result<(), HarnessError> {
         .map(request)
         .filter(|text| text.contains("## Delegated result"))
         .collect();
-    assert!(!results.is_empty());
+    assert_ne!(results, Vec::<String>::new());
     assert!(
         results.iter().all(|text| !text.contains("echo outward")),
         "{results:?}"
