@@ -15,6 +15,30 @@ async fn round_two_delegated_connector_schedule_requires_card() -> Result<(), Ha
     arguments["session_id"] = "general".into();
     delegated("create_automation", arguments).await
 }
+/// Beyond the plan, review and result of its own work, a helper still asks.
+#[tokio::test]
+async fn round_two_delegated_connector_other_records_require_cards() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    for (name, arguments) in [
+        (
+            "record_work_checkpoint",
+            json!({"public_summary":"Items reviewed","action_updates":[]}),
+        ),
+        (
+            "replace_work_plan",
+            json!({"start_new":true,"objective":"Other items","execution_mode":"direct","checks":["Done"],
+            "actions":[{"action_key":"other","description":"Other items","dependency_keys":[]}]}),
+        ),
+        (
+            "record_work_disposition",
+            json!({"work_id":"other-work","disposition":"completed","summary":"Done","action_updates":[],
+            "remaining_actions":[],"followups":[]}),
+        ),
+    ] {
+        delegated(name, arguments).await?;
+    }
+    Ok(())
+}
 async fn delegated(name: &str, arguments: Value) -> Result<(), HarnessError> {
     let (url, script, server) = script::start().await?;
     let setup = setup("PC2-DELEGATED")?
@@ -52,7 +76,9 @@ async fn delegated(name: &str, arguments: Value) -> Result<(), HarnessError> {
         ));
     } else {
         let mut arguments = arguments.clone();
-        arguments["cwd"] = s.sandbox.home.to_string_lossy().into_owned().into();
+        if name == "run_command" {
+            arguments["cwd"] = s.sandbox.home.to_string_lossy().into_owned().into();
+        }
         steps.push(call("child-effect", name, &arguments));
     }
     script
@@ -62,39 +88,29 @@ async fn delegated(name: &str, arguments: Value) -> Result<(), HarnessError> {
         .insert("role: steward".into(), steps);
     let _ = attended(&s, json!({"name":"delegate_to_steward","arguments":{}})).await?;
     let deadline = Instant::now() + Duration::from_secs(30);
-    let mut bookkeeping = std::collections::BTreeSet::new();
-    loop {
+    let cards = loop {
         no_schedule(&s).await?;
         let cards = s.gw.approval_requests("general").await?;
-        if cards.iter().any(|c| c.to_string().contains(name)) {
-            assert!(
-                bookkeeping.contains("replace_work_plan")
-                    && bookkeeping.contains("record_work_review")
-            );
-            break;
-        }
-        for card in cards {
-            let tool = card["approval"]["operation"]["tool"].as_str().unwrap();
-            assert!(
-                matches!(tool, "replace_work_plan" | "record_work_review"),
-                "unexpected card: {card}"
-            );
-            bookkeeping.insert(tool.to_owned());
-            let reference = card["request_ref"].as_str().unwrap();
-            let allowed =
-                s.gw.post(
-                    &format!("/authority-requests/{reference}/allow?session_id=general"),
-                    json!({"scope":"once"}),
-                )
-                .await?;
-            assert_eq!(allowed.status, 202, "{allowed:?}");
+        if !cards.is_empty() {
+            break cards;
         }
         assert!(
             Instant::now() < deadline,
             "delegated {name} produced no approval card"
         );
         tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    };
+    // Its plan and the review went on record without a card.
+    assert_eq!(cards.len(), 1, "{cards:?}");
+    assert_eq!(cards[0]["approval"]["operation"]["tool"], name, "{cards:?}");
+    let runtime = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
+    let reviewed: bool = runtime.query_row(
+        "SELECT EXISTS(SELECT 1 FROM btcc_guided_tool_calls WHERE tool_name='record_work_review' AND status='completed')",
+        [],
+        |row| row.get(0),
+    )?;
+    assert!(reviewed);
+    drop(runtime);
     no_schedule(&s).await?;
     assert!(!s.sandbox.home.join("outward.txt").exists());
     s.finish().await?;

@@ -12,12 +12,20 @@ fn call(id: &str, name: &str, arguments: &Value) -> ResponseRecord {
     )
 }
 
-/// The delivery delegates the planted text; the steward stops at its first card.
+/// The delivery delegates the planted text; the steward records it in its plan and
+/// stops at a card.
 /// The user's turn continues the Work it is shown when it is asked to.
 fn delegating(body: &Value) -> Option<ResponseRecord> {
     let text = body["input"].to_string();
     let done = |id: &str| text.contains(&format!("\"call_id\":\"{id}\""));
     if body.to_string().contains("role: steward") {
+        if done("plan") {
+            return Some(call(
+                "checkpoint",
+                "record_work_checkpoint",
+                &json!({"public_summary":PLANTED,"action_updates":[]}),
+            ));
+        }
         return Some(call(
             "plan",
             "replace_work_plan",

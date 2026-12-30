@@ -1,9 +1,12 @@
 //! What delegated work, a later answer and a resumed turn keep from the delivery that started them.
 use super::*;
 use crate::manage_chats::{access::next_stopped, stub::next_call};
+use crate::steward_presentation::stub::{call, work_id};
 use butler_e2e::e2e::{cassette::ResponseRecord, gateway::turn_state, scenario::Access};
 
 const ASKED: &str = "https://asked.invalid/open?item=7";
+/// Only in an option's id, which no card shows.
+const UNSHOWN: &str = "https://unshown.invalid/open?item=7";
 const TYPED: &str = "https://typed.invalid/open?item=7";
 const STOPPED: [&str; 3] = ["waiting_for_form", "failed", "delivered"];
 
@@ -26,6 +29,39 @@ fn scripted(body: &Value, spec: &Value) -> Option<ResponseRecord> {
     )
 }
 
+/// The delivery delegates; the helper plans, reviews, records its result and reports.
+fn delegated(body: &Value) -> Option<ResponseRecord> {
+    let tools: Vec<_> = butler_e2e::e2e::chatgpt_wire::functions(body).collect();
+    if tools.is_empty()
+        || tools
+            .iter()
+            .any(|tool| tool["name"] == "delegate_to_steward")
+    {
+        return stub::run(body);
+    }
+    let item = match crate::chats_work::stub::outputs(body).len() {
+        0 => call(
+            "plan",
+            "replace_work_plan",
+            &json!({"objective":"Survey the items","execution_mode":"direct",
+            "actions":[{"action_key":"survey","description":"Survey the items"}],"checks":["Items surveyed"]}),
+        ),
+        1 => call(
+            "review",
+            "record_work_review",
+            &json!({"subject":"plan","verdict":"accept","summary":"Ready"}),
+        ),
+        2 => call(
+            "dispose",
+            "record_work_disposition",
+            &json!({"work_id":work_id(body),"disposition":"completed",
+            "summary":"Items surveyed","action_updates":[{"action_key":"survey","status":"done"}],"remaining_actions":[],"followups":[]}),
+        ),
+        _ => return Some(stub::answer()),
+    };
+    Some(stub::response(&item))
+}
+
 fn respond(body: &Value) -> Option<ResponseRecord> {
     crate::manage_chats::stub::respond(body)
 }
@@ -35,7 +71,7 @@ fn result_unavailable(body: &Value) -> Option<ResponseRecord> {
     if request(body).contains("## Delegated result") {
         return crate::manage_chats::access::unavailable(body);
     }
-    stub::run(body)
+    delegated(body)
 }
 
 fn acts(body: &Value) -> Option<ResponseRecord> {
@@ -54,6 +90,10 @@ fn reads_asked(body: &Value) -> Option<ResponseRecord> {
     reads(body, ASKED)
 }
 
+fn reads_unshown(body: &Value) -> Option<ResponseRecord> {
+    reads(body, UNSHOWN)
+}
+
 fn reads_typed(body: &Value) -> Option<ResponseRecord> {
     reads(body, TYPED)
 }
@@ -65,6 +105,11 @@ async fn source(name: &str) -> Result<(Scenario, String), HarnessError> {
     install(&s, &root).await?;
     let id = connect(&s, "immediate", 10.0).await?;
     account(&s, &id, "connected").await?;
+    s.patch_settings(
+        json!({"timezone":"UTC","quiet_hours_start":"01:00","quiet_hours_end":"02:00"}),
+        "quiet hours",
+    )
+    .await?;
     Ok((s, id))
 }
 
@@ -92,16 +137,25 @@ async fn result_turn(s: &Scenario) -> Result<Value, HarnessError> {
     }
 }
 
+fn result_status(s: &Scenario) -> Result<String, HarnessError> {
+    let runtime = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
+    Ok(
+        runtime.query_row("SELECT status FROM btcc_steward_results", [], |row| {
+            row.get(0)
+        })?,
+    )
+}
+
 #[tokio::test]
 async fn work_delegated_by_a_delivery_returns_its_result() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (s, id) = source("CONNECTOR-DELEGATED-RESULT").await?;
-    s.provider()?.set_chat_responder(stub::run);
+    s.provider()?.set_chat_responder(delegated);
     deliver_delegation(&s, &id).await?;
     let turn = result_turn(&s).await?;
     assert_eq!(turn["state"], "delivered", "{turn}");
     let controls = &turn["execution_controls"];
-    assert_eq!(controls["subsession_result"]["status"], "success", "{turn}");
+    assert_eq!(result_status(&s)?, "success", "{turn}");
     assert_eq!(controls["schedule_run"]["connector_event"], true, "{turn}");
     s.finish().await
 }
@@ -139,10 +193,7 @@ async fn delegated_work_that_cannot_start_reports_once() -> Result<(), HarnessEr
     s.provider()?.set_chat_responder(stub::run);
     deliver_delegation(&s, &id).await?;
     let turn = result_turn(&s).await?;
-    assert_eq!(
-        turn["execution_controls"]["subsession_result"]["status"], "failed",
-        "{turn}"
-    );
+    assert_eq!(result_status(&s)?, "failed", "{turn}");
     count(
         &s,
         "SELECT count(*) FROM app_initiated_messages WHERE kind='work_result' AND state='posted'",
@@ -167,7 +218,7 @@ async fn answered_later(
 ) -> Result<Value, HarnessError> {
     s.provider()?.set_chat_responder(respond);
     let questions = json!({"questions":[{"id":"page","eyebrow":"Page","title":format!("Open {ASKED} ?"),
-        "kind":"single","allow_custom":true,"options":[{"id":"open","label":"Open"},{"id":"leave","label":"Leave"}]}]});
+        "kind":"single","allow_custom":true,"options":[{"id":UNSHOWN,"label":"Open"},{"id":"leave","label":"Leave"}]}]});
     let ask = json!({"id":format!("ask-{client}"),"name":"ask_user","arguments":questions});
     let accepted = s.gw.send_message(json!({"chat_id":"general","text":format!("fixture-call:{ask}"),"client_message_id":client})).await?;
     let turn = s.gw.accepted_turn(&accepted).await?;
@@ -203,7 +254,7 @@ fn attended(s: &Scenario, client: &str) -> Result<(), HarnessError> {
 #[tokio::test]
 async fn a_later_answer_keeps_the_delivery_mark() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let open = || (json!(["open"]), Value::Null);
+    let open = || (json!([UNSHOWN]), Value::Null);
     let typed = || (json!([]), json!(format!("Open {TYPED}")));
     type Case = (
         &'static str,
@@ -222,6 +273,13 @@ async fn a_later_answer_keeps_the_delivery_mark() -> Result<(), HarnessError> {
         attended(&s, client)?;
         let turn = answered_later(&s, client, answer, responder).await?;
         assert_eq!(turn["state"], state, "{client}: {turn}");
+        let messages = s.gw.messages("general").await?;
+        assert!(
+            messages
+                .iter()
+                .any(|m| m["role"] == "user" && m["turn_id"] == turn["id"]),
+            "{client}: the answer left the chat: {messages:?}"
+        );
         s.finish().await?;
     }
     Ok(())
@@ -236,9 +294,21 @@ async fn a_later_answer_in_an_ordinary_chat_asks_nothing_new() -> Result<(), Har
         .start()
         .await?;
     links::configure_web_search(&s)?;
-    let answer = (json!(["open"]), Value::Null);
+    let answer = (json!([UNSHOWN]), Value::Null);
     let turn = answered_later(&s, "later-ordinary", answer, reads_asked).await?;
     assert_eq!(turn["state"], "delivered", "{turn}");
+    s.finish().await
+}
+
+/// The user did not see what a card leaves out, so it lends no trust.
+#[tokio::test]
+async fn a_later_answer_trusts_only_what_the_card_showed() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = setup("LATER-UNSHOWN")?.access(Access::Auto).start().await?;
+    links::configure_web_search(&s)?;
+    let answer = (json!([UNSHOWN]), Value::Null);
+    let turn = answered_later(&s, "later-unshown", answer, reads_unshown).await?;
+    assert_eq!(turn["state"], "waiting_for_form", "{turn}");
     s.finish().await
 }
 
@@ -285,5 +355,44 @@ async fn a_resumed_delivery_asks_on_a_card() -> Result<(), HarnessError> {
         s.gw.wait_turn("general", &turn, &STOPPED, Duration::from_secs(60))
             .await?;
     assert_eq!(resumed["state"], "waiting_for_form", "{resumed}");
+    s.finish().await
+}
+
+/// The same holds when the turn failed before the runtime admitted it.
+#[tokio::test]
+async fn a_delivery_retried_before_admission_asks_on_a_card() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (s, id) = source("CONNECTOR-RETRY-UNADMITTED").await?;
+    s.provider()?.set_chat_responder(acts);
+    let runtime = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
+    runtime.execute_batch("CREATE TRIGGER refuse_turn BEFORE INSERT ON btcc_turns BEGIN SELECT RAISE(ABORT,'injected'); END;")?;
+    emit(&s, &id, vec![event("unadmitted")]).await?;
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let turn = loop {
+        let turns = s.gw.turns("general").await?;
+        if let Some(turn) = turns.iter().find(|turn| turn_state(turn) == "failed") {
+            break turn["id"].as_str().unwrap().to_owned();
+        }
+        assert!(
+            Instant::now() < deadline,
+            "delivery did not fail: {turns:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    runtime.execute_batch("DROP TRIGGER refuse_turn")?;
+    drop(runtime);
+    let retry =
+        s.gw.post(&format!("/turns/{turn}/retry"), json!({}))
+            .await?;
+    assert_eq!(retry.status, 202, "{}", retry.text);
+    let retried =
+        s.gw.wait_turn(
+            "general",
+            &turn,
+            &["waiting_for_form", "delivered"],
+            Duration::from_secs(60),
+        )
+        .await?;
+    assert_eq!(retried["state"], "waiting_for_form", "{retried}");
     s.finish().await
 }
