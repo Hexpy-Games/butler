@@ -1,6 +1,6 @@
 use butler_runtime::capabilities::report_block::{ReportItem, ReportProgress, ReportRef};
 use chrono::{DateTime, SecondsFormat, Utc};
-use rusqlite::{Connection, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde_json::{Value, json};
 
 use super::{AppApplication, AppStorageError, GatewayApplicationError, compose, wording};
@@ -92,7 +92,6 @@ pub(super) async fn decisions(
             let mut facts = json!({
                 "summary": ask.summary,
                 "chat_title": ask.session_title,
-                "waiting_since": ask.waiting_since,
             });
             if kind != "approval" {
                 facts["title"] = json!(ask.title);
@@ -126,6 +125,42 @@ pub(super) async fn decisions(
     }
 }
 
+pub(super) fn decision_texts(
+    db: &Connection,
+    section: &mut Section,
+) -> Result<(), AppStorageError> {
+    let mut query = db.prepare_cached(concat!(
+        "SELECT substr(m.text,1,600) FROM messages m
+         WHERE m.chat_id=?1 AND m.role=?2 AND length(trim(m.text))>0 AND ", owner_visible!(),
+        " AND NOT EXISTS(SELECT 1 FROM app_initiated_messages i WHERE i.message_id=m.id AND i.kind='briefing')
+          AND (m.chat_id<>'general' OR m.rowid>COALESCE((SELECT MAX(last_rowid) FROM app_general_history),0))
+         ORDER BY m.created_at DESC,m.id DESC LIMIT 1"
+    )).map_err(SQL)?;
+    for item in &mut section.items {
+        if !matches!(item.report.kind.as_str(), "approval" | "question") {
+            continue;
+        }
+        let Some(chat) = item
+            .report
+            .reference
+            .as_ref()
+            .and_then(|reference| reference.ask_session_id.as_deref())
+        else {
+            continue;
+        };
+        for (role, key) in [("user", "last_request"), ("assistant", "last_reply")] {
+            if let Some(text) = query
+                .query_row(params![chat, role], |row| row.get::<_, String>(0))
+                .optional()
+                .map_err(SQL)?
+            {
+                item.facts[key] = json!(text);
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(super) async fn epics(
     app: &AppApplication,
     at: &str,
@@ -149,12 +184,14 @@ pub(super) async fn epics(
         ) else {
             continue;
         };
+        let mut facts = row.as_object().cloned().unwrap_or_default();
+        facts.remove("at");
         let mut item = Item::new(
             "epic",
             id.into(),
             string(row, "title"),
             at.to_rfc3339_opts(SecondsFormat::Millis, true),
-            row.clone(),
+            Value::Object(facts),
         );
         let total = row["total"].as_u64().unwrap_or_default();
         if total > 0 {
@@ -199,18 +236,18 @@ const CHAT_PERIOD_SQL: &str = concat!(
        ROW_NUMBER() OVER(PARTITION BY chat_id,role ORDER BY created_at DESC,id DESC) last FROM visible),
      sources AS (
       SELECT r.chat_id,MAX(CASE WHEN role='user' AND first=1 THEN substr(text,1,600) END) first_request,
-       MAX(CASE WHEN role='assistant' AND last=1 THEN substr(text,1,600) END) last_reply,
-       MAX(CASE WHEN role='user' THEN created_at END) last_user FROM ranked r GROUP BY r.chat_id),
+       MAX(CASE WHEN role='assistant' AND last=1 THEN substr(text,1,600) END) last_reply
+       FROM ranked r GROUP BY r.chat_id),
      eligible AS (
       SELECT a.chat_id,a.at,c.title,c.project_id FROM active a CROSS JOIN chats c ON c.id=a.chat_id WHERE c.archived=0),
      included AS (
       SELECT *,COUNT(*) OVER() total FROM eligible WHERE chat_id NOT IN(SELECT value FROM json_each(?3))
       ORDER BY at DESC,chat_id LIMIT ?4)
-     SELECT i.chat_id,i.title,i.at,p.display_name,s.first_request,s.last_reply,s.last_user,
+     SELECT i.chat_id,i.title,i.at,p.display_name,s.first_request,s.last_reply,
       (SELECT t.state FROM turns t WHERE t.chat_id=i.chat_id ORDER BY t.created_at DESC,t.rowid DESC LIMIT 1),
       i.total,(SELECT EXISTS(SELECT 1 FROM eligible))
      FROM included i JOIN sources s ON s.chat_id=i.chat_id LEFT JOIN projects p ON p.id=i.project_id
-     UNION ALL SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,EXISTS(SELECT 1 FROM eligible) WHERE NOT EXISTS(SELECT 1 FROM included)
+     UNION ALL SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,EXISTS(SELECT 1 FROM eligible) WHERE NOT EXISTS(SELECT 1 FROM included)
      ORDER BY 3 DESC,1");
 
 pub(super) fn chats(
@@ -231,11 +268,11 @@ pub(super) fn chats(
     };
     let mut new = false;
     while let Some(row) = rows.next().map_err(SQL)? {
-        new = row.get(9).map_err(SQL)?;
+        new = row.get(8).map_err(SQL)?;
         let Some(id) = row.get::<_, Option<String>>(0).map_err(SQL)? else {
             continue;
         };
-        section.omitted = omitted(row, 8)?;
+        section.omitted = omitted(row, 7)?;
         let title: String = row.get(1).map_err(SQL)?;
         let mut item = Item::new(
             "session",
@@ -244,10 +281,10 @@ pub(super) fn chats(
             row.get::<_, String>(2).map_err(SQL)?,
             json!({
                 "title":title,"project": optional(row, 3)?, "first_request":optional(row, 4)?,
-                "last_reply":optional(row, 5)?, "last_user_activity":optional(row, 6)?
+                "last_reply":optional(row, 5)?
             }),
         );
-        let state = optional(row, 7)?;
+        let state = optional(row, 6)?;
         item.report.state = state
             .as_deref()
             .map(|state| wording::state(language, state).into());

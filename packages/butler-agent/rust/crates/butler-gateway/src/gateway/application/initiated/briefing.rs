@@ -240,7 +240,7 @@ impl AppApplication {
             })
             .await
             .map_err(app_error)?;
-        let (decide, new_ask) = sources::decisions(self, &covered, &gate.language).await?;
+        let (mut decide, new_ask) = sources::decisions(self, &covered, &gate.language).await?;
         let epics = sources::epics(self, &period, &gate.language).await?;
         let now = gate.now.clone();
         let language = gate.language.clone();
@@ -249,6 +249,7 @@ impl AppApplication {
         let (mut sections, period) = self
             .storage
             .read(move |db| {
+                sources::decision_texts(db, &mut decide)?;
                 let exclude = decide
                     .items
                     .iter()
