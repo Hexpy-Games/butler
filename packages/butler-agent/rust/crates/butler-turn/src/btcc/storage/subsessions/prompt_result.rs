@@ -72,16 +72,16 @@ pub(super) fn handoff_text(role: ChildRole, action: &RequestedCapabilityAction) 
 
 pub(super) fn returned_handoff_text(
     role: ChildRole,
-    action: &RequestedCapabilityAction,
+    handoff: &CapabilityHandoff,
 ) -> Result<String, StorageError> {
-    let arguments = serde_json::to_string(&action.arguments)
+    let arguments = serde_json::to_string(&handoff.requested_action.arguments)
         .map_err(|e| StorageError::new(StorageCode::SubsessionResultInvalid, e.to_string()))?;
     let instruction = match role {
         ChildRole::Steward => {
             "Check this conversation and background_command list first. Do not start it again if it is running or the user declined it. If it has finished, start it again only if this result needs a new run. If it never started, start it once here through the normal approval path, with background and wake."
         }
         ChildRole::Worker => {
-            "This session cannot be woken. If you have not handed it over yet, end with record_work_disposition blocked and capability_handoff for run_command with these arguments."
+            "This session cannot be woken. If you have not handed it over yet, do so when no Worker is running any more and your remaining work is done: end with record_work_disposition blocked and capability_handoff for run_command with these arguments."
         }
     };
     Ok(format!(
