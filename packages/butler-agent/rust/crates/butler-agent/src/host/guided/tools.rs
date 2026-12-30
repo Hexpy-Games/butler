@@ -176,7 +176,7 @@ pub(crate) struct GuidedTools {
     conversation_tools: Arc<butler_runtime::context::ConversationTools>,
     project: Arc<crate::host::guided::project_tools::GuidedProjectTools>,
     work: GuidedWorkTools,
-    activity: Arc<GuidedActivity>,
+    pub(super) activity: Arc<GuidedActivity>,
     pub(super) journal: Arc<ToolJournalRepository>,
     catalog: Arc<crate::host::GuidedCatalog>,
     subsessions: Arc<butler_turn::btcc::SubsessionService>,

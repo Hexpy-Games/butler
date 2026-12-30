@@ -32,7 +32,7 @@ fn respond(body: &Value) -> Option<ResponseRecord> {
             .find(|item| item["type"] == "function_call_output" && item["call_id"] == id)
             .and_then(|item| serde_json::from_str::<Value>(item["output"].as_str()?).ok())
     };
-    let call = |id: &str, name: &str, args: Value| {
+    let item = |id: &str, name: &str, args: Value| {
         let (name, args) = if functions(body).any(|tool| tool["name"] == name) {
             (name, args)
         } else {
@@ -41,11 +41,12 @@ fn respond(body: &Value) -> Option<ResponseRecord> {
                 json!({"id":format!("native:{name}"),"arguments":args}),
             )
         };
-        wire::response(&json!({"type":"function_call","id":id,"call_id":id,
-            "name":name,"arguments":args.to_string(),"status":"completed"}))
+        json!({"type":"function_call","id":id,"call_id":id,
+            "name":name,"arguments":args.to_string(),"status":"completed"})
     };
+    let call = |id: &str, name: &str, args: Value| wire::response(&item(id, name, args));
     let read = |command| {
-        call(
+        item(
             "sq-command",
             "run_command",
             json!({
@@ -74,9 +75,20 @@ fn respond(body: &Value) -> Option<ResponseRecord> {
     let quiet_done = output("sq-quiet").is_some();
     let work = output("sq-start");
     match key.user_request.as_str() {
-        PROMPT if !command_done => return Some(read("exit 0")),
-        "Fail before quiet." if !command_done => return Some(read("exit 1")),
-        "Fail after quiet." if quiet_done && !command_done => return Some(read("exit 1")),
+        PROMPT if !command_done => return Some(wire::response(&read("exit 0"))),
+        "Fail before quiet." if !command_done => return Some(wire::response(&read("exit 1"))),
+        "Fail after quiet." if quiet_done && !command_done => {
+            return Some(wire::response(&read("exit 1")));
+        }
+        "Look after quiet." if quiet_done && !command_done => {
+            return Some(wire::response(&read("exit 0")));
+        }
+        "Look with quiet." if !quiet_done => {
+            return Some(wire::responses(&[
+                read("exit 0"),
+                item("sq-quiet", "end_quietly", json!({})),
+            ]));
+        }
         "Run a mutation." | "Refuse a mutation." if !command_done => return Some(mutation()),
         "Run without an effect." if !command_done => {
             return Some(call(
@@ -298,6 +310,12 @@ async fn a_run_with_something_to_show_keeps_its_reply() -> Result<(), HarnessErr
             Some("run_has_something_to_show"),
         ),
         ("Fail after quiet.", false, None),
+        (
+            "Look after quiet.",
+            false,
+            Some("Any later call except recording Work"),
+        ),
+        ("Look with quiet.", false, Some("results_not_read")),
         ("Run a mutation.", false, Some("run_has_something_to_show")),
         (
             "Run without an effect.",
@@ -313,7 +331,7 @@ async fn a_run_with_something_to_show_keeps_its_reply() -> Result<(), HarnessErr
         (
             "Leave Work blocked.",
             false,
-            Some("It is shown only if a later step"),
+            Some("Any later call except recording Work"),
         ),
         ("No quiet call.", false, None),
         ("Blank final.", true, Some("previous response was empty")),
@@ -322,7 +340,7 @@ async fn a_run_with_something_to_show_keeps_its_reply() -> Result<(), HarnessErr
         (
             "Complete Work.",
             true,
-            Some("It is shown only if a later step"),
+            Some("Any later call except recording Work"),
         ),
         (
             "Call an unknown tool.",

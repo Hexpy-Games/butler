@@ -74,14 +74,20 @@ pub(crate) fn shown(calls: &[ToolJournalCall]) -> Vec<&str> {
     shown
 }
 
+fn is_work(name: &str) -> bool {
+    ToolName::parse(name).is_some_and(|name| WORK.contains(&name))
+}
+
+/// Only a last end_quietly counts: a call after it may have found something to report.
 pub(crate) fn is_quiet(calls: &[ToolJournalCall]) -> bool {
     shown(calls).is_empty()
         && calls
             .iter()
-            .any(|call| call.name == ToolName::EndQuietly && !call.failed)
+            .rfind(|call| !is_work(&call.name))
+            .is_some_and(|call| call.name == ToolName::EndQuietly && !call.failed)
         && calls
             .iter()
-            .rfind(|call| ToolName::parse(&call.name).is_some_and(|name| WORK.contains(&name)))
+            .rfind(|call| is_work(&call.name))
             .is_none_or(|call| {
                 call.name == ToolName::RecordWorkDisposition
                     && call.arguments["disposition"] == "completed"
@@ -99,10 +105,20 @@ pub(super) async fn execute(owner: &GuidedTools) -> Result<JsonDocument, ToolExe
             .await
             .map_err(|error| ToolExecutionError::Integrity(error.into()))?;
         let shown = shown(&calls);
-        if shown.is_empty() {
-            json!({"ok":true,"note":"End with one short line saying what you checked. It is shown only if a later step fails or changes something."})
-        } else {
+        if !shown.is_empty() {
             json!({"ok":false,"error":{"code":"run_has_something_to_show","message":format!("Write a normal reply. Calls to report: {}.", shown.join(", "))}})
+        } else if owner
+            .activity
+            .round()
+            .iter()
+            .filter(|name| !is_work(name))
+            .count()
+            > 1
+        {
+            // The model has not seen those results yet.
+            json!({"ok":false,"error":{"code":"results_not_read","message":"Read this round's other results first. If there is still nothing to report, call end_quietly again without them."}})
+        } else {
+            json!({"ok":true,"note":"End with one short line saying what you checked. Any later call except recording Work shows the reply, unless you call end_quietly again after it."})
         }
     } else {
         json!({"ok":false,"error":{"code":"not_a_scheduled_run"}})
