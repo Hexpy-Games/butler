@@ -20,6 +20,7 @@ pub(super) fn project_raw(name: &str, raw: &str) -> Result<String, BtccError> {
     })?;
     for key in [
         "ok",
+        "outside_content",
         "status",
         "authority_pending",
         "executed",
@@ -29,6 +30,7 @@ pub(super) fn project_raw(name: &str, raw: &str) -> Result<String, BtccError> {
         "exit_code",
         "timed_out",
         "error",
+        "context",
     ] {
         if let Some(value) = field(raw, key)? {
             append_field(&mut preview, key, value)?;
@@ -64,39 +66,7 @@ pub(super) fn project_raw(name: &str, raw: &str) -> Result<String, BtccError> {
                 public.push_str(value);
             }
         }
-        let mut actions = String::from("[");
-        if let Some(raw_actions) = field(work, "actions")?.filter(|raw| raw.trim().starts_with('['))
-        {
-            visit_raw_array(raw_actions, |action| {
-                if actions.len() > 1 {
-                    actions.push(',');
-                }
-                let mut selected = String::from("{");
-                for key in ["action_key", "status"] {
-                    if let Some(value) =
-                        field(action, key).map_err(butler_core::json::JsonError::callback)?
-                    {
-                        if selected.len() > 1 {
-                            selected.push(',');
-                        }
-                        butler_core::json::write_string(key, &mut selected)?;
-                        selected.push(':');
-                        selected.push_str(value);
-                    }
-                }
-                selected.push('}');
-                actions.push_str(&selected);
-                Ok(())
-            })
-            .map_err(|error| {
-                BtccError::relayed(
-                    "guided_tool_provider_serialization_failed",
-                    error.to_string(),
-                )
-                .with_source(error)
-            })?;
-        }
-        actions.push(']');
+        let actions = public_actions(work)?;
         if public.len() > 1 {
             public.push(',');
         }
@@ -107,4 +77,40 @@ pub(super) fn project_raw(name: &str, raw: &str) -> Result<String, BtccError> {
     }
     preview.push('}');
     Ok(preview)
+}
+
+fn public_actions(work: &str) -> Result<String, BtccError> {
+    let mut actions = String::from("[");
+    if let Some(raw_actions) = field(work, "actions")?.filter(|raw| raw.trim().starts_with('[')) {
+        visit_raw_array(raw_actions, |action| {
+            if actions.len() > 1 {
+                actions.push(',');
+            }
+            let mut selected = String::from("{");
+            for key in ["action_key", "status"] {
+                if let Some(value) =
+                    field(action, key).map_err(butler_core::json::JsonError::callback)?
+                {
+                    if selected.len() > 1 {
+                        selected.push(',');
+                    }
+                    butler_core::json::write_string(key, &mut selected)?;
+                    selected.push(':');
+                    selected.push_str(value);
+                }
+            }
+            selected.push('}');
+            actions.push_str(&selected);
+            Ok(())
+        })
+        .map_err(|error| {
+            BtccError::relayed(
+                "guided_tool_provider_serialization_failed",
+                error.to_string(),
+            )
+            .with_source(error)
+        })?;
+    }
+    actions.push(']');
+    Ok(actions)
 }

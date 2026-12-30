@@ -1,4 +1,4 @@
-use super::super::{codec, turn_outcome, turns};
+use super::super::{codec, outside, turn_outcome, turns};
 use super::*;
 use rusqlite::Connection;
 
@@ -21,8 +21,17 @@ pub(super) fn material(
         });
     }
     let ids = serde_json::to_string(ids).map_err(ConversationError::json)?;
-    let (turns, outcomes) = metadata(db, &ids)?;
+    let (turns, mut outcomes) = metadata(db, &ids)?;
     let mut by_turn = messages(db, session, &ids, epoch, None, false)?;
+    for messages in by_turn.values_mut() {
+        *messages = outside::withhold(std::mem::take(messages));
+    }
+    // An outcome can hold words of the turn too.
+    outcomes.retain(|outcome| {
+        !by_turn
+            .get(&outcome.turn_id)
+            .is_some_and(|messages| messages.iter().any(|m| m.message.from_outside()))
+    });
     let semantic_tail = turns
         .iter()
         .flat_map(|t| by_turn.remove(&t.id).unwrap_or_default())

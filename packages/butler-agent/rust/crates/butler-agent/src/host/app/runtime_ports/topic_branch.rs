@@ -196,6 +196,10 @@ fn render_branch_context(
         selected.last().map_or(0, |message| message.message.seq)
     ));
     sections.extend(selected.iter().map(|message| {
+        if message.message.from_outside() {
+            return "[A message of a turn that began with content from outside Butler is left out.]"
+                .to_owned();
+        }
         let role = match message.message.role {
             ConversationRole::User => "user",
             ConversationRole::Assistant => "assistant",

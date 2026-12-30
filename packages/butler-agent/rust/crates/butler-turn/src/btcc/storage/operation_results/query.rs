@@ -329,6 +329,13 @@ fn work_payload(
     {
         return Err(error(StorageCode::OperationResultScopeMismatch));
     }
+    if super::steps::withheld(
+        db,
+        &input.turn_id,
+        std::slice::from_ref(&work.origin_turn_id),
+    )? {
+        return Err(error(StorageCode::OperationResultMissingOrScopeMismatch));
+    }
     if managed(work) {
         verify(authority, work, &input.result_sha256)?;
     }

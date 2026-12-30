@@ -28,10 +28,7 @@ impl SqliteSubsessionRepository {
             ).optional().map_err(StorageError::sqlite)?.flatten();
             let previous: Option<ScheduleRunContext> = raw.map(|raw| serde_json::from_str(&raw).map_err(context_error))
                 .transpose()?;
-            let mut run = incoming.unwrap_or(ScheduleRunContext {
-                automation_id: String::new(), run_id: String::new(), unattended: false,
-                connector_event: false, delivered: false, scheduled_at: None, browser: None,
-            });
+            let mut run = incoming.unwrap_or_else(ScheduleRunContext::attended);
             if let Some(previous) = previous {
                 run.connector_event |= previous.connector_event;
                 run.delivered |= previous.delivered;

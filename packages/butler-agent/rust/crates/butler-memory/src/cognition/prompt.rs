@@ -80,8 +80,9 @@ impl CognitionPromptReader {
     /// The continuity notes keyed by a canonical conversation-store session id.
     pub async fn session_continuity(&self, session: String) -> CognitionResult<Option<String>> {
         let root = self.environment.memory_root(&self.data_root);
+        let data_root = self.data_root.clone();
         self.owner
-            .run(move || memory::continuity(&root, &session))
+            .run(move || memory::continuity(&data_root, &root, &session))
             .await
     }
 

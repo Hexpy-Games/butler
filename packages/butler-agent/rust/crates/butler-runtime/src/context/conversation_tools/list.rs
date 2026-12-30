@@ -104,21 +104,10 @@ fn read(
     let scan_continues = rows.len() == 1001;
     let mut has_more = selected.len() > parsed.limit || scan_continues;
     let mut sessions = Vec::with_capacity(parsed.limit);
+    let mut outside = false;
     for row in selected.iter().take(parsed.limit) {
-        let previews = snapshot
-            .preview_messages(&row.id, origins(parsed), time, parsed.preview_messages)
-            .map_err(store_error)?;
-        let previews = previews
-            .iter()
-            .map(|message| {
-                let text = decode_message_scalars(message)
-                    .first()
-                    .map(|scalar| scalar.text)
-                    .unwrap_or("");
-                json!({"conversation_message_id":message.message.id,"role":message.message.role,
-                "created_at":message.message.created_at,"text":truncate(text,900)})
-            })
-            .collect::<Vec<_>>();
+        let (previews, preview_outside) = previews(snapshot, parsed, row, time)?;
+        outside |= preview_outside;
         let binding = externals.get(&row.id).and_then(Option::as_deref);
         let label = labels.get(&row.id);
         sessions.push(json!({"conversation_session_id":row.id,"external_session_id":binding,
@@ -134,6 +123,9 @@ fn read(
     let mut result = json!({"ok":true,"status":if has_more{"partial"}else{"complete"},"scope":scope,
         "current_conversation_session_id":snapshot.current_session_id,"returned":sessions.len(),
         "sessions":sessions,"next_cursor":null,"diagnostics":diagnostics});
+    if outside {
+        result["outside_content"] = json!(true);
+    }
     set_cursor(&mut result, parsed, revision, &rows, &selected, has_more);
     while result["sessions"]
         .as_array()
@@ -195,6 +187,30 @@ fn read(
         add_diagnostic(&mut result, "scan_continues");
     }
     Ok(result)
+}
+
+fn previews(
+    snapshot: &PublicMemorySnapshot,
+    parsed: &args::ListArgs,
+    row: &PublicSessionRow,
+    time: Option<(&str, &str)>,
+) -> ContextResult<(Vec<Value>, bool)> {
+    let previews = snapshot
+        .preview_messages(&row.id, origins(parsed), time, parsed.preview_messages)
+        .map_err(store_error)?;
+    let outside = previews.iter().any(|m| m.message.from_outside());
+    let previews = previews
+        .iter()
+        .map(|message| {
+            let text = decode_message_scalars(message)
+                .first()
+                .map(|scalar| scalar.text)
+                .unwrap_or("");
+            json!({"conversation_message_id":message.message.id,"role":message.message.role,
+            "created_at":message.message.created_at,"text":truncate(text,900)})
+        })
+        .collect::<Vec<_>>();
+    Ok((previews, outside))
 }
 
 fn set_cursor(

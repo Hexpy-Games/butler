@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 use butler_turn::btcc::{
     AcceptedWorkResult, BatchDisposition, BtccError, CandidateDisposition, DurableWorkService,
-    DurableWorkStatus, GuidedInvocation, ModelRoundToolCall, PortFuture, ToolResult,
-    WorkFinalState, WorkPort, WorkStatus, WorkTurnScope, WorkView,
+    DurableWorkStatus, GuidedInvocation, GuidedPhaseSelection, ModelRoundToolCall, PortFuture,
+    ToolResult, WorkFinalState, WorkPort, WorkStatus, WorkTurnScope, WorkView,
 };
 
 pub(crate) struct GuidedWorkAdapter {
@@ -56,11 +56,15 @@ impl GuidedWorkAdapter {
 
     pub(crate) fn with_capability_recovery(
         mut self,
-        granted: &[String],
+        phase: &GuidedPhaseSelection,
         journal: Arc<butler_turn::btcc::ToolJournalRepository>,
     ) -> Self {
-        self.capability_recovery =
-            capability_recovery::CapabilityRecovery::new(&self.original_request, granted, journal);
+        self.capability_recovery = capability_recovery::CapabilityRecovery::new(
+            &self.original_request,
+            &phase.authorized_names,
+            &phase.execution_policy.role,
+            journal,
+        );
         self
     }
 
@@ -240,7 +244,9 @@ impl WorkPort for GuidedWorkAdapter {
             if !final_disposition {
                 return Ok(BatchDisposition::Continue);
             }
-            if self.recovery_instruction().await?.is_some() {
+            if let Some(recovery) = &self.capability_recovery
+                && recovery.waiting(&self.scope.turn_id).await?
+            {
                 return Ok(BatchDisposition::Continue);
             }
             let bound = self.bound().await?;

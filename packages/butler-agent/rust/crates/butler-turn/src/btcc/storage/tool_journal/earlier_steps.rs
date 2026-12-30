@@ -2,12 +2,12 @@ use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
 use super::super::common::{json as parse, stringify};
-use super::super::operation_results::steps::{EARLIER_TURNS, OUTCOME};
+use super::super::operation_results::steps::{OUTCOME, earlier_turns};
 use super::super::{StorageError, StorageResult};
 use crate::btcc::StorageCode;
 
 fn calls() -> String {
-    let earlier = EARLIER_TURNS.replace("{session}", "?2");
+    let earlier = earlier_turns("?2");
     format!("WITH earlier_turns AS ({earlier})")
 }
 

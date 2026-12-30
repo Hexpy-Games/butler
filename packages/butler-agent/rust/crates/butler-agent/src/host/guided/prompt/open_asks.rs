@@ -54,6 +54,11 @@ impl Reminders {
         if settled_more > 0 {
             content["settled_more"] = json!(settled_more);
         }
-        budget::encode(content).map(|s| Some(format!("{SECTION}\n{s}")))
+        let note = if self.entries.iter().any(|entry| entry["title"].is_null()) {
+            "\n- An ask whose title is null was asked in a turn that began with content from outside Butler. Read that turn with read_conversation_context before you resolve the ask, and leave it out of the closing line."
+        } else {
+            ""
+        };
+        budget::encode(content).map(|s| Some(format!("{SECTION}{note}\n{s}")))
     }
 }

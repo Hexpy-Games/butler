@@ -1,4 +1,5 @@
 //! Read-only completion-ordered history. Discarded payloads are never hydrated.
+use super::outside::OUTSIDE_SQL;
 use super::types::*;
 use super::{AgentConversationStore, ConversationError, ConversationResult, summaries};
 use rusqlite::Connection;
@@ -229,10 +230,10 @@ fn dropped_digest(
     let mut lines = Vec::new();
     let mut used = 0;
     // Only the newest digest entries can fit; do not inspect the rest of the range.
-    let mut query = db.prepare("SELECT substr(json_extract(p.content_json,'$.text'),1,160) \
+    let mut query = db.prepare(&format!("SELECT substr(json_extract(p.content_json,'$.text'),1,160) \
         FROM conversation_messages m INDEXED BY conversation_messages_session_seq_idx \
          JOIN conversation_parts p ON p.message_id=m.id \
-        WHERE m.session_id=?1 AND m.seq=?2 AND m.role='user' AND p.kind='text' ORDER BY p.part_index LIMIT 1")
+        WHERE m.session_id=?1 AND m.seq=?2 AND m.role='user' AND p.kind='text' AND NOT {OUTSIDE_SQL} ORDER BY p.part_index LIMIT 1"))
         .map_err(ConversationError::sqlite)?;
     for size in dropped.iter().rev() {
         let id = &size.id;

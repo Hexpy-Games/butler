@@ -141,4 +141,7 @@ pub(crate) struct ConversationContextResult {
     pub truncated: bool,
     pub messages: Vec<ConversationContextMessage>,
     pub summaries: Vec<ConversationContextSummary>,
+    /// A returned message belongs to a turn that began outside Butler.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub outside_content: bool,
 }
