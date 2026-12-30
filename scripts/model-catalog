@@ -350,6 +350,8 @@ def publish_problems(content, published, removed):
     if updated_at > now + timedelta(minutes=5):
         problems.append("updated_at must not be more than five minutes in the future.")
     rows = {row["model_ref"]: row for row in catalog["models"]}
+    problems += [f"{ref}: max_output_tokens must be below context_window_tokens. Remove it and keep output."
+                 for ref, row in rows.items() if row.get("max_output_tokens", 0) >= row.get("context_window_tokens", float("inf"))]
     if published is not None and content != published:
         if updated_at <= previous_updated_at <= now:
             problems.append("updated_at must be later than the published catalog.")
