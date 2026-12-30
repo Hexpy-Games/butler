@@ -299,6 +299,7 @@ impl GuidedTools {
             &web_session,
             &binding.current_user_message,
             &binding.trusted_user_message,
+            binding.turn_guard.delivered_event,
             restored,
         );
         Ok(Self {
