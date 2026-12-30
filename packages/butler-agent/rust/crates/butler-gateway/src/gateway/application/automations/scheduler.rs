@@ -202,10 +202,8 @@ fn due_delay(app: &AppApplication, next: &str) -> Duration {
 async fn next_due(app: &AppApplication) -> Result<Option<String>, GatewayApplicationError> {
     let schedule = app.next_automation_due().await?;
     let initiated = app.next_initiated_due().await?;
-    Ok(match (schedule, initiated) {
-        (Some(a), Some(b)) => Some(a.min(b)),
-        (a, b) => a.or(b),
-    })
+    let briefing = app.next_briefing_due().await?;
+    Ok([schedule, initiated, briefing].into_iter().flatten().min())
 }
 async fn proposal_signal(signal: Option<&Arc<Notify>>) {
     match signal {

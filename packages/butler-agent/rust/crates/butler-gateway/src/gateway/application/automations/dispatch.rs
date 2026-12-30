@@ -59,6 +59,7 @@ impl AppApplication {
     ) -> Result<AutomationRunListView, GatewayApplicationError> {
         let runs = self.automation_runs.due().await?;
         self.deliver_initiated().await?;
+        self.start_briefing().await?;
         Ok(runs)
     }
 

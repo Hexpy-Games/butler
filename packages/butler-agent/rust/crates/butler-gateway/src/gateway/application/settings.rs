@@ -387,6 +387,8 @@ impl super::AppApplication {
             root,
         )
         .await?;
+        self.save_briefing_settings(&current, &projection, &prepared.patch)
+            .await?;
         self.project_creation.set_workspace_root(workspace_root);
         drop(update_guard);
         if let Err(error) = self

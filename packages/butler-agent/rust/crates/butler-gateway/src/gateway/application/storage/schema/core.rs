@@ -288,6 +288,9 @@ const CORE_SCHEMA: &str = r"
     CREATE INDEX IF NOT EXISTS app_automation_runs_queued_idx
     ON app_automation_runs(state) WHERE state='queued';
 
+    CREATE INDEX IF NOT EXISTS app_automations_failed_at_idx
+    ON app_automations(last_run_at) WHERE last_run_state='failed' AND state<>'deleted';
+
     CREATE INDEX IF NOT EXISTS app_automations_due_idx
     ON app_automations(next_run_at) WHERE state='enabled' AND next_run_at IS NOT NULL;
 

@@ -260,7 +260,7 @@ pub struct AppProjectDashboardBriefingPrompt {
     pub prompt: String,
     pub cache_scope: String,
     pub usage_phase: String,
-    pub requested_output_tokens: u64,
+    pub requested_output_tokens: Option<u64>,
 }
 
 pub trait AppProjectDashboardBriefingPort: Send + Sync + 'static {

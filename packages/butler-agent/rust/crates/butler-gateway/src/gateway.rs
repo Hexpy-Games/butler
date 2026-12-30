@@ -58,6 +58,7 @@ pub use crate::gateway::inbound_queue::{
     InboundSettlementListener, InboundStopListener, QueuedInboundEvent,
 };
 pub use crate::gateway::message_file_store::AppMessageFiles;
+pub use application::AppBriefingPort;
 pub use application::briefing_snapshot::{
     AppSuggestionChat, AppSuggestionContext, read_suggestion_context,
 };

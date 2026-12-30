@@ -19,16 +19,41 @@ pub(crate) struct AppDashboardBriefing {
     configuration: Arc<ModelConfiguration>,
     provider: Arc<ModelProvider>,
     data_root: String,
+    rules: Arc<butler_memory::cognition::RememberedRuleOwner>,
 }
 
 impl AppDashboardBriefing {
-    pub(crate) fn new(models: &crate::host::ProcessModels, data_root: &std::path::Path) -> Self {
+    pub(crate) fn new(runtime: &crate::host::AgentRuntime, data_root: &std::path::Path) -> Self {
+        let models = &runtime.models;
         Self {
             catalog: models.catalog.clone(),
             configuration: models.configuration.clone(),
             provider: models.provider.clone(),
             data_root: data_root.to_string_lossy().into_owned(),
+            rules: runtime.memory_writes.clone(),
         }
+    }
+}
+
+impl butler_gateway::gateway::AppBriefingPort for AppDashboardBriefing {
+    fn context(&self) -> ApplicationFuture<serde_json::Value> {
+        let data = std::path::PathBuf::from(&self.data_root);
+        let rules = self.rules.clone();
+        Box::pin(async move {
+            let (_, persona) = tokio::task::spawn_blocking(move || {
+                butler_memory::profile::active_briefing_persona(&data)
+            })
+            .await
+            .map_err(GatewayApplicationError::internal_from)?;
+            let standing: Vec<_> = rules
+                .list()
+                .await
+                .map_err(GatewayApplicationError::internal_from)?
+                .into_iter()
+                .map(|rule| rule.text)
+                .collect();
+            Ok(serde_json::json!({"persona":persona,"standing_instructions":standing}))
+        })
     }
 }
 
@@ -68,7 +93,7 @@ impl AppProjectDashboardBriefingPort for AppDashboardBriefing {
                 phase: Some(&prompt.usage_phase),
                 round_index: None,
                 reasoning_effort: Some(&reasoning_effort),
-                requested_output_tokens: Some(prompt.requested_output_tokens as f64),
+                requested_output_tokens: prompt.requested_output_tokens.map(|tokens| tokens as f64),
                 budget_state: None,
                 budget_state_source: None,
                 prompt_sections: None,

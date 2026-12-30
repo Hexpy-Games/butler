@@ -15,6 +15,13 @@ pub(super) fn create(db: &Connection) -> Result<(), AppStorageError> {
          bypass_quiet_hours INTEGER NOT NULL DEFAULT 0,
          state TEXT NOT NULL, message_id TEXT, quiet INTEGER NOT NULL DEFAULT 0,
          created_at TEXT NOT NULL, posted_at TEXT);
+         CREATE TABLE IF NOT EXISTS app_briefings(
+         due_at TEXT PRIMARY KEY, state TEXT NOT NULL, covered_until TEXT, sent_day TEXT,
+         attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at TEXT, today_json TEXT);
+         CREATE TABLE IF NOT EXISTS app_briefing_install(
+         id INTEGER PRIMARY KEY CHECK(id=1), lead_minutes INTEGER NOT NULL, place_asked_at TEXT);
+         CREATE INDEX IF NOT EXISTS initiated_briefings_chat ON app_initiated_messages(chat_id,posted_at)
+         WHERE kind='briefing' AND state='posted';
          CREATE INDEX IF NOT EXISTS initiated_state_created_idx
          ON app_initiated_messages(state,created_at);
          CREATE UNIQUE INDEX IF NOT EXISTS initiated_message_idx

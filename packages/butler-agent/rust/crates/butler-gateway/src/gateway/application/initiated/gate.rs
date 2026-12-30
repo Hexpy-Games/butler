@@ -176,8 +176,15 @@ impl Gate {
         if let Some(until) = self.typing_until(chat) {
             return Ok(Hold::Typing(until));
         }
-        if !bypass && self.quiet()? {
-            return Ok(Hold::Quiet(timing::next(
+        if !bypass && let Some(until) = self.quiet_until()? {
+            return Ok(Hold::Quiet(until));
+        }
+        Ok(Hold::Free)
+    }
+
+    pub(super) fn quiet_until(&self) -> Result<Option<String>, AppStorageError> {
+        if self.quiet()? {
+            return Ok(Some(timing::next(
                 &CalendarSchedule {
                     kind: "daily".into(),
                     time: self.end.clone(),
@@ -187,7 +194,7 @@ impl Gate {
                 &self.now,
             )?));
         }
-        Ok(Hold::Free)
+        Ok(None)
     }
 
     /// The end of the chat's live composing lease.
@@ -197,17 +204,7 @@ impl Gate {
     }
 
     pub(super) fn local(&self, at: &str) -> Result<chrono::NaiveDateTime, AppStorageError> {
-        let now = DateTime::parse_from_rfc3339(at).map_err(|_| timing::invalid())?;
-        let bytes =
-            butler_platform::time_zone::zone_rules(&self.tz).map_err(|_| timing::invalid())?;
-        let zone = tz::TimeZone::from_tz_data(&bytes).map_err(|_| timing::invalid())?;
-        let offset = zone
-            .find_local_time_type(now.timestamp())
-            .map_err(|_| timing::invalid())?
-            .ut_offset();
-        now.naive_utc()
-            .checked_add_signed(Duration::seconds(i64::from(offset)))
-            .ok_or_else(timing::invalid)
+        local(&self.tz, at)
     }
 
     pub(in crate::gateway::application) fn quiet(&self) -> Result<bool, AppStorageError> {
@@ -220,6 +217,19 @@ impl Gate {
         })
     }
 }
+pub(super) fn local(zone_name: &str, at: &str) -> Result<chrono::NaiveDateTime, AppStorageError> {
+    let now = DateTime::parse_from_rfc3339(at).map_err(|_| timing::invalid())?;
+    let bytes = butler_platform::time_zone::zone_rules(zone_name).map_err(|_| timing::invalid())?;
+    let zone = tz::TimeZone::from_tz_data(&bytes).map_err(|_| timing::invalid())?;
+    let offset = zone
+        .find_local_time_type(now.timestamp())
+        .map_err(|_| timing::invalid())?
+        .ut_offset();
+    now.naive_utc()
+        .checked_add_signed(Duration::seconds(i64::from(offset)))
+        .ok_or_else(timing::invalid)
+}
+
 fn string(settings: &Value, key: &str, default: &str) -> String {
     settings[key].as_str().unwrap_or(default).to_owned()
 }

@@ -53,6 +53,43 @@ pub(super) fn project_after_refresh(
     projection
 }
 
+impl super::super::AppApplication {
+    pub(super) async fn save_briefing_settings(
+        &self,
+        current: &Value,
+        projection: &Value,
+        patch: &Value,
+    ) -> Result<(), GatewayApplicationError> {
+        let enabled = (current["briefing_enabled"] != projection["briefing_enabled"])
+            .then(|| projection["briefing_enabled"].as_bool())
+            .flatten();
+        let times = current["briefing_times"] != projection["briefing_times"];
+        let wake = [
+            "briefing_enabled",
+            "briefing_times",
+            "briefing_place",
+            "timezone",
+            "quiet_hours_start",
+            "quiet_hours_end",
+        ]
+        .iter()
+        .any(|key| patch.get(key).is_some());
+        if enabled.is_some() || times {
+            let now = self.dependencies.identity_clock.now_iso();
+            self.storage
+                .execute(move |db| {
+                    super::super::initiated::briefing::settings_changed(db, &now, enabled, times)
+                })
+                .await
+                .map_err(super::super::app_error)?;
+        }
+        if wake {
+            self.automation_wake.notify_one();
+        }
+        Ok(())
+    }
+}
+
 pub(super) fn invalid_settings() -> GatewayApplicationError {
     GatewayApplicationError::Public {
         status: 400,

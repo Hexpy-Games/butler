@@ -21,6 +21,12 @@ pub(super) fn execute(
             return super::queue::execute(storage, ledger, operation, ctx).await;
         }
         let result = match operation {
+            AppCanonOperation::ActivitySince { at, limit } => {
+                return storage
+                    .canon_read(move |db| store::activity::since(db, at, limit))
+                    .await
+                    .map_err(error);
+            }
             AppCanonOperation::Link {
                 work_id,
                 session_id,
