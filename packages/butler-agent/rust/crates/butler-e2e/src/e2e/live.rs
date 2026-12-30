@@ -56,11 +56,7 @@ pub fn spend_turn() -> Result<(), HarnessError> {
 
 /// Prints a visible status line and appends it to `BUTLER_E2E_REPORT`.
 pub fn report(scenario: &str, status: &str) {
-    report_line(&format!("{scenario}: {status}"));
-}
-
-/// Writes a preformatted line to the live report.
-pub fn report_line(line: &str) {
+    let line = format!("{scenario}: {status}");
     eprintln!("{line}");
     println!("{line}");
     if let Some(path) = nonempty("BUTLER_E2E_REPORT")

@@ -66,8 +66,6 @@ mod browser_delegation_support;
 mod gateway_pairing_helpers;
 #[path = "support/mcp_support.rs"]
 mod mcp_support;
-#[path = "support/memory_fixture.rs"]
-mod memory_fixture;
 #[path = "support/memory_scripts.rs"]
 mod memory_scripts;
 #[path = "memory/stubs.rs"]
