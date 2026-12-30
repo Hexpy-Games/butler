@@ -28,6 +28,11 @@ pub(super) async fn execute(
     if owner.taint() != butler_turn::btcc::TurnTaint::ConnectorEvent {
         return run(owner, invocation, call, occurrence).await;
     }
+    // A helper returns its result through the records of the Work it was given.
+    // They keep the turn's outside mark.
+    if records_own_work(owner, call).await? {
+        return run(owner, invocation, call, occurrence).await;
+    }
     let decision = super::access::for_kind(
         owner,
         CapabilityKind::of_call(&call.name, &call.arguments, false),
@@ -75,6 +80,40 @@ pub(super) async fn execute(
         *owner.authority_consumed.lock() = true;
     }
     result
+}
+
+async fn records_own_work(
+    owner: &GuidedTools,
+    call: &ModelRoundToolCall,
+) -> Result<bool, ToolExecutionError> {
+    let args = &call.arguments;
+    let work = match ToolName::parse(&call.name) {
+        Some(ToolName::ReplaceWorkPlan)
+            if matches!(args.get("start_new"), None | Some(Value::Bool(false)))
+                && args.get("governing_refs").is_none_or(|refs| {
+                    refs.is_null() || refs.as_array().is_some_and(Vec::is_empty)
+                }) =>
+        {
+            None
+        }
+        Some(ToolName::RecordWorkReview) => None,
+        Some(ToolName::RecordWorkDisposition) if !args.contains_key("capability_handoff") => {
+            let Some(work) = args.get("work_id").and_then(Value::as_str) else {
+                return Ok(false);
+            };
+            Some(work)
+        }
+        _ => return Ok(false),
+    };
+    owner
+        .subsessions
+        .holds_own_work(
+            &owner.binding.source_session_id,
+            &owner.binding.turn_id,
+            work,
+        )
+        .await
+        .map_err(ToolExecutionError::Integrity)
 }
 
 enum Gate {

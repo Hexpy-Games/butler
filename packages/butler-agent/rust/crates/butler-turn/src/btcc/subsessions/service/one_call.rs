@@ -21,6 +21,28 @@ impl SubsessionService {
         Ok(view.filter(|view| runtime_settled(view, &result, &status)))
     }
 
+    /// Whether this Steward's turn is bound to the Work it was given, and `work` names no other.
+    pub async fn holds_own_work(
+        &self,
+        session: &str,
+        turn: &str,
+        work: Option<&str>,
+    ) -> Result<bool, BtccError> {
+        let Some(relation) = self
+            .repository
+            .by_child(session.into())
+            .await
+            .map_err(BtccError::from)?
+            .filter(|relation| relation.packet.child_role == ChildRole::Steward)
+        else {
+            return Ok(false);
+        };
+        let bound = self.work.bound_work_for_turn(turn.into()).await?;
+        Ok(bound.is_some_and(|bound| {
+            bound.work_id == relation.root_work_id && work.is_none_or(|id| id == bound.work_id)
+        }))
+    }
+
     /// Whether this Steward's own root Work currently has an accepting Plan review.
     pub async fn steward_plan_ready(
         &self,
