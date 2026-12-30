@@ -44,8 +44,33 @@ pub(in crate::btcc::storage) fn outside_turn_sql(alias: &str) -> String {
     )
 }
 
+/// Whether `viewer` did not begin outside while one of `turns` did.
+pub(in crate::btcc::storage) fn withheld(
+    db: &Connection,
+    viewer: &str,
+    turns: &[String],
+) -> StorageResult<bool> {
+    let viewer_outside = outside_turn_sql("viewer");
+    let writer_outside = outside_turn_sql("writer");
+    let turns = serde_json::to_string(turns).map_err(|source| {
+        StorageError::new(
+            StorageCode::DurableWorkSerializationFailed,
+            source.to_string(),
+        )
+        .with_source(source)
+    })?;
+    db.query_row(
+        &format!("SELECT NOT {viewer_outside} AND EXISTS(SELECT 1 FROM btcc_turns writer WHERE writer.turn_id IN (SELECT value FROM json_each(?2)) AND {writer_outside}) FROM btcc_turns viewer WHERE viewer.turn_id=?1"),
+        params![viewer, turns],
+        |row| row.get(0),
+    )
+    .map_err(StorageError::sqlite)
+}
+
 fn candidates(session: &str) -> String {
     let earlier = earlier_turns(session);
+    let caller = outside_turn_sql("caller");
+    let member = outside_turn_sql("member");
     format!(
         "WITH earlier_turns AS ({earlier}),
 candidate_calls AS MATERIALIZED (
@@ -58,7 +83,9 @@ candidate_calls AS MATERIALIZED (
   UNION
   SELECT c.rowid FROM btcc_guided_work_results attached
   CROSS JOIN btcc_guided_tool_calls c ON c.call_id = attached.tool_call_id
-  WHERE attached.work_id = ?2
+  CROSS JOIN btcc_turns member ON member.turn_id = c.turn_id
+  CROSS JOIN btcc_turns caller ON caller.turn_id = ?1
+  WHERE attached.work_id = ?2 AND ({caller} OR NOT {member})
 )"
     )
 }

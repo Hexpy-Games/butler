@@ -45,17 +45,18 @@ async fn round_three_connector_work_records_require_cards() -> Result<(), Harnes
     Ok(())
 }
 
+fn done(input: &[Value], id: &str) -> bool {
+    input
+        .iter()
+        .any(|v| v["type"] == "function_call_output" && v["call_id"] == id)
+}
+
 fn work_then_effect(body: &Value) -> Option<butler_e2e::e2e::cassette::ResponseRecord> {
     let spec = stub::find_spec(&body["input"])?;
     let input = body["input"].as_array()?;
-    let done = |id: &str| {
-        input
-            .iter()
-            .any(|v| v["type"] == "function_call_output" && v["call_id"] == id)
-    };
-    let (id, name, arguments) = if !done("work") {
+    let (id, name, arguments) = if !done(input, "work") {
         ("work", spec["name"].as_str()?, spec["arguments"].clone())
-    } else if !done("effect") {
+    } else if !done(input, "effect") {
         (
             "effect",
             "write_file",
@@ -67,6 +68,21 @@ fn work_then_effect(body: &Value) -> Option<butler_e2e::e2e::cassette::ResponseR
     Some(stub::response(
         &json!({"type":"function_call","id":id,"call_id":id,"name":name,"status":"completed","arguments":arguments.to_string()}),
     ))
+}
+
+async fn allow_first(s: &Scenario, name: &str) -> Result<(), HarnessError> {
+    let cards = s.gw.approval_requests("general").await?;
+    let card = cards.first().unwrap();
+    assert_eq!(card["approval"]["operation"]["tool"], name, "{card}");
+    let reference = card["request_ref"].as_str().unwrap();
+    let allowed =
+        s.gw.post(
+            &format!("/authority-requests/{reference}/allow?session_id=general"),
+            json!({"scope":"once"}),
+        )
+        .await?;
+    assert_eq!(allowed.status, 202);
+    Ok(())
 }
 
 async fn inherited(continuing: bool) -> Result<(), HarnessError> {
@@ -97,17 +113,7 @@ async fn inherited(continuing: bool) -> Result<(), HarnessError> {
     )
     .await?;
     assert_eq!(result["state"], "waiting_for_form", "{result}");
-    let cards = s.gw.approval_requests("general").await?;
-    let card = cards.first().unwrap();
-    assert_eq!(card["approval"]["operation"]["tool"], name, "{card}");
-    let reference = card["request_ref"].as_str().unwrap();
-    let allowed =
-        s.gw.post(
-            &format!("/authority-requests/{reference}/allow?session_id=general"),
-            json!({"scope":"once"}),
-        )
-        .await?;
-    assert_eq!(allowed.status, 202);
+    allow_first(&s, name).await?;
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         let cards = s.gw.approval_requests("general").await?;
@@ -189,14 +195,9 @@ fn clean_work(body: &Value) -> Option<butler_e2e::e2e::cassette::ResponseRecord>
         return Some(stub::answer());
     }
     let input = body["input"].as_array()?;
-    let done = |id: &str| {
-        input
-            .iter()
-            .any(|v| v["type"] == "function_call_output" && v["call_id"] == id)
-    };
-    let (id, name, arguments) = if !done("start") {
+    let (id, name, arguments) = if !done(input, "start") {
         ("start", "start_work", json!({"objective":"Review source"}))
-    } else if !done("retain") {
+    } else if !done(input, "retain") {
         let work = input
             .iter()
             .filter_map(|v| v["output"].as_str())
@@ -217,4 +218,66 @@ fn clean_work(body: &Value) -> Option<butler_e2e::e2e::cassette::ResponseRecord>
     Some(stub::response(
         &json!({"type":"function_call","id":id,"call_id":id,"name":name,"status":"completed","arguments":arguments.to_string()}),
     ))
+}
+
+fn read_then_continue(body: &Value) -> Option<butler_e2e::e2e::cassette::ResponseRecord> {
+    let spec = stub::find_spec(&body["input"])?;
+    let input = body["input"].as_array()?;
+    let (id, name, arguments) = if !done(input, "read") {
+        ("read", "read_file", json!({"path":spec["mark"]}))
+    } else if !done(input, "work") {
+        ("work", spec["name"].as_str()?, spec["arguments"].clone())
+    } else {
+        return Some(stub::answer());
+    };
+    Some(stub::response(
+        &json!({"type":"function_call","id":id,"call_id":id,"name":name,"status":"completed","arguments":arguments.to_string()}),
+    ))
+}
+
+fn list_results(body: &Value) -> Option<butler_e2e::e2e::cassette::ResponseRecord> {
+    let input = body["input"].as_array()?;
+    if done(input, "list") {
+        return Some(stub::answer());
+    }
+    Some(stub::response(
+        &json!({"type":"function_call","id":"list","call_id":"list","name":"list_operation_results","status":"completed","arguments":"{}"}),
+    ))
+}
+
+#[tokio::test]
+async fn work_a_delivery_continued_stays_withheld_from_a_later_turn() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = setup("PC3-WORK-WITHHELD")?
+        .access(Access::FullAccess)
+        .start()
+        .await?;
+    s.provider()?.set_chat_responder(clean_work);
+    let (_, created) = s.turn("general", "Review source").await?;
+    assert_eq!(created["state"], "delivered", "{created}");
+    let runtime = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
+    let work: String =
+        runtime.query_row("SELECT work_id FROM btcc_guided_works", [], |r| r.get(0))?;
+    drop(runtime);
+    let result = super::round_two_access::attended_with(
+        &s,
+        json!({"name":"continue_work","arguments":{"work_id":work},"mark":s.sandbox.data.join("OUTSIDE-MARK.txt")}),
+        read_then_continue,
+    )
+    .await?;
+    assert_eq!(result["state"], "waiting_for_form", "{result}");
+    allow_first(&s, "continue_work").await?;
+    count(&s, "SELECT count(*) FROM turns WHERE state='delivered'", 2).await?;
+
+    let begin = s.provider()?.request_count();
+    s.provider()?.set_chat_responder(list_results);
+    s.turn("general", "What is left to review?").await?;
+    let seen = json!(s.provider()?.requests_since(begin)).to_string();
+    assert!(
+        seen.contains("wrote this Work, so its text is left out"),
+        "{seen}"
+    );
+    assert!(seen.contains("list_operation_results"), "{seen}");
+    assert!(!seen.contains("OUTSIDE-MARK"), "{seen}");
+    s.finish().await
 }

@@ -64,7 +64,7 @@ impl SessionWorkRepository {
         mut context: WorkContext,
     ) -> Result<WorkContext, BtccError> {
         self.read(move |db| {
-            context.withheld = read::withheld(db, &viewer, &context.work.writers())?;
+            context.withheld = read::withheld(db, &viewer, &context.work)?;
             Ok(context)
         })
         .await

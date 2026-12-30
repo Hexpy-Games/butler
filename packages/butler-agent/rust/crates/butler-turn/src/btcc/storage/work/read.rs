@@ -9,7 +9,7 @@ use rusqlite::Connection;
 
 use crate::btcc::work::{WorkContext, WorkTurnScope, WorkView};
 
-use super::super::operation_results::steps::outside_turn_sql;
+use super::super::operation_results::steps;
 use super::{StorageError, StorageResult, common};
 use crate::btcc::StorageCode;
 
@@ -43,14 +43,21 @@ pub(super) fn load_context(
     work.map(|row| context::hydrate(db, &row)).transpose()
 }
 
-/// Whether `viewer` did not begin outside while one of `writers` did.
-pub(super) fn withheld(db: &Connection, viewer: &str, writers: &[String]) -> StorageResult<bool> {
-    let viewer_outside = outside_turn_sql("viewer");
-    let writer_outside = outside_turn_sql("writer");
-    db.query_row(
-        &format!("SELECT NOT {viewer_outside} AND EXISTS(SELECT 1 FROM btcc_turns writer WHERE writer.turn_id IN (SELECT value FROM json_each(?2)) AND {writer_outside}) FROM btcc_turns viewer WHERE viewer.turn_id=?1"),
-        rusqlite::params![viewer, common::stable(&writers)?],
-        |row| row.get(0),
-    )
-    .map_err(StorageError::sqlite)
+/// Whether `viewer` did not begin outside while a turn that worked on this Work did.
+/// A later record can carry earlier text over, so every bound turn counts.
+pub(super) fn withheld(db: &Connection, viewer: &str, work: &WorkView) -> StorageResult<bool> {
+    let mut turns = work.writers();
+    let mut statement = db
+        .prepare(
+            "SELECT turn_id FROM btcc_guided_turn_work_bindings
+             INDEXED BY idx_btcc_guided_turn_work_history WHERE work_id = ?1",
+        )
+        .map_err(StorageError::sqlite)?;
+    let bound = statement
+        .query_map([&work.work_id], |row| row.get(0))
+        .map_err(StorageError::sqlite)?;
+    for turn in bound {
+        turns.push(turn.map_err(StorageError::sqlite)?);
+    }
+    steps::withheld(db, viewer, &turns)
 }
