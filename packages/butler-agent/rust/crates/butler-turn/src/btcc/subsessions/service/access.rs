@@ -32,7 +32,18 @@ impl SubsessionService {
                         .and_then(serde_json::Value::as_str)
                         == Some("question_followup")
                 })
-                .map(TurnRecord::text_unless_outside);
+                .map(|turn| {
+                    // The parent opened outside text after it started, so omit the card text.
+                    if request
+                        .schedule_run
+                        .as_ref()
+                        .is_some_and(|run| run.connector_event)
+                    {
+                        turn.question_followup_typed_text()
+                    } else {
+                        turn.text_unless_outside()
+                    }
+                });
             (outside, followup_text)
         };
         request.user_request = if let Some(text) = followup_text {

@@ -88,12 +88,10 @@ fn requests_in_a_note(body: &Value) -> Option<ResponseRecord> {
     }
     let (id, note) = match crate::chats_work::stub::outputs(body).len() {
         0 | 1 => return delegated(body),
-        2 => (
-            "note",
-            json!({"code":"capability_unavailable_in_child","requested_action":outward_request()})
-                .to_string()
-                .into(),
-        ),
+        2 => {
+            let note = json!({"code":"capability_unavailable_in_child","requested_action":outward_request()});
+            ("note", format!("\u{85}{note}").into())
+        }
         3 => ("dispose", Value::Null),
         _ => return Some(stub::answer()),
     };
@@ -384,6 +382,8 @@ async fn work_handed_on_from_a_later_answer_trusts_only_what_the_card_showed()
         assert!(Instant::now() < deadline, "no card: {cards}");
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+    let requests = json!(s.provider()?.requests()).to_string();
+    assert!(requests.contains("Answer: Open"), "the choice is missing");
     s.finish().await
 }
 

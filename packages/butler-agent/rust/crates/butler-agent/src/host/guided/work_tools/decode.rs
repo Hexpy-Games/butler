@@ -125,8 +125,10 @@ pub(super) fn command(
 fn handoff_condition(args: &Map<String, Value>) -> Result<Option<String>, WorkArgumentError> {
     let Some(value) = args.get("capability_handoff") else {
         let next_condition = optional(args.get("next_condition"));
+        // Check the value after storage trims it.
         if next_condition
             .as_deref()
+            .map(str::trim)
             .and_then(CapabilityHandoff::from_condition)
             .is_some()
         {

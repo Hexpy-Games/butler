@@ -84,16 +84,31 @@ pub enum UserQuestionResponse {
 }
 
 impl UserQuestions {
-    /// What the card shows of these questions. Ids stay internal.
-    pub(super) fn shown_text(&self) -> String {
+    /// What the card showed and what the user answered. Ids stay internal.
+    fn shown_text(&self, answers: &[UserQuestionAnswer]) -> String {
         let mut parts = Vec::new();
         for question in &self.questions {
-            parts.extend([question.eyebrow.as_str(), question.title.as_str()]);
+            let mut shown = vec![question.eyebrow.as_str(), question.title.as_str()];
             for option in &question.options {
-                parts.push(option.label.as_str());
+                shown.push(option.label.as_str());
                 if option.kind != OptionKind::PasswordSetup {
-                    parts.extend(option.description.as_deref());
+                    shown.extend(option.description.as_deref());
                 }
+            }
+            parts.push(shown.join("\n"));
+            if let Some(answer) = answers.iter().find(|answer| answer.id == question.id) {
+                let labels = if answer.skipped {
+                    vec!["skipped"]
+                } else {
+                    answer
+                        .selected
+                        .iter()
+                        .filter_map(|id| question.options.iter().find(|option| &option.id == id))
+                        .map(|option| option.label.as_str())
+                        .chain(answer.custom.as_deref())
+                        .collect::<Vec<_>>()
+                };
+                parts.push(format!("Answer: {}", labels.join(", ")));
             }
         }
         parts.join("\n")
@@ -204,19 +219,20 @@ impl UserQuestions {
 }
 pub(in crate::btcc) fn question_followup_text(message: &str, include_question: bool) -> String {
     let mut lines = message.lines().rev();
-    let mut parts = Vec::new();
-    if let Some(line) = lines.next()
-        && let Ok(UserQuestionResponse::Answered { answers }) = serde_json::from_str(line)
-    {
-        parts.extend(answers.into_iter().filter_map(|answer| answer.custom));
-    }
+    let answers = match serde_json::from_str(lines.next().unwrap_or_default()) {
+        Ok(UserQuestionResponse::Answered { answers }) => answers,
+        _ => Vec::new(),
+    };
     if include_question
-        && let Some(line) = lines.next()
-        && let Ok(questions) = serde_json::from_str::<UserQuestions>(line)
+        && let Ok(questions) = serde_json::from_str(lines.next().unwrap_or_default())
     {
-        parts.push(questions.shown_text());
+        return UserQuestions::shown_text(&questions, &answers);
     }
-    parts.join("\n")
+    answers
+        .into_iter()
+        .filter_map(|answer| answer.custom)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn text(s: &str, max: usize) -> bool {

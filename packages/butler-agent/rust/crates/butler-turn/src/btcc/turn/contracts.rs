@@ -117,16 +117,20 @@ impl TurnRecord {
     pub fn text_unless_outside(&self) -> String {
         let origin = self.context.get("messageOrigin").and_then(Value::as_str);
         if origin == Some("question_followup") {
-            return question_followup_text(
-                &self.original_message,
-                outside_run(&self.context).is_none(),
-            );
+            if outside_run(&self.context).is_some() {
+                return self.question_followup_typed_text();
+            }
+            return question_followup_text(&self.original_message, true);
         }
         if self.text_from_outside() {
             String::new()
         } else {
             self.original_message.clone()
         }
+    }
+
+    pub(in crate::btcc) fn question_followup_typed_text(&self) -> String {
+        question_followup_text(&self.original_message, false)
     }
 }
 
