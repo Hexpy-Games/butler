@@ -37,7 +37,7 @@ pub(in crate::gateway::application) fn normalize_committed_turn_event(
 
 use super::{TranscriptEvent, checkpoint, staging};
 use crate::gateway::application::{
-    MaterializedResponderFile,
+    MaterializedResponderFile, automations,
     events::{self, EventSubscribers},
     internal_continuation,
     queue::QueuedTurnClaimStatus,
@@ -269,7 +269,9 @@ fn apply_projection(
         input.cursor,
         input.now,
     )?;
-    batch::update_chat(&tx, input.chat_id, input.now)?;
+    if terminal.is_some() || !automations::scheduler_started(&tx, &input.turn_id)? {
+        batch::update_chat(&tx, input.chat_id, input.now)?;
+    }
     tx.commit().map_err(AppStorageError::sqlite)?;
     Ok(ProjectionOutcome {
         handled: true,

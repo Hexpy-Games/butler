@@ -81,6 +81,7 @@ pub(super) fn runtime_state(input: RuntimeStateInput<'_>) -> ContextResult<Conte
         input.clock,
         &timezone,
     ));
+    lines.extend(super::schedule::quiet_notice(input.request).map(str::to_owned));
     Ok(section(
         "runtime-state",
         "Runtime State",

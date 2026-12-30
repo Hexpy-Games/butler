@@ -1,7 +1,8 @@
 use std::collections::BTreeSet;
 
 use butler_e2e::e2e::{
-    cassette::Cassette, chatgpt_wire, matching, sanitize::Placeholders, scenario::Setup,
+    cassette::Cassette, chatgpt_wire, fake_servers::FakeServer, matching, sanitize::Placeholders,
+    scenario::Setup,
 };
 
 use super::*;
@@ -19,7 +20,7 @@ const CHECK_IN: &str = "How is your grant application going?";
 async fn hidden_research_posts_linked_findings() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (url, script, server) = stub::start().await?;
-    let mut s = setup("PROPOSAL-RESEARCH", &url).await?;
+    let mut s = setup(Setup::new("PROPOSAL-RESEARCH")?, &url).await?;
     s.patch_settings(
         json!({"proactive_research_browser":false}),
         "research browser",
@@ -88,7 +89,7 @@ async fn hidden_research_posts_linked_findings() -> Result<(), HarnessError> {
 async fn research_refuses_write_and_posts_findings() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (url, script, server) = stub::start().await?;
-    let mut s = setup("PROPOSAL-RESEARCH-WRITE", &url).await?;
+    let mut s = setup(Setup::new("PROPOSAL-RESEARCH-WRITE")?, &url).await?;
     seed(&s, false)?;
     set_rounds(
         &script,
@@ -125,7 +126,7 @@ async fn research_refuses_write_and_posts_findings() -> Result<(), HarnessError>
 async fn research_caps_model_requests_with_final_report() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (url, script, server) = stub::start().await?;
-    let mut s = setup("PROPOSAL-RESEARCH-LIMIT", &url).await?;
+    let mut s = setup(Setup::new("PROPOSAL-RESEARCH-LIMIT")?, &url).await?;
     seed(&s, false)?;
     let mut rounds: Vec<_> = (0..19)
         .map(|round| {
@@ -157,7 +158,7 @@ async fn research_caps_model_requests_with_final_report() -> Result<(), HarnessE
 async fn disabled_research_posts_only_check_in() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (url, script, server) = stub::start().await?;
-    let mut s = setup("PROPOSAL-RESEARCH-OFF", &url).await?;
+    let mut s = setup(Setup::new("PROPOSAL-RESEARCH-OFF")?, &url).await?;
     let patch =
         s.gw.patch("/settings", json!({"proactive_research_enabled":false}))
             .await?;
@@ -179,7 +180,12 @@ async fn disabled_research_posts_only_check_in() -> Result<(), HarnessError> {
 async fn accepted_research_runs_the_offered_step_as_butler_input() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (url, script, server) = stub::start().await?;
-    let mut s = setup("PROPOSAL-RESEARCH-ACCEPT", &url).await?;
+    let site = FakeServer::favicons().await?;
+    let mut s = setup(
+        Setup::new("PROPOSAL-RESEARCH-ACCEPT")?.env("BUTLER_E2E_FAVICON_ORIGIN", &site.base_url),
+        &url,
+    )
+    .await?;
     s.patch_settings(
         json!({"proactive_research_browser":false}),
         "research browser",
@@ -187,6 +193,14 @@ async fn accepted_research_runs_the_offered_step_as_butler_input() -> Result<(),
     .await?;
     seed(&s, false)?;
     set_rounds(&script, vec![findings()]);
+    let checked = "Checked. [Form](https://step.invalid/)";
+    script.rounds.lock().unwrap().insert(
+        NEXT.into(),
+        vec![
+            json!({"type":"message","id":"msg_checked","role":"assistant","status":"completed",
+            "content":[{"type":"output_text","text":checked,"annotations":[]}]}),
+        ],
+    );
     s.restart().await?;
     proposal(&s).await?;
     let accepted =
@@ -198,15 +212,16 @@ async fn accepted_research_runs_the_offered_step_as_butler_input() -> Result<(),
     assert_eq!(accepted.status, 200, "{}", accepted.text);
     assert!(accepted.data()["turn_id"].is_null());
 
-    let rows = tokio::time::timeout(Duration::from_secs(90), async {
+    let (rows, turn) = tokio::time::timeout(Duration::from_secs(90), async {
         loop {
             let rows = s.gw.messages("general").await?;
-            if rows.iter().any(|m| {
+            if let Some(message) = rows.iter().find(|m| {
                 m["role"] == "assistant"
                     && m["initiated"]["kind"] == "pattern_run"
-                    && m["text"] == "Checked."
+                    && m["text"] == checked
             }) {
-                return Ok::<_, HarnessError>(rows);
+                let turn = message["turn_id"].as_str().unwrap().to_owned();
+                return Ok::<_, HarnessError>((rows, turn));
             }
             tokio::time::sleep(Duration::from_millis(25)).await;
         }
@@ -224,6 +239,20 @@ async fn accepted_research_runs_the_offered_step_as_butler_input() -> Result<(),
             .count(),
         1
     );
+    let icon =
+        s.gw.http()
+            .get(format!("{}/favicons", s.gw.base))
+            .query(&[("host", "step.invalid"), ("turn", turn.as_str())])
+            .header(
+                "user-agent",
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) \
+             Chrome/152.0.0.0 Safari/537.36 Butler/0",
+            )
+            .bearer_auth(&s.gw.token)
+            .send()
+            .await?;
+    assert_eq!(icon.status(), 404);
+    assert!(site.seen().is_empty());
     s.turn("general", "Thanks.").await?;
     let later = script.requests_for("Thanks.");
     assert_ne!(later, [] as [serde_json::Value; 0]);
@@ -242,7 +271,7 @@ async fn accepted_research_runs_the_offered_step_as_butler_input() -> Result<(),
 async fn accepted_research_step_asks_before_creating_a_schedule() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (url, script, server) = stub::start().await?;
-    let mut s = setup("PROPOSAL-RESEARCH-ASKS", &url).await?;
+    let mut s = setup(Setup::new("PROPOSAL-RESEARCH-ASKS")?, &url).await?;
     s.patch_settings(
         json!({"proactive_research_browser":false}),
         "research browser",
@@ -300,8 +329,8 @@ async fn accepted_research_step_asks_before_creating_a_schedule() -> Result<(), 
     Ok(())
 }
 
-async fn setup(id: &str, url: &str) -> Result<Scenario, HarnessError> {
-    let s = Setup::new(id)?
+async fn setup(setup: Setup, url: &str) -> Result<Scenario, HarnessError> {
+    let s = setup
         .stub_cassette(Cassette::load("TOOL-01")?)
         .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"))
         .clock_after_daily_jobs("2026-10-27T12:00:00Z")?

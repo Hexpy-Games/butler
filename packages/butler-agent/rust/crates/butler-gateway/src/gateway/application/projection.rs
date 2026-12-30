@@ -280,6 +280,28 @@ async fn settle_final(
     settled_chat: String,
     settled_turn: String,
 ) -> Result<(), GatewayApplicationError> {
+    let chat = settled_chat.clone();
+    let turn = settled_turn.clone();
+    let silent = context
+        .storage
+        .read(move |db| final_result::unreported::was_silent(db, &chat, &turn))
+        .await;
+    match silent {
+        Ok(true) => {
+            if let Err(error) = context
+                .dependencies
+                .subsessions
+                .turn_silent(settled_turn.clone())
+                .await
+            {
+                tracing::warn!(%error, turn_id = %settled_turn, "Could not mark silent turn in conversation history");
+            }
+        }
+        Ok(false) => {}
+        Err(error) => {
+            tracing::warn!(%error, turn_id = %settled_turn, "Could not read silent turn state");
+        }
+    }
     let _ = context
         .dependencies
         .work_streams

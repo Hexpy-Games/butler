@@ -1,6 +1,6 @@
 //! Which stored messages the owner may see.
 //!
-//! Butler-written turn inputs (canon steps, accepted proposal steps and command events) are hidden:
+//! Butler-written turn inputs (scheduled runs, canon steps, accepted proposal steps and command events) are hidden:
 //! only the initiated user row; their assistant replies stay visible.
 //! The queue tray applies the same initiated-message identity filter.
 //!
@@ -54,7 +54,7 @@ macro_rules! owner_visible {
          OR EXISTS (SELECT 1 FROM turns dt WHERE dt.user_message_id=m.id AND \
          CASE WHEN json_valid(dt.execution_controls_json) \
          THEN json_extract(dt.execution_controls_json,'$.subsession_result') END IS NOT NULL) \
-         OR EXISTS (SELECT 1 FROM turns st WHERE st.user_message_id=m.id AND st.chat_id='general' AND \
+         OR EXISTS (SELECT 1 FROM turns st WHERE st.user_message_id=m.id AND \
          CASE WHEN json_valid(st.execution_controls_json) \
          THEN (",
             $crate::gateway::application::message_visibility::background_run!("st.execution_controls_json"),

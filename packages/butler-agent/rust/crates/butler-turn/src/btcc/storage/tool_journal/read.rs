@@ -156,20 +156,56 @@ pub(super) fn turn_calls(db: &Connection, turn_id: &str) -> StorageResult<Vec<To
         .prepare_cached(
             "SELECT tool_name,status,
              CASE WHEN json_type(result_json,'$.error.code')='text'
-                  THEN json_extract(result_json,'$.error.code') END
+                  THEN json_extract(result_json,'$.error.code') END,
+             status <> 'completed'
+                 OR COALESCE(json_type(result_json,'$.ok')='false',0)
+                 OR COALESCE(json_type(result_json,'$.error')<>'null',0)
+                 OR COALESCE(json_extract(result_json,'$.status')='not_dispatched',0)
+                 OR (
+                     COALESCE(json_type(result_json,'$.files')='array',0)
+                     AND EXISTS (
+                         SELECT 1 FROM json_each(result_json,'$.files') AS file
+                         WHERE CASE WHEN file.type='object' THEN
+                             json_type(file.value,'$.ok')='false'
+                         END
+                     )
+                 )
+                 OR COALESCE(json_array_length(result_json,'$.failed_queries')>0,0)
+                 OR COALESCE(
+                     json_type(result_json,'$.io_errors') IN ('integer','real')
+                     AND json_extract(result_json,'$.io_errors')>0,0
+                 ),
+             CASE WHEN tool_name IN ('run_command','record_work_disposition')
+                  THEN arguments_json ELSE 'null' END
              FROM btcc_guided_tool_calls WHERE turn_id=?1 ORDER BY rowid",
         )
         .map_err(StorageError::sqlite)?;
     statement
         .query_map([turn_id], |row| {
-            Ok(ToolJournalCall {
-                name: row.get(0)?,
-                status: row.get(1)?,
-                error_code: row.get(2)?,
-            })
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get::<_, String>(4)?,
+            ))
         })
         .map_err(StorageError::sqlite)?
-        .map(|row| row.map_err(StorageError::sqlite))
+        .map(|row| {
+            let (name, status, error_code, failed, arguments) =
+                row.map_err(StorageError::sqlite)?;
+            let arguments = serde_json::from_str(&arguments).map_err(|error| {
+                StorageError::new(StorageCode::ToolJournalJsonInvalid, error.to_string())
+                    .with_source(error)
+            })?;
+            Ok(ToolJournalCall {
+                name,
+                status,
+                error_code,
+                failed,
+                arguments,
+            })
+        })
         .collect()
 }
 

@@ -2,7 +2,7 @@ use futures_util::future::join_all;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use crate::btcc::BtccError;
+use crate::btcc::{BtccError, ScheduleRunContext};
 use butler_core::json::JsonDocument;
 
 use super::contracts::{ModelRoundTool, ModelRoundToolCall, ToolCallOrigin, ToolError, ToolResult};
@@ -161,15 +161,8 @@ pub(super) async fn execute<'a>(
     invocation: GuidedInvocation<'a>,
     prepared: &'a PreparedCall<'a>,
 ) -> Result<ExecutedCall, BtccError> {
-    visible_operation(
-        prepared,
-        invocation.progress,
-        &prepared.call,
-        Status::Started,
-        None,
-        None,
-    )
-    .await?;
+    let (call, progress) = (&prepared.call, invocation.progress);
+    visible_operation(prepared, progress, call, Status::Started, None, None).await?;
     tracing::trace!(category = "tool", event = "tool.input", content_json = %serde_json::Value::Object(prepared.call.arguments.clone()), "Tool input");
     if let Some(error) = &prepared.validation {
         tracing::error!(category = "tool", event = "tool.failed", code = %error.code, "Tool validation failed");
@@ -180,15 +173,18 @@ pub(super) async fn execute<'a>(
             error: Some(error.clone()),
             output: None,
         };
-        visible_operation(
-            prepared,
-            invocation.progress,
-            &prepared.call,
-            Status::Failed,
-            None,
-            None,
-        )
-        .await?;
+        if invocation
+            .turn
+            .context
+            .get("scheduleRun")
+            .and_then(|value| ScheduleRunContext::deserialize(value).ok())
+            .is_some_and(|run| run.scheduler_started())
+        {
+            policy
+                .record_unexecuted(invocation, &prepared.call, &result)
+                .await?;
+        }
+        visible_operation(prepared, progress, call, Status::Failed, None, None).await?;
         super::hooks::post_tool(policy, invocation, &prepared.call, &result).await;
         return Ok(ExecutedCall::settled(result));
     }

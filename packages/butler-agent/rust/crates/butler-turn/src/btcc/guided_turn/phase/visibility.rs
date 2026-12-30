@@ -293,6 +293,7 @@ fn apply_role(names: &mut HashSet<String>, policy: &GuidedExecutionPolicy) {
     if matches!(policy.role, PolicyRole::Steward | PolicyRole::Worker) {
         names.remove("answer_blocks");
         names.remove("propose_plan");
+        names.remove("end_quietly");
         names.remove("resolve_ask");
         names.remove("computer_list");
         names.remove("computer_add");

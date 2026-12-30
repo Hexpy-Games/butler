@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, useCallback, useContext } from "react";
 import type { AnswerCardView } from "../../../../../../butler-protocol/src/answer-blocks-view";
 import { getAppCopy, getAppLocale } from "@/app/copy";
 import { faviconSrc } from "@/app/favicons";
@@ -15,7 +15,15 @@ import { formatAnswerValue } from "./answerValueFormat";
 export const AnswerSessionContext = createContext<string | undefined>(undefined);
 export const useAnswerSession = () => useContext(AnswerSessionContext);
 
-export function answerSource(item: { source?: string; checked?: string }, sessionId: string | undefined) {
+/** The turn that wrote the reply around this content; icons of new sites are fetched only for it. */
+export const ReplyTurnContext = createContext<string | undefined>(undefined);
+
+export function useReplyFavicon() {
+  const turn = useContext(ReplyTurnContext);
+  return useCallback((href: string) => faviconSrc(href, turn), [turn]);
+}
+
+export function answerSource(item: { source?: string; checked?: string }, sessionId: string | undefined, favicon?: (href: string) => string | undefined) {
   if (!item.source) return undefined;
   const copy = getAppCopy(getAppLocale()).conversation.answerBlocks;
   const url = item.source;
@@ -23,7 +31,7 @@ export function answerSource(item: { source?: string; checked?: string }, sessio
   const checked = checkedLabel(item.checked);
   const today = item.checked ? new Date(item.checked).toLocaleDateString(getAppLocale()) === new Date().toLocaleDateString(getAppLocale()) : false;
   const label = checked ? today ? copy.source.checkedAt(checked, site) : copy.source.checkedOn(checked, site) : copy.source.open(site);
-  return { site, checked, icon: faviconSrc(url), label, onOpen: () => runAnswerAction(() => openConversationLink(url, sessionId)) };
+  return { site, checked, icon: favicon?.(url), label, onOpen: () => runAnswerAction(() => openConversationLink(url, sessionId)) };
 }
 
 export function answerActionFailed(error: unknown) {

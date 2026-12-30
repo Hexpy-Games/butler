@@ -1,7 +1,7 @@
 //! Claim-fenced App projection of transport final results.
 
 mod ended;
-mod unreported;
+pub(super) mod unreported;
 pub(super) use ended::check_owner;
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use super::{final_candidate::FinalCandidate, staging};
 use crate::gateway::application::storage::AppStorageCode;
 use crate::gateway::application::{
-    MaterializedResponderFile,
+    MaterializedResponderFile, automations,
     events::EventSubscribers,
     queue::{self, QueuedTurnClaimStatus},
     read_model, retry,
@@ -69,7 +69,8 @@ fn apply(
             "Assistant message changed during artifact materialization.",
         ));
     }
-    if !has_library_outputs && unreported::applies(&tx, input, &apply.files, ended)? {
+    let unreported = !has_library_outputs && unreported::applies(&tx, input, &apply.files, ended)?;
+    if unreported {
         unreported::project(&tx, input, &apply)?;
     } else if !visible_result(&tx, input, &apply.files)? || input.no_visible_reply {
         if ended && !current {
@@ -87,11 +88,13 @@ fn apply(
         &input.chat_id,
         apply.now,
     )?;
-    tx.execute(
-        "UPDATE chats SET updated_at=?1 WHERE id=?2",
-        params![apply.now, input.chat_id],
-    )
-    .map_err(AppStorageError::sqlite)?;
+    if !unreported || !automations::scheduler_started(&tx, &input.turn_id)? {
+        tx.execute(
+            "UPDATE chats SET updated_at=?1 WHERE id=?2",
+            params![apply.now, input.chat_id],
+        )
+        .map_err(AppStorageError::sqlite)?;
+    }
     if let Some(checkpoint) = apply.checkpoint {
         super::checkpoint::save(&tx, checkpoint, apply.now)?;
     }
