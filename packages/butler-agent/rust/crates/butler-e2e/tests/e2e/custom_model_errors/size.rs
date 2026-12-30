@@ -178,12 +178,26 @@ async fn a_failed_size_lookup_is_repeated() -> Result<(), HarnessError> {
 async fn an_output_limit_as_large_as_the_context_leaves_room_for_the_chat()
 -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let server = FakeServer::local_models(ChatBehavior::default()).await?;
-    let s = with_local_server("CUSTOM-OUTPUT-RESERVE", &server).await?;
-    register(&s, &server.base_url, Some(131_072), Some(131_072)).await?;
-    let (ended, _) = turn(&s, "Hello there.").await?;
-    assert_eq!(turn_state(&ended), "delivered", "{ended}");
-    s.finish().await
+    for (name, size) in [
+        ("CUSTOM-OUTPUT-RESERVE", Some(131_072)),
+        ("CUSTOM-OUTPUT-RESERVE-UNKNOWN-SIZE", None),
+    ] {
+        let server = FakeServer::local_models(ChatBehavior {
+            local_capabilities: LocalCapabilities {
+                loaded_context: Some(131_072),
+                ..LocalCapabilities::default()
+            },
+            ..ChatBehavior::default()
+        })
+        .await?;
+        let s = with_local_server(name, &server).await?;
+        register(&s, &server.base_url, size, Some(131_072)).await?;
+        let (ended, _) = turn(&s, "Hello there.").await?;
+        assert_eq!(turn_state(&ended), "delivered", "{ended}");
+        assert_eq!(catalog_size(&s).await?, Some(131_072.0));
+        s.finish().await?;
+    }
+    Ok(())
 }
 
 #[tokio::test]
