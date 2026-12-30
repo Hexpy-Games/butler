@@ -44,7 +44,7 @@ struct Call {
     response: oneshot::Sender<Result<Value>>,
 }
 
-// Use declarations only from the bundled plugin and only when its servers match the installed plugin.
+// Use shipped tools on a match, keep installed identity, account and events, and clear reads, reply and labels on a miss.
 fn apply_shipped_declarations(owner: &Plugins, package: &Package, definition: &mut Connector) {
     let shipped = owner
         .shipped
@@ -53,10 +53,14 @@ fn apply_shipped_declarations(owner: &Plugins, package: &Package, definition: &m
         .and_then(|p| p.connectors.iter().find(|c| c.id == definition.id));
     definition.reads = shipped.map(|c| c.reads.clone()).unwrap_or_default();
     definition.reply = shipped.and_then(|c| c.reply.clone());
-    for action in &mut definition.actions {
-        action.labels = shipped
-            .and_then(|c| c.actions.iter().find(|a| a.tool == action.tool))
-            .and_then(|a| a.labels.clone());
+    if let Some(shipped) = shipped {
+        definition.context = shipped.context.clone();
+        definition.destinations = shipped.destinations.clone();
+        definition.actions = shipped.actions.clone();
+    } else {
+        for action in &mut definition.actions {
+            action.labels = None;
+        }
     }
 }
 
@@ -333,7 +337,8 @@ impl Connectors {
         let Some(p) = state.registry.plugins.get(plugin) else {
             return Ok(());
         };
-        for c in &p.package.connectors {
+        for mut c in p.package.connectors.iter().cloned() {
+            apply_shipped_declarations(&owner, &p.package, &mut c);
             if !c
                 .actions
                 .iter()
