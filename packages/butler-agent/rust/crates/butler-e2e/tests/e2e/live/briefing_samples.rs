@@ -1,4 +1,4 @@
-use std::{fmt::Write, sync::Arc, time::Duration};
+use std::{fmt::Write, io::Write as _, sync::Arc, time::Duration};
 
 use butler_e2e::e2e::{
     HarnessError,
@@ -160,6 +160,7 @@ async fn briefing_samples() -> Result<(), HarnessError> {
             }
         }
         live::report_line(&line);
+        writeln!(std::io::stderr(), "{line}")?;
         s.finish().await?;
     }
     Ok(())
