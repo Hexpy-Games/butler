@@ -27,8 +27,8 @@ impl ModelProvider {
         let Ok(receipt) = admission.admit() else {
             return response;
         };
-        let needed = receipt.plan.compiled_input_tokens + receipt.plan.requested_output_tokens;
-        // A server may silently cut a request that is too long and still answer.
+        let needed = receipt.plan.compiled_input_tokens;
+        // A server may silently cut an input that is too long and still answer.
         let fits = tokio::select! {
             biased;
             () = request.cancellation.cancelled() => return response,

@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use url::Url;
 
-use super::{ModelProviderMetadata, ReasoningEffort, TokenEstimatorKind};
+use super::{ModelProviderMetadata, ReasoningEffort, TokenEstimatorKind, output_reserve};
 
 const LOCAL_SOURCE: &str =
     "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md";
@@ -152,7 +152,7 @@ impl From<&LocalModelConfig> for ModelProviderMetadata {
             .is_none()
             .then(|| {
                 model.reasoning_budget_ratio.and_then(|ratio| {
-                    let max = model.max_output_tokens?;
+                    let max = output_reserve(model.context_window_tokens, model.max_output_tokens)?;
                     let value = (max * ratio.min(1.0)).round();
                     (value > 0.0).then_some(value)
                 })
