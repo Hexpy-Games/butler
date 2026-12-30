@@ -245,7 +245,7 @@ pub struct AppApplication {
     canon_projection_locks: KeyedLocks,
     session_cleanup_locks: KeyedLocks,
     setup_readiness: setup::ReadinessRelay,
-    chatgpt_events: setup_events::AccountRelay,
+    watch_relays: setup_events::WatchRelays,
     quota_events: Arc<quota_events::QuotaEventForwarder>,
     purge_worker: Arc<sessions::purge::PurgeWorker>,
 }
@@ -333,7 +333,7 @@ impl AppApplication {
             canon_projection_locks: KeyedLocks::default(),
             session_cleanup_locks: KeyedLocks::default(),
             setup_readiness: setup::ReadinessRelay::default(),
-            chatgpt_events: setup_events::AccountRelay::default(),
+            watch_relays: setup_events::WatchRelays::default(),
             quota_events: Arc::default(),
             purge_worker: Arc::default(),
         };
@@ -387,6 +387,8 @@ impl AppApplication {
 
     /// Finish any claimed queue admission while native enqueue is still ready.
     pub async fn stop_queue_dispatch(&self) -> Result<(), GatewayApplicationError> {
+        // The dispatcher may be waiting for the writer lane.
+        self.purge_worker.stop();
         match &self.queue_dispatcher {
             Some(dispatcher) => dispatcher.close().await,
             None => Ok(()),
@@ -395,7 +397,7 @@ impl AppApplication {
 
     pub async fn stop_dispatch(&self) -> Result<(), GatewayApplicationError> {
         self.setup_readiness.close().await;
-        self.chatgpt_events.close().await;
+        self.watch_relays.close().await;
         let automations = match &self.automation_scheduler {
             Some(scheduler) => scheduler.close().await,
             None => Ok(()),

@@ -133,15 +133,12 @@ impl ModelConfiguration {
         let credential_path = self.data_root.join(CREDENTIALS_FILE);
         let (config, credentials) =
             tokio::join!(read_object(&config_path), read_object(&credential_path));
+        let known = self.registration_catalog();
         Ok(Settings {
             registered: registrations(&config)?,
             custom: custom_models(&config)?,
             config,
-            credentials: credentials::read(
-                &credentials,
-                &self.registration_catalog,
-                self.clock.as_ref(),
-            ),
+            credentials: credentials::read(&credentials, &known, self.clock.as_ref()),
         })
     }
 

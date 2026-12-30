@@ -4,6 +4,8 @@
 mod agent;
 mod error;
 mod manifest;
+mod model_catalog;
+pub use model_catalog::ModelCatalogSource;
 mod progress;
 mod source;
 pub use progress::{UpdateProgress, UpdateProgressSink};
@@ -65,6 +67,16 @@ const MANIFEST_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// A whole manifest fetch.
 const MANIFEST_TIMEOUT: Duration = Duration::from_secs(15);
 
+fn manifest_client() -> Result<butler_log::http::Client, UpdateError> {
+    butler_log::http::external(butler_log::http::Purpose::new("update"))
+        .user_agent("Butler updater")
+        .connect_timeout(MANIFEST_CONNECT_TIMEOUT)
+        .timeout(MANIFEST_TIMEOUT)
+        .redirect(source::redirect_policy())
+        .build()
+        .map_err(|source| UpdateError::caused(UpdateCode::UpdateHttpUnavailable, source))
+}
+
 impl AppUpdateService {
     pub fn new(
         data: PathBuf,
@@ -80,13 +92,7 @@ impl AppUpdateService {
             .redirect(source::redirect_policy())
             .build()
             .map_err(|source| UpdateError::caused(UpdateCode::UpdateHttpUnavailable, source))?;
-        let manifest_client = butler_log::http::external(butler_log::http::Purpose::new("update"))
-            .user_agent("Butler updater")
-            .connect_timeout(MANIFEST_CONNECT_TIMEOUT)
-            .timeout(MANIFEST_TIMEOUT)
-            .redirect(source::redirect_policy())
-            .build()
-            .map_err(|source| UpdateError::caused(UpdateCode::UpdateHttpUnavailable, source))?;
+        let manifest_client = manifest_client()?;
         let manifest = std::env::var("BUTLER_APP_UPDATE_MANIFEST")
             .ok()
             .filter(|value| !value.trim().is_empty())

@@ -142,7 +142,11 @@ pub(crate) async fn run(installation: ResolvedInstallation, args: Vec<OsString>)
         Command::AuthLogout => {
             auth_model::auth_logout(&options, command, &data_root, &installation).await
         }
-        Command::ModelList => auth_model::model_list(&options, command),
+        Command::ModelList => tokio::task::spawn_blocking(move || {
+            auth_model::model_list(&options, command, &data_root)
+        })
+        .await
+        .unwrap_or(ExitCode::FAILURE),
         Command::ModelSet => {
             auth_model::model_set(&options, command, &data_root, &installation).await
         }

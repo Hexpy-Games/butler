@@ -1,0 +1,40 @@
+name: Model catalog
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/butler-agent/rust/crates/butler-models/src/models/catalog/static-catalog.json
+  workflow_dispatch:
+    inputs:
+      removed:
+        description: Space-separated model refs to allow removing
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: model-catalog
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish model catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REMOVED: ${{ inputs.removed }}
+        run: |
+          read -r -a refs <<< "$REMOVED"
+          args=()
+          for ref in "${refs[@]}"; do
+            args+=("--removed=$ref")
+          done
+          python3 .github/scripts/isolated.py scripts/model-catalog publish "${args[@]}"

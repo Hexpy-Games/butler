@@ -1,5 +1,7 @@
 mod browsing;
 mod defaults;
+mod downloaded;
+pub(super) use downloaded::combine;
 mod facts;
 mod generation;
 mod image_output;
@@ -32,7 +34,7 @@ pub use local::{
     LocalModelSource, local_response_timeout_ms, normalize_local_model_config,
 };
 pub use lookup::{default_hosted_provider_api_base_url, parse_model_ref};
-pub use presets::{ApiKeyBilling, ModelPreset, ProviderPresets, upgrade_routine_preset};
+pub use presets::{ApiKeyBilling, ModelPreset, ProviderPresets};
 pub use pricing::{ModelPricing, NextPrices, PromptPriceTier, RequestTokens, TokenPrices};
 pub use registered::{
     ImageProbeEvidence, RegisteredHostedModelConfig, external_cli_model_metadata,
@@ -134,6 +136,11 @@ pub struct ModelProviderMetadata {
     pub runtime_supported: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hosted_api_shape: Option<HostedApiShape>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning_wire: Option<ReasoningWire>,
+    /// Whether API-key requests mark prompt cache breakpoints.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub explicit_prompt_cache: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub api_base_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -305,7 +312,7 @@ pub struct ModelCatalogSnapshotInput {
 }
 
 pub struct ModelCatalogSnapshot {
-    static_catalog: Arc<StaticCatalog>,
+    pub(super) static_catalog: Arc<StaticCatalog>,
     lookup_models: Arc<[ModelProviderMetadata]>,
     browsing_auto: Arc<Map<String, Value>>,
     view: ModelCatalogView,
@@ -385,33 +392,6 @@ impl ModelCatalogSnapshot {
     /// The provider's static routine preset (`presets.routine`).
     pub fn routine_preset(&self, provider_id: &str) -> Option<ModelPreset> {
         self.static_catalog.routine_preset(provider_id).cloned()
-    }
-
-    /// The routine preset after a provider model-list refresh. `refreshed`
-    /// holds the ids a successful refresh returned (`None` when the refresh
-    /// failed or did not run): a newer same-tier model this snapshot has
-    /// cataloged and can run at the preset's effort replaces the static preset.
-    pub fn refreshed_routine_preset(
-        &self,
-        provider_id: &str,
-        refreshed: Option<&[String]>,
-    ) -> Option<ModelPreset> {
-        let preset = self.static_catalog.routine_preset(provider_id)?;
-        let Some(refreshed) = refreshed else {
-            return Some(preset.clone());
-        };
-        let lookup = &self.lookup_models;
-        let runs = |model_ref: &str, effort: ReasoningEffort| {
-            lookup::find_model_metadata(Some(model_ref), lookup).is_some_and(|model| {
-                model.runtime_supported && model.supports_preset_effort(effort)
-            })
-        };
-        Some(upgrade_routine_preset(
-            provider_id,
-            preset,
-            refreshed,
-            &runs,
-        ))
     }
 }
 

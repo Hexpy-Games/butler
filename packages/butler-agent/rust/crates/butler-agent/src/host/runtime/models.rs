@@ -29,20 +29,26 @@ pub(crate) struct ProcessModels {
 }
 
 impl ProcessModels {
-    pub(crate) fn new_with_mcp(
+    pub(crate) async fn new_with_mcp(
         data_root: PathBuf,
         environment: ModelConfigurationEnvironment,
         writes: Arc<ConfigurationWrites>,
         collation: Arc<LocaleCollation>,
         mcp_client: Arc<McpClient>,
     ) -> Result<Self, BtccError> {
-        Self::new_with_visual_capability(
-            data_root,
-            environment,
-            writes,
-            collation,
-            Some(Arc::new(crate::host::ZaiVisionCapability::new(mcp_client))),
-        )
+        tokio::task::spawn_blocking(move || {
+            Self::new_with_visual_capability(
+                data_root,
+                environment,
+                writes,
+                collation,
+                Some(Arc::new(crate::host::ZaiVisionCapability::new(mcp_client))),
+            )
+        })
+        .await
+        .map_err(|error| {
+            BtccError::relayed("model_catalog_unavailable", error.to_string()).with_source(error)
+        })?
     }
 
     fn new_with_visual_capability(
@@ -55,7 +61,7 @@ impl ProcessModels {
         let client = provider_http_client().map_err(|error| {
             BtccError::relayed("provider_client_unavailable", error.to_string()).with_source(error)
         })?;
-        let catalog = Arc::new(ModelCatalog::new().map_err(|error| {
+        let catalog = Arc::new(ModelCatalog::open(&data_root).map_err(|error| {
             BtccError::relayed("model_catalog_unavailable", error.to_string()).with_source(error)
         })?);
         let configuration = Arc::new(

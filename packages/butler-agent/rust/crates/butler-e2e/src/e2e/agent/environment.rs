@@ -62,6 +62,7 @@ impl super::Launch {
             .env("BUTLER_APP_SERVER_PORT", self.port.to_string())
             .env("BUTLER_CLOUD_API_URL", "http://127.0.0.1:9")
             .env("BUTLER_METRICS_ENABLED", "0")
+            .env("BUTLER_MODEL_CATALOG_URL", "off")
             // launchd and the systemd user manager belong to the user, not to
             // this sandbox: no scenario reaches them unless it turns them on
             // (`set_env("BUTLER_SERVICE_MANAGER", "on")`).

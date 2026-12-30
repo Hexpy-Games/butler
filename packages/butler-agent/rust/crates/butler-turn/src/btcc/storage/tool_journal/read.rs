@@ -1,6 +1,6 @@
 use rusqlite::{Connection, OptionalExtension, Row};
 
-use super::{ToolJournalCloseoutRow, ToolJournalRecord, ToolJournalSignature};
+use super::{ToolJournalCall, ToolJournalCloseoutRow, ToolJournalRecord, ToolJournalSignature};
 use crate::btcc::StorageCode;
 use crate::btcc::identity::digest;
 use crate::btcc::storage::common::{error, json};
@@ -149,6 +149,28 @@ pub(super) fn closeout_page(
         })
     })
     .collect()
+}
+
+pub(super) fn turn_calls(db: &Connection, turn_id: &str) -> StorageResult<Vec<ToolJournalCall>> {
+    let mut statement = db
+        .prepare_cached(
+            "SELECT tool_name,status,
+             CASE WHEN json_type(result_json,'$.error.code')='text'
+                  THEN json_extract(result_json,'$.error.code') END
+             FROM btcc_guided_tool_calls WHERE turn_id=?1 ORDER BY rowid",
+        )
+        .map_err(StorageError::sqlite)?;
+    statement
+        .query_map([turn_id], |row| {
+            Ok(ToolJournalCall {
+                name: row.get(0)?,
+                status: row.get(1)?,
+                error_code: row.get(2)?,
+            })
+        })
+        .map_err(StorageError::sqlite)?
+        .map(|row| row.map_err(StorageError::sqlite))
+        .collect()
 }
 
 pub(super) fn list_signatures(

@@ -132,7 +132,7 @@ export function localModelOptions(servers: LocalModelServerView[]): LocalModelOp
   });
 }
 
-/** A usable context size, or undefined when unknown (discovery reports 0 when the server gives none). */
+/** A usable context size, or undefined when unknown. */
 export function knownContextWindow(tokens: number | undefined): number | undefined {
   return tokens !== undefined && Number.isFinite(tokens) && tokens > 0 ? tokens : undefined;
 }

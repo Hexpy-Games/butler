@@ -20,6 +20,7 @@ mod environment_key_models;
 mod gemini_requests;
 mod hosted_providers;
 mod live_config;
+mod model_catalog_refresh;
 mod model_thinking;
 mod prompt_hedge;
 mod prompt_history;

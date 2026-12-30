@@ -7,7 +7,7 @@ mod stable;
 
 use serde_json::{Map, Value};
 
-use crate::models::ModelProviderMetadata;
+use crate::models::{ModelProviderMetadata, ReasoningWire};
 use butler_turn::btcc::{
     ModelRoundMessage, ModelRoundRequest, ModelRoundRole, ModelRoundTool, ToolChoice,
 };
@@ -241,7 +241,7 @@ fn anthropic(request: &ModelRoundRequest<'_>, config: &ProviderRequestConfig) ->
     {
         body.insert("system".into(), value.into());
     }
-    if let Some(reasoning) = reasoning::anthropic(&config.metadata, model, request) {
+    if let Some(reasoning) = reasoning::anthropic(&config.metadata, request) {
         for (key, value) in reasoning {
             body.insert(key, value);
         }
@@ -341,7 +341,7 @@ fn chat(
             serde_json::json!({"include_usage":true}),
         );
     }
-    chat_reasoning(&mut body, metadata, model, request);
+    chat_reasoning(&mut body, metadata, request);
     if metadata.provider_id == "local" {
         body.extend(reasoning::local(metadata, request)?);
     }
@@ -363,7 +363,6 @@ fn chat(
 fn chat_reasoning(
     body: &mut Map<String, Value>,
     metadata: &ModelProviderMetadata,
-    model: &str,
     request: &ModelRoundRequest<'_>,
 ) {
     if let Some(reasoning) = reasoning::effort(request) {
@@ -374,7 +373,7 @@ fn chat_reasoning(
             "qwen" => {
                 body.insert("enable_thinking".into(), true.into());
             }
-            "kimi" if crate::models::KIMI_ADAPTIVE_MODELS.contains(&model) => {
+            "kimi" if metadata.reasoning_wire == Some(ReasoningWire::Effort) => {
                 body.insert("reasoning_effort".into(), reasoning.into());
             }
             "kimi" => {
@@ -385,7 +384,7 @@ fn chat_reasoning(
     } else if metadata.provider_id == "qwen" {
         body.insert("enable_thinking".into(), false.into());
     } else if metadata.provider_id == "kimi"
-        && !crate::models::KIMI_ADAPTIVE_MODELS.contains(&model)
+        && metadata.reasoning_wire != Some(ReasoningWire::Effort)
     {
         body.insert("thinking".into(), serde_json::json!({"type":"disabled"}));
     }

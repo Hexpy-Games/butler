@@ -126,6 +126,8 @@ pub(in crate::gateway::inbound_queue) fn recover_stale(
             continue;
         }
         if finished(root, &record.queue_id) {
+            // Settling was cut after the finished record: only the claim is left.
+            let _ = fs::remove_file(&path);
             continue;
         }
         let pending = record_path(root, "pending", &record.queue_id);

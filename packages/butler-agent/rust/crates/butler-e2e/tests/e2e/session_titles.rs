@@ -7,6 +7,7 @@ use butler_e2e::e2e::{
     faults::{Fault, Transform},
     provider::{is_title_request, title_response},
     scenario::{Fixture, Scenario, Setup},
+    static_catalog::routine_model,
 };
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
@@ -24,10 +25,14 @@ async fn start_with_title(
     title_request: Option<String>,
 ) -> Result<(Scenario, String), HarnessError> {
     let mut cassette = Cassette::load("Q-02")?;
-    cassette.meta.model = "openai/gpt-6.2-sol".into();
+    let model = routine_model("openai");
+    let (_, model_id) = model
+        .split_once('/')
+        .expect("routine model must include a provider");
+    cassette.meta.model = model.clone();
     cassette.meta.effort = Some("medium".into());
     for exchange in &mut cassette.exchanges {
-        exchange.request.key.model = "gpt-6.2-sol".into();
+        exchange.request.key.model = model_id.into();
         exchange.request.key.effort = Some("medium".into());
     }
     let prompt = cassette.exchanges[0].request.key.user_request.clone();
@@ -130,7 +135,11 @@ async fn title_01_first_exchange_replaces_provisional_title() -> Result<(), Harn
     let requests = s.provider()?.requests();
     let titles: Vec<_> = requests.iter().filter(|r| is_title_request(r)).collect();
     assert_eq!(titles.len(), 1);
-    assert_eq!(titles[0]["model"], "gpt-6.2-sol");
+    let model = routine_model("openai");
+    let (_, model_id) = model
+        .split_once('/')
+        .expect("routine model must include a provider");
+    assert_eq!(titles[0]["model"], model_id);
     assert_eq!(titles[0]["reasoning"]["effort"], "low");
     let (_, turn) = s.turn(&chat, &prompt).await?;
     assert_eq!(turn["state"], "delivered");

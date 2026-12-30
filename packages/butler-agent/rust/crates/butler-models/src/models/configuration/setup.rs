@@ -49,7 +49,8 @@ impl ModelConfiguration {
             .open_credentials(root)
             .await
             .map_err(|error| save_error(catalog_error(error)))?;
-        let saved = file.records(&self.registration_catalog, self.clock.as_ref());
+        let known = self.registration_catalog();
+        let saved = file.records(&known, self.clock.as_ref());
         // Compared by fingerprint (or, before its move, the plain-text key):
         // no store is read, so no store can ask the user for access.
         let fingerprint = secret_store::fingerprint(root, &provider, key);

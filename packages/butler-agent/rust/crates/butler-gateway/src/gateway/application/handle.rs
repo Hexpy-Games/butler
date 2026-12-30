@@ -41,7 +41,7 @@ impl AppApplication {
             session_cleanup_locks: self.session_cleanup_locks.clone(),
             // Only the dispatching application relays readiness events.
             setup_readiness: super::setup::ReadinessRelay::default(),
-            chatgpt_events: super::setup_events::AccountRelay::default(),
+            watch_relays: super::setup_events::WatchRelays::default(),
             quota_events: self.quota_events.clone(),
             purge_worker: self.purge_worker.clone(),
         }

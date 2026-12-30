@@ -42,7 +42,7 @@ async fn start(requests: Requests) -> Result<(Scenario, Server), HarnessError> {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let base = format!("http://{}/v1", listener.local_addr()?);
     let app = Router::new().route("/v1/chat/completions",post(chat)).route("/v1/messages",post(messages))
-        .route("/v1/models",get(||async { Json(json!({"data":[{"id":"deepseek-flash"},{"id":"deepseek-v4-pro"},{"id":"solar-pro-4"},{"id":"solar-mini-4"},{"id":"motif/motif-3"},{"id":"glm-5.4"},{"id":"mimo-v2.6-flash"},{"id":"qwen3.8-max"},{"id":"claude-haiku-5-5"}]})) }))
+        .route("/v1/models",get(||async { Json(json!({"data":[{"id":"kimi-k3.1-pro"},{"id":"deepseek-flash"},{"id":"deepseek-v4-pro"},{"id":"solar-pro-4"},{"id":"solar-mini-4"},{"id":"motif/motif-3"},{"id":"glm-5.4"},{"id":"mimo-v2.6-flash"},{"id":"qwen3.8-max"},{"id":"claude-haiku-5-5"}]})) }))
         .with_state(requests);
     let server = Server(tokio::spawn(async move {
         let _ = axum::serve(listener, app).await;
@@ -157,6 +157,12 @@ async fn settings_keys_select_and_route_each_hosted_provider() -> Result<(), Har
     // OpenCode Go sends a picked effort only where the model offers one.
     let mut registered = std::collections::BTreeSet::new();
     for (model, effort, field, expected) in [
+        (
+            "kimi-k3.1-pro",
+            "high",
+            "/reasoning_effort",
+            Some(json!("high")),
+        ),
         ("glm-5.4", "high", "/reasoning_effort", Some(json!("high"))),
         ("mimo-v2.6-flash", "none", "/reasoning_effort", None),
         (

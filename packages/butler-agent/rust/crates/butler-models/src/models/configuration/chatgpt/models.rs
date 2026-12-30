@@ -94,12 +94,12 @@ impl ModelConfiguration {
                 state.cached = Some(cached);
             }
         }
+        let known = self.registration_catalog();
         Ok(state.cached.as_ref().map(|c| {
             c.models
                 .iter()
                 .filter(|m| {
-                    !self
-                        .registration_catalog
+                    !known
                         .find_static_model_metadata(Some(&format!("openai/{}", m.slug)))
                         .is_some_and(|metadata| metadata.is_image_output())
                 })
@@ -181,11 +181,12 @@ impl ModelConfiguration {
         }
     }
     pub async fn chatgpt_catalog(&self, value: &mut Value) -> Result<(), Error> {
+        let known = self.registration_catalog();
         let list = self.chatgpt_models().await?.map(|models| {
             models
                 .into_iter()
                 .filter(|model| {
-                    self.registration_catalog
+                    known
                         .find_static_model_metadata(Some(&format!("openai/{}", model.slug)))
                         .is_some()
                 })

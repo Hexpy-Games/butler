@@ -1,5 +1,5 @@
 use crate::btcc::agent_loop::ModelRoundError;
-use crate::btcc::{BtccError, RuntimeFailure};
+use crate::btcc::{BtccError, ModelRequestAdmissionCode, RuntimeFailure};
 
 use super::contracts::{FailureDisposition, ProviderRequestError};
 use crate::btcc::BtccCode;
@@ -101,6 +101,14 @@ pub(super) fn reduce_outer(error: ModelRoundError) -> ReducedModelError {
         )),
         ModelRoundError::Cancelled => {
             ReducedModelError::Operational(RuntimeFailure::new("turn_cancelled", false))
+        }
+        ModelRoundError::RequestAdmission(error)
+            if error.code == ModelRequestAdmissionCode::ContextCapacityExceeded =>
+        {
+            ReducedModelError::Operational(RuntimeFailure::new(
+                "provider_context_limit_exceeded",
+                false,
+            ))
         }
         ModelRoundError::RequestAdmission(_)
         | ModelRoundError::StablePrefix(_)

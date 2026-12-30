@@ -14,7 +14,7 @@ export async function refreshModelCatalog(client: GatewayClient): Promise<void> 
 }
 
 export function useModelCatalog() {
-  const { client, reconcile } = useConversation();
+  const { client, reconcile, subscribe } = useConversation();
   const [error, setError] = useState(false);
   const catalog = useSyncExternalStore(listen, () => client ? cache.get(client) ?? null : null);
   const reload = useCallback(() => {
@@ -23,6 +23,7 @@ export function useModelCatalog() {
     void refreshModelCatalog(client).catch(() => setError(true));
   }, [client]);
   useEffect(reload, [reload, reconcile]);
+  useEffect(() => subscribe(event => { if (event.type === "model_catalog.updated") reload(); }), [subscribe, reload]);
   return { catalog, error, reload };
 }
 

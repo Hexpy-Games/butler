@@ -205,6 +205,20 @@ The app release gate fails when the bundled agent version changes and the app ve
 
 Windows preview releases include the unsigned Agent and Squirrel App installer.
 
+### Updating the model catalog
+
+1. Run `scripts/model-catalog check`.
+2. Run `scripts/model-catalog take <ref> [field ...] --source <official page>`
+   and confirm the printed values against the provider's own documentation.
+3. Use `scripts/model-catalog keep` for a deliberate difference and run
+   `scripts/model-catalog stamp` after a hand edit.
+4. Merge to main. The workflow publishes the catalog, and running Agents pick it up within a day.
+   After removing a model, run the "Model catalog" workflow by hand with its refs in `removed`,
+   then close the main CI failure issue the push run opened.
+
+A new provider or request format still needs an app release. Give the row a
+`requires` number above the shipped `LEVEL` in `downloaded.rs` and raise `LEVEL` in the same change.
+
 ### Live E2E provider
 
 Live E2E jobs read the provider and model from the `live-e2e` environment

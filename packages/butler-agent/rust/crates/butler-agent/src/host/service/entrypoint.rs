@@ -1,6 +1,6 @@
 //! Native App HTTP and durable file-queue entrypoint with one shutdown sequence.
 
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use butler_gateway::gateway::TranscriptWriter;
 use butler_models::models::ModelConfigurationClock;
@@ -275,7 +275,7 @@ async fn serve(
     }
     startup.phase("dispatch_recovery_and_instance_ready");
     log_effective_model(&gateway, logs).await?;
-    finish_startup(&config.data_root, ready, stop, queue.clone());
+    finish_startup(&config.data_root, ready, stop, queue.clone(), &runtime);
     let result = storage_health::while_serving(
         &config.data_root,
         poll_service(
@@ -307,8 +307,14 @@ fn finish_startup(
     ready: tokio::sync::oneshot::Sender<()>,
     stop: &StopSignal,
     queue: Arc<butler_gateway::gateway::InboundQueue>,
+    runtime: &AgentRuntime,
 ) {
     let _ = ready.send(());
+    super::model_catalog_refresh::start(
+        runtime.models.configuration.clone(),
+        data.to_path_buf(),
+        stop.cancellation().clone(),
+    );
     let outputs = butler_runtime::outputs::OutputStore::new(data);
     let stop = stop.cancellation().clone();
     let output_stop = stop.clone();
@@ -439,10 +445,14 @@ async fn mark_ready(
 async fn recover_inbound_queue(
     queue: Arc<butler_gateway::gateway::InboundQueue>,
 ) -> Result<(), BtccError> {
-    tokio::task::spawn_blocking(move || queue.recover_runtime_interruptions())
-        .await
-        .map_err(|error| failure("inbound_queue_worker_failed", error.to_string()))?
-        .map_err(|error| failure(error.code(), error.message()))?;
+    tokio::task::spawn_blocking(move || {
+        // A leftover claim would hide its interrupted failure from the second recovery.
+        queue.recover_stale_processing_except(&HashSet::new())?;
+        queue.recover_runtime_interruptions()
+    })
+    .await
+    .map_err(|error| failure("inbound_queue_worker_failed", error.to_string()))?
+    .map_err(|error| failure(error.code(), error.message()))?;
     Ok(())
 }
 

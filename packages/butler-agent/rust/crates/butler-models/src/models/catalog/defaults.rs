@@ -16,12 +16,10 @@ impl StaticCatalog {
                 effort: ReasoningEffort::Medium,
             })
     }
-}
 
-impl ModelCatalog {
     /// Registered providers retain their configuration order, as in App setup.
     /// A credential-only connection is also eligible before model registration.
-    pub fn default_preset(&self, config: &Value, credentials: &Value) -> ModelPreset {
+    pub(crate) fn configured_preset(&self, config: &Value, credentials: &Value) -> ModelPreset {
         let first = config
             .pointer("/models/registered")
             .and_then(Value::as_array)
@@ -52,9 +50,9 @@ impl ModelCatalog {
                     .into_iter()
                     .flatten()
                     .filter_map(|entry| entry.get("provider_id").and_then(Value::as_str))
-                    .find(|provider| self.static_catalog.routine_preset(provider).is_some())
+                    .find(|provider| self.routine_preset(provider).is_some())
             });
-        let mut preset = self.static_catalog.default_preset(provider);
+        let mut preset = self.default_preset(provider);
         // Local/custom providers have no routine preset: use their connected model.
         if preset.model.is_empty()
             && let Some(first) = first
@@ -97,14 +95,19 @@ impl ModelCatalog {
         } else {
             format!("{provider}/{id}")
         };
-        super::lookup::find_model_metadata(Some(&requested), &self.static_catalog.models)
-            .is_some_and(|model| {
-                model.runtime_supported && !model.is_image_output() && model.provider_id == provider
-            })
+        super::lookup::find_model_metadata(Some(&requested), &self.models).is_some_and(|model| {
+            model.runtime_supported && !model.is_image_output() && model.provider_id == provider
+        })
+    }
+}
+
+impl ModelCatalog {
+    pub fn default_preset(&self, config: &Value, credentials: &Value) -> ModelPreset {
+        self.current().configured_preset(config, credentials)
     }
 
     pub fn model_refs(&self) -> Vec<String> {
-        self.static_catalog
+        self.current()
             .models
             .iter()
             .filter(|model| model.runtime_supported && !model.is_image_output())
@@ -124,7 +127,7 @@ pub fn default_model_at(root: &std::path::Path) -> Result<String, ModelCatalogEr
     let config = read("butler.config.json");
     let configured = configured_default_model(&config);
     let model = configured.map(str::to_owned).unwrap_or(
-        ModelCatalog::new()?
+        ModelCatalog::open(root)?
             .default_preset(&config, &read("auth/model-provider-credentials.json"))
             .model,
     );

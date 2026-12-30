@@ -18,6 +18,7 @@ const KEPT: &[&str] = &[
     "bin",
     "updates",
     "cache/models",
+    "cache/model-catalog.json",
     "cache/browser",
     "locks",
     "app/runtime/foreground",

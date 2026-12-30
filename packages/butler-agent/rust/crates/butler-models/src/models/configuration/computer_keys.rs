@@ -169,9 +169,10 @@ pub struct ComputerModels {
 impl ModelConfiguration {
     pub fn computer_keys(&self, root: &Path) -> Result<Vec<ComputerKey>, CredentialError> {
         let config = read_object_sync(&root.join("butler.config.json"));
-        let registered = normalized_registered(&config, self, &self.clock.now_iso());
+        let known = self.registration_catalog();
+        let registered = normalized_registered(&config, &known, &self.clock.now_iso());
         Ok(self
-            .saved_credentials(root)
+            .saved_credentials(root, &known)
             .into_iter()
             .filter(|record| hosted_provider(&record.provider_id).is_some())
             .map(|record| ComputerKey {

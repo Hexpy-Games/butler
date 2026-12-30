@@ -200,8 +200,8 @@ impl ModelConfiguration {
             ));
         }
 
-        if self
-            .registration_catalog
+        let known = self.registration_catalog();
+        if known
             .image_output_models()
             .iter()
             .any(|entry| entry.model_ref == model.canonical_ref)

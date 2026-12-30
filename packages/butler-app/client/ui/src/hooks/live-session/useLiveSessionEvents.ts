@@ -14,6 +14,7 @@ import { subscribeNativeUpdateProgress, refreshUpdateProgress } from "@/stores/u
 import { receiveUpdateProgress } from "@/stores/updateProgressStore";
 import { authorityPermissionsChanged } from "@/app/authorityPermissionEvents.ts";
 import { receiveTaskGraphEvent, refreshVisibleTaskGraphs } from "@/app/taskGraphState.ts";
+import { receiveModelCatalogEvent, reloadModelCatalog } from "@/app/modelCatalogEvents.ts";
 import { publishMemoryEvent } from "@/app/memoryEvents.ts";
 import { publishComputerEvent } from "@/app/computerEvents.ts";
 import { publishConnectorEvent } from "@/components/settings/connections/connectorEvents";
@@ -134,6 +135,7 @@ export function useLiveSessionEvents(): void {
       publishCanonProposalEvent(event);
       if (event.type.startsWith("authority.")) authorityPermissionsChanged();
       receiveTaskGraphEvent(event);
+      receiveModelCatalogEvent(event);
       if (event.type === "security.device_paired" || event.type === "security.device_revoked") pairedDevicesChanged();
       if (event.type === "data.reset_started" && chromeEnvironment() === "browser") useButlerStore.setState({ agentNotice: "reset" });
       // Read on any device: clear the dot here and drop navigation loads from before the read.
@@ -144,12 +146,13 @@ export function useLiveSessionEvents(): void {
       const dashboardState = useButlerStore.getState();
       if (dashboardState.view.kind === "project-dashboard") invalidateProjectDashboard(event, dashboardState.view.projectId, dashboardState.navigation);
       if (event.type === "stream.reconcile_required") {
+        reloadModelCatalog();
         useButlerStore.getState().noteNavigationEvent();
         navigationReconciliation.noteLiveNavigationEvent();
         advanceEventCursor(eventCursorRef, event.id);
         navigationReconciliation.requestRefresh();
-        reconciliation.requestRefresh();
-        refreshSessionViewSubscriptions();
+        reconciliation.requestRefresh(false, true);
+        refreshSessionViewSubscriptions(event);
         return;
       }
       const state = useButlerStore.getState();
@@ -230,7 +233,11 @@ export function useLiveSessionEvents(): void {
       );
       refreshSessionViewSubscriptions(event);
       if (refreshesCanonicalParent) {
-        reconciliation.requestRefresh(event.type === "subsession.changed", event.type === "outputs.changed");
+        // A replacement row can reuse the deleted row's cursor.
+        reconciliation.requestRefresh(
+          event.type === "subsession.changed",
+          event.type === "outputs.changed" || event.type === "message.deleted",
+        );
         if (eventSessionId(event) !== activeSessionId) {
           navigationReconciliation.requestRefresh();
         }
@@ -248,6 +255,7 @@ export function useLiveSessionEvents(): void {
         }
       },
       onRecovered: () => {
+        reloadModelCatalog();
         refreshVisibleTaskGraphs();
         publishCanonTrustEvent({ type: "stream.reconcile_required" } as TimelineEvent);
         publishCanonQueueEvent({ type: "stream.reconcile_required" } as TimelineEvent);
@@ -346,6 +354,7 @@ function notifyDesktopEvent(
     !settings.task_completions ||
     event.type !== "turn.state_changed" ||
     !turn?.id ||
+    turn.quiet === true ||
     !TERMINAL_TURN_STATES.has(turn.state) ||
     turnIdsRef.current.has(turn.id)
   ) {

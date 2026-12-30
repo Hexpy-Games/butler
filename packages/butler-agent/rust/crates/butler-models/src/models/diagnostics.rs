@@ -5,6 +5,7 @@ const REQUEST_ID_HEADERS: &[&str] = &[
     "request-id",
     "x-zai-request-id",
 ];
+mod context;
 pub(super) mod plan;
 use butler_core::public_text::fixed_regex;
 use std::sync::LazyLock;
@@ -62,6 +63,8 @@ pub(super) fn protocol(provider: &str, api: &str, code: &str) -> ProviderRequest
             "Model provider response stream ended before completion. Butler will apply the configured provider recovery policy.",
             true,
         )
+    } else if code == "provider_context_limit_exceeded" {
+        (http_message(code), false)
     } else {
         ("Model provider returned an invalid response.", false)
     };
@@ -107,7 +110,13 @@ pub(super) fn http(
     let provider_type = string(identity, &["type", "error_type", "errorType", "status"]);
     let detail = string(
         identity,
-        &["message", "error_message", "errorMessage", "detail"],
+        &[
+            "message",
+            "error_message",
+            "errorMessage",
+            "detail",
+            "error",
+        ],
     );
     let tools_refused = matches!(status, 400 | 422)
         && refuses_tools(string(identity, &["param"]).as_deref(), detail.as_deref());
@@ -123,7 +132,7 @@ pub(super) fn http(
             detail.as_deref(),
         )
     };
-    let context = detail.as_deref().is_some_and(is_context_limit);
+    let context = status != 429 && detail.as_deref().is_some_and(context::is_context_limit);
     let code = normalized.unwrap_or({
         if context {
             "provider_context_limit_exceeded"
@@ -382,20 +391,6 @@ fn contains(identity: &str, values: &[&str]) -> bool {
 
 fn mentions_model(message: &str, terms: &[&str]) -> bool {
     message.contains("model") && terms.iter().any(|term| message.contains(term))
-}
-
-fn is_context_limit(value: &str) -> bool {
-    let value = value.to_ascii_lowercase();
-    [
-        "context length",
-        "context window",
-        "maximum context",
-        "too many tokens",
-        "token limit",
-        "prompt is too long",
-    ]
-    .iter()
-    .any(|term| value.contains(term))
 }
 
 pub(crate) fn safe_text(value: &str) -> Option<String> {

@@ -1,5 +1,6 @@
 //! Typed operations for the existing Models owner exposed by the App API.
 
+use butler_models::models::ModelProviderMetadata;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
@@ -37,6 +38,9 @@ pub trait AppVoicePort: Send + Sync + 'static {
 }
 
 pub trait AppModelCatalogPort: Send + Sync + 'static {
+    fn image_output_models(&self) -> Vec<ModelProviderMetadata>;
+    fn revision(&self) -> tokio::sync::watch::Receiver<u64>;
+
     fn execute(
         &self,
         command: AppModelCatalogCommand,

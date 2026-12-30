@@ -2,6 +2,7 @@
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
+use tokio_util::sync::CancellationToken;
 
 use crate::gateway::ApplicationFuture;
 
@@ -42,6 +43,11 @@ pub trait AppConversationPurge: Send + Sync + 'static {
     /// Removes the prompt copies made before `cut`. True while a running turn
     /// still uses one.
     fn purge_working_copies(&self, cut: String) -> ApplicationFuture<bool>;
+    /// Keeps new replies waiting until the value is dropped. `None` while one runs.
+    fn hold_replies(&self) -> Option<Box<dyn Send>>;
+    /// Rewrites, once each, the files of those stores that may still hold deleted text in freed pages.
+    /// False when a running reply left some for later.
+    fn rewrite_stores(&self, stop: CancellationToken) -> ApplicationFuture<bool>;
     /// Empties the write-ahead logs of those stores.
     fn empty_logs(&self) -> ApplicationFuture<()>;
     /// A permanent deletion was committed: background model work that reads

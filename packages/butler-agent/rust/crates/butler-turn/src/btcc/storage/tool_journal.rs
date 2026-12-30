@@ -3,6 +3,8 @@
 
 mod contracts;
 mod delivery;
+mod earlier_steps;
+pub use earlier_steps::earlier_steps_sql;
 mod read;
 mod read_sources;
 mod write;
@@ -11,8 +13,8 @@ use std::sync::Arc;
 
 use super::{BtccStorage, StorageResult};
 pub use contracts::{
-    ToolJournalCloseoutRow, ToolJournalFinish, ToolJournalFinishStatus, ToolJournalRecord,
-    ToolJournalSignature, ToolJournalStart,
+    ToolJournalCall, ToolJournalCloseoutRow, ToolJournalFinish, ToolJournalFinishStatus,
+    ToolJournalRecord, ToolJournalSignature, ToolJournalStart,
 };
 
 /// The guided tool-call journal.
@@ -80,6 +82,18 @@ impl ToolJournalRepository {
             .await
     }
 
+    /// The total and bounded newest-first prompt lines from earlier turns of this Work.
+    pub async fn earlier_steps_for_prompt(
+        &self,
+        turn: String,
+        session: String,
+        budget: usize,
+    ) -> StorageResult<(usize, Vec<String>)> {
+        self.storage
+            .execute(move |db| earlier_steps::read(db, &turn, &session, budget))
+            .await
+    }
+
     /// A page of the turn's calls for closeout.
     pub async fn closeout_page(
         &self,
@@ -89,6 +103,13 @@ impl ToolJournalRepository {
     ) -> StorageResult<Vec<ToolJournalCloseoutRow>> {
         self.storage
             .execute(move |db| read::closeout_page(db, &turn_id, after_rowid, limit))
+            .await
+    }
+
+    /// Each of the turn's calls: the tool it ran, its status and its refusal code.
+    pub async fn turn_calls(&self, turn_id: String) -> StorageResult<Vec<ToolJournalCall>> {
+        self.storage
+            .execute(move |db| read::turn_calls(db, &turn_id))
             .await
     }
 

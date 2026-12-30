@@ -8,7 +8,9 @@ use std::{collections::BTreeSet, path::PathBuf, sync::Arc};
 use butler_gateway::gateway::{
     AppConversationPurge, AppPurgeKeys, ApplicationFuture, GatewayApplicationError, InboundQueue,
 };
-use butler_memory::cognition::{RememberedRuleOwner, UnfinishedDeletions, purge_conversations};
+use butler_memory::cognition::{
+    RememberedRuleOwner, UnfinishedDeletions, purge_conversations, rewrite_graphs,
+};
 use butler_memory::profile::ProfileService;
 use butler_turn::btcc::{Btcc, SqlitePurgeRepository};
 use butler_turn::conversation::AgentConversationStore;
@@ -96,6 +98,40 @@ impl AppConversationPurge for ConversationPurge {
                 .purge_working_copies(cut, active)
                 .await
                 .map_err(GatewayApplicationError::internal_from)
+        })
+    }
+
+    fn hold_replies(&self) -> Option<Box<dyn Send>> {
+        self.btcc
+            .hold_replies()
+            .map(|held| Box::new(held) as Box<dyn Send>)
+    }
+
+    fn rewrite_stores(&self, stop: CancellationToken) -> ApplicationFuture<bool> {
+        let this = self.clone();
+        Box::pin(async move {
+            let mut failures = Failures::default();
+            let hold = || this.btcc.hold_replies();
+            let turns = failures.note("turns", this.turns.rewrite(hold, &stop).await);
+            let conversations = failures.note(
+                "conversations",
+                this.conversations.rewrite(hold, &stop).await,
+            );
+            let graphs = failures.note(
+                "memory",
+                rewrite_graphs(
+                    &this.data_root,
+                    &this.daily.paths,
+                    this.daily.coordinator(),
+                    hold,
+                    &stop,
+                )
+                .await,
+            );
+            if [turns, conversations, graphs].contains(&Some(false)) {
+                return Ok(false);
+            }
+            failures.0.map_or(Ok(true), Err)
         })
     }
 

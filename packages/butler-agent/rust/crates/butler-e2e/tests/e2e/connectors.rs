@@ -22,6 +22,7 @@ mod round_two_cleanup;
 mod round_two_delegation;
 mod rules;
 pub(crate) mod stub;
+mod unreported;
 use butler_e2e::e2e::{
     HarnessError,
     cassette::Cassette,

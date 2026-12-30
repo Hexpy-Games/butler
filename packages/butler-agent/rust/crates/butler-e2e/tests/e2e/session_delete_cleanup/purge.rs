@@ -6,6 +6,7 @@ mod measure;
 mod own;
 mod project;
 mod queued;
+pub(super) mod rewrite;
 mod running;
 mod script;
 pub(crate) mod support;
@@ -312,6 +313,7 @@ async fn purge_resumes_after_restart() -> Result<(), HarnessError> {
     open(&s, BTCC)?.execute_batch("DROP TRIGGER refuse_purge")?;
     s.gw = s.agent.start_again().await?;
     purged(&s, &a).await?;
+    rewrite::rewritten(&s).await?;
     crate::memory_fixture::settle(&s.sandbox.data).await?;
     let sample = async || {
         let db = open(&s, APP)?;

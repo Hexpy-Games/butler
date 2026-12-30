@@ -174,7 +174,7 @@ impl ImageOutputPricing {
 
 impl crate::models::ModelCatalog {
     pub fn image_output_models(&self) -> Vec<ModelProviderMetadata> {
-        self.static_catalog
+        self.current()
             .models
             .iter()
             .filter(|m| m.is_image_output())

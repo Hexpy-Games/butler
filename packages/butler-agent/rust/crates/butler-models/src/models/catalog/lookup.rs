@@ -163,6 +163,8 @@ pub(super) fn blank_metadata() -> ModelProviderMetadata {
         source_url: String::new(),
         runtime_supported: false,
         hosted_api_shape: None,
+        reasoning_wire: None,
+        explicit_prompt_cache: None,
         api_base_url: None,
         api_type: None,
         platform: None,

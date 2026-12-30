@@ -4,7 +4,7 @@ use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 
 use futures_util::FutureExt;
-use tokio::sync::{Mutex as AsyncMutex, Notify};
+use tokio::sync::{Mutex as AsyncMutex, Notify, OwnedRwLockWriteGuard, RwLock};
 use tracing::Instrument;
 
 use super::TurnFacade;
@@ -16,6 +16,7 @@ pub(crate) struct Coordinator {
     facade: Arc<TurnFacade>,
     dependencies: Arc<dyn HostDependencies>,
     state: Mutex<State>,
+    replies: Arc<RwLock<()>>,
 }
 
 #[derive(Default)]
@@ -40,6 +41,7 @@ impl Coordinator {
             facade,
             dependencies,
             state: Mutex::new(State::default()),
+            replies: Arc::new(RwLock::new(())),
         }
     }
 
@@ -118,6 +120,12 @@ impl Coordinator {
         self.state.lock().active.keys().cloned().collect()
     }
 
+    /// Keeps new replies waiting until dropped. `None` while one runs.
+    /// Only try the lock: a queued writer would block a turn a running turn waits for.
+    pub(crate) fn hold_replies(&self) -> Option<OwnedRwLockWriteGuard<()>> {
+        self.replies.clone().try_write_owned().ok()
+    }
+
     pub(crate) fn interrupt_turn(&self, turn_id: &str) {
         self.facade.runtime.interrupt(turn_id);
     }
@@ -172,6 +180,7 @@ impl Coordinator {
         if let Some(predecessor) = predecessor {
             let _ = predecessor.wait().await;
         }
+        let _running = self.replies.read().await;
         self.facade.run(request).await
     }
 

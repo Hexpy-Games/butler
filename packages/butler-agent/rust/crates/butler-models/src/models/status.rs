@@ -124,6 +124,8 @@ impl StatusModels {
 pub enum StatusModelsError {
     #[error("model_status_unavailable: auth status worker failed")]
     AuthStatus(#[source] tokio::task::JoinError),
+    #[error("model_status_unavailable: catalog worker failed")]
+    CatalogWorker(#[source] tokio::task::JoinError),
     /// The collation locale could not be built.
     #[error("model_status_unavailable: {0}")]
     Locale(#[source] butler_core::locale::LocaleError),
@@ -145,7 +147,13 @@ pub enum StatusModelsError {
 pub async fn open_status_models(data_root: PathBuf) -> Result<StatusModels, StatusModelsError> {
     let environment = status_environment(&data_root);
     let collation = Arc::new(LocaleCollation::new("en-US").map_err(StatusModelsError::Locale)?);
-    let catalog = Arc::new(ModelCatalog::new().map_err(StatusModelsError::Catalog)?);
+    let catalog_root = data_root.clone();
+    let catalog = Arc::new(
+        tokio::task::spawn_blocking(move || ModelCatalog::open(&catalog_root))
+            .await
+            .map_err(StatusModelsError::CatalogWorker)?
+            .map_err(StatusModelsError::Catalog)?,
+    );
     let client = provider_http_client().map_err(StatusModelsError::HttpClient)?;
     let configuration = Arc::new(
         ModelConfiguration::new(

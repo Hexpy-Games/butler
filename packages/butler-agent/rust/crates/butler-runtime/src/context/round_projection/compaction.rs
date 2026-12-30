@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use butler_turn::btcc::{
     BtccError, ContextCompactionRecord, ContextProjectionError, ContextProjectionRebaseIdentity,
-    ContextProjectionRebaseV1, ModelRoundMessage, ModelRoundRole, RollingContextV1,
+    ContextProjectionRebaseV1, ModelRoundError, ModelRoundMessage, ModelRoundRole,
+    RollingContextV1, RuntimeFailure,
 };
 
 use super::atomic_units::{self, AtomicUnit};
@@ -137,9 +138,7 @@ impl CompactionState {
             measure(&required)?
         };
         if required_bytes >= max_bytes {
-            return Err(ContextProjectionError::Contract(error(
-                "current_context_exceeds_model_capacity",
-            )));
+            return Err(context_limit_exceeded());
         }
         let summary_budget = butler_core::json::saturating_usize(
             (max_bytes * SUMMARY_RATIO)
@@ -217,8 +216,13 @@ fn fitting_summary(
             return Ok((boundary, summary));
         }
     }
-    Err(ContextProjectionError::Contract(error(
-        "current_context_exceeds_model_capacity",
+    Err(context_limit_exceeded())
+}
+
+fn context_limit_exceeded() -> ContextProjectionError {
+    ContextProjectionError::Model(ModelRoundError::Operational(RuntimeFailure::new(
+        "provider_context_limit_exceeded",
+        false,
     )))
 }
 

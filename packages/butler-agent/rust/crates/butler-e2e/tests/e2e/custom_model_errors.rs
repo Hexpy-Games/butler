@@ -275,3 +275,6 @@ async fn custom_06_reported_model_name_with_spaces_delivers() -> Result<(), Harn
 
 #[path = "custom_model_errors/stops.rs"]
 mod stops;
+
+#[path = "custom_model_errors/size.rs"]
+mod size;

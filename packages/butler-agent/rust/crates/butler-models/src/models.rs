@@ -67,10 +67,6 @@ pub use provider::{
 };
 
 pub use catalog::{
-    ANTHROPIC_ADAPTIVE_MODELS, ANTHROPIC_BUDGET_MODEL, KIMI_ADAPTIVE_MODELS,
-    OPENAI_EXPLICIT_CACHE_MODELS, ZAI_IMAGE_MODEL, ZAI_THINKING_REFS,
-};
-pub use catalog::{
     ApiKeyBilling, BilledImageCall, BrowsingResolution, BrowsingRule, CredentialStorage,
     CredentialView, DEFAULT_PROVIDER, HostedApiShape, ImageLimitField, ImageLimitSources,
     ImageMask, ImageOutputCapability, ImageOutputEndpoint, ImageOutputPricing, ImageOutputRate,
@@ -84,11 +80,14 @@ pub use catalog::{
     default_hosted_provider_api_base_url, default_model_at, external_cli_model_metadata,
     local_response_timeout_ms, model_family, normalize_hosted_api_base_url,
     normalize_local_model_config, normalize_registered_hosted_model, parse_model_ref,
-    registered_hosted_model_metadata, resolve_browsing_model, upgrade_routine_preset,
+    registered_hosted_model_metadata, resolve_browsing_model,
 };
 pub use catalog::{ChatReasoningHistory, ChatStructuredOutput, ChatWirePolicy};
+pub use catalog::{ReasoningWire, ZAI_IMAGE_MODEL};
 
 use std::borrow::Cow;
+use std::collections::HashSet;
+use std::path::Path;
 use std::sync::Arc;
 
 use butler_core::locale::LocaleCollation;
@@ -123,30 +122,84 @@ pub use configuration::{VoiceSelection, sealed};
 pub(crate) use configuration::{stored_secret_refs, stored_secret_refs_from_value};
 pub use status::{StatusModels, auth_status_with_environment, open_status_models};
 
-/// Process-owned immutable catalog data and lazily allocated tokenizer.
+/// Process-owned catalog data and lazily allocated tokenizer.
 pub struct ModelCatalog {
-    static_catalog: Arc<StaticCatalog>,
+    current: parking_lot::RwLock<Arc<StaticCatalog>>,
+    former_defaults: parking_lot::RwLock<HashSet<String>>,
     tokenizer: TokenizerOwner,
 }
 
 impl ModelCatalog {
+    pub const CACHE_FILE: &str = "cache/model-catalog.json";
+
     pub fn new() -> Result<Self, ModelCatalogError> {
         Ok(Self {
-            static_catalog: Arc::new(StaticCatalog::load()?),
+            current: parking_lot::RwLock::new(Arc::new(StaticCatalog::load()?)),
+            former_defaults: parking_lot::RwLock::default(),
             tokenizer: TokenizerOwner::default(),
         })
+    }
+
+    pub fn open(data_root: &Path) -> Result<Self, ModelCatalogError> {
+        let catalog = Self::new()?;
+        match std::fs::read(data_root.join(Self::CACHE_FILE)) {
+            Ok(bytes) => {
+                let app = catalog.current();
+                match catalog::combine(&app, &app, &bytes) {
+                    Ok(Some(next)) => catalog.set(Arc::new(next)),
+                    Ok(None) => {}
+                    Err(error) => {
+                        butler_core::diagnostic!("[model-catalog] Ignoring cache: {error}");
+                    }
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => butler_core::diagnostic!("[model-catalog] Ignoring cache: {error}"),
+        }
+        Ok(catalog)
+    }
+
+    pub(crate) fn current(&self) -> Arc<StaticCatalog> {
+        self.current.read().clone()
+    }
+
+    /// An applicable publication can replace a current catalog dated later.
+    pub(crate) fn combined(
+        &self,
+        bytes: &[u8],
+    ) -> Result<Option<Arc<StaticCatalog>>, ModelCatalogError> {
+        Ok(catalog::combine(&StaticCatalog::load()?, &self.current(), bytes)?.map(Arc::new))
+    }
+
+    pub(crate) fn set(&self, next: Arc<StaticCatalog>) {
+        let mut current = self.current.write();
+        let mut former_defaults = self.former_defaults.write();
+        for entry in &current.providers {
+            let model = &entry.presets.routine.model;
+            if next
+                .routine_preset(&entry.provider_id)
+                .is_none_or(|preset| preset.model != *model)
+            {
+                former_defaults.insert(model.clone());
+            }
+        }
+        *current = next;
+    }
+
+    pub(crate) fn was_default(&self, model_ref: &str) -> bool {
+        self.former_defaults.read().contains(model_ref)
     }
 
     /// The provider's static routine preset (`presets.routine`): the model
     /// and effort a new user of that provider starts with.
     pub fn routine_preset(&self, provider_id: &str) -> Option<ModelPreset> {
-        self.static_catalog.routine_preset(provider_id).cloned()
+        self.current().routine_preset(provider_id).cloned()
     }
 
     /// The official list price of a static catalog model ref or declared
     /// alias, `None` when the model is not in the static catalog.
     pub fn pricing(&self, model_ref: &str) -> Option<ModelPricing> {
-        self.static_catalog.pricing(model_ref)
+        self.current().pricing(model_ref)
     }
 
     /// How a request to `provider_id` with credential `auth` is billed:
@@ -160,7 +213,7 @@ impl ModelCatalog {
             ProviderAuthMode::ChatGptPlan | ProviderAuthMode::ChatGptCodex => {
                 UsageAuthMode::Subscription
             }
-            ProviderAuthMode::ApiKey => match self.static_catalog.api_key_billing(provider_id) {
+            ProviderAuthMode::ApiKey => match self.current().api_key_billing(provider_id) {
                 ApiKeyBilling::PerToken => UsageAuthMode::ApiKey,
                 ApiKeyBilling::Subscription => UsageAuthMode::Subscription,
             },
@@ -173,7 +226,7 @@ impl ModelCatalog {
         input: ModelCatalogSnapshotInput,
         collation: &LocaleCollation,
     ) -> Result<ModelCatalogSnapshot, ModelCatalogError> {
-        ModelCatalogSnapshot::new(Arc::clone(&self.static_catalog), input, collation)
+        ModelCatalogSnapshot::new(self.current(), input, collation)
     }
 
     pub fn estimate_tokens(

@@ -16,6 +16,7 @@ pub use image_model::{ImageModelError, ImageModelSelection, ResolvedImageModel};
 mod admission;
 mod auth;
 mod catalog_cache;
+mod catalog_updates;
 pub mod chatgpt;
 mod computer_environment_store;
 mod computer_keys;
@@ -29,6 +30,7 @@ mod defaults;
 mod discovery;
 mod environment;
 mod key_check;
+mod local_context;
 mod local_credentials;
 mod local_image_startup;
 mod logging;
@@ -141,14 +143,17 @@ pub struct ModelConfiguration {
     clock: Arc<dyn ModelConfigurationClock>,
     catalog: Arc<ModelCatalog>,
     collation: Arc<LocaleCollation>,
-    registration_catalog: Arc<ModelCatalogSnapshot>,
+    registration_catalog: parking_lot::RwLock<Arc<ModelCatalogSnapshot>>,
     catalog_cache: catalog_cache::Cache,
     client: Client,
+    /// Models whose server lists them without a size are not asked again in this run.
+    unstated_sizes: parking_lot::Mutex<std::collections::HashSet<(String, String)>>,
     configuration_writes: Arc<ConfigurationWrites>,
     secrets: ProviderSecrets,
     chatgpt_authority: Arc<chatgpt::authority::ChatGptAuthority>,
     chatgpt_models: chatgpt::models::Cache,
     account_revision: tokio::sync::watch::Sender<u64>,
+    catalog_revision: tokio::sync::watch::Sender<u64>,
     quota_configuration: quota::Configuration,
     quota_sink: parking_lot::RwLock<Option<Arc<dyn super::ProviderQuotaSink>>>,
 }
@@ -194,17 +199,8 @@ impl ModelConfiguration {
         client: Client,
         configuration_writes: Arc<ConfigurationWrites>,
     ) -> Result<Self, ModelCatalogError> {
-        let registration_catalog = catalog.snapshot(
-            ModelCatalogSnapshotInput {
-                configured_local: Vec::new(),
-                extra_models: Vec::new(),
-                registered_models: Vec::new(),
-                credential_views: Vec::new(),
-                default_model_ref: None,
-                generated_at: clock.now_iso(),
-            },
-            &collation,
-        )?;
+        let registration_catalog =
+            Self::registration_snapshot(catalog.current(), clock.now_iso(), &collation)?;
         if let Some(secret) = &environment.openai_api_key {
             butler_log::register_secret_for("environment:openai", secret);
         }
@@ -217,19 +213,25 @@ impl ModelConfiguration {
             chatgpt_models: chatgpt::models::Cache::default(),
             chatgpt_authority,
             account_revision: tokio::sync::watch::channel(0).0,
+            catalog_revision: tokio::sync::watch::channel(0).0,
             quota_configuration: quota::Configuration::default(),
             quota_sink: parking_lot::RwLock::default(),
+            unstated_sizes: parking_lot::Mutex::default(),
             data_root,
             environment,
             clock,
             catalog,
             collation,
-            registration_catalog: Arc::new(registration_catalog),
+            registration_catalog: parking_lot::RwLock::new(Arc::new(registration_catalog)),
             catalog_cache: catalog_cache::Cache::default(),
             client,
             configuration_writes,
             secrets,
         })
+    }
+
+    pub(super) fn registration_catalog(&self) -> Arc<ModelCatalogSnapshot> {
+        self.registration_catalog.read().clone()
     }
 
     pub async fn read(&self) -> Result<ModelConfigurationRead, ModelCatalogError> {
@@ -245,31 +247,26 @@ impl ModelConfiguration {
             local_credentials::read(root),
         );
         let local_credentials = local_credentials?;
+        let known = self.registration_catalog();
         let local = self.local_models(&config);
         let local_metadata: Vec<ModelProviderMetadata> = local.iter().map(Into::into).collect();
         let registered = first_by_key(
             array(config.pointer("/models/registered"))
                 .iter()
                 .filter_map(|value| {
-                    normalize_registered_hosted_model(
-                        value,
-                        &self.registration_catalog,
-                        &self.clock.now_iso(),
-                    )
+                    normalize_registered_hosted_model(value, &known, &self.clock.now_iso())
                 }),
             |value| value.model_ref.clone(),
         );
-        let credentials = credentials::read(
-            &credential_file,
-            &self.registration_catalog,
-            self.clock.as_ref(),
-        );
-        let default_preset = self.catalog.default_preset(&config, &credential_file);
+        let credentials = credentials::read(&credential_file, &known, self.clock.as_ref());
+        let default_preset = known
+            .static_catalog
+            .configured_preset(&config, &credential_file);
         let default_connection = defaults::routine_registration(
             &default_preset.model,
             &registered,
             &credentials,
-            &self.registration_catalog,
+            &known,
         );
         let default_model = configured_default(&config)
             .map(str::to_owned)
@@ -287,15 +284,14 @@ impl ModelConfiguration {
             .and_then(|value| normalize_hosted_api_base_url(Some(&Value::String(value.clone()))));
         let hosted_metadata = registered_hosted_model_metadata(
             &registered,
-            &self.registration_catalog,
+            &known,
             &credential_views,
             &probes,
             codex_url.as_deref(),
         );
-        let registered_metadata =
-            connected_models(hosted_metadata, &local_metadata, &self.registration_catalog);
+        let registered_metadata = connected_models(hosted_metadata, &local_metadata, &known);
         let catalog = self.catalog_cache.snapshot(
-            &self.catalog,
+            known.static_catalog.clone(),
             ModelCatalogSnapshotInput {
                 configured_local: local_metadata.clone(),
                 extra_models: local_metadata,
@@ -317,7 +313,11 @@ impl ModelConfiguration {
         })
     }
 
-    fn sizing_catalog(&self, root: &Path) -> Result<ModelCatalogSnapshot, ModelCatalogError> {
+    fn sizing_catalog(
+        &self,
+        root: &Path,
+        known: &ModelCatalogSnapshot,
+    ) -> Result<ModelCatalogSnapshot, ModelCatalogError> {
         let config = read_object_sync(&root.join("butler.config.json"));
         let local = self.local_models(&config);
         let local_metadata = local.iter().map(Into::into).collect::<Vec<_>>();
@@ -325,11 +325,7 @@ impl ModelConfiguration {
             array(config.pointer("/models/registered"))
                 .iter()
                 .filter_map(|value| {
-                    normalize_registered_hosted_model(
-                        value,
-                        &self.registration_catalog,
-                        &self.clock.now_iso(),
-                    )
+                    normalize_registered_hosted_model(value, known, &self.clock.now_iso())
                 }),
             |value| value.model_ref.clone(),
         );
@@ -341,15 +337,14 @@ impl ModelConfiguration {
             .and_then(|value| normalize_hosted_api_base_url(Some(&Value::String(value.clone()))));
         let hosted_metadata = registered_hosted_model_metadata(
             &registered,
-            &self.registration_catalog,
+            known,
             &[],
             &probes,
             codex_url.as_deref(),
         );
-        let registered_metadata =
-            connected_models(hosted_metadata, &local_metadata, &self.registration_catalog);
+        let registered_metadata = connected_models(hosted_metadata, &local_metadata, known);
         self.catalog_cache.snapshot(
-            &self.catalog,
+            known.static_catalog.clone(),
             ModelCatalogSnapshotInput {
                 configured_local: local_metadata.clone(),
                 extra_models: local_metadata,
@@ -358,7 +353,15 @@ impl ModelConfiguration {
                 default_model_ref: Some(
                     configured_default(&config)
                         .map(str::to_owned)
-                        .unwrap_or_else(|| self.default_model_from(root).model),
+                        .unwrap_or_else(|| {
+                            known
+                                .static_catalog
+                                .configured_preset(
+                                    &config,
+                                    &read_object_sync(&root.join(CREDENTIALS_FILE)),
+                                )
+                                .model
+                        }),
                 ),
                 generated_at: self.clock.now_iso(),
             },

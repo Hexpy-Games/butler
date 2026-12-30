@@ -178,10 +178,10 @@ pub use storage::{
     SessionWorkRepository, SqliteProjectWorkRuntime, SqlitePurgeRepository,
     SqliteSubsessionRepository, StorageActivation, StorageCode, StorageEffectJournal, StorageError,
     StorageProfile, StorageProgressPublication, StoredSubsessionDelegation,
-    StoredSubsessionDirection, SubsessionCreate, ToolJournalCloseoutRow, ToolJournalFinish,
-    ToolJournalFinishStatus, ToolJournalRecord, ToolJournalRepository, ToolJournalSignature,
-    ToolJournalStart, WorkStatusObservation, begin_storage_startup, bootstrap_fresh_storage,
-    read_activated_storage_manifest, run_startup_correction, stop_within,
+    StoredSubsessionDirection, SubsessionCreate, ToolJournalCall, ToolJournalCloseoutRow,
+    ToolJournalFinish, ToolJournalFinishStatus, ToolJournalRecord, ToolJournalRepository,
+    ToolJournalSignature, ToolJournalStart, WorkStatusObservation, begin_storage_startup,
+    bootstrap_fresh_storage, read_activated_storage_manifest, run_startup_correction, stop_within,
     storage_error_is_corruption, storage_scan_delay, validate_storage_background,
 };
 pub use storage::{
@@ -268,6 +268,11 @@ impl Btcc {
     /// The turns that run in this process, including preparation and delivery.
     pub fn active_turns(&self) -> Vec<String> {
         self.inner.active_turns()
+    }
+
+    /// Keeps new replies waiting until dropped. `None` while one runs.
+    pub fn hold_replies(&self) -> Option<tokio::sync::OwnedRwLockWriteGuard<()>> {
+        self.inner.hold_replies()
     }
 
     /// Whether the turn has a committed reply for App delivery.
