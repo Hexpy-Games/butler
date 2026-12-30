@@ -57,6 +57,19 @@ impl SessionWorkRepository {
         Self { storage, clock }
     }
 
+    /// Marks a Work context that `viewer` may not see before opening it.
+    pub async fn withhold(
+        &self,
+        viewer: String,
+        mut context: WorkContext,
+    ) -> Result<WorkContext, BtccError> {
+        self.read(move |db| {
+            context.withheld = read::withheld(db, &viewer, &context.work.writers())?;
+            Ok(context)
+        })
+        .await
+    }
+
     async fn read<T, F>(&self, operation: F) -> Result<T, BtccError>
     where
         T: Send + 'static,

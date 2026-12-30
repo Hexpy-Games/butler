@@ -9,7 +9,8 @@ use rusqlite::Connection;
 
 use crate::btcc::work::{WorkContext, WorkTurnScope, WorkView};
 
-use super::{StorageResult, common};
+use super::super::operation_results::steps::outside_turn_sql;
+use super::{StorageError, StorageResult, common};
 use crate::btcc::StorageCode;
 
 pub(in crate::btcc::storage) fn view(db: &Connection, work_id: &str) -> StorageResult<WorkView> {
@@ -40,4 +41,16 @@ pub(super) fn load_context(
             .filter(|row| common::matches_scope(row, scope) && row.is_open()),
     };
     work.map(|row| context::hydrate(db, &row)).transpose()
+}
+
+/// Whether `viewer` did not begin outside while one of `writers` did.
+pub(super) fn withheld(db: &Connection, viewer: &str, writers: &[String]) -> StorageResult<bool> {
+    let viewer_outside = outside_turn_sql("viewer");
+    let writer_outside = outside_turn_sql("writer");
+    db.query_row(
+        &format!("SELECT NOT {viewer_outside} AND EXISTS(SELECT 1 FROM btcc_turns writer WHERE writer.turn_id IN (SELECT value FROM json_each(?2)) AND {writer_outside}) FROM btcc_turns viewer WHERE viewer.turn_id=?1"),
+        rusqlite::params![viewer, common::stable(&writers)?],
+        |row| row.get(0),
+    )
+    .map_err(StorageError::sqlite)
 }

@@ -193,14 +193,15 @@ fn user_references(
 }
 
 fn current_work(state: &GuidedTextState) -> Option<String> {
-    let work = work_context::render(state.work.context.as_ref(), &state.work_scope.turn_id)?;
+    let context = state.work.context.as_ref()?;
+    let work = work_context::section(Some(context), &state.work_scope.turn_id)?;
     let summary = butler_core::public_text::trim_js_whitespace(&work);
     if summary.is_empty() {
         return None;
     }
     // The runtime binds a child Turn (and a resumed one) before its first
     // round; saying so spares a continue_work round that changes nothing.
-    let bound = if state.work.bound {
+    let bound = if state.work.bound && !context.withheld {
         "This Turn is already bound to this Work; use it without continue_work.\n"
     } else {
         ""

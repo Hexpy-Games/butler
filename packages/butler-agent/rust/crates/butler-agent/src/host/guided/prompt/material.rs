@@ -38,12 +38,12 @@ pub(super) async fn read(
     let prior_tools = super::prior_tool::render(prior)?;
     let earlier_steps = earlier_steps::read(state, turn).await?;
     let effects = match state.work.context.as_ref() {
-        Some(work) => state
+        Some(work) if !work.withheld => state
             .effects
             .list_for_work(work.work.work_id.clone(), None)
             .await
             .map_err(butler_turn::btcc::BtccError::from)?,
-        None => Vec::new(),
+        _ => Vec::new(),
     };
     let effects = super::effect_context(&effects);
     let attachment_refs = super::attachments::source_refs(turn)?;
