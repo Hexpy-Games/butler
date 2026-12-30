@@ -82,10 +82,15 @@ pub(super) async fn execute(
     result
 }
 
+/// Records from a Steward that becomes marked during the turn can reach later
+/// turns, so they still require approval.
 async fn records_own_work(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
 ) -> Result<bool, ToolExecutionError> {
+    if !owner.current_run().is_some_and(|run| run.connector_event) {
+        return Ok(false);
+    }
     let args = &call.arguments;
     let work = match ToolName::parse(&call.name) {
         Some(ToolName::ReplaceWorkPlan)

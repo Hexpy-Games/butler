@@ -293,7 +293,7 @@ impl GuidedTools {
         Ok(())
     }
 
-    fn current_run(&self) -> Option<butler_turn::btcc::ScheduleRunContext> {
+    pub(super) fn current_run(&self) -> Option<butler_turn::btcc::ScheduleRunContext> {
         self.instruction_run
             .lock()
             .clone()

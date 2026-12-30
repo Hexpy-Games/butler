@@ -36,10 +36,10 @@ pub(super) enum WorkArgumentError {
 use serde_json::{Map, Value, json};
 
 use butler_turn::btcc::{
-    ActionProgress, ActionStatus, CheckpointInput, ContinueWorkInput, CorrectionScope,
-    DispositionActionUpdate, DispositionInput, DispositionStatus, ExecutionMode, PLAN_INTENT_LINES,
-    PlanAction, ReplacePlanInput, ReviewInput, ReviewSubject, ReviewVerdict, StartWorkInput,
-    WorkTurnScope,
+    ActionProgress, ActionStatus, CapabilityHandoff, CheckpointInput, ContinueWorkInput,
+    CorrectionScope, DispositionActionUpdate, DispositionInput, DispositionStatus, ExecutionMode,
+    PLAN_INTENT_LINES, PlanAction, ReplacePlanInput, ReviewInput, ReviewSubject, ReviewVerdict,
+    StartWorkInput, WorkTurnScope,
 };
 
 pub(super) enum Command {
@@ -124,14 +124,24 @@ pub(super) fn command(
 // The existing next-condition column retains this typed continuation across restarts.
 fn handoff_condition(args: &Map<String, Value>) -> Result<Option<String>, WorkArgumentError> {
     let Some(value) = args.get("capability_handoff") else {
-        return Ok(optional(args.get("next_condition")));
+        let next_condition = optional(args.get("next_condition"));
+        if next_condition
+            .as_deref()
+            .and_then(CapabilityHandoff::from_condition)
+            .is_some()
+        {
+            return Err(WorkArgumentError::Required(
+                "capability_handoff for a tool request".into(),
+            ));
+        }
+        return Ok(next_condition);
     };
     if args.get("disposition").and_then(Value::as_str) != Some("blocked") {
         return Err(WorkArgumentError::Required(
             "blocked capability handoff".into(),
         ));
     }
-    let handoff: butler_turn::btcc::CapabilityHandoff = serde_json::from_value(value.clone())
+    let handoff: CapabilityHandoff = serde_json::from_value(value.clone())
         .map_err(|_| WorkArgumentError::Required("valid capability_handoff".into()))?;
     if butler_core::tool_protocol::ToolName::parse(&handoff.requested_action.tool_name).is_none() {
         return Err(WorkArgumentError::Required("known requested tool".into()));
