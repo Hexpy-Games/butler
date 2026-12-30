@@ -32,7 +32,7 @@ pub(super) fn project_progress(input: ProgressInput<'_>) -> Result<(), AppStorag
     } else {
         text(input.metadata.get("safeLabel"))
     };
-    let label_key = label.is_none().then(|| "working".to_owned());
+    let label_key = label.is_none().then_some("working");
     let label = label.unwrap_or_else(|| "Working".to_owned());
     let row = progress_row(&input, &label)?;
     let Some(row) = row else { return Ok(()) };
@@ -236,7 +236,7 @@ pub(in crate::gateway::application) struct ProgressAppend<'a> {
     pub chat: &'a str,
     pub turn: &'a str,
     pub row: Map<String, Value>,
-    pub label_key: Option<String>,
+    pub label_key: Option<&'static str>,
     pub event_type: &'a str,
     pub source_event: Option<&'a str>,
     pub now: &'a str,
@@ -266,6 +266,11 @@ pub(in crate::gateway::application) fn append_progress(
         .get("safe_label")
         .and_then(Value::as_str)
         .unwrap_or("Working");
+    let label_key = input
+        .row
+        .get("interface_label_key")
+        .and_then(Value::as_str)
+        .or(input.label_key);
     let parameters = input
         .row
         .get("interface_label_parameters")
@@ -275,7 +280,7 @@ pub(in crate::gateway::application) fn append_progress(
         "UPDATE turns SET safe_status_label=?1,safe_status_label_key=?2,safe_status_label_parameters_json=?3,\
          safe_status_content_json=?4,updated_at=?5 WHERE id=?6 \
          AND state NOT IN ('cancelling','delivered','failed','cancelled','runtime_fault')",
-        params![label,input.label_key,parameters,content,input.now,input.turn],
+        params![label,label_key,parameters,content,input.now,input.turn],
     ).map_err(AppStorageError::sqlite)?;
     let mut payload =
         service::map(&json!({"session_id":input.chat,"turn_id":input.turn,"row":input.row}))?;

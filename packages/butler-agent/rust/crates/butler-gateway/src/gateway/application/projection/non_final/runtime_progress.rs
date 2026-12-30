@@ -4,22 +4,14 @@ use serde_json::{Map, Value, json};
 
 use crate::gateway::application::service;
 
-pub(in crate::gateway::application) fn status_label_key(
-    kind: &str,
-    row: &Map<String, Value>,
-) -> Option<String> {
-    row.get("interface_label_key")
-        .and_then(Value::as_str)
-        .or_else(|| {
-            if kind.starts_with("turn.") || kind.starts_with("guard.") {
-                Some("working")
-            } else if kind.starts_with("message.final.") {
-                Some("generating")
-            } else {
-                None
-            }
-        })
-        .map(str::to_owned)
+pub(super) fn status_label_key(kind: &str) -> Option<&'static str> {
+    if kind.starts_with("turn.") || kind.starts_with("guard.") {
+        Some("working")
+    } else if kind.starts_with("message.final.") {
+        Some("generating")
+    } else {
+        None
+    }
 }
 
 pub(in crate::gateway::application) fn row_from_runtime_event(

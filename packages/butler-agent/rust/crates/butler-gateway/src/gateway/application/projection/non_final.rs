@@ -20,9 +20,7 @@ pub(in crate::gateway::application) use operations::{
 };
 use progress::*;
 pub(in crate::gateway::application) use progress::{ProgressAppend, append_progress};
-pub(in crate::gateway::application) use runtime_progress::{
-    row_from_runtime_event, status_label_key,
-};
+pub(in crate::gateway::application) use runtime_progress::row_from_runtime_event;
 use runtime_values::*;
 use values::*;
 
