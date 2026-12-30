@@ -5,7 +5,7 @@ import { HugeiconsIcon } from "@hugeicons/react-native";
 import { getAppCopy } from "../../../butler-i18n/src/index.ts";
 import type { ReportBlockView, ReportItemView } from "../../../butler-protocol/src/answer-blocks-view.ts";
 import type { SessionPendingAsks } from "../../../butler-protocol/src/pending-asks-contracts.ts";
-import { Button, icons, ListGroup, ListRow, Meter, Text, useTokens } from "@/ds";
+import { Button, icons, ListRow, Meter, Surface, Text, useTokens } from "@/ds";
 import { useAppLocale } from "@/i18n";
 import { useConversation } from "./live";
 
@@ -26,13 +26,25 @@ export function AnswerReport({ report }: { report: ReportBlockView }) {
   const pages = useReportAsks(report);
   const t = useTokens();
   if (!report.groups.length) return null;
-  return <View style={{ gap: t.length("--space-3") }}>
-    {report.groups.map(group => <ListGroup key={group.key} label={group.key === "today" ? group.title : `${group.title} · ${group.items.length}`}
-      footer={group.omitted === undefined ? undefined : copy.more(group.omitted)}>
+  return <Surface variant="card" padding="none">
+    {report.groups.map((group, index) => <View key={group.key} style={{
+      paddingHorizontal: t.length("--space-3"), paddingTop: t.length("--space-4"), paddingBottom: t.length("--space-2"),
+    }}>
+      {index > 0 ? <View style={{
+        position: "absolute", top: 0, left: 0, right: 0,
+        height: t.length("--border-hairline"), backgroundColor: t.color("--line"),
+      }} /> : null}
+      <View style={{ flexDirection: "row", alignItems: "baseline", gap: t.length("--space-1"), paddingHorizontal: t.length("--space-2") }}>
+        <View style={{ flexShrink: 1 }}><Text variant="h6">{group.title}</Text></View>
+        {group.key !== "today" ? <Text variant="caption" tone="tertiary" numeric="tabular">{String(group.items.length)}</Text> : null}
+      </View>
       {group.items.map(item => <ReportRow key={item.id} item={item} decide={group.key === "decide"}
         page={item.ref?.ask_session_id ? pages[item.ref.ask_session_id] : undefined} />)}
-    </ListGroup>)}
-  </View>;
+      {group.omitted !== undefined ? <View style={{ paddingHorizontal: t.length("--space-2"), paddingBottom: t.length("--space-2") }}>
+        <Text variant="caption" tone="tertiary">{copy.more(group.omitted)}</Text>
+      </View> : null}
+    </View>)}
+  </Surface>;
 }
 
 function useReportAsks(report: ReportBlockView) {
@@ -86,10 +98,11 @@ function ReportRow({ item, decide, page }: { item: ReportItemView; decide: boole
     ? <Button label={copy.conversation.report.choose} size="sm" variant="secondary" onPress={() => router.push("/settings/general")} />
     : meta && !done && onPress ? <Button label={item.kind === "question" ? copy.conversation.report.answer : copy.conversation.report.review}
       size="sm" variant="secondary" onPress={onPress} /> : null;
-  return <ListRow title={item.title} titleLines={2} description={item.text || undefined} descriptionLines="all" meta={status} onPress={onPress}
+  return <ListRow title={item.title} titleLines={2} description={progress ? undefined : item.text || undefined} descriptionLines="all" meta={status} onPress={onPress}
     icon={<HugeiconsIcon icon={glyph} size={t.length("--icon-size-sm")} color={t.color(markColors[tone])} />}
     footer={progress || meta || action ? <View style={{ gap: t.length("--space-2") }}>
       {progress ? <Meter value={Math.min(100, progress.value / progress.max * 100)} /> : null}
+      {progress && item.text ? <Text variant="caption" tone="secondary">{item.text}</Text> : null}
       {meta || action ? <View style={{
         flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap",
         gap: t.length("--space-2"),

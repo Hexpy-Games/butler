@@ -81,7 +81,7 @@ export const Message = memo(function Message({ message, retryable, sessionId, pr
   return <View style={{ ...(bubble ? { alignSelf: "flex-start", width: "90%" } : { width: "100%" }), gap: t.length("--space-1") }}>
     {!bubble ? <MessageActivity message={message} liveRows={liveRows} /> : null}
     <InitiatedCaption initiated={message.initiated} />
-    <MessageBody selectable={selectable} style={{ gap: t.length(bubble ? "--space-1" : "--space-3") }}>
+    <MessageBody selectable={selectable} style={{ gap: t.length(report ? "--space-4" : bubble ? "--space-1" : "--space-3") }}>
       {proposal ? <ProposalCard messageId={message.id} proposal={proposal}><Markdown text={reply} streaming={message.status === "streaming"} /></ProposalCard>
         : bubble ? (reply.trim() ? <View style={{ alignSelf: "flex-start", maxWidth: "100%" }}><MessageBubble><Markdown text={reply} streaming={message.status === "streaming"} /></MessageBubble></View> : null)
         : <Markdown text={reply} streaming={message.status === "streaming"} />}
