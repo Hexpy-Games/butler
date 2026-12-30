@@ -70,10 +70,19 @@ fn work_then_effect(body: &Value) -> Option<butler_e2e::e2e::cassette::ResponseR
     ))
 }
 
-async fn allow_first(s: &Scenario, name: &str) -> Result<(), HarnessError> {
-    let cards = s.gw.approval_requests("general").await?;
-    let card = cards.first().unwrap();
-    assert_eq!(card["approval"]["operation"]["tool"], name, "{card}");
+async fn allow_card(s: &Scenario, name: &str) -> Result<(), HarnessError> {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let card = loop {
+        let cards = s.gw.approval_requests("general").await?;
+        if let Some(card) = cards
+            .into_iter()
+            .find(|c| c["approval"]["operation"]["tool"] == name)
+        {
+            break card;
+        }
+        assert!(Instant::now() < deadline, "no {name} card");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    };
     let reference = card["request_ref"].as_str().unwrap();
     let allowed =
         s.gw.post(
@@ -113,7 +122,7 @@ async fn inherited(continuing: bool) -> Result<(), HarnessError> {
     )
     .await?;
     assert_eq!(result["state"], "waiting_for_form", "{result}");
-    allow_first(&s, name).await?;
+    allow_card(&s, name).await?;
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         let cards = s.gw.approval_requests("general").await?;
@@ -187,6 +196,10 @@ async fn round_three_unattended_work_is_not_started() -> Result<(), HarnessError
     s.finish().await
 }
 
+fn retain(work_id: &str) -> Value {
+    json!({"work_id":work_id,"disposition":"blocked","summary":"No source item is available yet","action_updates":[],"remaining_actions":["Review source"],"next_condition":"A new source item arrives","followups":[]})
+}
+
 fn clean_work(body: &Value) -> Option<butler_e2e::e2e::cassette::ResponseRecord> {
     if body
         .to_string()
@@ -207,11 +220,7 @@ fn clean_work(body: &Value) -> Option<butler_e2e::e2e::cassette::ResponseRecord>
                     .and_then(Value::as_str)
                     .map(str::to_owned)
             })?;
-        (
-            "retain",
-            "record_work_disposition",
-            json!({"work_id":work,"disposition":"blocked","summary":"No source item is available yet","action_updates":[],"remaining_actions":["Review source"],"next_condition":"A new source item arrives","followups":[]}),
-        )
+        ("retain", "record_work_disposition", retain(&work))
     } else {
         return Some(stub::answer());
     };
@@ -220,19 +229,25 @@ fn clean_work(body: &Value) -> Option<butler_e2e::e2e::cassette::ResponseRecord>
     ))
 }
 
-fn read_then_continue(body: &Value) -> Option<butler_e2e::e2e::cassette::ResponseRecord> {
+fn continue_and_retain(body: &Value) -> Option<butler_e2e::e2e::cassette::ResponseRecord> {
     let spec = stub::find_spec(&body["input"])?;
     let input = body["input"].as_array()?;
-    let (id, name, arguments) = if done(input, "work") {
+    let (id, name, arguments) = if done(input, "retain") {
         return Some(stub::answer());
-    } else if !done(input, "read") {
+    } else if spec["mark"].is_string() && !done(input, "read") && !done(input, "work") {
         (
             "read",
             "read_file",
             json!({"requests":[{"path":spec["mark"]}]}),
         )
-    } else {
+    } else if !done(input, "work") {
         ("work", spec["name"].as_str()?, spec["arguments"].clone())
+    } else {
+        (
+            "retain",
+            "record_work_disposition",
+            retain(spec["arguments"]["work_id"].as_str()?),
+        )
     };
     Some(stub::response(
         &json!({"type":"function_call","id":id,"call_id":id,"name":name,"status":"completed","arguments":arguments.to_string()}),
@@ -268,11 +283,12 @@ async fn work_a_delivery_continued_stays_withheld_from_a_later_turn() -> Result<
     let result = super::round_two_access::attended_with(
         &s,
         json!({"name":"continue_work","arguments":{"work_id":work},"mark":mark}),
-        read_then_continue,
+        continue_and_retain,
     )
     .await?;
     assert_eq!(result["state"], "waiting_for_form", "{result}");
-    allow_first(&s, "continue_work").await?;
+    allow_card(&s, "continue_work").await?;
+    allow_card(&s, "record_work_disposition").await?;
     count(&s, "SELECT count(*) FROM turns WHERE state='delivered'", 2).await?;
     let runtime = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
     assert_eq!(
@@ -285,6 +301,19 @@ async fn work_a_delivery_continued_stays_withheld_from_a_later_turn() -> Result<
         "the delivery's read was not attached to the Work"
     );
     drop(runtime);
+
+    // The newest record is now a typed turn's.
+    s.provider()?.set_chat_responder(continue_and_retain);
+    let (_, typed) = s
+        .turn(
+            "general",
+            &format!(
+                "fixture-call:{}",
+                json!({"name":"continue_work","arguments":{"work_id":work}})
+            ),
+        )
+        .await?;
+    assert_eq!(typed["state"], "delivered", "{typed}");
 
     let begin = s.provider()?.request_count();
     s.provider()?.set_chat_responder(list_results);
