@@ -379,6 +379,9 @@ pub(super) async fn domain_tool(
             &result.unwrap_or_else(|e| json!({"ok":false,"error":{"code":e.code}})),
         ));
     }
+    if call.name == ToolName::EndQuietly {
+        return Some(super::super::quiet_run::execute(owner).await);
+    }
     if super::documents::supports(&call.name) {
         return Some(super::documents::execute(owner, call, invocation).await);
     }

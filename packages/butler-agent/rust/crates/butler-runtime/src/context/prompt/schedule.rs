@@ -1,4 +1,4 @@
-//! Runtime-only late-run notice using the user's ordinary prompt time format.
+//! Runtime-only schedule notices.
 use crate::context::PromptClock;
 use butler_turn::btcc::TurnRequest;
 
@@ -20,6 +20,13 @@ pub(super) fn late_notice(
     let due = clock.format_local_time(due_ms, timezone).ok()?;
     let now = clock.format_local_time(now_ms, timezone).ok()?;
     Some(format!(
-        "This scheduled run was due at {due} but is starting late, at {now}, because Butler could not run it then (for example, the computer was asleep). Cover the whole period up to now, and say briefly in your reply that it ran late."
+        "This scheduled run was due at {due} but is starting late, at {now}, because Butler could not run it then (for example, the computer was asleep). Cover the whole period up to now, and if you reply, say briefly that it ran late."
     ))
+}
+
+pub(super) fn quiet_notice(request: &TurnRequest) -> Option<&'static str> {
+    let controls = request.execution_controls.as_ref()?.verify().ok()?;
+    controls.schedule_run?.scheduler_started().then_some(
+        "If this schedule's request wants a message only when there is something to report, and this run finds nothing, call end_quietly and end with one short line. If it asks for a report every time, or you are unsure, reply normally. A command that fails or has no state_effect keeps the run visible, so declare state_effect and write checks that succeed when they find nothing.",
+    )
 }

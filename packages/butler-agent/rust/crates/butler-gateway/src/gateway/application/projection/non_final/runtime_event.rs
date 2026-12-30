@@ -15,6 +15,12 @@ pub(super) fn publish(
         generated_id,
         ..
     } = input;
+    if kind == "model.stream.text_delta"
+        && normalized_payload.get("target").and_then(Value::as_str) == Some("final_candidate")
+        && automations::scheduler_started(db, turn)?
+    {
+        return Ok(());
+    }
     let mut event = source.clone();
     let actual_event_id = token(event.get("id")).unwrap_or_else(|| generated_id.to_owned());
     event.insert("id".into(), actual_event_id.clone().into());

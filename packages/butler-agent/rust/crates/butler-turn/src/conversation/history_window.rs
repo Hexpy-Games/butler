@@ -116,7 +116,7 @@ fn epoch_turns(
     // prefix. A turn straddling an epoch remains in `remaining`.
     db.query_row("SELECT COUNT(DISTINCT m.turn_id) FROM conversation_messages m \
         INDEXED BY conversation_messages_session_seq_idx JOIN conversation_turns t ON t.id=m.turn_id \
-        WHERE m.session_id=?1 AND m.seq<=?2 AND t.completed_at IS NOT NULL \
+        WHERE m.session_id=?1 AND m.seq<=?2 AND t.completed_at IS NOT NULL AND t.silent=0 \
         AND m.turn_id NOT IN (SELECT value FROM json_each(?3))",rusqlite::params![session,epoch,ids],|r|r.get(0))
         .map_err(ConversationError::sqlite)
 }
@@ -187,7 +187,7 @@ fn completed_sizes(
          JOIN conversation_parts p ON p.message_id=m.id \
          WHERE m.session_id=?1 AND m.seq>?2 \
          AND EXISTS (SELECT 1 FROM conversation_turns completed WHERE completed.id=m.turn_id \
-         AND completed.completed_at IS NOT NULL) GROUP BY m.turn_id) s \
+         AND completed.completed_at IS NOT NULL AND completed.silent=0) GROUP BY m.turn_id) s \
          JOIN conversation_turns t ON t.id=s.turn_id \
          LEFT JOIN conversation_turn_outcomes o ON o.turn_id=t.id \
          LEFT JOIN conversation_messages final ON final.id=o.public_assistant_message_id \

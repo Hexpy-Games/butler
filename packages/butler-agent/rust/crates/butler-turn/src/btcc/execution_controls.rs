@@ -67,6 +67,13 @@ pub struct ScheduleRunContext {
     pub scheduled_at: Option<String>,
 }
 
+impl ScheduleRunContext {
+    /// Whether this is the turn the scheduler started.
+    pub fn scheduler_started(&self) -> bool {
+        self.scheduled_at.is_some()
+    }
+}
+
 /// Per-run browser permissions. Existing site grants still decide where.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduleBrowserOptions {

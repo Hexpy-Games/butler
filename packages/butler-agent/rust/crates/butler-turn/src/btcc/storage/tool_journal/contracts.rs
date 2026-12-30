@@ -83,11 +83,13 @@ pub struct ToolJournalCloseoutRow {
     pub changed_files: Option<JsonDocument>,
 }
 
-/// A journaled call's tool, status and refusal code.
+/// A journaled call's status and the arguments needed to classify it.
 pub struct ToolJournalCall {
     pub name: String,
     pub status: String,
     pub error_code: Option<String>,
+    pub failed: bool,
+    pub arguments: Value,
 }
 
 /// Ordered identity-only replay input. Result bodies stay on the SQLite lane.
