@@ -101,19 +101,24 @@ fn respond(body: &Value) -> Option<ResponseRecord> {
         "Reject invalid arguments." if output("sq-invalid").is_none() => {
             return Some(call("sq-invalid", "tool_call", json!({})));
         }
-        "Leave Work open." | "Complete Work." if work.is_none() => return Some(start()),
-        "Complete Work." if output("sq-dispose").is_none() => {
+        "Leave Work blocked." | "Complete Work." if work.is_none() => return Some(start()),
+        "Leave Work blocked." | "Complete Work." if output("sq-dispose").is_none() => {
             let work = work.as_ref()?;
             let id = work
                 .pointer("/output/work/work_id")
                 .or_else(|| work.pointer("/work/work_id"))?;
-            return Some(call(
-                "sq-dispose",
-                "record_work_disposition",
+            let args = if key.user_request == "Leave Work blocked." {
+                json!({
+                    "work_id":id,"disposition":"blocked","summary":"Review check pending",
+                    "next_condition":"Review status is available","remaining_actions":["Check review status"],
+                    "action_updates":[],"followups":[]
+                })
+            } else {
                 json!({
                     "work_id":id,"disposition":"completed","summary":"Review checked"
-                }),
-            ));
+                })
+            };
+            return Some(call("sq-dispose", "record_work_disposition", args));
         }
         _ => {}
     }
@@ -309,7 +314,7 @@ async fn a_run_with_something_to_show_keeps_its_reply() -> Result<(), HarnessErr
             false,
             Some("run_has_something_to_show"),
         ),
-        ("Leave Work open.", "delivered", false, None),
+        ("Leave Work blocked.", "delivered", false, None),
         ("No quiet call.", "delivered", false, None),
         ("Blank final.", "failed", false, Some("no_visible_result")),
         ("Run now.", "delivered", false, Some("not_a_scheduled_run")),

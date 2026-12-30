@@ -166,8 +166,7 @@ pub(super) fn turn_calls(db: &Connection, turn_id: &str) -> StorageResult<Vec<To
                      AND EXISTS (
                          SELECT 1 FROM json_each(result_json,'$.files') AS file
                          WHERE CASE WHEN file.type='object' THEN
-                             json_extract(file.value,'$.ok')=0
-                             AND json_type(file.value,'$.ok')='false'
+                             json_type(file.value,'$.ok')='false'
                          END
                      )
                  )
