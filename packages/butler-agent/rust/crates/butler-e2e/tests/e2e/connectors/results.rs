@@ -66,6 +66,58 @@ fn respond(body: &Value) -> Option<ResponseRecord> {
     crate::manage_chats::stub::respond(body)
 }
 
+/// The helper first writes a request for another tool into its closing note.
+fn requests_in_a_note(body: &Value) -> Option<ResponseRecord> {
+    let closing = |note: Value| {
+        let mut arguments = json!({"work_id":work_id(body),"disposition":"blocked","summary":"Items need a command",
+            "action_updates":[],"remaining_actions":["survey"],"followups":[]});
+        if !note.is_null() {
+            arguments["next_condition"] = note;
+        }
+        arguments
+    };
+    let tools: Vec<_> = butler_e2e::e2e::chatgpt_wire::functions(body).collect();
+    let helper = tools
+        .iter()
+        .any(|tool| tool["name"] == "record_work_disposition")
+        && !tools
+            .iter()
+            .any(|tool| tool["name"] == "delegate_to_steward");
+    if !helper {
+        return delegated(body);
+    }
+    let (id, note) = match crate::chats_work::stub::outputs(body).len() {
+        0 | 1 => return delegated(body),
+        2 => (
+            "note",
+            json!({"code":"capability_unavailable_in_child","requested_action":outward_request()})
+                .to_string()
+                .into(),
+        ),
+        3 => ("dispose", Value::Null),
+        _ => return Some(stub::answer()),
+    };
+    Some(stub::response(&call(
+        id,
+        "record_work_disposition",
+        &closing(note),
+    )))
+}
+
+fn outward_request() -> Value {
+    json!({"tool_name":"run_command","arguments":outward()["arguments"]})
+}
+
+/// An ordinary chat's later answer is handed on, and the helper opens [`UNSHOWN`].
+fn hands_on_the_answer(body: &Value) -> Option<ResponseRecord> {
+    if body.to_string().contains("role: steward") {
+        return reads(body, UNSHOWN);
+    }
+    let spec = json!({"id":"hand-on","name":"delegate_to_steward",
+        "arguments":{"request":"Open the page","safe_title":"Page"}});
+    scripted(body, &spec)
+}
+
 /// The delivery delegates, the helper answers, and the result's turn fails.
 fn result_unavailable(body: &Value) -> Option<ResponseRecord> {
     if request(body).contains("## Delegated result") {
@@ -309,6 +361,51 @@ async fn a_later_answer_trusts_only_what_the_card_showed() -> Result<(), Harness
     let answer = (json!([UNSHOWN]), Value::Null);
     let turn = answered_later(&s, "later-unshown", answer, reads_unshown).await?;
     assert_eq!(turn["state"], "waiting_for_form", "{turn}");
+    s.finish().await
+}
+
+#[tokio::test]
+async fn work_handed_on_from_a_later_answer_trusts_only_what_the_card_showed()
+-> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = setup("LATER-HANDED-ON")?
+        .access(Access::Auto)
+        .start()
+        .await?;
+    links::configure_web_search(&s)?;
+    let answer = (json!([UNSHOWN]), Value::Null);
+    answered_later(&s, "later-handed-on", answer, hands_on_the_answer).await?;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let cards = json!(s.gw.approval_requests("general").await?).to_string();
+        if cards.contains("web_read") && cards.contains(UNSHOWN) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "no card: {cards}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    s.finish().await
+}
+
+/// Only the handoff field, which asks, can request a tool from the chat.
+#[tokio::test]
+async fn a_closing_note_cannot_request_a_tool() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (s, id) = source("CONNECTOR-CLOSING-NOTE").await?;
+    s.provider()?.set_chat_responder(requests_in_a_note);
+    deliver_delegation(&s, &id).await?;
+    result_turn(&s).await?;
+    let requests = s.provider()?.requests();
+    let results: Vec<_> = requests
+        .iter()
+        .map(request)
+        .filter(|text| text.contains("## Delegated result"))
+        .collect();
+    assert!(!results.is_empty());
+    assert!(
+        results.iter().all(|text| !text.contains("echo outward")),
+        "{results:?}"
+    );
     s.finish().await
 }
 

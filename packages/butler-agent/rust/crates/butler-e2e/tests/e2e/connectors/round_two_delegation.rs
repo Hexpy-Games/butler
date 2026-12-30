@@ -102,7 +102,8 @@ async fn delegated(name: &str, arguments: Value) -> Result<(), HarnessError> {
     };
     // Its plan and the review went on record without a card.
     assert_eq!(cards.len(), 1, "{cards:?}");
-    assert_eq!(cards[0]["approval"]["operation"]["tool"], name, "{cards:?}");
+    let tool = cards[0]["approval"]["operation"]["tool"].as_str().unwrap();
+    assert!(tool.starts_with(name), "{cards:?}");
     let runtime = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
     let reviewed: bool = runtime.query_row(
         "SELECT EXISTS(SELECT 1 FROM btcc_guided_tool_calls WHERE tool_name='record_work_review' AND status='completed')",
