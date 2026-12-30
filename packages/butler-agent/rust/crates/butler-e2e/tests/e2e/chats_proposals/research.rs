@@ -214,7 +214,6 @@ async fn accepted_research_runs_the_offered_step_as_butler_input() -> Result<(),
     .await
     .expect("reply to accepted research step")?;
     assert!(!rows.iter().any(|m| m["role"] == "user"));
-    s.turn("general", "Thanks.").await?;
     assert_eq!(
         script
             .requests
@@ -224,6 +223,15 @@ async fn accepted_research_runs_the_offered_step_as_butler_input() -> Result<(),
             .filter(|request| request.to_string().contains(NEXT))
             .count(),
         1
+    );
+    s.turn("general", "Thanks.").await?;
+    let later = script.requests_for("Thanks.");
+    assert_ne!(later, [] as [serde_json::Value; 0]);
+    assert!(
+        !later
+            .iter()
+            .any(|request| request.to_string().contains(NEXT)),
+        "the accepted step's text reached a later turn"
     );
     s.finish().await?;
     server.abort();
