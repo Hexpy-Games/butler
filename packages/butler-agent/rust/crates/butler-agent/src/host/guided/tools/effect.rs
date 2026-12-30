@@ -93,7 +93,10 @@ async fn execute_effect(
         match super::background_command::scope(owner, &call.arguments).await {
             Ok(background) => scope.background = background,
             Err(reason) => {
-                return super::dispatch::encoded(&super::background_command::refusal(reason));
+                return super::dispatch::encoded(&super::background_command::refusal(
+                    reason,
+                    super::background_command::delegated(invocation.turn),
+                ));
             }
         }
     }

@@ -78,7 +78,14 @@ pub(super) async fn start(
         )
         .await;
     match started {
-        Ok(value) => encoded(&value),
+        Ok(mut value) => {
+            if scope.wake.is_some() && value["exited"] != true {
+                value["note"] = json!(
+                    "This conversation gets a new reply from this command. A schedule that only checks the same thing repeats it: cancel one you made for that."
+                );
+            }
+            encoded(&value)
+        }
         Err(StartError::Refused(reason)) => {
             encoded(&json!({"status":"not_dispatched","reason":reason}))
         }

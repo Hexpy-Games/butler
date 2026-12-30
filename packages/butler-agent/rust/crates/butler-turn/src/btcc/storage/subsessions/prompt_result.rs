@@ -1,6 +1,23 @@
 use super::*;
 
+use crate::btcc::RequestedCapabilityAction;
+
 impl SqliteSubsessionRepository {
+    pub(crate) async fn handoff_returned(
+        &self,
+        relation_id: String,
+        encoded: String,
+    ) -> Result<bool, StorageError> {
+        let line = format!("\ncapability_handoff: {encoded}\n");
+        self.storage.read(move |db| {
+            db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM btcc_steward_results r JOIN btcc_subsession_outbox o ON o.result_id=r.result_id WHERE r.relation_id=?1 AND instr(json_extract(o.input_json,'$.text'),?2)>0)",
+                params![relation_id, line],
+                |row| row.get(0),
+            ).map_err(StorageError::sqlite)
+        }).await
+    }
+
     pub(crate) async fn prompt_result_for_relation(
         &self,
         relation: String,
@@ -36,6 +53,15 @@ impl SqliteSubsessionRepository {
             object.insert("evidence".into(), manifest.into());
         }
         Ok(Some(result))
+    }
+}
+
+pub(super) fn handoff_text(role: ChildRole, action: &RequestedCapabilityAction) -> String {
+    const CONTINUE: &str = "Continue the requested action in this result Turn using your own granted tools and normal approval. Do not report this model/runtime-solvable issue to the user as an unfinished job. Reuse and revise the parent Plan to direct execution; the child is terminal.";
+    match (role, action.needs_wake()) {
+        (_, false) => CONTINUE.into(),
+        (ChildRole::Steward, true) => format!("{CONTINUE} Do not delegate it: only this conversation can be woken."),
+        (ChildRole::Worker, true) => "This session cannot be woken either. When no Worker is running any more and your remaining work is done, end with record_work_disposition blocked and this capability_handoff. If more than one command needs a wake, hand over one command that does all of it.".into(),
     }
 }
 

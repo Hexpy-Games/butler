@@ -1,6 +1,7 @@
 //! Child work, completion and dispatch recovery of subsessions.
 
 use super::*;
+use crate::btcc::{CapabilityHandoff, StorageCode, StorageError};
 
 /// What the parent reads for a child its runtime could not continue.
 pub(super) fn failure_summary(code: &str) -> String {
@@ -250,11 +251,41 @@ impl SubsessionService {
         if status != "cancelled" || self.work.bound_work_for_turn(turn.into()).await?.is_some() {
             self.bind_result_work(session, turn, failure_code).await?;
         }
-        Ok(self
+        let mut disposition = self
             .work
             .bound_work_for_turn(turn.into())
             .await?
-            .and_then(|work| work.latest_disposition))
+            .and_then(|work| work.latest_disposition);
+        if let Some(value) = &mut disposition
+            && let Some(handoff) = value
+                .next_condition
+                .as_deref()
+                .and_then(CapabilityHandoff::from_condition)
+            && handoff.requested_action.needs_wake()
+            && self.handoff_returned(session, &handoff).await?
+        {
+            value.next_condition = Some("This handoff was already returned in an earlier result. Start that command again only if it is no longer running.".into());
+        }
+        Ok(disposition)
+    }
+
+    async fn handoff_returned(
+        &self,
+        session: &str,
+        handoff: &CapabilityHandoff,
+    ) -> Result<bool, BtccError> {
+        let relation = self
+            .repository
+            .by_child(session.into())
+            .await
+            .map_err(BtccError::from)?
+            .ok_or_else(|| error(BtccCode::SubsessionRelationMissing))?;
+        let encoded = serde_json::to_string(handoff)
+            .map_err(|e| StorageError::new(StorageCode::SubsessionResultInvalid, e.to_string()))?;
+        self.repository
+            .handoff_returned(relation.relation_id, encoded)
+            .await
+            .map_err(BtccError::from)
     }
 
     async fn bind_result_work(

@@ -300,7 +300,11 @@ fn result_text(
     if let Some(handoff) = completion.handoff.as_ref().filter(|_| !user_stop) {
         let encoded = serde_json::to_string(handoff)
             .map_err(|e| StorageError::new(StorageCode::SubsessionResultInvalid, e.to_string()))?;
-        text.push_str(&format!("\ncapability_handoff: {encoded}\nContinue the requested action in this result Turn using your own granted tools and normal approval. Do not report this model/runtime-solvable issue to the user as an unfinished job. Reuse and revise the parent Plan to direct execution; the child is terminal."));
+        text.push_str(&format!("\ncapability_handoff: {encoded}\n"));
+        text.push_str(&super::prompt_result::handoff_text(
+            delegation.packet.child_role,
+            &handoff.requested_action,
+        ));
     }
     append_relay(
         &mut text,
