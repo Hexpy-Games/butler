@@ -3,6 +3,7 @@ use super::*;
 use axum::{
     Json, Router,
     extract::State,
+    http::StatusCode,
     response::{IntoResponse, Response},
     routing::{get, post},
 };
@@ -16,6 +17,8 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 struct SearchState {
     primary: usize,
     fallback: usize,
+    redirect: Option<String>,
+    landed: usize,
 }
 struct Server {
     base: String,
@@ -34,11 +37,14 @@ impl Server {
         let state = Arc::new(Mutex::new(SearchState {
             primary: 0,
             fallback: 0,
+            redirect: None,
+            landed: 0,
         }));
         let app = Router::new().route("/v1/responses",post(primary))
             .route_layer(axum::middleware::from_fn(butler_e2e::e2e::chatgpt_wire::validate))
             .route("/v1/models",get(|| async { Json(json!({"models":[{"slug":"gpt-6-luna","display_name":"Luna","visibility":"list"}]})) }))
             .route("/search", axum::routing::any(fallback))
+            .route("/results", get(results))
             .with_state(state.clone());
         let task = tokio::spawn(async move {
             let _ = axum::serve(listener, app).await;
@@ -70,8 +76,20 @@ async fn primary(
         .into_response()
 }
 async fn fallback(State(state): State<Arc<Mutex<SearchState>>>) -> Response {
-    state.lock().unwrap().fallback += 1;
+    let mut state = state.lock().unwrap();
+    state.fallback += 1;
+    if let Some(location) = &state.redirect {
+        return (StatusCode::SEE_OTHER, [("location", location.as_str())]).into_response();
+    }
     ([("content-type", "text/html")], "").into_response()
+}
+async fn results(State(state): State<Arc<Mutex<SearchState>>>) -> Response {
+    state.lock().unwrap().landed += 1;
+    (
+        [("content-type", "text/html")],
+        r#"<div class=result><a class=result__a href="https://example.org/found">Found</a></div>"#,
+    )
+        .into_response()
 }
 struct Companion {
     child: tokio::process::Child,
@@ -185,6 +203,36 @@ async fn cdx_web_search_uses_duckduckgo() -> Result<(), HarnessError> {
     assert_ne!(result["provider"], "chatgpt-plan-web-search", "{result}");
     assert_eq!(server.state.lock().unwrap().primary, 0);
     assert!(server.state.lock().unwrap().fallback > 0, "{result}");
+    companion.child.kill().await?;
+    companion.child.wait().await?;
+    s.finish().await
+}
+
+#[tokio::test]
+async fn search_redirects_stay_on_the_search_host() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let server = Server::start().await?;
+    let s = butler_e2e::e2e::scenario::Setup::new("SEARCH-REDIRECT")?
+        .without_credential()
+        .start()
+        .await?;
+    let path = s.sandbox.data.join("butler.config.json");
+    let mut config: Value = serde_json::from_slice(&std::fs::read(&path)?)?;
+    config["webSearch"] = json!({"provider":"duckduckgo","planning":{"enabled":false}});
+    std::fs::write(&path, serde_json::to_vec(&config)?)?;
+    let mut companion = Companion::start(&s, &server)?;
+
+    let location = format!("{}/results", server.base);
+    server.state.lock().unwrap().redirect = Some(location.clone());
+    let result = companion.search().await?;
+    assert_eq!(result["results"][0]["url"], "https://example.org/found");
+    assert_eq!(server.state.lock().unwrap().landed, 1);
+
+    server.state.lock().unwrap().redirect = Some(location.replace("127.0.0.1", "localhost"));
+    let result = companion.search().await?;
+    assert_eq!(server.state.lock().unwrap().landed, 1);
+    assert_eq!(result["error"], "web_search_request_failed");
+
     companion.child.kill().await?;
     companion.child.wait().await?;
     s.finish().await
