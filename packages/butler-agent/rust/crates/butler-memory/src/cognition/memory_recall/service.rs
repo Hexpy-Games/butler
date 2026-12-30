@@ -219,13 +219,6 @@ impl MemoryRecall {
         cue: String,
         limit: usize,
     ) -> CognitionResult<Vec<(String, String)>> {
-        if self
-            .vector_port
-            .as_ref()
-            .is_some_and(|port| !port.enabled())
-        {
-            return Ok(Vec::new());
-        }
         let as_of = butler_core::js_date::format_iso_millis((self.clock)()).ok_or_else(|| {
             CognitionError::new(CognitionCode::InvalidClock, "Invalid recall clock")
         })?;

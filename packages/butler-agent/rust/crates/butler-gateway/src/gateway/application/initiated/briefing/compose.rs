@@ -143,10 +143,18 @@ pub(super) fn report(
 }
 
 pub(super) fn without_urls(text: &str) -> String {
+    static LINKS: LazyLock<Result<regex::Regex, regex::Error>> = LazyLock::new(|| {
+        regex::Regex::new(r"!?\[([^\[\]\r\n]*)\]\((?:[^()\r\n]|\([^()\r\n]*\))*\)")
+    });
     static URLS: LazyLock<Result<regex::Regex, regex::Error>> =
         LazyLock::new(|| regex::Regex::new(r#"(?i)(?:[a-z][a-z0-9+.-]*://|www\.)[^\s<>"')\]]+"#));
-    URLS.as_ref().map_or_else(
-        |_| text.to_owned(),
-        |regex| regex.replace_all(text, "").into_owned(),
-    )
+    let text = LINKS.as_ref().map_or_else(
+        |_| std::borrow::Cow::Borrowed(text),
+        |regex| regex.replace_all(text, "$1"),
+    );
+    let text = URLS.as_ref().map_or_else(
+        |_| std::borrow::Cow::Borrowed(text.as_ref()),
+        |regex| regex.replace_all(&text, ""),
+    );
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
