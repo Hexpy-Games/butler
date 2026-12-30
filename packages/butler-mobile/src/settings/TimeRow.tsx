@@ -5,16 +5,16 @@ import { Button, ListRow, Sheet, useTokens } from "@/ds";
 import { useAppLocale, useMobileCopy } from "@/i18n";
 import { dateToTime, timeMeta, timeToDate } from "./format";
 
-export interface TimeRowProps { title: string; value: string; onChange(value: string): void; disabled?: boolean }
+export interface TimeRowProps { title: string; value: string; onChange(value: string): void; disabled?: boolean; trailing?: React.ReactNode }
 
 /** iOS: the row opens a sheet with the system time wheel; 완료 saves. */
-export function TimeRow({ title, value, onChange, disabled }: TimeRowProps) {
+export function TimeRow({ title, value, onChange, disabled, trailing }: TimeRowProps) {
   const M = useMobileCopy();
   const t = useTokens();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(() => timeToDate(value));
   return <>
-    <ListRow title={title} disabled={disabled} meta={timeMeta(value, useAppLocale())}
+    <ListRow title={title} disabled={disabled} trailing={trailing} meta={timeMeta(value, useAppLocale())}
       onPress={() => { setDraft(timeToDate(value)); setOpen(true); }} />
     <Sheet open={open} onClose={() => setOpen(false)} title={title} cancelLabel={M.settings.cancel}
       action={<Button label={M.settings.done} onPress={() => { setOpen(false); onChange(dateToTime(draft)); }} />}>

@@ -23,7 +23,7 @@ const WORKER_PROFILE_FIELDS = [
 export const settingsPageSchema: Record<SettingsSectionId, readonly SettingsSectionSchema[]> = {
   memory: [
     { id: "instructions", kind: "form", fields: [] },
-    { id: "noticed-patterns", kind: "form", fields: ["proactive-level", "proactive-research", "proactive-browser", "quiet-hours", "muted-topics"] },
+    { id: "noticed-patterns", kind: "form", fields: ["muted-topics"] },
     { id: "lessons", kind: "form", fields: [] },
     { id: "chat-memory", kind: "form", fields: ["recall-mode", "recall-judge-model", "free-space", "reset-chat-memory", "reextract-chat-memory"] },
     { id: "memory-cleanup", kind: "form", fields: ["consolidation-time", "consolidation-run", "consolidation-model", "consolidation-reasoning"] },
@@ -36,6 +36,8 @@ export const settingsPageSchema: Record<SettingsSectionId, readonly SettingsSect
     { id: "conversation-input", kind: "form", fields: ["follow-up-behavior", "multiline-send", "plan-mode-default"] },
     { id: "sidebar", kind: "form", fields: ["smart-groups"] },
     { id: "default-permission", kind: "form", fields: ["access-mode", "schedule-access-mode"] },
+    { id: "briefing", kind: "form", fields: ["briefing", "briefing-times", "briefing-place"] },
+    { id: "proactive", kind: "form", fields: ["proactive-level", "proactive-research", "proactive-browser", "quiet-hours"] },
     { id: "notifications", kind: "form", fields: ["desktop-notifications", "notify-assistant-messages", "notify-task-completions"] },
     { id: "notification-permission", kind: "status", fields: ["notification-permission"] },
     { id: "app-behavior", kind: "form", fields: ["desktop-tray", "rerun-setup", "repair-conversations"] },

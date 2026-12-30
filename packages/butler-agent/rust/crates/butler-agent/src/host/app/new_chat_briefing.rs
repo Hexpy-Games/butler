@@ -223,10 +223,10 @@ fn general_cards_en() -> Vec<Value> {
             "Draft a reply from this note: ",
         ),
         card(
-            "morning-briefing",
-            "Morning briefing",
-            "Create a daily 8 AM schedule for weather, news, and today's plans.",
-            "Create a daily 8 AM schedule with weather, news, and today's plans.",
+            "daily-news",
+            "Daily news",
+            "Create a schedule for news you care about every morning at 8 AM.",
+            "Create a schedule to give me news about topics I care about every morning at 8 AM.",
         ),
     ]
 }
@@ -251,10 +251,10 @@ fn general_cards_ko() -> Vec<Value> {
             "이 메모로 답장 초안을 써줘: ",
         ),
         card(
-            "morning-briefing",
-            "매일 아침 브리핑 받기",
-            "날씨·뉴스·일정을 8시에 전하는 예약 작업을 만듭니다.",
-            "매일 아침 8시에 날씨와 뉴스, 오늘 일정을 알려주는 예약 작업을 만들어줘.",
+            "daily-news",
+            "매일 뉴스 받기",
+            "관심 있는 뉴스를 아침 8시에 전하는 예약 작업을 만듭니다.",
+            "매일 아침 8시에 내가 관심 있는 분야의 뉴스를 알려주는 예약 작업을 만들어줘.",
         ),
     ]
 }

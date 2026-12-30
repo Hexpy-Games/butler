@@ -5,15 +5,15 @@ import { ListRow, useTokens } from "@/ds";
 import { useAppLocale } from "@/i18n";
 import { dateToTime, timeMeta, timeToDate } from "./format";
 
-export interface TimeRowProps { title: string; value: string; onChange(value: string): void; disabled?: boolean }
+export interface TimeRowProps { title: string; value: string; onChange(value: string): void; disabled?: boolean; trailing?: React.ReactNode }
 
 /** Android: the row opens the Material 3 time dialog; OK saves, Cancel closes. */
-export function TimeRow({ title, value, onChange, disabled }: TimeRowProps) {
+export function TimeRow({ title, value, onChange, disabled, trailing }: TimeRowProps) {
   const t = useTokens();
   const [calendar] = useCalendars();
   const [open, setOpen] = useState(false);
   return <>
-    <ListRow title={title} disabled={disabled} meta={timeMeta(value, useAppLocale())} onPress={() => setOpen(true)} />
+    <ListRow title={title} disabled={disabled} trailing={trailing} meta={timeMeta(value, useAppLocale())} onPress={() => setOpen(true)} />
     {open ? <DateTimePicker value={timeToDate(value)} mode="time" is24Hour={calendar?.uses24hourClock ?? false}
       accentColor={t.color("--accent")} themeVariant={t.scheme}
       onValueChange={(_, date) => { setOpen(false); onChange(dateToTime(date)); }}

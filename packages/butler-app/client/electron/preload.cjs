@@ -1348,6 +1348,11 @@ const butlerApp = Object.freeze({
   getLoginSettings: () => ipcRenderer.invoke("butler:get-login-settings"),
   setLoginSettings: (input) => ipcRenderer.invoke("butler:set-login-settings", input),
   getSettings: () => requestJson("/settings"),
+  searchPlaces: ({ query, onCancel }) => {
+    const controller = new AbortController();
+    onCancel(() => controller.abort());
+    return requestJson(`/places?q=${encodeURIComponent(query)}`, { signal: controller.signal });
+  },
   showDesktopNotification: ({ kind, title, body, sessionId } = {}) =>
     ipcRenderer.invoke("butler:show-desktop-notification", {
       kind,

@@ -1676,6 +1676,23 @@ export interface AppCopy {
       archives: string;
       about: string;
     };
+    briefing: {
+      title: string;
+      description: string;
+      enabled: string;
+      times: string;
+      removeTime: string;
+      addTime: string;
+      timeLimit: string;
+      duplicateTime: string;
+      place: string;
+      placeDescription: string;
+      noPlace: string;
+      searchPlaces: string;
+      places: string;
+      emptyPlaces: string;
+      proactiveTitle: string;
+    };
     sectionAliases: {
       general: string[];
       models: string[];

@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   FilteredSelectPopover,
   Popover,
@@ -27,6 +27,8 @@ export function SettingsSearchableSelect({
   allLabel,
   emptyLabel,
   onChange,
+  disabled,
+  search,
 }: {
   label: string;
   settingId?: string;
@@ -40,22 +42,39 @@ export function SettingsSearchableSelect({
   allLabel: string;
   emptyLabel: string;
   onChange: (value: string) => void;
+  disabled?: boolean;
+  search?: (query: string, signal: AbortSignal) => Promise<SettingsSearchableSelectOption[]>;
 }) {
   const generatedId = useId();
   const controlId = id ?? generatedId;
   const descriptionId = useId();
   const [open, setOpen] = useState(false);
   const [searchValue, setSearchValue] = useState("");
+  const [results, setResults] = useState<{ query: string; options: SettingsSearchableSelectOption[] }>();
+  const query = searchValue.trim();
+  useEffect(() => {
+    if (!search || !open || disabled || !query) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void search(query, controller.signal).then(options => {
+        if (!controller.signal.aborted) setResults({ query, options });
+      }).catch(() => {
+        if (!controller.signal.aborted) setResults(undefined);
+      });
+    }, 250);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [search, open, disabled, query]);
   const selectedOption = options.find((option) => option.value === value);
   const filteredOptions = useMemo(() => {
-    const query = searchValue.trim().toLowerCase();
-    if (!query) return options;
+    if (search) return query && results?.query === query ? results.options : options;
+    const match = query.toLowerCase();
+    if (!match) return options;
     return options.filter((option) =>
       [option.label, option.value, option.description ?? ""].some((item) =>
-        item.toLowerCase().includes(query),
+        item.toLowerCase().includes(match),
       ),
     );
-  }, [options, searchValue]);
+  }, [options, query, results, search]);
 
   return (
     <SettingsField
@@ -66,9 +85,13 @@ export function SettingsSearchableSelect({
       description={description}
       descriptionId={description ? descriptionId : undefined}
       control={
-        <Popover open={open} onOpenChange={setOpen}>
+        <Popover open={open && !disabled} onOpenChange={(next) => {
+          if (search && !next) { setSearchValue(""); setResults(undefined); }
+          setOpen(next);
+        }}>
           <PopoverTrigger asChild>
             <SelectButton
+              disabled={disabled}
               id={controlId}
               aria-describedby={description ? descriptionId : undefined}
               data-test-class="settings-searchable-select-trigger"
@@ -90,7 +113,7 @@ export function SettingsSearchableSelect({
               filters={[{ id: "all", label: allLabel }]}
               activeFilterId="all"
               onFilterChange={() => undefined}
-              onSearchChange={setSearchValue}
+              onSearchChange={value => { setResults(undefined); setSearchValue(value); }}
               emptyLabel={emptyLabel}
               groups={[{
                 id: "timezones",
@@ -102,6 +125,7 @@ export function SettingsSearchableSelect({
                   selected: option.value === value,
                   onSelect: () => {
                     onChange(option.value);
+                    if (search) { setSearchValue(""); setResults(undefined); }
                     setOpen(false);
                   },
                 })),

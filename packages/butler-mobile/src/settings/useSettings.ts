@@ -8,7 +8,7 @@ import { refreshModelCatalog } from "./useModelCatalog";
 import type { SettingsView } from "./types";
 import { mergeSettings } from "./merge";
 
-type SettingsPatch = { [K in keyof SettingsView]?: NonNullable<SettingsView[K]> extends object ? Partial<NonNullable<SettingsView[K]>> : SettingsView[K] };
+type SettingsPatch = { [K in Exclude<keyof SettingsView, "briefing_place">]?: NonNullable<SettingsView[K]> extends object ? Partial<NonNullable<SettingsView[K]>> : SettingsView[K] } & { briefing_place?: string | null };
 const cache = new WeakMap<GatewayClient, SettingsView>();
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach(listener => listener());
@@ -32,10 +32,11 @@ export function useSettings() {
     if (!client) return false;
     const current = cache.get(client);
     if (!current) return false;
-    const optimistic = mergeSettings(current, patch as Partial<SettingsView>);
+    const { briefing_place, ...optimisticPatch } = patch;
+    const optimistic = mergeSettings(current, optimisticPatch as Partial<SettingsView>);
     cache.set(client, optimistic); notify();
     try {
-      const result = await client.request<SettingsView>("/settings", { method: "PATCH", body: patch });
+      const result = await client.request<SettingsView>("/settings", { method: "PATCH", body: { ...optimisticPatch, briefing_place } });
       cache.set(client, { ...optimistic, ...result }); notify();
       if (!opts?.silent) showToast({ message: S.saved, tone: "success" });
       return true;
