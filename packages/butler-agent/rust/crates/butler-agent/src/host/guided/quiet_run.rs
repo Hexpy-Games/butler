@@ -1,6 +1,6 @@
 //! The journal evidence that lets a scheduled run end without a reply.
 use butler_core::{json::JsonDocument, tool_protocol::ToolName};
-use butler_turn::btcc::{BtccError, ToolExecutionError, ToolJournalCall};
+use butler_turn::btcc::{BtccError, ModelRoundToolCall, ToolExecutionError, ToolJournalCall};
 use serde_json::{Value, json};
 
 use super::tools::GuidedTools;
@@ -94,7 +94,10 @@ pub(crate) fn is_quiet(calls: &[ToolJournalCall]) -> bool {
             })
 }
 
-pub(super) async fn execute(owner: &GuidedTools) -> Result<JsonDocument, ToolExecutionError> {
+pub(super) async fn execute(
+    owner: &GuidedTools,
+    earlier: &[ModelRoundToolCall],
+) -> Result<JsonDocument, ToolExecutionError> {
     let result = if owner
         .current_run()
         .is_some_and(|run| run.scheduler_started())
@@ -114,11 +117,12 @@ pub(super) async fn execute(owner: &GuidedTools) -> Result<JsonDocument, ToolExe
             .filter(|name| !is_work(name))
             .count()
             > 1
+            || earlier.iter().any(|call| !is_work(&call.name))
         {
             // The model has not seen those results yet.
             json!({"ok":false,"error":{"code":"results_not_read","message":"Read this round's other results first. If there is still nothing to report, call end_quietly again without them."}})
         } else {
-            json!({"ok":true,"note":"End with one short line saying what you checked. Any later call except recording Work shows the reply, unless you call end_quietly again after it."})
+            json!({"ok":true,"note":"End with one short line saying what you checked. It is shown if Work does not end completed, or after any later call except recording Work, unless you call end_quietly again."})
         }
     } else {
         json!({"ok":false,"error":{"code":"not_a_scheduled_run"}})

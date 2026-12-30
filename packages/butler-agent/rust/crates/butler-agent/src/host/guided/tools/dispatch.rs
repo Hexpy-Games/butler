@@ -380,7 +380,7 @@ pub(super) async fn domain_tool(
         ));
     }
     if call.name == ToolName::EndQuietly {
-        return Some(super::super::quiet_run::execute(owner).await);
+        return Some(super::super::quiet_run::execute(owner, invocation.earlier_calls).await);
     }
     if super::documents::supports(&call.name) {
         return Some(super::documents::execute(owner, call, invocation).await);

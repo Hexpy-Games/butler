@@ -58,6 +58,10 @@ pub(super) struct RanCalls {
 }
 
 impl RanCalls {
+    pub(super) fn calls(&self) -> &[ModelRoundToolCall] {
+        &self.calls
+    }
+
     pub(super) fn push(&mut self, call: ModelRoundToolCall, result: ToolResult, call_id: String) {
         self.calls.push(call);
         self.results.push(result);
@@ -249,7 +253,7 @@ async fn resolve_butler_origin_decision(
     let note = earlier.note();
     let (prompt, tool_output) = match decision {
         AuthorityDecision::Allow => {
-            let executed = execute_single_call(input, state, batch_tools, call).await?;
+            let executed = execute_single_call(input, state, batch_tools, call, &[]).await?;
             if let Some(request_ref) = executed.pending_authority {
                 let next_continuation =
                     build_continuation(input, state, batch_tools, call, request_ref, earlier)
@@ -330,8 +334,12 @@ pub(super) async fn execute_single_call(
     state: &mut State,
     tools: &[ModelRoundTool],
     call: &ModelRoundToolCall,
+    earlier_calls: &[ModelRoundToolCall],
 ) -> Result<tool_batch::ExecutedCall, AgentLoopError> {
-    let guided_invocation = GuidedInvocation::from(input);
+    let guided_invocation = GuidedInvocation {
+        earlier_calls,
+        ..GuidedInvocation::from(input)
+    };
     let offered = tools.iter().any(|tool| tool.name == call.name);
     let unoffered = !offered
         && input

@@ -313,7 +313,7 @@ async fn a_run_with_something_to_show_keeps_its_reply() -> Result<(), HarnessErr
         (
             "Look after quiet.",
             false,
-            Some("Any later call except recording Work"),
+            Some("any later call except recording Work"),
         ),
         ("Look with quiet.", false, Some("results_not_read")),
         ("Run a mutation.", false, Some("run_has_something_to_show")),
@@ -331,7 +331,7 @@ async fn a_run_with_something_to_show_keeps_its_reply() -> Result<(), HarnessErr
         (
             "Leave Work blocked.",
             false,
-            Some("Any later call except recording Work"),
+            Some("any later call except recording Work"),
         ),
         ("No quiet call.", false, None),
         ("Blank final.", true, Some("previous response was empty")),
@@ -340,7 +340,7 @@ async fn a_run_with_something_to_show_keeps_its_reply() -> Result<(), HarnessErr
         (
             "Complete Work.",
             true,
-            Some("Any later call except recording Work"),
+            Some("any later call except recording Work"),
         ),
         (
             "Call an unknown tool.",
