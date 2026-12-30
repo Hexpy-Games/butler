@@ -300,6 +300,7 @@ impl GuidedTools {
             &binding.current_user_message,
             &binding.trusted_user_message,
             binding.turn_guard.delivered_event,
+            binding.turn_guard.marked_followup,
             restored,
         );
         Ok(Self {

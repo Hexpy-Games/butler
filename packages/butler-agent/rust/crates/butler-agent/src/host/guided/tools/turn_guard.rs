@@ -26,6 +26,7 @@ pub(crate) struct TurnGuard {
     pub(super) initial_taint: TurnTaint,
     /// The turn, or the run that handed it this work, was started by a connector delivery.
     pub(super) delivered_event: bool,
+    pub(super) marked_followup: bool,
     /// The user wrote this turn's message: the App did not compose it (no
     /// `appPosted`, no `messageOrigin`) and no schedule posted it.
     pub(super) user_started: bool,
@@ -70,6 +71,8 @@ impl TurnGuard {
                 .and_then(|run| serde_json::from_value(run).ok()),
             initial_taint: initial_taint(context, restored),
             delivered_event: delivered_event(context),
+            marked_followup: context["messageOrigin"] == "question_followup"
+                && outside_run(context).is_some(),
             user_started: context["appPosted"] != true
                 && context.get("messageOrigin").is_none()
                 && !context["scheduleRun"].is_object(),
@@ -120,13 +123,14 @@ fn initial_taint(context: &Value, restored: Option<&AuthorityLoopContinuation>) 
 }
 
 /// Restore what the turn found and the result ids it handed out before a
-/// suspension. Delivered events use exact search result URLs and skip URLs
-/// in the delivered message. The user's own words lend site trust.
+/// suspension. Delivered events use exact search result URLs. For delivered
+/// events and marked follow-ups, discover URLs only from the user's own words.
 pub(super) fn restore_web(
     session: &butler_runtime::web_access::WebSession,
     message: &str,
     user_words: &str,
     delivered_event: bool,
+    marked_followup: bool,
     restored: Option<&AuthorityLoopContinuation>,
 ) {
     if let Some(saved) = restored.and_then(|continuation| continuation.extensions.get(WEB_KEY)) {
@@ -134,7 +138,7 @@ pub(super) fn restore_web(
     }
     if delivered_event {
         session.exact_results();
-    } else {
+    } else if !marked_followup {
         for url in super::dispatch::web_provenance(message) {
             session.discover(&url);
         }

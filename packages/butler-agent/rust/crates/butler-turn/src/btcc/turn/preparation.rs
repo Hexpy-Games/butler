@@ -176,13 +176,14 @@ impl DefaultTurnPreparation {
             Err(error) if request.resume => return Err(error),
             Err(_) => None,
         };
+        // Only the user starts another attempt, so approvals can wait for them.
+        let user_retried = request.recovery_attempt.is_some_and(|attempt| attempt > 1);
         if let Some(turn) = stored {
             request::assert_replay_identity(&turn, &request)?;
             let binding = request::replay_binding(&turn, &request)?;
             let command = self.inherited_resume_command(&request).await?;
             self.refresh_copies(&turn, &request).await?;
-            // Only the user starts another attempt, so approvals can wait for them.
-            if request.recovery_attempt.is_some_and(|attempt| attempt > 1) {
+            if user_retried {
                 self.repositories
                     .attend_turn(request.turn_id.clone())
                     .await?;
@@ -210,7 +211,7 @@ impl DefaultTurnPreparation {
             .as_ref()
             .map(super::super::execution_controls::ExecutionControls::verify)
             .transpose()?;
-        let context = context::snapshot(
+        let mut context = context::snapshot(
             &self.repositories,
             &binding,
             &request,
@@ -219,6 +220,12 @@ impl DefaultTurnPreparation {
             controls.as_ref(),
         )
         .await?;
+        if user_retried
+            && let Some(unattended) = context.pointer_mut("/scheduleRun/unattended")
+            && unattended.as_bool() == Some(true)
+        {
+            *unattended = Value::Bool(false);
+        }
         let binding = self.followed_fallback(binding, subsession.is_some()).await;
         let refs = model::requested_refs(&binding, controls.as_ref())?;
         let catalog = self.models.snapshot(model::catalog_refs(&refs)).await?;

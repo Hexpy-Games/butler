@@ -1,3 +1,4 @@
+use crate::gateway::application::message_visibility::background_run;
 use crate::gateway::{
     AppEventEnvelope, AppSettingsFactsProvider, AppSetupPort, ButlerAccountRequest,
     GatewayApplicationError,
@@ -151,10 +152,11 @@ async fn deliver(
         .read(move |db| {
             let lang = settings::ui_language(db, &facts)?.as_str();
             let skip = if let Some(id) = push.turn_id {
-                db.query_row("SELECT COALESCE(json_type(execution_controls_json,'$.subsession_result')='object'
-                                  OR json_type(execution_controls_json,'$.schedule_run')='object'
-                                  OR fresh_retry_queue_id IS NOT NULL OR quiet=1,0)
-                     FROM turns WHERE id=?1",
+                db.query_row(concat!(
+                    "SELECT COALESCE(json_type(execution_controls_json,'$.subsession_result')='object' OR ",
+                    background_run!("execution_controls_json"),
+                    " OR fresh_retry_queue_id IS NOT NULL OR quiet=1,0) FROM turns WHERE id=?1"
+                ),
                     [id], |row| row.get::<_, bool>(0)).map_err(AppStorageError::sqlite)?
             } else {
                 false
