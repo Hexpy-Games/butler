@@ -31,8 +31,9 @@ pub(super) fn project_progress(input: ProgressInput<'_>) -> Result<(), AppStorag
         text(input.message.get("text"))
     } else {
         text(input.metadata.get("safeLabel"))
-    }
-    .unwrap_or_else(|| "Working".to_owned());
+    };
+    let label_key = label.is_none().then_some("working");
+    let label = label.unwrap_or_else(|| "Working".to_owned());
     let row = progress_row(&input, &label)?;
     let Some(row) = row else { return Ok(()) };
     let runtime = service::map(&json!({
@@ -56,6 +57,7 @@ pub(super) fn project_progress(input: ProgressInput<'_>) -> Result<(), AppStorag
         chat: input.chat,
         turn: input.turn,
         row,
+        label_key,
         event_type: "progress.summary",
         source_event: None,
         now: input.now,
@@ -234,6 +236,7 @@ pub(in crate::gateway::application) struct ProgressAppend<'a> {
     pub chat: &'a str,
     pub turn: &'a str,
     pub row: Map<String, Value>,
+    pub label_key: Option<&'static str>,
     pub event_type: &'a str,
     pub source_event: Option<&'a str>,
     pub now: &'a str,
@@ -263,7 +266,22 @@ pub(in crate::gateway::application) fn append_progress(
         .get("safe_label")
         .and_then(Value::as_str)
         .unwrap_or("Working");
-    input.db.execute("UPDATE turns SET safe_status_label=?1,updated_at=?2 WHERE id=?3 AND state NOT IN ('cancelling','delivered','failed','cancelled','runtime_fault')",params![label,input.now,input.turn]).map_err(AppStorageError::sqlite)?;
+    let label_key = input
+        .row
+        .get("interface_label_key")
+        .and_then(Value::as_str)
+        .or(input.label_key);
+    let parameters = input
+        .row
+        .get("interface_label_parameters")
+        .map(Value::to_string);
+    let content = input.row.get("interface_content").map(Value::to_string);
+    input.db.execute(
+        "UPDATE turns SET safe_status_label=?1,safe_status_label_key=?2,safe_status_label_parameters_json=?3,\
+         safe_status_content_json=?4,updated_at=?5 WHERE id=?6 \
+         AND state NOT IN ('cancelling','delivered','failed','cancelled','runtime_fault')",
+        params![label,label_key,parameters,content,input.now,input.turn],
+    ).map_err(AppStorageError::sqlite)?;
     let mut payload =
         service::map(&json!({"session_id":input.chat,"turn_id":input.turn,"row":input.row}))?;
     if let Some(id) = input.source_event {

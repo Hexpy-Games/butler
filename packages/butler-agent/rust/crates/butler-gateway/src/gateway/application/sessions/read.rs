@@ -67,7 +67,7 @@ SELECT c.id,c.kind,c.title,c.project_id,c.created_at,c.updated_at,
  ",
     read_marker_columns!(),
     r"
- ,c.computer_id
+ ,c.computer_id,t.safe_status_label_key
 FROM chats c
 LEFT JOIN turns t ON t.rowid=(
  SELECT latest.rowid FROM turns latest WHERE latest.chat_id=c.id ORDER BY latest.rowid DESC LIMIT 1
@@ -86,6 +86,7 @@ struct SessionRow {
     preview: Option<String>,
     state: Option<String>,
     label: Option<String>,
+    label_key: Option<String>,
     parameters: Option<String>,
     content: Option<String>,
     safe_error: Option<String>,
@@ -111,6 +112,7 @@ fn session_row(row: &Row<'_>) -> rusqlite::Result<SessionRow> {
         preview: row.get(6)?,
         state: row.get(7)?,
         label: row.get(8)?,
+        label_key: row.get(21)?,
         parameters: row.get(9)?,
         content: row.get(10)?,
         safe_error: row.get(11)?,
@@ -262,12 +264,16 @@ pub(super) fn archives(
 }
 
 fn project(row: SessionRow) -> Result<AppSessionSummary, AppStorageError> {
+    let hide_label = matches!(
+        row.state.as_deref(),
+        Some("retrying" | "waiting_for_tool" | "delivered" | "cancelled")
+    );
     let label = row
         .label
         .as_deref()
         .map(trim_js_whitespace)
         .filter(|text| !text.is_empty())
-        .filter(|_| !matches!(row.state.as_deref(), Some("retrying" | "waiting_for_tool")))
+        .filter(|_| !hide_label)
         .filter(|_| {
             !matches!(
                 row.safe_error.as_deref(),
@@ -279,13 +285,16 @@ fn project(row: SessionRow) -> Result<AppSessionSummary, AppStorageError> {
                 )
             )
         });
-    let parameters = label
+    let state_key = state_label_key(row.state.as_deref());
+    let label_key = label.and_then(|_| state_key.map(str::to_owned).or(row.label_key));
+    let stored_label = label.filter(|_| state_key.is_none());
+    let parameters = stored_label
         .and(row.parameters.as_deref())
         .filter(|encoded| !encoded.is_empty())
         .map(serde_json::from_str::<Value>)
         .transpose()
         .map_err(json_error)?;
-    let content = label
+    let content = stored_label
         .and(row.content.as_deref())
         .filter(|encoded| !encoded.is_empty())
         .map(serde_json::from_str::<Value>)
@@ -321,7 +330,7 @@ fn project(row: SessionRow) -> Result<AppSessionSummary, AppStorageError> {
         attention_source: None,
         subtasks: Vec::new(),
         safe_status_label: label.map(str::to_owned),
-        safe_status_label_key: None,
+        safe_status_label_key: label_key,
         safe_status_label_parameters: parameters,
         safe_status_content: content,
         unread: unread(row.latest_reply_rowid, row.read_rowid),
@@ -333,6 +342,16 @@ fn project(row: SessionRow) -> Result<AppSessionSummary, AppStorageError> {
         computer_id: row.computer_id,
         computer_name: None,
     })
+}
+
+fn state_label_key(state: Option<&str>) -> Option<&'static str> {
+    match state? {
+        "accepted" => Some("accepted"),
+        "waiting_for_form" => Some("waiting_for_form"),
+        "cancelling" => Some("stopping"),
+        "failed" | "runtime_fault" => Some("failed"),
+        _ => None,
+    }
 }
 
 fn chat_kind(value: &str) -> Result<AppChatKind, AppStorageError> {
