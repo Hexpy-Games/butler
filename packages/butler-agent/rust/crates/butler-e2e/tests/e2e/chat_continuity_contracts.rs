@@ -26,6 +26,7 @@ fn summary_input_keeps_the_full_previous_summary_and_terminal_status() -> Result
     let turns = vec![
         ContinuityTurn {
             number: 7,
+            outside: false,
             status: "complete".into(),
             user: "A fact".into(),
             hook_context: String::new(),
@@ -34,6 +35,7 @@ fn summary_input_keeps_the_full_previous_summary_and_terminal_status() -> Result
         },
         ContinuityTurn {
             number: 8,
+            outside: false,
             status: "cancelled".into(),
             user: "A correction".into(),
             hook_context: String::new(),
@@ -52,6 +54,7 @@ fn summary_input_keeps_the_full_previous_summary_and_terminal_status() -> Result
     for status in ["failed", "cancelled", "interrupted"] {
         let turn = ContinuityTurn {
             number: 1,
+            outside: false,
             status: status.into(),
             user: "Request".into(),
             hook_context: String::new(),

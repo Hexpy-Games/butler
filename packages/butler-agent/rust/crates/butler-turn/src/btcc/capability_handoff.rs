@@ -25,6 +25,16 @@ pub struct RequestedCapabilityAction {
     pub arguments: Map<String, Value>,
 }
 
+impl RequestedCapabilityAction {
+    pub fn needs_wake(&self) -> bool {
+        self.tool_name == "run_command"
+            && self
+                .arguments
+                .get("wake")
+                .is_some_and(|wake| !wake.is_null())
+    }
+}
+
 impl CapabilityHandoff {
     /// Decode the structured next condition of a blocked child disposition.
     pub fn from_condition(condition: &str) -> Option<Self> {

@@ -63,7 +63,18 @@ async fn reply(
     // Rounds keyed by a prefix serve turns whose full request text is
     // rendered by Butler (a delegated steward's packet, a delegated result).
     let rounds = script.rounds.lock().expect("script lock");
-    let round = rounds.get(&key.user_request).or_else(|| {
+    let round_key = if rounds.contains_key("Steward result")
+        && key.user_request.starts_with("Delegated result")
+        && body["instructions"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("You run one delegated Work for Butler")
+    {
+        "Steward result"
+    } else {
+        &key.user_request
+    };
+    let round = rounds.get(round_key).or_else(|| {
         rounds
             .iter()
             .find(|(prefix, _)| key.user_request.starts_with(prefix.as_str()))

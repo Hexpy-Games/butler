@@ -1,7 +1,7 @@
 use std::{collections::HashSet, fs, path::PathBuf};
 
 use rusqlite::params;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::WorkStreamScope;
 use butler_gateway::gateway::AppWorkStreamQuery;
@@ -33,7 +33,7 @@ impl Store {
         let items = todo_items(object.get("todos"), prior_todo.as_ref(), &now)?;
         let title = text(object.get("title"), 120)
             .or_else(|| prior_todo.as_ref().and_then(|value| string(value, "title")));
-        let todo = json!({
+        let mut todo = json!({
             "version":1,"list_id":list_id,"title":title,
             "created_at":prior_todo.as_ref().and_then(|value|string(value,"created_at")).unwrap_or_else(||now.clone()),
             "updated_at":now,"items":items
@@ -83,41 +83,21 @@ impl Store {
                 })
             });
             let map = record.as_object_mut().ok_or_else(|| error("work_stream_record_invalid"))?;
-            for (key, default) in [
-                ("intent_summary", Value::Null),
-                ("role_hint", Value::Null),
-                ("expected_deliverable", Value::Null),
-                ("linked_planned_task_ids", json!([])),
-                ("linked_orchestration_ids", json!([])),
-                ("linked_worker_task_ids", json!([])),
-                ("created_at", json!(now.clone())),
-            ] {
-                map.entry(key).or_insert(default);
+            todo_fields(map, scope, source, &target, (&id, &list_id), (&now, generation), title.as_ref());
+            let outside = scope.outside || source.is_some_and(outside) || prior_todo.as_ref().is_some_and(outside);
+            if outside {
+                map.insert("outside".into(), Value::Bool(true));
+                todo["outside"] = Value::Bool(true);
             }
-            for (key, default) in contract_field_defaults() {
-                map.entry(key).or_insert(default);
-            }
-            map.insert("version".into(), json!(1));
-            map.insert("id".into(), json!(id));
-            map.insert("title".into(), json!(title.clone().or_else(||source.and_then(|v|string(v,"title"))).unwrap_or_else(||"Butler work stream".into())));
-            map.insert("owner_session_id".into(), json!(scope.session_id));
-            map.insert("origin_chat_id".into(), scope.origin_chat_id.clone().map(Value::String).or_else(||source.and_then(|v|v.get("origin_chat_id")).cloned()).unwrap_or(Value::Null));
-            map.insert("project_id".into(), scope.project_id.clone().map(Value::String).or_else(||source.and_then(|v|v.get("project_id")).cloned()).unwrap_or(Value::Null));
-            map.insert("state".into(), json!(target.0));
-            map.insert("current_phase".into(), target.1.clone());
-            map.insert("active_step_id".into(), target.2.clone());
-            map.insert("todo_list_id".into(), json!(list_id));
-            map.insert("updated_at".into(), json!(now));
-            map.insert("last_user_turn_id".into(), json!(scope.turn_id));
-            map.insert("status_note".into(), if target.0 == "complete" { Value::Null } else { source.and_then(|v|v.get("status_note")).cloned().unwrap_or(Value::Null) });
-            map.insert("record_generation".into(), json!(generation));
             write_atomic(&self.root.join("todos").join(record_name(&list_id)), &todo)?;
             Ok(record)
         })?;
-        Ok(
-            json!({"ok":true,"list_id":list_id,"title":title,"items":items,
-            "progress":progress(&items),"work_stream":record}),
-        )
+        let mut result = json!({"ok":true,"list_id":list_id,"title":title,"items":items,
+            "progress":progress(&items),"work_stream":record});
+        if outside(&record) {
+            result["outside_content"] = Value::Bool(true);
+        }
+        Ok(result)
     }
 
     pub(super) fn list(
@@ -136,6 +116,7 @@ impl Store {
             .get("include_terminal")
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        let mut outside_content = false;
         let streams = self
             .records()?
             .into_iter()
@@ -144,9 +125,16 @@ impl Store {
                 project.is_none_or(|id| string(record, "project_id").as_deref() == Some(id))
             })
             .filter(|record| include_terminal || !terminal(record))
-            .map(|record| summary(&record))
+            .map(|record| {
+                outside_content |= outside(&record);
+                summary(&record)
+            })
             .collect::<Vec<_>>();
-        Ok(json!({"ok":true,"work_streams":streams}))
+        let mut result = json!({"ok":true,"work_streams":streams});
+        if outside_content {
+            result["outside_content"] = Value::Bool(true);
+        }
+        Ok(result)
     }
 
     pub(super) fn transition(
@@ -182,6 +170,9 @@ impl Store {
             let map = record
                 .as_object_mut()
                 .ok_or_else(|| error("work_stream_record_invalid"))?;
+            if scope.outside {
+                map.insert("outside".into(), Value::Bool(true));
+            }
             map.insert("state".into(), json!(state));
             map.insert(
                 "current_phase".into(),
@@ -200,7 +191,11 @@ impl Store {
             );
             Ok(record)
         })?;
-        Ok(json!({"ok":true,"work_stream":record}))
+        let mut result = json!({"ok":true,"work_stream":record});
+        if outside(&record) {
+            result["outside_content"] = Value::Bool(true);
+        }
+        Ok(result)
     }
 
     pub(super) fn active(&mut self, query: &AppWorkStreamQuery) -> Result<Value, BtccError> {
@@ -398,4 +393,77 @@ impl Store {
         transaction.commit().map_err(sql_error)?;
         Ok(result)
     }
+}
+
+fn todo_fields(
+    map: &mut Map<String, Value>,
+    scope: &WorkStreamScope,
+    source: Option<&Value>,
+    target: &(String, Value, Value),
+    (id, list_id): (&str, &str),
+    (now, generation): (&str, u64),
+    title: Option<&String>,
+) {
+    for (key, default) in [
+        ("intent_summary", Value::Null),
+        ("role_hint", Value::Null),
+        ("expected_deliverable", Value::Null),
+        ("linked_planned_task_ids", json!([])),
+        ("linked_orchestration_ids", json!([])),
+        ("linked_worker_task_ids", json!([])),
+        ("created_at", json!(now)),
+    ] {
+        map.entry(key).or_insert(default);
+    }
+    for (key, default) in contract_field_defaults() {
+        map.entry(key).or_insert(default);
+    }
+    map.insert("version".into(), json!(1));
+    map.insert("id".into(), json!(id));
+    map.insert(
+        "title".into(),
+        json!(
+            title
+                .cloned()
+                .or_else(|| source.and_then(|v| string(v, "title")))
+                .unwrap_or_else(|| "Butler work stream".into())
+        ),
+    );
+    map.insert("owner_session_id".into(), json!(scope.session_id));
+    map.insert(
+        "origin_chat_id".into(),
+        scope
+            .origin_chat_id
+            .clone()
+            .map(Value::String)
+            .or_else(|| source.and_then(|v| v.get("origin_chat_id")).cloned())
+            .unwrap_or(Value::Null),
+    );
+    map.insert(
+        "project_id".into(),
+        scope
+            .project_id
+            .clone()
+            .map(Value::String)
+            .or_else(|| source.and_then(|v| v.get("project_id")).cloned())
+            .unwrap_or(Value::Null),
+    );
+    map.insert("state".into(), json!(target.0));
+    map.insert("current_phase".into(), target.1.clone());
+    map.insert("active_step_id".into(), target.2.clone());
+    map.insert("todo_list_id".into(), json!(list_id));
+    map.insert("updated_at".into(), json!(now));
+    map.insert("last_user_turn_id".into(), json!(scope.turn_id));
+    map.insert(
+        "status_note".into(),
+        if target.0 == "complete" {
+            Value::Null
+        } else {
+            source
+                .and_then(|v| v.get("status_note"))
+                .cloned()
+                .unwrap_or(Value::Null)
+        },
+    );
+    map.insert("record_generation".into(), json!(generation));
 }
