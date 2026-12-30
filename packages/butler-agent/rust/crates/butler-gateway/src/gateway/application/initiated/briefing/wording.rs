@@ -19,6 +19,15 @@ pub(super) fn group(language: &str, key: &str) -> &'static str {
     if language.starts_with("ko") { ko } else { en }
 }
 
+pub(super) fn decision(language: &str, kind: &str) -> &'static str {
+    let (ko, en) = match kind {
+        "approval" => ("승인", "Approval"),
+        "question" => ("질문", "Question"),
+        _ => return "",
+    };
+    if language.starts_with("ko") { ko } else { en }
+}
+
 pub(super) fn state(language: &str, state: &str) -> &'static str {
     let (ko, en) = match state {
         "delivered" => ("끝남", "Done"),

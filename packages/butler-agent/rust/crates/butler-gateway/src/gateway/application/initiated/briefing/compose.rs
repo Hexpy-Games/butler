@@ -109,12 +109,9 @@ pub(super) fn report(
             if section.key == "decide" || section.key == "today" {
                 let mut remaining: Vec<_> = available.into_values().collect();
                 remaining.sort_by_key(|(index, _)| *index);
-                for (_, mut item) in remaining {
+                for (_, item) in remaining {
                     if item.report.kind == "special_day" {
                         continue;
-                    }
-                    if section.key == "decide" {
-                        item.report.text = item.facts["summary"].as_str().map(str::to_owned);
                     }
                     items.push(item.report);
                 }

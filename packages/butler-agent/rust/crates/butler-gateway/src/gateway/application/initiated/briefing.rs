@@ -26,7 +26,7 @@ pub trait AppBriefingPort: Send + Sync + 'static {
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct BriefingSpecialDay {
     pub excerpt: String,
-    pub conversation_message_id: String,
+    pub turn_id: String,
 }
 
 struct Settings {
@@ -240,7 +240,7 @@ impl AppApplication {
             })
             .await
             .map_err(app_error)?;
-        let (decide, new_ask) = sources::decisions(self, &covered).await?;
+        let (decide, new_ask) = sources::decisions(self, &covered, &gate.language).await?;
         let epics = sources::epics(self, &period, &gate.language).await?;
         let now = gate.now.clone();
         let language = gate.language.clone();

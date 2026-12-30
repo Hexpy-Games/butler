@@ -1,6 +1,6 @@
 //! App project briefing model calls through the existing process Models owner.
 
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use tokio_util::sync::CancellationToken;
 
@@ -13,6 +13,7 @@ use butler_models::models::{
     ProviderPromptLifecycle, ProviderPromptPort, ProviderPromptRequest, ReasoningEffort,
     TokenEstimateInput,
 };
+use butler_turn::conversation::AgentConversationStore;
 
 pub(crate) struct AppDashboardBriefing {
     catalog: Arc<ModelCatalog>,
@@ -20,6 +21,7 @@ pub(crate) struct AppDashboardBriefing {
     provider: Arc<ModelProvider>,
     data_root: String,
     recall: Arc<butler_memory::cognition::MemoryRecall>,
+    conversations: Arc<AgentConversationStore>,
     rules: Arc<butler_memory::cognition::RememberedRuleOwner>,
 }
 
@@ -32,6 +34,7 @@ impl AppDashboardBriefing {
             provider: models.provider.clone(),
             data_root: data_root.to_string_lossy().into_owned(),
             recall: runtime.memory_reads.recall.clone(),
+            conversations: runtime.conversations.clone(),
             rules: runtime.memory_writes.clone(),
         }
     }
@@ -110,6 +113,7 @@ impl butler_gateway::gateway::AppBriefingPort for AppDashboardBriefing {
         language: String,
     ) -> ApplicationFuture<Vec<BriefingSpecialDay>> {
         let recall = self.recall.clone();
+        let conversations = self.conversations.clone();
         Box::pin(async move {
             let cue = if language.starts_with("ko") {
                 format!(
@@ -126,13 +130,19 @@ impl butler_gateway::gateway::AppBriefingPort for AppDashboardBriefing {
                 .recall_without_judge(cue, 20)
                 .await
                 .unwrap_or_default();
-            Ok(results
-                .into_iter()
-                .map(|(excerpt, conversation_message_id)| BriefingSpecialDay {
-                    excerpt,
-                    conversation_message_id,
-                })
-                .collect())
+            let mut candidates = Vec::new();
+            let mut seen = HashSet::new();
+            for (excerpt, message_id) in results {
+                let Ok(message) = conversations.read_message_by_id(&message_id).await else {
+                    return Ok(Vec::new());
+                };
+                if let Some(turn_id) = message.and_then(|message| message.message.turn_id)
+                    && seen.insert((turn_id.clone(), excerpt.clone()))
+                {
+                    candidates.push(BriefingSpecialDay { excerpt, turn_id });
+                }
+            }
+            Ok(candidates)
         })
     }
 }

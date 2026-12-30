@@ -206,7 +206,7 @@ fn special_days(
     ko: bool,
 ) -> Vec<Item> {
     let Ok(mut query) = db.prepare_cached(concat!(
-        "SELECT m.chat_id,m.id FROM messages m WHERE m.conversation_message_id=?1 AND ",
+        "SELECT m.chat_id,m.id FROM turns t JOIN messages m ON m.id=t.user_message_id WHERE t.id=?1 AND ",
         owner_visible!(),
     )) else {
         return Vec::new();
@@ -216,9 +216,7 @@ fn special_days(
         .enumerate()
         .filter_map(|(index, candidate)| {
             let (chat, message) = query
-                .query_row([candidate.conversation_message_id], |row| {
-                    Ok((row.get(0)?, row.get(1)?))
-                })
+                .query_row([candidate.turn_id], |row| Ok((row.get(0)?, row.get(1)?)))
                 .ok()?;
             let title = if ko { "특별한 날" } else { "Special day" };
             let mut item = Item::new(

@@ -61,6 +61,7 @@ pub(super) fn reference() -> ReportRef {
 pub(super) async fn decisions(
     app: &AppApplication,
     covered: &str,
+    language: &str,
 ) -> Result<(Section, bool), GatewayApplicationError> {
     let mut items = Vec::new();
     let mut omitted = 0;
@@ -81,13 +82,27 @@ pub(super) async fn decisions(
                 "question" => "question",
                 _ => "proposal",
             };
-            let mut item = Item::new(
-                kind,
-                ask.ask_id.clone(),
-                ask.title.clone(),
-                ask.waiting_since.clone(),
-                json!({"title":ask.title,"summary":ask.summary,"chat_title":ask.session_title,"waiting_since":ask.waiting_since}),
-            );
+            let title = if kind == "proposal" {
+                ask.title.clone()
+            } else {
+                ask.session_title
+                    .clone()
+                    .unwrap_or_else(|| wording::decision(language, kind).into())
+            };
+            let mut facts = json!({
+                "summary": ask.summary,
+                "chat_title": ask.session_title,
+                "waiting_since": ask.waiting_since,
+            });
+            if kind != "approval" {
+                facts["title"] = json!(ask.title);
+            }
+            let mut item = Item::new(kind, ask.ask_id.clone(), title, ask.waiting_since, facts);
+            item.report.text = if kind == "question" {
+                Some(ask.title)
+            } else {
+                ask.summary
+            };
             item.report.reference = Some(ReportRef {
                 ask_id: Some(ask.ask_id),
                 ask_session_id: Some(ask.session_id),
