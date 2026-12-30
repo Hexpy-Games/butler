@@ -1,12 +1,12 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::btcc::authority::questions::question_followup_text;
 use crate::btcc::{
     AcceptedWorkResult, AdmittedModelSelection, AlreadyDeliveredOutcome, AuthorityLoopContinuation,
     ChangedFileSummary, ExecutionOutcome, FinalArtifact, ModelIdentity, ModelRoundResult,
     OUTSIDE_STEP_ORIGIN, ProgressDestination, RouteState, RuntimeFailure, ScheduleRunContext,
-    TurnContinuationBudgetEvent, TurnContinuationBudgetState, TurnRequest, UserQuestionResponse,
-    WorkStatus,
+    TurnContinuationBudgetEvent, TurnContinuationBudgetState, TurnRequest, WorkStatus,
 };
 
 /// The outside-content mark a turn hands to a turn the user starts from it.
@@ -112,20 +112,15 @@ impl TurnRecord {
     }
 
     /// The message text, or nothing when it came from outside.
-    /// Of a later answer to a marked turn only the typed text counts; the
-    /// question and its options are Butler's.
+    /// Of a later answer only the typed text and, in a turn without the
+    /// outside mark, what the card showed count.
     pub fn text_unless_outside(&self) -> String {
         let origin = self.context.get("messageOrigin").and_then(Value::as_str);
-        if origin == Some("question_followup") && outside_run(&self.context).is_some() {
-            let line = self.original_message.lines().last().unwrap_or_default();
-            let Ok(UserQuestionResponse::Answered { answers }) = serde_json::from_str(line) else {
-                return String::new();
-            };
-            return answers
-                .into_iter()
-                .filter_map(|answer| answer.custom)
-                .collect::<Vec<_>>()
-                .join("\n");
+        if origin == Some("question_followup") {
+            return question_followup_text(
+                &self.original_message,
+                outside_run(&self.context).is_none(),
+            );
         }
         if self.text_from_outside() {
             String::new()

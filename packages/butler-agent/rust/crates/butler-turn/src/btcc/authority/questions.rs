@@ -84,6 +84,21 @@ pub enum UserQuestionResponse {
 }
 
 impl UserQuestions {
+    /// What the card shows of these questions. Ids stay internal.
+    pub(super) fn shown_text(&self) -> String {
+        let mut parts = Vec::new();
+        for question in &self.questions {
+            parts.extend([question.eyebrow.as_str(), question.title.as_str()]);
+            for option in &question.options {
+                parts.push(option.label.as_str());
+                if option.kind != OptionKind::PasswordSetup {
+                    parts.extend(option.description.as_deref());
+                }
+            }
+        }
+        parts.join("\n")
+    }
+
     /// Strict tool validation; callers return this error to the model for retry.
     pub fn validate(&self) -> Result<(), &'static str> {
         self.check(2)
@@ -187,6 +202,23 @@ impl UserQuestions {
         Ok(())
     }
 }
+pub(in crate::btcc) fn question_followup_text(message: &str, include_question: bool) -> String {
+    let mut lines = message.lines().rev();
+    let mut parts = Vec::new();
+    if let Some(line) = lines.next()
+        && let Ok(UserQuestionResponse::Answered { answers }) = serde_json::from_str(line)
+    {
+        parts.extend(answers.into_iter().filter_map(|answer| answer.custom));
+    }
+    if include_question
+        && let Some(line) = lines.next()
+        && let Ok(questions) = serde_json::from_str::<UserQuestions>(line)
+    {
+        parts.push(questions.shown_text());
+    }
+    parts.join("\n")
+}
+
 fn text(s: &str, max: usize) -> bool {
     !s.trim().is_empty() && s.chars().count() <= max
 }

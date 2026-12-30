@@ -24,15 +24,24 @@ const WEB_KEY: &str = "turnWeb";
 pub(crate) struct TurnGuard {
     pub(super) schedule_run: Option<butler_turn::btcc::ScheduleRunContext>,
     pub(super) initial_taint: TurnTaint,
-    /// The turn, or the run that handed it this work, was started by a connector delivery.
-    pub(super) delivered_event: bool,
-    pub(super) marked_followup: bool,
+    pub(super) sites: MessageSites,
     /// The user wrote this turn's message: the App did not compose it (no
     /// `appPosted`, no `messageOrigin`) and no schedule posted it.
     pub(super) user_started: bool,
     /// The user asked for this turn: typed it in Butler's own chat, or made the schedule it runs.
     requested: bool,
     pub(super) owning_schedule: Option<OwningSchedule>,
+}
+
+/// How the turn's message supplies web addresses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum MessageSites {
+    /// Addresses in the message count.
+    Message,
+    /// Only the follow-up's extracted words count.
+    UserWords,
+    /// A connector delivery or its delegated work uses extracted words and exact search results.
+    Delivery,
 }
 
 /// The schedule whose current permission also limits this run.
@@ -81,17 +90,17 @@ impl TurnGuard {
                 .cloned()
                 .and_then(|run| serde_json::from_value(run).ok()),
             initial_taint: initial_taint(context, restored),
-            delivered_event: delivered_event(context),
-            marked_followup: context["messageOrigin"] == "question_followup"
-                && outside_run(context).is_some(),
+            sites: if outside_run(context).is_some_and(|run| run.delivered) {
+                MessageSites::Delivery
+            } else if context["messageOrigin"] == "question_followup" {
+                MessageSites::UserWords
+            } else {
+                MessageSites::Message
+            },
             user_started,
             requested,
         }
     }
-}
-
-fn delivered_event(context: &Value) -> bool {
-    outside_run(context).is_some_and(|run| run.delivered)
 }
 
 /// A delete is irreversible, and a message the user did not write may carry
@@ -133,25 +142,26 @@ fn initial_taint(context: &Value, restored: Option<&AuthorityLoopContinuation>) 
 }
 
 /// Restore what the turn found and the result ids it handed out before a
-/// suspension. Delivered events use exact search result URLs. For delivered
-/// events and marked follow-ups, discover URLs only from the user's own words.
+/// suspension. Deliveries use exact search result URLs. Deliveries and
+/// question follow-ups discover URLs only from the extracted words.
 pub(super) fn restore_web(
     session: &butler_runtime::web_access::WebSession,
     message: &str,
     user_words: &str,
-    delivered_event: bool,
-    marked_followup: bool,
+    sites: MessageSites,
     restored: Option<&AuthorityLoopContinuation>,
 ) {
     if let Some(saved) = restored.and_then(|continuation| continuation.extensions.get(WEB_KEY)) {
         session.restore(saved);
     }
-    if delivered_event {
-        session.exact_results();
-    } else if !marked_followup {
-        for url in super::dispatch::web_provenance(message) {
-            session.discover(&url);
+    match sites {
+        MessageSites::Message => {
+            for url in super::dispatch::web_provenance(message) {
+                session.discover(&url);
+            }
         }
+        MessageSites::UserWords => (),
+        MessageSites::Delivery => session.exact_results(),
     }
     for url in super::dispatch::web_provenance(user_words) {
         session.discover_user(&url);
@@ -316,7 +326,7 @@ impl GuidedTools {
             .current_run()
             .or_else(|| connector_event.then(ScheduleRunContext::attended))?;
         result.connector_event |= connector_event;
-        result.delivered |= self.binding.turn_guard.delivered_event;
+        result.delivered |= self.binding.turn_guard.sites == MessageSites::Delivery;
         result.scheduled_at = None;
         Some(result)
     }
