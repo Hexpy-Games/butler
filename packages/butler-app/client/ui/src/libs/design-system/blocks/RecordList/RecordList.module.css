@@ -1,0 +1,71 @@
+/* One bordered panel: groups split by a hairline, rows on one 20px mark column. */
+.group {
+  padding: var(--space-3) var(--space-3) var(--space-2);
+}
+
+.group + .group {
+  border-top: var(--border-hairline) solid var(--line);
+}
+
+.heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+  padding-bottom: var(--space-1);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  column-gap: var(--space-2);
+  padding-block: var(--space-2);
+}
+
+.mark {
+  display: inline-grid;
+  height: var(--typo-body-line-height);
+  place-items: center start;
+  color: var(--text-tertiary);
+}
+
+.mark[data-tone="success"] {
+  color: var(--color-success-text);
+}
+
+.mark[data-tone="warning"] {
+  color: var(--color-warning-text);
+}
+
+.mark[data-tone="danger"] {
+  color: var(--color-danger-text);
+}
+
+.content {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.status {
+  flex: none;
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+
+.meter {
+  padding-block: var(--space-1);
+}
