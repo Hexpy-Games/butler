@@ -8,6 +8,7 @@ import shutil
 from io import TextIOWrapper
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unicodedata import name as unicode_name
 from urllib.request import urlopen
 from zipfile import ZipFile
 
@@ -32,18 +33,30 @@ def text_rows(path):
                 yield line.rstrip("\r\n").split("\t")
 
 
-def alternate_names(directory, ids):
+def alternate_names(directory, ids, cities):
     names = {}
+    city_names = {}
     for row in zip_rows(directory, "alternateNamesV2"):
         _, ident, language, name, preferred, short, colloquial, historic = row[:8]
         if ident not in ids or language not in {"ko", "en"} or colloquial or historic:
             continue
+        if language == "ko" and not any(unicode_name(char, "").startswith("HANGUL ") for char in name):
+            continue
         key = (ident, language)
+        if name and ident in cities:
+            city_names.setdefault(key, []).append(name)
         if name and (preferred or not short):
             prior = names.get(key)
             if prior is None or (preferred and not prior[0]):
                 names[key] = (preferred, name)
-    return {key: name for key, (_, name) in names.items()}
+    selected = {key: name for key, (_, name) in names.items()}
+    for key, candidates in city_names.items():
+        ident, language = key
+        name = selected.get(key, cities[ident] if language == "en" else "")
+        if name:
+            selected[key] = min((candidate for candidate in candidates if name.startswith(candidate)),
+                                key=len, default=name)
+    return selected
 
 
 def rows(directory):
@@ -53,7 +66,8 @@ def rows(directory):
         (r for r in zip_rows(directory, "cities15000") if r[7] not in EXCLUDED_FEATURES),
         key=lambda r: (-int(r[14]), int(r[0])),
     )
-    names = alternate_names(directory, {r[2] for r in countries + regions} | {r[0] for r in cities})
+    city_defaults = {r[0]: r[2] for r in cities}
+    names = alternate_names(directory, {r[2] for r in countries + regions} | city_defaults.keys(), city_defaults)
     for code, name, ident in countries:
         yield ("C", code, names.get((ident, "en"), name), names.get((ident, "ko"), ""),
                "f" if code in FAHRENHEIT else "c")
