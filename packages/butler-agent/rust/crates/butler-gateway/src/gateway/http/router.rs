@@ -25,6 +25,7 @@ pub(super) enum Handler {
     DataReset,
     Authority,
     PendingAsks,
+    Places,
     Automations,
     Browser,
     BrowserLive,

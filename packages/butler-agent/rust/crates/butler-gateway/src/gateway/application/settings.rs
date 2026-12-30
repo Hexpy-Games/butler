@@ -6,6 +6,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 
 mod access;
+mod briefing;
 mod browsing;
 pub use browsing::browsing_agent_setting;
 mod command_sandbox;
@@ -343,9 +344,7 @@ impl super::AppApplication {
             .map_err(super::app_error)?;
 
         let selected = self.resolve_folder_selection(&input).await?;
-        let prepared = update::prepare(&input, &current, &facts, &current_root, |_| {
-            selected.ok_or_else(crate::gateway::GatewayApplicationError::internal)
-        })?;
+        let prepared = update::prepare(&input, &current, &facts, &current_root, selected).await?;
         self.validate_wallpaper_patch(&prepared.patch).await?;
         timing.mark("patch_prepared");
         if prepared.workspace_root.is_none()

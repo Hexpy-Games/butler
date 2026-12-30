@@ -1,0 +1,82 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+"""Refresh the bundled place data from the GeoNames dump."""
+import gzip
+import shutil
+from io import TextIOWrapper
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.request import urlopen
+from zipfile import ZipFile
+
+BASE = "https://download.geonames.org/export/dump/"
+OUTPUT = Path(__file__).resolve().parents[2] / "packages/butler-agent/rust/crates/butler-runtime/data/places.tsv.gz"
+EXCLUDED_FEATURES = {"PPLX", "PPLH", "PPLQ", "PPLW"}
+# CLDR unitPreferences, temperature category, weather usage.
+FAHRENHEIT = {"BS", "BZ", "KY", "PR", "PW", "US"}
+
+
+def zip_rows(directory, filename):
+    with ZipFile(directory / f"{filename}.zip") as archive:
+        with TextIOWrapper(archive.open(f"{filename}.txt"), encoding="utf-8") as source:
+            for line in source:
+                yield line.rstrip("\r\n").split("\t")
+
+
+def text_rows(path):
+    with path.open(encoding="utf-8") as source:
+        for line in source:
+            if line.strip() and not line.startswith("#"):
+                yield line.rstrip("\r\n").split("\t")
+
+
+def alternate_names(directory, ids):
+    names = {}
+    for row in zip_rows(directory, "alternateNamesV2"):
+        _, ident, language, name, preferred, short, colloquial, historic = row[:8]
+        if ident not in ids or language not in {"ko", "en"} or colloquial or historic:
+            continue
+        key = (ident, language)
+        if name and (preferred or not short):
+            prior = names.get(key)
+            if prior is None or (preferred and not prior[0]):
+                names[key] = (preferred, name)
+    return {key: name for key, (_, name) in names.items()}
+
+
+def rows(directory):
+    countries = sorted((r[0], r[4], r[16]) for r in text_rows(directory / "countryInfo.txt"))
+    regions = sorted((r[0], r[2], r[3]) for r in text_rows(directory / "admin1CodesASCII.txt"))
+    cities = sorted(
+        (r for r in zip_rows(directory, "cities15000") if r[7] not in EXCLUDED_FEATURES),
+        key=lambda r: (-int(r[14]), int(r[0])),
+    )
+    names = alternate_names(directory, {r[2] for r in countries + regions} | {r[0] for r in cities})
+    for code, name, ident in countries:
+        yield ("C", code, names.get((ident, "en"), name), names.get((ident, "ko"), ""),
+               "f" if code in FAHRENHEIT else "c")
+    for code, name, ident in regions:
+        yield ("R", code, names.get((ident, "en"), name), names.get((ident, "ko"), ""))
+    for r in cities:
+        ident = r[0]
+        yield ("P", ident, r[8], r[10], f"{float(r[4]):.2f}", f"{float(r[5]):.2f}", r[1],
+               names.get((ident, "en"), r[2]), names.get((ident, "ko"), ""))
+
+
+def main():
+    with TemporaryDirectory() as temporary:
+        directory = Path(temporary)
+        for filename in ("cities15000.zip", "admin1CodesASCII.txt", "countryInfo.txt", "alternateNamesV2.zip"):
+            with urlopen(BASE + filename, timeout=120) as source, (directory / filename).open("wb") as target:
+                shutil.copyfileobj(source, target)
+        with OUTPUT.open("wb") as target, gzip.GzipFile(filename="", fileobj=target, mode="wb", mtime=0) as output:
+            count = 0
+            for count, row in enumerate(rows(directory), 1):
+                output.write(("\t".join(row) + "\n").encode())
+    print(f"{count} rows, {OUTPUT.stat().st_size} bytes")
+
+
+if __name__ == "__main__":
+    main()

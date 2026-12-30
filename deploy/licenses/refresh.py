@@ -418,8 +418,25 @@ def vendored_components():
                    [(path, (ROOT / path).read_text(encoding="utf-8"))]) for name, version, license_id, path in entries]
 
 
+def briefing_components():
+    geonames = "https://download.geonames.org/export/dump/readme.txt"
+    holidays_license = "https://raw.githubusercontent.com/vacanza/holidays/v0.111/LICENSE"
+    met = "https://api.met.no/doc/License"
+    artifacts = list(TARGETS.values())
+    return [
+        record("vendored", "GeoNames", "cities15000", "CC-BY-4.0", geonames, artifacts,
+               [(geonames, fetch(geonames))])
+        | {"copyright": ["Data from GeoNames, filtered with localized labels and rounded coordinates."]},
+        record("vendored", "vacanza/holidays", "0.111", "MIT", holidays_license, artifacts,
+               [(holidays_license, fetch(holidays_license))]),
+        record("data", "MET Norway", "Weather API", "CC-BY-4.0", met, ["Weather API"],
+               [(met, fetch(met))])
+        | {"copyright": ["Data from MET Norway."]},
+    ]
+
+
 def main():
-    components = rust_components() + js_components() + native_components() + vendored_components() + runtime_components() + model_components()
+    components = rust_components() + js_components() + native_components() + vendored_components() + runtime_components() + model_components() + briefing_components()
     code = "import {inputFiles,inputDigest} from './deploy/licenses/inputs.mjs'; console.log(JSON.stringify(Object.fromEntries(inputFiles().map(p=>[p,inputDigest(p)]))));"
     fingerprints = json.loads(run("node", "--input-type=module", "-e", code))
     catalog = dict(inputs=fingerprints,

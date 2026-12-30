@@ -399,6 +399,7 @@ fn consolidation_settings(
     model: &str,
 ) {
     super::proactive::view(native, output);
+    super::briefing::view(native.get("briefing"), &Value::Null, output);
     let consolidation = native.get("consolidation").map(object).unwrap_or_default();
     let configured_consolidation = consolidation
         .get("model")

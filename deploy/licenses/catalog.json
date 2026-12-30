@@ -1,10 +1,10 @@
 {
   "inputs": {
     "bun.lock": "7505033ba44701211721a6f112324cde22bb1a52f5774144675096abb9c0bdcc",
-    "deploy/licenses/disclosure.py": "141784e15af90e4497cb2af79f29caaef71f1d9fae4d66a2661f15c04f6db6a2",
-    "deploy/licenses/generate.mjs": "a8045dc38e8bcc0a58d9dff8fd6a7603dd50ced14b4696081b3b53fcf4765d22",
+    "deploy/licenses/disclosure.py": "84b72b567ee0374e99778f8c0c1a94859360c3993ff4717b8834aa078ee097cc",
+    "deploy/licenses/generate.mjs": "f80be2484ac002294384a7a7dbb1252943fe413414084d1da35acdb99487b793",
     "deploy/licenses/inputs.mjs": "f282a89347bb0417662fe569a01592cf263dd7ddbc7e983273e3d9cbe29fd668",
-    "deploy/licenses/refresh.py": "3f62241da1be821fdb96ed95c38c2562f1edac0531381dd074f48630bc293203",
+    "deploy/licenses/refresh.py": "de7c6358869714f055d8e674e4f2d65a7117932a9bd9060eeb530ae3eb18d8d1",
     "packages/butler-agent/rust/Cargo.lock": "7b398d8fd4ff4070a825069a24881592bac01d5d81ef6a052a986bcd2c2a48da",
     "packages/butler-agent/rust/Cargo.toml": "81ca951a00956e98ef7463f17fe35bbab9b369d8d66765aa57374b101fbe02c7",
     "packages/butler-agent/rust/crates/butler-agent-cli/Cargo.toml": "77bb87e59c2756ba40a4cfc08c24dfcdd6b082fab03e76a559225cedf6c9396a",
@@ -41,6 +41,28 @@
     "packages/butler-app/client/ui/src/libs/design-system/fonts/ibm-plex-sans-kr/LICENSE.txt": "37784b44044a4ffd9256702b7c0982c37e5c8887ba90c6dca0479aea93dc898d"
   },
   "components": [
+    {
+      "id": "data:MET Norway@Weather API",
+      "name": "MET Norway",
+      "version": "Weather API",
+      "license": "CC-BY-4.0",
+      "source": "https://api.met.no/doc/License",
+      "artifacts": [
+        "Weather API"
+      ],
+      "evidenceSha256": [
+        "c93748340237b7850bafd371365eb194893975dca0d191401b4b83594a546b72"
+      ],
+      "files": [
+        "https://api.met.no/doc/License"
+      ],
+      "links": [
+        "https://api.met.no/doc/License"
+      ],
+      "copyright": [
+        "Data from MET Norway."
+      ]
+    },
     {
       "id": "model:Xenova/bge-m3 (BAAI/bge-m3)@4de13258303883538bd53b696b452bf8099f0858",
       "name": "Xenova/bge-m3 (BAAI/bge-m3)",
@@ -33218,6 +33240,31 @@
       "copyright": []
     },
     {
+      "id": "vendored:GeoNames@cities15000",
+      "name": "GeoNames",
+      "version": "cities15000",
+      "license": "CC-BY-4.0",
+      "source": "https://download.geonames.org/export/dump/readme.txt",
+      "artifacts": [
+        "macOS App/Agent",
+        "Linux x64 DEB/Arch/Agent",
+        "Linux arm64 DEB/Agent",
+        "Unsigned Windows x64 Agent preview"
+      ],
+      "evidenceSha256": [
+        "4902e8ca6606f5637e2c0ed16bb650bdb905ee5bdeb03c4a3e9f161509888222"
+      ],
+      "files": [
+        "https://download.geonames.org/export/dump/readme.txt"
+      ],
+      "links": [
+        "https://download.geonames.org/export/dump/readme.txt"
+      ],
+      "copyright": [
+        "Data from GeoNames, filtered with localized labels and rounded coordinates."
+      ]
+    },
+    {
       "id": "vendored:IBM Plex Mono@2.5.0",
       "name": "IBM Plex Mono",
       "version": "2.5.0",
@@ -33415,6 +33462,33 @@
         "https://github.com/notify-rs/notify/blob/a1d7c2d8f80786679d58ec6d5986a1d4278bc8cf/notify/LICENSE-CC0"
       ],
       "copyright": []
+    },
+    {
+      "id": "vendored:vacanza/holidays@0.111",
+      "name": "vacanza/holidays",
+      "version": "0.111",
+      "license": "MIT",
+      "source": "https://raw.githubusercontent.com/vacanza/holidays/v0.111/LICENSE",
+      "artifacts": [
+        "macOS App/Agent",
+        "Linux x64 DEB/Arch/Agent",
+        "Linux arm64 DEB/Agent",
+        "Unsigned Windows x64 Agent preview"
+      ],
+      "evidenceSha256": [
+        "a9a45b34c5338850f987329f35102934ec96d2b3a44563998bccc01bd9c9e3e9"
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/vacanza/holidays/v0.111/LICENSE"
+      ],
+      "links": [
+        "https://raw.githubusercontent.com/vacanza/holidays/v0.111/LICENSE"
+      ],
+      "copyright": [
+        "Copyright (c) Vacanza Team and individual contributors (see CONTRIBUTORS file)",
+        "Copyright (c) dr-prodigy <dr.prodigy.github@gmail.com>, 2017-2023",
+        "Copyright (c) ryanss <ryanssdev@icloud.com>, 2014-2017"
+      ]
     }
   ]
 }
