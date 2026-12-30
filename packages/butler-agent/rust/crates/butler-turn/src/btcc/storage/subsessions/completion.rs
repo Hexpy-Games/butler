@@ -297,6 +297,8 @@ fn result_text(
     {
         text.push_str(&format!("\ncode: {code}"));
     }
+    // Only the runtime writes the capability_handoff line.
+    text = text.replace("\ncapability_handoff: ", "\n capability_handoff: ");
     if let Some(handoff) = completion.handoff.as_ref().filter(|_| !user_stop) {
         let encoded = serde_json::to_string(handoff)
             .map_err(|e| StorageError::new(StorageCode::SubsessionResultInvalid, e.to_string()))?;

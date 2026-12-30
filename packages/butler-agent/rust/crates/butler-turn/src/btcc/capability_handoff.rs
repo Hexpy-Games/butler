@@ -44,7 +44,7 @@ impl CapabilityHandoff {
     /// Decode the dedicated field in a durable parent result input.
     pub fn from_parent_input(input: &str) -> Option<Self> {
         input.strip_prefix("Delegated result\n")?;
-        input.lines().rev().find_map(|line| {
+        input.lines().find_map(|line| {
             line.strip_prefix("capability_handoff: ")
                 .and_then(Self::from_condition)
         })

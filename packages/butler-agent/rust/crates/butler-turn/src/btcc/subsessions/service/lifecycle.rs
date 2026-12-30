@@ -1,7 +1,7 @@
 //! Child work, completion and dispatch recovery of subsessions.
 
 use super::*;
-use crate::btcc::{CapabilityHandoff, StorageCode, StorageError};
+use crate::btcc::CapabilityHandoff;
 
 /// What the parent reads for a child its runtime could not continue.
 pub(super) fn failure_summary(code: &str) -> String {
@@ -264,7 +264,7 @@ impl SubsessionService {
             && handoff.requested_action.needs_wake()
             && self.handoff_returned(session, &handoff).await?
         {
-            value.next_condition = Some("This handoff was already returned in an earlier result. Start that command again only if it is no longer running.".into());
+            value.next_condition = Some("This handoff was already returned in an earlier result. Do not start that command again if it is running, has finished, or the user declined it.".into());
         }
         Ok(disposition)
     }
@@ -280,12 +280,18 @@ impl SubsessionService {
             .await
             .map_err(BtccError::from)?
             .ok_or_else(|| error(BtccCode::SubsessionRelationMissing))?;
-        let encoded = serde_json::to_string(handoff)
-            .map_err(|e| StorageError::new(StorageCode::SubsessionResultInvalid, e.to_string()))?;
-        self.repository
-            .handoff_returned(relation.relation_id, encoded)
+        let returned = self
+            .repository
+            .returned_handoffs(relation.relation_id)
             .await
-            .map_err(BtccError::from)
+            .map_err(BtccError::from)?;
+        let arguments = &handoff.requested_action.arguments;
+        Ok(returned.into_iter().any(|handoff| {
+            let action = handoff.requested_action;
+            action.needs_wake()
+                && action.arguments.get("command") == arguments.get("command")
+                && action.arguments.get("cwd") == arguments.get("cwd")
+        }))
     }
 
     async fn bind_result_work(

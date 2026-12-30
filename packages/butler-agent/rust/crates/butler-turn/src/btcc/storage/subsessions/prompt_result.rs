@@ -1,20 +1,25 @@
 use super::*;
 
-use crate::btcc::RequestedCapabilityAction;
+use crate::btcc::{CapabilityHandoff, RequestedCapabilityAction};
 
 impl SqliteSubsessionRepository {
-    pub(crate) async fn handoff_returned(
+    pub(crate) async fn returned_handoffs(
         &self,
         relation_id: String,
-        encoded: String,
-    ) -> Result<bool, StorageError> {
-        let line = format!("\ncapability_handoff: {encoded}\n");
+    ) -> Result<Vec<CapabilityHandoff>, StorageError> {
         self.storage.read(move |db| {
-            db.query_row(
-                "SELECT EXISTS(SELECT 1 FROM btcc_steward_results r JOIN btcc_subsession_outbox o ON o.result_id=r.result_id WHERE r.relation_id=?1 AND instr(json_extract(o.input_json,'$.text'),?2)>0)",
-                params![relation_id, line],
-                |row| row.get(0),
-            ).map_err(StorageError::sqlite)
+            let mut statement = db.prepare(
+                "SELECT json_extract(o.input_json,'$.text') FROM btcc_steward_results r JOIN btcc_subsession_outbox o ON o.result_id=r.result_id WHERE r.relation_id=?1",
+            ).map_err(StorageError::sqlite)?;
+            let rows = statement.query_map([relation_id], |row| row.get::<_, String>(0))
+                .map_err(StorageError::sqlite)?;
+            let mut handoffs = Vec::new();
+            for row in rows {
+                if let Some(handoff) = CapabilityHandoff::from_parent_input(&row.map_err(StorageError::sqlite)?) {
+                    handoffs.push(handoff);
+                }
+            }
+            Ok(handoffs)
         }).await
     }
 

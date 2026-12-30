@@ -219,6 +219,8 @@ fn steward_rounds(
     child: Value,
     args: &Value,
 ) {
+    let mut repeated_args = args.clone();
+    repeated_args["summary"] = json!("Watch for new output");
     script.rounds.lock().unwrap().extend([
         (
             "role: steward".into(),
@@ -254,7 +256,7 @@ fn steward_rounds(
                     "record_work_checkpoint",
                     &json!({"public_summary":"Worker reported."}),
                 ),
-                handoff("steward-blocked", args),
+                handoff("steward-blocked", &repeated_args),
             ],
         ),
     ]);
