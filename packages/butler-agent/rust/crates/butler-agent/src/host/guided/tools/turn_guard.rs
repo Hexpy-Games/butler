@@ -91,8 +91,9 @@ pub(super) fn unrequested_delete(
     }
 }
 
-/// The taint a turn starts with, based on its authority continuation,
-/// message origin, inherited connector events, or attachments.
+/// The taint a turn starts with: restored from its authority continuation,
+/// set by an outside message origin, or external when the user message
+/// carries attachments.
 fn initial_taint(context: &Value, restored: Option<&AuthorityLoopContinuation>) -> TurnTaint {
     let resumed = restored
         .and_then(|continuation| continuation.extensions.get(TAINT_KEY))
