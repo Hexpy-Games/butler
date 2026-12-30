@@ -90,53 +90,34 @@ impl AppApplication {
         {
             return Ok(());
         }
-        let _settings_update = self.settings_update_lock.lock().await;
-        if self.briefing_writing.load(Ordering::Acquire) {
-            return Ok(());
-        }
         let facts = self.dependencies.settings_facts.snapshot()?;
         let Some(settings) = Settings::read(&facts.native_settings["briefing"]) else {
             return Ok(());
         };
         let now = self.dependencies.identity_clock.now_iso();
-        let (gate, slot, ready) = self
+        let (gate, ready) = self
             .storage
-            .read(move |db| {
+            .execute(move |db| {
                 let mut gate = Gate::for_admission(db, &facts, &now)?;
                 gate.language = super::super::settings::ui_language(db, &facts)?
                     .as_str()
                     .into();
-                let slot = store::slot(db, &gate, &settings)?;
+                match store::slot(db, &gate, &settings)? {
+                    None => store::mark(db, &now, true)?,
+                    Some((due, at)) if at <= gate.now => store::prepare(db, &due, &gate)?,
+                    Some(_) => {}
+                }
                 let ready = ready_pending(db, &gate)?;
-                Ok((gate, slot, ready))
+                Ok((gate, ready))
             })
             .await
             .map_err(app_error)?;
-        let ready = match slot {
-            None => {
-                let now = gate.now;
-                return self
-                    .storage
-                    .execute(move |db| store::mark(db, &now, true))
-                    .await
-                    .map_err(app_error);
-            }
-            Some((due, at)) if at <= gate.now => self
-                .storage
-                .execute(move |db| {
-                    store::prepare(db, &due, &gate)?;
-                    ready_pending(db, &gate)
-                })
-                .await
-                .map_err(app_error)?,
-            Some(_) => ready,
-        };
         if let Some(row) = ready {
             self.briefing_writing.store(true, Ordering::Release);
             let writing = Writing(self.clone_handle());
             tokio::spawn(async move {
                 let attempts = row.attempts + 1;
-                if writing.0.write_briefing(row).await.is_err() {
+                if writing.0.write_briefing(row, gate).await.is_err() {
                     tracing::warn!(
                         category = "proactive",
                         event = "briefing.write_failed",
@@ -148,37 +129,18 @@ impl AppApplication {
         Ok(())
     }
 
-    async fn write_briefing(&self, row: store::Pending) -> Result<(), GatewayApplicationError> {
+    async fn write_briefing(
+        &self,
+        row: store::Pending,
+        gate: Gate,
+    ) -> Result<(), GatewayApplicationError> {
         let shutdown = self.dependencies.service_shutdown.clone();
-        let facts = self.dependencies.settings_facts.snapshot()?;
-        let now = self.dependencies.identity_clock.now_iso();
-        let due = row.due.clone();
-        let read_at = now.clone();
-        let stop = shutdown.clone();
-        let Some((gate, local)) = self
-            .storage
-            .execute(move |db| {
-                if stop.is_cancelled()
-                    || Settings::read(&facts.native_settings["briefing"]).is_none()
-                {
-                    return Ok(None);
-                }
-                let mut gate = Gate::for_admission(db, &facts, &read_at)?;
-                gate.language = super::super::settings::ui_language(db, &facts)?
-                    .as_str()
-                    .into();
-                if row.ready_at(&gate)? > read_at || !store::attempt(db, &row, &read_at)? {
-                    return Ok(None);
-                }
-                let local = gate.local(row.due.as_str().max(&read_at))?;
-                Ok(Some((gate, local)))
-            })
-            .await
-            .map_err(app_error)?
-        else {
+        if shutdown.is_cancelled() {
             return Ok(());
-        };
-
+        }
+        let due = row.due;
+        let now = gate.now.clone();
+        let local = gate.local(due.as_str().max(&now)).map_err(app_error)?;
         let day = local.date().to_string();
         let read = self.read_briefing(&gate, &day).await?;
         if read.sections.is_empty() {
@@ -323,6 +285,7 @@ fn ready_pending(
 ) -> Result<Option<store::Pending>, AppStorageError> {
     if let Some(row) = store::pending(db)?
         && row.ready_at(gate)? <= gate.now
+        && store::attempt(db, &row, &gate.now)?
     {
         return Ok(Some(row));
     }
@@ -335,7 +298,7 @@ pub(in crate::gateway::application) fn settings_changed(
     enabled: Option<bool>,
     times_changed: bool,
 ) -> Result<(), AppStorageError> {
-    if enabled == Some(false) {
+    if enabled.is_some() {
         store::merge(db)?;
     }
     if enabled == Some(true) || times_changed {

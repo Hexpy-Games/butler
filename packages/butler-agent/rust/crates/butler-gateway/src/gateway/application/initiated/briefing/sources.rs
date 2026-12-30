@@ -135,14 +135,15 @@ pub(super) async fn epics(
             at.to_rfc3339_opts(SecondsFormat::Millis, true),
             row.clone(),
         );
-        let state = wording::epic_state(language, row["status"].as_str().unwrap_or_default());
-        item.report.state = (!state.is_empty()).then(|| state.to_owned());
         let total = row["total"].as_u64().unwrap_or_default();
         if total > 0 {
             item.report.progress = Some(ReportProgress {
                 value: row["confirmed"].as_u64().unwrap_or_default(),
                 max: total,
             });
+        } else {
+            let state = wording::epic_state(language, row["status"].as_str().unwrap_or_default());
+            item.report.state = (!state.is_empty()).then(|| state.to_owned());
         }
         item.report.reference = Some(ReportRef {
             project_id: row["project_id"].as_str().map(str::to_owned),
@@ -219,7 +220,13 @@ pub(super) fn chats(
                 "last_reply":optional(row, 5)?, "last_user_activity":optional(row, 6)?
             }),
         );
-        item.report.state = optional(row, 7)?.map(|state| wording::state(language, &state).into());
+        let state = optional(row, 7)?;
+        item.report.state = state.as_deref().map(|state| wording::state(language, state).into());
+        item.report.tone = match state.as_deref() {
+            Some("delivered") => Some("success".into()),
+            Some("failed" | "runtime_fault") => Some("danger".into()),
+            _ => None,
+        };
         item.report.reference = Some(ReportRef {
             session_id: Some(id),
             ..reference()
@@ -256,6 +263,7 @@ pub(super) fn schedules(
             json!({"title":title,"error_class":optional(row, 3)?}),
         );
         item.report.state = Some(wording::state(language, "failed").into());
+        item.report.tone = Some("danger".into());
         item.report.reference = Some(ReportRef {
             automation_id: Some(id),
             ..reference()
@@ -279,22 +287,23 @@ pub(super) fn mail(db: &Connection, from: &str, to: &str) -> Result<Section, App
         section.omitted = omitted(row, 3)?;
         let data: Value = serde_json::from_str(&row.get::<_, String>(2).map_err(SQL)?)
             .map_err(super::outbox::json_error)?;
-        let sender = compose::without_urls(
-            data["from"]["display"]
-                .as_str()
-                .or_else(|| data["from"]["address"].as_str())
-                .unwrap_or_default(),
-        );
-        let title = compose::without_urls(data["subject"].as_str().unwrap_or_default());
+        let display = compose::without_urls(data["from"]["display"].as_str().unwrap_or_default());
+        let address = compose::without_urls(data["from"]["address"].as_str().unwrap_or_default());
+        let sender = if display.trim().is_empty() { address.trim() } else { display.trim() };
+        let subject = compose::without_urls(data["subject"].as_str().unwrap_or_default());
+        let title = if subject.trim().is_empty() { sender } else { subject.trim() };
+        if title.is_empty() {
+            continue;
+        }
         let snippet = compose::without_urls(data["snippet"].as_str().unwrap_or_default());
         let mut item = Item::new(
             "mail",
             row.get(0).map_err(SQL)?,
-            title.clone(),
+            title.into(),
             row.get(1).map_err(SQL)?,
-            json!({"sender":sender,"subject":title,"snippet":snippet}),
+            json!({"sender":sender,"subject":subject,"snippet":snippet}),
         );
-        item.report.state = Some(sender);
+        item.report.state = (!subject.trim().is_empty() && !sender.is_empty()).then(|| sender.into());
         section.items.push(item);
     }
     Ok(section)

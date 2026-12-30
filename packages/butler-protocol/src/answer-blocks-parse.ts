@@ -53,11 +53,11 @@ function parse(value: unknown, rule: Rule): unknown {
   }
   if (rule.type === "object") {
     if (!object(value) || rule.not?.required.every(key => key in value)) return invalid;
-      const result: Record<string, unknown> = {};
+    const result: Record<string, unknown> = {};
     for (const [key, child] of Object.entries(rule.properties ?? {})) {
       if (!(key in value)) continue;
       const parsed = parse(value[key], child);
-      if (parsed === invalid && child.exclusiveMinimum !== undefined) return invalid;
+      if (parsed === invalid && (child.minimum !== undefined || child.exclusiveMinimum !== undefined)) return invalid;
       if (parsed !== invalid) result[key] = parsed;
     }
     // HTTP decoration is transport metadata, outside the model-facing spec.
