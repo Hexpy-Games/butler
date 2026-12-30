@@ -19,7 +19,7 @@ export function InitiatedPanels({ origin }: { origin?: InitiatedOrigin }) {
   return null;
 }
 
-function openSchedule(id?: string) {
+export function openSchedule(id?: string) {
   const store = useButlerStore.getState();
   if (id) store.setView({ kind: "automation-detail", automationId: id });
   else store.openSettings("memory");

@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "summary", "groups"],
+  "properties": {
+    "type": {"const": "report"},
+    "summary": {"type": "string", "minLength": 1},
+    "groups": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/reportGroup"}
+    }
+  },
+  "$defs": {
+    "reportGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "title", "items"],
+      "properties": {
+        "key": {"enum": ["today", "decide", "chats", "epics", "schedules", "mail"]},
+        "title": {"type": "string"},
+        "omitted": {"type": "integer", "minimum": 1},
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/reportItem"}
+        }
+      }
+    },
+    "reportItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "title"],
+      "properties": {
+        "id": {"type": "string"},
+        "kind": {"enum": ["weather", "holiday", "special_day", "place", "approval", "question", "proposal", "session", "epic", "automation", "mail"]},
+        "title": {"type": "string", "minLength": 1},
+        "state": {"type": "string"},
+        "tone": {"enum": ["neutral", "success", "warning", "danger"]},
+        "text": {"type": "string"},
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:[Zz]|[+-]\\d{2}:\\d{2})$"
+        },
+        "condition": {"enum": ["clear", "cloudy", "fog", "rain", "sleet", "snow", "thunder"]},
+        "progress": {"$ref": "#/$defs/reportProgress"},
+        "ref": {"$ref": "#/$defs/reportRef"}
+      }
+    },
+    "reportProgress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "max"],
+      "properties": {
+        "value": {"type": "integer", "minimum": 0},
+        "max": {"type": "integer", "minimum": 1}
+      }
+    },
+    "reportRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ask_id": {"type": "string"},
+        "session_id": {"type": "string"},
+        "message_id": {"type": "string"},
+        "project_id": {"type": "string"},
+        "epic_id": {"type": "string"},
+        "automation_id": {"type": "string"}
+      }
+    }
+  }
+}

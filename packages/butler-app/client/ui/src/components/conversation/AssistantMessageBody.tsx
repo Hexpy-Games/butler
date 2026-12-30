@@ -9,7 +9,9 @@ import { isGeneralChat } from "@/app/isGeneralChat";
 import { projectTurnActivity } from "@/app/conversation-progress";
 import { appCopy, useAppLocale } from "@/app/copy";
 import type { MessageRecord } from "@/app/types";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
+import { reportBlock } from "../../../../../../butler-protocol/src/answer-blocks-parse";
+import { escapeMarkdown } from "../../../../../../butler-protocol/src/answer-blocks-markdown";
 import type { RefreshFileUrls } from "@/hooks/useMessageFileSource";
 import { MessageBubble, MessageBubbleAttachments, Stack, Tag, Typo } from "@/butler-ds";
 import { ErrorBoundary } from "@/components/common/ErrorBoundary";
@@ -44,6 +46,10 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
   const hasPhaseActivity = projectTurnActivity(message.turn_activity_rows ?? [], message.turn_id).phaseActivities.length > 0;
   const bubble = isGeneralChat(message.chat_id);
   const proposal = visibleProposal(message);
+  const replyMessage = useMemo(() => {
+    const report = reportBlock(message.answer_blocks);
+    return report ? { ...message, text: escapeMarkdown(report.summary, true) } : message;
+  }, [message]);
   const attachments = <AssistantAttachments message={message} proposals={proposals} refresh={refresh}>{attachedParts}</AssistantAttachments>;
   return (
     <>
@@ -59,10 +65,10 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
             <MessageBubble><InitiatedApprovalLine origin={message.initiated} /></MessageBubble>
           ) : failureNotice ? <AssistantFailureNotice message={message} />
             : proposal ? <ProposalCard message={message} proposal={proposal}>
-              <AssistantReplyText message={message} refreshFileUrls={refreshFileUrls} />
+              <AssistantReplyText message={replyMessage} refreshFileUrls={refreshFileUrls} />
             </ProposalCard>
-            : message.text.trim() || message.initiated?.kind === "work_failed" ? (
-            <MessageBubble><AssistantReplyText message={message} refreshFileUrls={refreshFileUrls} /></MessageBubble>
+            : replyMessage.text.trim() || message.initiated?.kind === "work_failed" ? (
+            <MessageBubble><AssistantReplyText message={replyMessage} refreshFileUrls={refreshFileUrls} /></MessageBubble>
           ) : null}
           <MessageBubbleAttachments>
             {stewardProgress && <ErrorBoundary fallback={null}><StewardParentProgress progress={stewardProgress} /></ErrorBoundary>}
@@ -71,7 +77,7 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
             {attachments}
           </MessageBubbleAttachments>
         </> : <>
-          <AnswerReply message={message} proposals={proposals} failureNotice={failureNotice} stewardProgress={stewardProgress} refreshFileUrls={refreshFileUrls} />
+          <AnswerReply message={replyMessage} proposals={proposals} failureNotice={failureNotice} stewardProgress={stewardProgress} refreshFileUrls={refreshFileUrls} />
           {attachments}
         </>}
       </MessageLiveGroup>

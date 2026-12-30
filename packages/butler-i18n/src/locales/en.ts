@@ -1255,6 +1255,7 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
     failureReason: "Failure reason",
   },
   conversation: {
+    report: { review: "Review", answer: "Answer", done: "Done", choose: "Choose", more: count => `${count} more` },
     initiated: {
       workFailed: (state, reasonCode) => workFailureLine("en-US", state, reasonCode),
       viewWork: "View work", needsApproval: "Needs your OK",

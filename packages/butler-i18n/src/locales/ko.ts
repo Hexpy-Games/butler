@@ -1253,6 +1253,7 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
     failureReason: "실패 원인",
   },
   conversation: {
+    report: { review: "확인하기", answer: "답하기", done: "처리됨", choose: "정하기", more: count => `외 ${count}개` },
     initiated: {
       workFailed: (state, reasonCode) => workFailureLine("ko-KR", state, reasonCode),
       viewWork: "작업 보기", needsApproval: "확인 필요",

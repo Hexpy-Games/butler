@@ -289,6 +289,7 @@ interface ConversationCopy {
     copied: string;
     copyFailed: string;
   };
+  report: { review: string; answer: string; done: string; choose: string; more(count: number): string };
   answerBlocks: {
     preparing: string;
     prepared: string;
