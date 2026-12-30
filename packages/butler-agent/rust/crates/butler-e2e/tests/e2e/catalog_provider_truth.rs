@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, reason = "E2E assertions")]
 use axum::{
     Json, Router,
-    extract::State,
+    extract::{Path, State},
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -46,10 +46,15 @@ async fn anthropic(State(requests): State<Requests>, Json(body): Json<Value>) ->
     .into_response()
 }
 
-async fn gemini(State(requests): State<Requests>, Json(body): Json<Value>) -> Response {
+async fn gemini(
+    Path(segment): Path<String>,
+    State(requests): State<Requests>,
+    Json(body): Json<Value>,
+) -> Response {
     requests.lock().unwrap().push(body);
+    let model = segment.split(':').next().unwrap();
     let frame = json!({"candidates":[{"index":0,"content":{"role":"model",
-        "parts":[{"text":"Delivered."}]},"finishReason":"STOP"}]});
+        "parts":[{"text":"Delivered."}]},"finishReason":"STOP"}],"modelVersion":model});
     (
         [("content-type", "text/event-stream")],
         format!("data: {frame}\n\n"),
@@ -83,14 +88,7 @@ async fn start() -> Result<(Scenario, Requests, Server), HarnessError> {
     let requests = Requests::default();
     let app = Router::new()
         .route("/v1/messages", post(anthropic))
-        .route(
-            "/v1/models/gemini-4-neon:streamGenerateContent",
-            post(gemini),
-        )
-        .route(
-            "/v1/models/gemini-3.8-flash:streamGenerateContent",
-            post(gemini),
-        )
+        .route("/v1/models/{segment}", post(gemini))
         .route("/v1/responses", post(responses))
         .route("/v1/chat/completions", post(chat))
         .route("/v1/models", get(|| async { Json(json!({"data":[]})) }))
