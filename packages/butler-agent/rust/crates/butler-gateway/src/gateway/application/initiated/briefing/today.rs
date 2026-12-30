@@ -1,9 +1,6 @@
 use std::collections::BTreeMap;
 
-use butler_runtime::{
-    almanac,
-    capabilities::report_block::ReportItem,
-};
+use butler_runtime::{almanac, capabilities::report_block::ReportItem};
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};

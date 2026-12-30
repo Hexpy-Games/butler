@@ -69,7 +69,7 @@ function BriefingGroup({ settings, update }: { settings: SettingsView; update: R
     const places = result?.places ?? [];
     return [{ value: "", label: copy.noPlace }, ...places.slice(0, 7).map(place => {
       const ambiguous = places.some(other => other.id !== place.id && other.name === place.name && other.country === place.country);
-      return { value: place.id, label: [place.name, ambiguous && place.region, place.country].filter(Boolean).join(", ") };
+      return { value: place.id, label: [place.name, ambiguous && place.region !== place.name && place.region, place.country].filter(Boolean).join(", ") };
     })];
   }, [client, copy.noPlace]);
   const save = async (patch: Parameters<typeof update>[0]) => {
