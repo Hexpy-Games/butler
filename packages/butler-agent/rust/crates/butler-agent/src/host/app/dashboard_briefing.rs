@@ -130,7 +130,7 @@ impl butler_gateway::gateway::AppBriefingPort for AppDashboardBriefing {
                 .recall_without_judge(cue, 20)
                 .await
                 .unwrap_or_default();
-            let mut candidates = Vec::new();
+            let mut candidates: Vec<BriefingSpecialDay> = Vec::new();
             let mut seen = HashSet::new();
             for (excerpt, message_id) in results {
                 let Ok(message) = conversations.read_message_by_id(&message_id).await else {
@@ -139,7 +139,14 @@ impl butler_gateway::gateway::AppBriefingPort for AppDashboardBriefing {
                 if let Some(turn_id) = message.and_then(|message| message.message.turn_id)
                     && seen.insert((turn_id.clone(), excerpt.clone()))
                 {
-                    candidates.push(BriefingSpecialDay { excerpt, turn_id });
+                    if let Some(candidate) =
+                        candidates.iter_mut().find(|item| item.turn_id == turn_id)
+                    {
+                        candidate.excerpt.push('\n');
+                        candidate.excerpt.push_str(&excerpt);
+                    } else {
+                        candidates.push(BriefingSpecialDay { excerpt, turn_id });
+                    }
                 }
             }
             Ok(candidates)
