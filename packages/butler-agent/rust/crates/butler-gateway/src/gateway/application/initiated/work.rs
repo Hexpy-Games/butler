@@ -6,6 +6,11 @@ use crate::gateway::{GatewayApplication, MessageSendRequest, SendMessageCommand}
 use rusqlite::params;
 use serde_json::{Value, json};
 
+/// Quiet hours hold the results of scheduled and connector runs, not of a turn that only carries the outside-content mark.
+fn bypasses_quiet_hours(run: Option<&butler_turn::btcc::ScheduleRunContext>) -> bool {
+    run.is_none_or(|run| !run.unattended && run.automation_id.is_empty())
+}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 struct HeldResult {
     text: Option<Value>,
@@ -51,7 +56,7 @@ impl AppApplication {
             .request
             .schedule_run
             .filter(|r| r.unattended || r.connector_event);
-        let bypass = command.request.schedule_run.is_none();
+        let bypass = bypasses_quiet_hours(command.request.schedule_run.as_ref());
         let context = command
             .request
             .subsession_result
@@ -200,8 +205,11 @@ impl AppApplication {
         command.request.reasoning_effort = None;
         let gate = self.initiated_gate().await?;
         if !matches!(
-            gate.work_hold(&chat, command.request.schedule_run.is_none())
-                .map_err(app_error)?,
+            gate.work_hold(
+                &chat,
+                bypasses_quiet_hours(command.request.schedule_run.as_ref()),
+            )
+            .map_err(app_error)?,
             Hold::Free
         ) {
             return Ok(json!({"held":true}));

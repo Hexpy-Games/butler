@@ -75,9 +75,9 @@ impl TurnRecord {
     /// Whether the message text came from outside: it is a report from other
     /// work, or it names an origin other than the user's own answer
     /// (`question_followup`), so unknown origins fail closed. Everything else
-    /// (typed messages, schedule prompts, canon steps, accepted proposals and
-    /// plans, branch follow-ups) is the user's own words or an instruction the
-    /// user set up.
+    /// (typed messages, schedule prompts, canon steps, accepted plans and
+    /// proposals not written from research, branch follow-ups) is the user's
+    /// own words or an instruction the user set up.
     pub fn text_from_outside(&self) -> bool {
         self.context
             .get("subsessionResult")
