@@ -21,6 +21,9 @@ pub(crate) enum Mode {
     FinalEmptyTools,
     Batched,
     ParallelFiles,
+    Unfinished,
+    AlwaysEmpty,
+    SlowProgress,
 }
 pub(crate) struct Script {
     pub requests: Mutex<Vec<Value>>,
@@ -72,6 +75,10 @@ async fn reply(
                 "write_file",
                 &json!({"path":"final-mutation.txt","content":"forbidden"}),
             ),
+            Mode::Unfinished if step > 4 => message("The calculation is still pending."),
+            Mode::Unfinished => progress(step, &body),
+            Mode::AlwaysEmpty => message(""),
+            Mode::SlowProgress => slow_progress(step, &body),
             Mode::Progress | Mode::FinalTools | Mode::FinalEmptyTools => progress(step, &body),
             Mode::ParallelFiles if step == 0 => json!(
                 (0..3)
@@ -210,6 +217,20 @@ fn progress(step: usize, body: &Value) -> Value {
             &json!({"work_id":work_id(body),"disposition":"completed","summary":"Total verified","action_updates":[{"action_key":"calculate","status":"done"}],"remaining_actions":[],"followups":[]}),
         ),
         _ => message("The total is 42."),
+    }
+}
+/// Eight rounds of one new result and one premature answer, then the completed Work.
+fn slow_progress(step: usize, body: &Value) -> Value {
+    match step {
+        0..5 => progress(step, body),
+        5..21 if step % 2 == 1 => call(
+            &format!("read-{step}"),
+            "run_command",
+            &json!({"command":format!("echo {step}"),"summary":"Calculate a part","state_effect":"read_only","timeout_ms":30000}),
+        ),
+        5..21 => message("The calculation is still pending."),
+        21 => progress(7, body),
+        _ => progress(8, body),
     }
 }
 fn work_id(body: &Value) -> String {
