@@ -20,6 +20,9 @@ use butler_e2e::e2e::scenario::{Scenario, Setup, turn_timeout};
 use butler_e2e::e2e::{HarnessError, live, nonce};
 use serde_json::{Value, json};
 
+mod briefing_samples;
+#[path = "chats_initiated/support.rs"]
+mod briefing_support;
 mod browse_shop;
 mod drift;
 mod hedge;

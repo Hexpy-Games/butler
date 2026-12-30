@@ -3,12 +3,8 @@
 mod today;
 mod work;
 
-use std::{
-    sync::{Arc, Mutex},
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 
-use axum::{Json, Router, extract::OriginalUri, http::HeaderMap, routing::get};
 use butler_e2e::e2e::{
     HarnessError,
     cassette::{Cassette, Chunk, ResponseRecord},
@@ -23,23 +19,12 @@ use butler_e2e::e2e::{
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 
-use crate::chats_initiated::support::clock;
+use crate::chats_initiated::support::{Weather, advance};
 
 const START: &str = "2026-10-05T07:00:00.000Z";
 const MORNING: &str = "2026-10-05T08:00:00.000Z";
 const WAIT: Duration = Duration::from_secs(30);
 const APPROVAL: &str = "List the files in this directory: ";
-
-async fn advance(address: &str, now: &str) -> Result<(), HarnessError> {
-    clock(address, now).await?;
-    clock(address, "wake").await
-}
-
-#[derive(Default)]
-struct Weather {
-    requests: Mutex<Vec<(String, String)>>,
-    forecast: Mutex<Option<Value>>,
-}
 
 async fn setup(
     name: &str,
@@ -48,27 +33,7 @@ async fn setup(
     weather: Arc<Weather>,
     install_embedding: bool,
 ) -> Result<(Scenario, String), HarnessError> {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
-    let base = format!("http://{}", listener.local_addr()?);
-    let router = Router::new().route(
-        "/",
-        get(move |OriginalUri(uri): OriginalUri, headers: HeaderMap| {
-            let weather = weather.clone();
-            async move {
-                weather.requests.lock().unwrap().push((
-                    uri.query().unwrap_or_default().into(),
-                    headers["user-agent"].to_str().unwrap().into(),
-                ));
-                let forecast = weather.forecast.lock().unwrap().clone();
-                match forecast {
-                    Some(value) => Json(value),
-                    None => std::future::pending().await,
-                }
-            }
-        }),
-    );
-    // The test runtime owns the listener and its in-flight requests.
-    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let base = weather.serve().await?;
 
     let mut cassette = Cassette::load("TURN-01")?;
     cassette.exchanges.clear();
