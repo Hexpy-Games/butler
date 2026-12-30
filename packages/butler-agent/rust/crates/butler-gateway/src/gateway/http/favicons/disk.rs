@@ -19,6 +19,14 @@ pub(in crate::gateway::http) fn key(host: &str) -> String {
 
 /// `Some(None)` is a remembered no-icon answer.
 pub(super) fn load(root: &Path, host: &str) -> Option<Option<Icon>> {
+    read(root, host, false)
+}
+
+pub(super) fn stored(root: &Path, host: &str) -> Option<Icon> {
+    read(root, host, true).flatten()
+}
+
+fn read(root: &Path, host: &str, ignore_age: bool) -> Option<Option<Icon>> {
     let key = key(host);
     for ext in EXTENSIONS {
         let path = root.join(format!("{key}.{ext}"));
@@ -28,7 +36,7 @@ pub(super) fn load(root: &Path, host: &str) -> Option<Option<Icon>> {
         let lifetime = Duration::from_hours(if ext == MISS { 24 } else { 720 });
         if !meta.is_file()
             || meta.len() > ICON_LIMIT as u64
-            || meta.modified().ok()?.elapsed().ok()? > lifetime
+            || (!ignore_age && meta.modified().ok()?.elapsed().ok()? > lifetime)
         {
             continue;
         }

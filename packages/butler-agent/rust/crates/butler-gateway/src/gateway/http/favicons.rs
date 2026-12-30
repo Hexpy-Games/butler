@@ -244,6 +244,12 @@ pub(super) async fn get(
             .favicons
             .icon(host, headers.get(header::USER_AGENT).cloned())
             .await
+    } else if let Some(root) = state.favicons.root.clone() {
+        let host = host.to_owned();
+        tokio::task::spawn_blocking(move || disk::stored(&root, &host))
+            .await
+            .ok()
+            .flatten()
     } else {
         None
     };

@@ -25,6 +25,19 @@ fn path(root: &std::path::Path, host: &str) -> std::path::PathBuf {
     root.join(format!("{:x}.png", Sha256::digest(host.as_bytes())))
 }
 
+async fn record_visits(s: &Scenario, visits: &[serde_json::Value]) -> Result<(), HarnessError> {
+    let saved = AdminClient::new(s.gw.clone(), s.agent.launch.admin_credential().unwrap())
+        .send(
+            Method::POST,
+            "/internal/browser-host/visits",
+            Some(json!({"visits":visits})),
+            &[],
+        )
+        .await?;
+    assert_eq!(saved.status, 200, "{}", saved.text);
+    Ok(())
+}
+
 #[tokio::test]
 async fn favicon_endpoint_rejects_unsafe_hosts_and_serves_immutable_cache()
 -> Result<(), HarnessError> {
@@ -115,6 +128,8 @@ async fn favicon_endpoint_rejects_unsafe_hosts_and_serves_immutable_cache()
         before,
         "cache hit modified icon"
     );
+    let time = chrono::Utc::now().to_rfc3339();
+    record_visits(&s, &[visit("https://stale.invalid/", &time, "Stale")]).await?;
     for host in ["svg.invalid", "oversize.invalid", "stale.invalid"] {
         let start = Instant::now();
         assert_eq!(
@@ -196,22 +211,22 @@ async fn favicon_fetch_sends_viewer_identity_and_remembers_refusals() -> Result<
     let site = FakeServer::favicons().await?;
     let setup = Setup::new("FAVICON-03")?.env("BUTLER_E2E_FAVICON_ORIGIN", &site.base_url);
     let root = setup.sandbox.data.join("cache/favicons");
+    fs::create_dir_all(&root)?;
+    let kept = path(&root, "kept.invalid");
+    fs::write(&kept, media::digits_png("32", 12))?;
+    fs::OpenOptions::new().write(true).open(&kept)?.set_times(
+        fs::FileTimes::new().set_modified(SystemTime::now() - Duration::from_hours(744)),
+    )?;
     let mut s = setup.start().await?;
+    assert_eq!(icon(&s, "kept.invalid", BROWSER).await?, 200);
+    assert!(site.seen().is_empty());
     let time = chrono::Utc::now().to_rfc3339();
     let visits = [
         visit("https://viewer.invalid/", &time, "Viewer"),
         visit("https://refused.invalid/", &time, "Refused"),
         visit("https://after-restart.invalid/", &time, "After restart"),
     ];
-    let saved = AdminClient::new(s.gw.clone(), s.agent.launch.admin_credential().unwrap())
-        .send(
-            Method::POST,
-            "/internal/browser-host/visits",
-            Some(json!({"visits":visits})),
-            &[],
-        )
-        .await?;
-    assert_eq!(saved.status, 200, "{}", saved.text);
+    record_visits(&s, &visits).await?;
     assert_eq!(icon(&s, "viewer.invalid", BROWSER).await?, 200);
     let seen = site.seen();
     for (path, accept) in [

@@ -95,5 +95,14 @@ async fn icons_of_new_sites_follow_the_turn_that_wrote_them() -> Result<(), Harn
     let seen = site.seen().len();
     assert_eq!(icon("sub.visited.invalid", None).await?.status(), 404);
     assert_eq!(site.seen().len(), seen);
+    let saved =
+        s.gw.post(
+            "/library",
+            json!({"id":"saved","kind":"bookmark","url":"https://saved.invalid/page",
+            "title":"Saved","capturedAt":chrono::Utc::now().to_rfc3339()}),
+        )
+        .await?;
+    assert_eq!(saved.status, 200, "{}", saved.text);
+    assert_eq!(icon("saved.invalid", None).await?.status(), 200);
     s.finish().await
 }
