@@ -10,6 +10,7 @@ use super::contracts::{
     ModelRoundToolCall, PreparedPolicy, SteeringObservation, ToolResult,
 };
 use super::ports::{AgentLoopObserver, propagated};
+use super::stall::Stall;
 use crate::btcc::BtccCode;
 
 /// The request segment a steering message opens when the user adds a new request.
@@ -47,6 +48,9 @@ pub(super) struct State {
     pub stop_hook_active: bool,
     // Independent of projected messages, so compaction never resets repetition facts.
     pub feedback_counts: BTreeMap<String, u64>,
+    pub stall: Stall,
+    /// The last answer a review sent back, delivered if the turn ends without a better one.
+    pub refused_answer: Option<String>,
     pub phase: LoopPhase,
     pub resumed_batch: Option<AuthorityBatch>,
     pub resumed_call: Option<ModelRoundToolCall>,
@@ -80,6 +84,8 @@ impl State {
             cut_kind: CutKind::Answer,
             stop_hook_active: false,
             feedback_counts: BTreeMap::new(),
+            stall: Stall::default(),
+            refused_answer: None,
             phase: LoopPhase::Working,
             resumed_batch: None,
             resumed_call: prepared.resumed_tool_call.take(),
@@ -155,6 +161,8 @@ impl State {
             cut_kind: CutKind::Answer,
             stop_hook_active: restored.stop_hook_active,
             feedback_counts: restored.feedback_counts,
+            stall: Stall::default(),
+            refused_answer: None,
             phase: LoopPhase::Working,
             resumed_batch: Some(restored.batch),
             resumed_call: prepared.resumed_tool_call.take(),
@@ -171,6 +179,7 @@ impl State {
 
     pub(super) fn feedback_for(&mut self, identity: &str, observation: &str) -> String {
         let key = crate::btcc::digest_identity(identity);
+        self.stall.repeated(&key, self.iteration);
         let count = self.feedback_counts.entry(key).or_default();
         *count = count.saturating_add(1);
         format!(
@@ -206,6 +215,8 @@ pub(super) fn append_observations(state: &mut State, observations: Vec<SteeringO
         }
         if observation.request_segment_kind == CURRENT_USER_REQUEST {
             state.phase = LoopPhase::Working;
+            state.stall.advanced();
+            state.refused_answer = None;
         }
         state.messages.push(ModelRoundMessage::user(
             observation.content,

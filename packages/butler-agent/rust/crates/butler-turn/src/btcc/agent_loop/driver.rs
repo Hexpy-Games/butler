@@ -146,6 +146,9 @@ pub(super) async fn run(mut input: Invocation<'_>) -> Result<AgentLoopResult, Ag
             Ok(step) => step,
         };
         match step {
+            Step::Continue if state.stall.reached() => {
+                return finish_stalled(&input, &mut state).await;
+            }
             Step::Continue => {}
             Step::Finished(result) => return Ok(*result),
         }

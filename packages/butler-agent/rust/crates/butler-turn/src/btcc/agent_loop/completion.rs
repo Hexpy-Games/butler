@@ -1,7 +1,10 @@
+use crate::btcc::identity::stable_json;
 use crate::btcc::{
     AgentLoopError, AgentLoopResult, ExecutionRoute, SuspensionReason, TerminalOutcome,
+    digest_identity,
 };
 use butler_core::tool_protocol::ToolName;
+use serde_json::Value;
 
 use super::contracts::{
     AgentLoopEvent, BatchDisposition, CloseoutInput, ModelRoundMessage, ToolOutcome, ToolResult,
@@ -43,9 +46,16 @@ pub(super) async fn record_result(
 ) -> Result<Option<ToolOutcome>, AgentLoopError> {
     let timing = super::command_timing::CommandTiming::new("tool_settlement");
     if let Some(error) = &mut result.error {
-        let identity = crate::btcc::identity::stable_json(&serde_json::json!([
+        // Records only describe work, so a reworded record refused for the same reason
+        // is the same failure.
+        let arguments = if bookkeeping(&call.name) {
+            Value::Null
+        } else {
+            Value::Object(call.arguments.clone())
+        };
+        let identity = stable_json(&serde_json::json!([
             call.name,
-            call.arguments,
+            arguments,
             error.code,
             error.field,
             error.message
@@ -56,6 +66,11 @@ pub(super) async fn record_result(
             call.name, error.message
         );
         error.message = state.feedback_for(&identity, &observation);
+    }
+    if result.ok && !bookkeeping(&call.name) {
+        let identity =
+            stable_json(&serde_json::json!([call.name, call.arguments])).map_err(propagated)?;
+        state.stall.succeeded(digest_identity(&identity));
     }
     state.tool_results.push(result.clone());
     let message = timed_result_message(input, call, &result, restored_call_id, &timing).await?;
@@ -245,17 +260,20 @@ pub(super) fn durable_work_tool(name: &str) -> bool {
 /// Progress records carry no evidence that the requested outcome was delivered.
 pub(super) fn bookkeeping_only(results: &[ToolResult]) -> bool {
     !results.is_empty()
-        && results.iter().all(|result| {
-            result.ok
-                && (durable_work_tool(&result.name)
-                    || matches!(
-                        ToolName::parse(&result.name),
-                        Some(
-                            ToolName::UpdateTodoList
-                                | ToolName::ListTodoList
-                                | ToolName::UpdateWorkStreamState
-                                | ToolName::ListWorkStreams
-                        )
-                    ))
-        })
+        && results
+            .iter()
+            .all(|result| result.ok && bookkeeping(&result.name))
+}
+
+fn bookkeeping(name: &str) -> bool {
+    durable_work_tool(name)
+        || matches!(
+            ToolName::parse(name),
+            Some(
+                ToolName::UpdateTodoList
+                    | ToolName::ListTodoList
+                    | ToolName::UpdateWorkStreamState
+                    | ToolName::ListWorkStreams
+            )
+        )
 }

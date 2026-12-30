@@ -26,8 +26,13 @@ pub(super) async fn settle_answer(
         reject_round_text(prepared);
         text = synthesized;
     }
-    match review_answer(input, state, text, iteration).await? {
-        Reviewed::Continue(reason) => continue_answer(input, state, prepared, &reason).await,
+    match review_answer(input, state, text.clone(), iteration).await? {
+        Reviewed::Continue(reason) => {
+            if !text.trim().is_empty() {
+                state.refused_answer = Some(text);
+            }
+            continue_answer(input, state, prepared, &reason).await
+        }
         Reviewed::Accept(content) => finish(input, state, Ending::Answer(&content))
             .await
             .map(Step::finished),
@@ -141,6 +146,9 @@ async fn advance_cut(
         && !(reply.is_paused() && reply.provider_content_progress);
     state.answer_continuation = true;
     if !no_progress {
+        if reply.is_cut() && !added.is_empty() {
+            state.stall.advanced();
+        }
         state.cut_answer = joined;
     }
     if let Some(observer) = prepared.ports.stream_observer.as_deref() {
@@ -276,6 +284,26 @@ pub(super) async fn finish_limit(
     let mut result = finish(input, state, Ending::Answer("")).await?;
     result.runtime_failure = Some(crate::btcc::RuntimeFailure::new(code, false));
     result.terminal_outcome = Some(crate::btcc::TerminalOutcome::Failed);
+    Ok(result)
+}
+
+pub(super) async fn finish_stalled(
+    input: &Invocation<'_>,
+    state: &mut State,
+) -> Result<AgentLoopResult, AgentLoopError> {
+    let reason = "turn_without_progress";
+    record_continuation(input, state, "turn.continuation.limit_reached", reason).await;
+    let text = state.refused_answer.take();
+    let mut result = finish(
+        input,
+        state,
+        Ending::Answer(text.as_deref().unwrap_or_default()),
+    )
+    .await?;
+    result.terminal_outcome = Some(crate::btcc::TerminalOutcome::Failed);
+    if text.is_none() {
+        result.runtime_failure = Some(crate::btcc::RuntimeFailure::new(reason, false));
+    }
     Ok(result)
 }
 

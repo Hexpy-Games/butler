@@ -21,6 +21,7 @@ mod progress;
 mod run_limits;
 pub(crate) use progress::{authority_batch, authority_cancellation_events};
 mod answer_join;
+mod stall;
 mod state;
 mod stream_relay;
 mod thinking_line;
