@@ -78,6 +78,23 @@ fn respond(body: &Value) -> Option<ResponseRecord> {
         "Fail before quiet." if !command_done => return Some(read("exit 1")),
         "Fail after quiet." if quiet_done && !command_done => return Some(read("exit 1")),
         "Run a mutation." | "Refuse a mutation." if !command_done => return Some(mutation()),
+        "Run without an effect." if !command_done => {
+            return Some(call(
+                "sq-command",
+                "run_command",
+                json!({"command":"exit 0","summary":"Check entries"}),
+            ));
+        }
+        "Read two files." if output("sq-read").is_none() => {
+            return Some(call(
+                "sq-read",
+                "read_file",
+                json!({"requests":[{"path":"present.txt"},{"path":"missing.txt"}]}),
+            ));
+        }
+        "Reject invalid arguments." if output("sq-invalid").is_none() => {
+            return Some(call("sq-invalid", "tool_call", json!({})));
+        }
         "Leave Work open." | "Complete Work." if work.is_none() => return Some(start()),
         "Complete Work." if output("sq-dispose").is_none() => {
             let work = work.as_ref()?;
@@ -253,6 +270,7 @@ async fn a_run_with_something_to_show_keeps_its_reply() -> Result<(), HarnessErr
     let (s, address) = setup("SQ-SOMETHING", NOW).await?;
     s.provider()?.set_chat_responder(respond);
     let chat = "general";
+    std::fs::write(s.sandbox.chat_folder(chat)?.join("present.txt"), "Present")?;
     for (index, (prompt, state, quiet, code)) in [
         (
             "Fail before quiet.",
@@ -263,6 +281,24 @@ async fn a_run_with_something_to_show_keeps_its_reply() -> Result<(), HarnessErr
         ("Fail after quiet.", "delivered", false, None),
         (
             "Run a mutation.",
+            "delivered",
+            false,
+            Some("run_has_something_to_show"),
+        ),
+        (
+            "Run without an effect.",
+            "delivered",
+            false,
+            Some("run_has_something_to_show"),
+        ),
+        (
+            "Read two files.",
+            "delivered",
+            false,
+            Some("run_has_something_to_show"),
+        ),
+        (
+            "Reject invalid arguments.",
             "delivered",
             false,
             Some("run_has_something_to_show"),

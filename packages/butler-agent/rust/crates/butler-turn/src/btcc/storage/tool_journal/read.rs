@@ -160,7 +160,22 @@ pub(super) fn turn_calls(db: &Connection, turn_id: &str) -> StorageResult<Vec<To
              status <> 'completed'
                  OR COALESCE(json_type(result_json,'$.ok')='false',0)
                  OR COALESCE(json_type(result_json,'$.error')<>'null',0)
-                 OR COALESCE(json_extract(result_json,'$.status')='not_dispatched',0),
+                 OR COALESCE(json_extract(result_json,'$.status')='not_dispatched',0)
+                 OR (
+                     COALESCE(json_type(result_json,'$.files')='array',0)
+                     AND EXISTS (
+                         SELECT 1 FROM json_each(result_json,'$.files') AS file
+                         WHERE CASE WHEN file.type='object' THEN
+                             json_extract(file.value,'$.ok')=0
+                             AND json_type(file.value,'$.ok')='false'
+                         END
+                     )
+                 )
+                 OR COALESCE(json_array_length(result_json,'$.failed_queries')>0,0)
+                 OR COALESCE(
+                     json_type(result_json,'$.io_errors') IN ('integer','real')
+                     AND json_extract(result_json,'$.io_errors')>0,0
+                 ),
              CASE WHEN tool_name IN ('run_command','record_work_disposition')
                   THEN arguments_json ELSE 'null' END
              FROM btcc_guided_tool_calls WHERE turn_id=?1 ORDER BY rowid",
