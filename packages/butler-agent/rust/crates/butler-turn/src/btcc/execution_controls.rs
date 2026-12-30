@@ -68,6 +68,18 @@ pub struct ScheduleRunContext {
 }
 
 impl ScheduleRunContext {
+    /// An attended run of no schedule.
+    pub fn attended() -> Self {
+        Self {
+            automation_id: String::new(),
+            run_id: String::new(),
+            unattended: false,
+            connector_event: false,
+            scheduled_at: None,
+            browser: None,
+        }
+    }
+
     /// Whether this is the turn the scheduler started.
     pub fn scheduler_started(&self) -> bool {
         self.scheduled_at.is_some()

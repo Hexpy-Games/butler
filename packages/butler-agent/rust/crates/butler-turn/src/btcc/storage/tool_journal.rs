@@ -130,9 +130,12 @@ impl ToolJournalRepository {
             .await
     }
 
-    /// Each of the turn's finished calls: its tool and whether it brought in
-    /// outside content.
-    pub async fn completed_marks(&self, turn_id: String) -> StorageResult<Vec<(String, bool)>> {
+    /// Each of the turn's finished calls: its tool, whether it brought in outside
+    /// content, and whether that was text an outside turn left.
+    pub async fn completed_marks(
+        &self,
+        turn_id: String,
+    ) -> StorageResult<Vec<(String, bool, bool)>> {
         self.storage
             .execute(move |db| read::completed_marks(db, &turn_id))
             .await

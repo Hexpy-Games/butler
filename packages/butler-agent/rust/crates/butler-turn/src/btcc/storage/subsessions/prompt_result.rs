@@ -1,6 +1,28 @@
 use super::*;
 
+use crate::btcc::{CapabilityHandoff, RequestedCapabilityAction};
+
 impl SqliteSubsessionRepository {
+    pub(crate) async fn returned_handoffs(
+        &self,
+        relation_id: String,
+    ) -> Result<Vec<CapabilityHandoff>, StorageError> {
+        self.storage.read(move |db| {
+            let mut statement = db.prepare(
+                "SELECT json_extract(o.input_json,'$.text') FROM btcc_steward_results r JOIN btcc_subsession_outbox o ON o.result_id=r.result_id WHERE r.relation_id=?1",
+            ).map_err(StorageError::sqlite)?;
+            let rows = statement.query_map([relation_id], |row| row.get::<_, String>(0))
+                .map_err(StorageError::sqlite)?;
+            let mut handoffs = Vec::new();
+            for row in rows {
+                if let Some(handoff) = CapabilityHandoff::from_parent_input(&row.map_err(StorageError::sqlite)?) {
+                    handoffs.push(handoff);
+                }
+            }
+            Ok(handoffs)
+        }).await
+    }
+
     pub(crate) async fn prompt_result_for_relation(
         &self,
         relation: String,
@@ -37,6 +59,34 @@ impl SqliteSubsessionRepository {
         }
         Ok(Some(result))
     }
+}
+
+pub(super) fn handoff_text(role: ChildRole, action: &RequestedCapabilityAction) -> String {
+    const CONTINUE: &str = "Continue the requested action in this result Turn using your own granted tools and normal approval. Do not report this model/runtime-solvable issue to the user as an unfinished job. Reuse and revise the parent Plan to direct execution; the child is terminal.";
+    match (role, action.needs_wake()) {
+        (_, false) => CONTINUE.into(),
+        (ChildRole::Steward, true) => format!("{CONTINUE} Do not delegate it: only this conversation can be woken."),
+        (ChildRole::Worker, true) => "This session cannot be woken either. When no Worker is running any more and your remaining work is done, end with record_work_disposition blocked and this capability_handoff. If more than one command needs a wake, hand over one command that does all of it.".into(),
+    }
+}
+
+pub(super) fn returned_handoff_text(
+    role: ChildRole,
+    handoff: &CapabilityHandoff,
+) -> Result<String, StorageError> {
+    let arguments = serde_json::to_string(&handoff.requested_action.arguments)
+        .map_err(|e| StorageError::new(StorageCode::SubsessionResultInvalid, e.to_string()))?;
+    let instruction = match role {
+        ChildRole::Steward => {
+            "Check this conversation and background_command list first. Do not start it again if it is running or the user declined it. If it has finished, start it again only if this result needs a new run. If it never started, start it once here through the normal approval path, with background and wake."
+        }
+        ChildRole::Worker => {
+            "This session cannot be woken. If you have not handed it over yet, do so when no Worker is running any more and your remaining work is done: end with record_work_disposition blocked and capability_handoff for run_command with these arguments."
+        }
+    };
+    Ok(format!(
+        "\nThis child already handed over this wake command in an earlier result: {arguments}\n{instruction}"
+    ))
 }
 
 pub(super) fn delivery_text(

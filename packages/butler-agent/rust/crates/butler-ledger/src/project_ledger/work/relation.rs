@@ -268,6 +268,7 @@ impl ProjectWorkRepository {
             .load_result_facts(work.work_id.clone())
             .await?;
         Ok(Some(WorkContext {
+            withheld: false,
             tasks: Vec::new(),
             work,
             original_request: original,

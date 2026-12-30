@@ -141,6 +141,7 @@ async fn state_tool(
                     origin_chat_id: None,
                     project_id: owner.binding.memory.project_id.clone(),
                     turn_id: owner.binding.turn_id.clone(),
+                    outside: owner.taint() == butler_turn::btcc::TurnTaint::ConnectorEvent,
                 },
                 Value::Object(call.arguments.clone()),
             )
