@@ -379,6 +379,8 @@ def restore_tree(directory, expected, compatible=False):
         raise
     runner_cache.delete_tree(stage)
     if not restored:
+        # A build link still points here, and Cargo cannot create a dangling link's directory.
+        os.makedirs(runner_cache.extended(target), exist_ok=True)
         return False
     cache.source_times.restore(Path(os.environ['GITHUB_WORKSPACE']),
                               json.loads((directory / 'sources.json').read_text()))
