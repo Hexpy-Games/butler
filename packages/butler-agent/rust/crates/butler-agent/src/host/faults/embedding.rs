@@ -43,7 +43,7 @@ pub(in crate::host) fn voice_text(
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     let content = std::fs::read_to_string(path).ok()?;
-    Some(format!("{} {pcm_bytes}", content))
+    Some(format!("{content} {pcm_bytes}"))
 }
 
 fn local_manifest(variable: &str, pinned: &[&str]) -> Option<Manifest> {
