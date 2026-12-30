@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { IconButton, icons, ListGroup, ListRow, showToast } from "@/ds";
+import { icons, ListGroup, ListRow, showToast } from "@/ds";
 import { getAppCopy } from "../../../butler-i18n/src/index.ts";
 import { useAppLocale } from "@/i18n";
 import { SettingsScreen, LoadState } from "@/settings/layout";
@@ -91,8 +91,7 @@ function BriefingGroup({ settings, update }: { settings: SettingsView; update: R
   return <ListGroup label={copy.title} footer={copy.description}>
     <SwitchRow title={copy.enabled} value={enabled} disabled={saving} onChange={briefing_enabled => { void save({ briefing_enabled }); }} />
     {times.map(time => <TimeRow key={time} title={copy.times} value={time} disabled={disabled}
-      trailing={times.length > 1 ? <IconButton icon={icons.Delete} label={copy.removeTime} disabled={disabled}
-        onPress={() => saveTimes(times.filter(value => value !== time))} /> : undefined}
+      remove={times.length > 1 ? { label: copy.removeTime, onPress: () => saveTimes(times.filter(value => value !== time)) } : undefined}
       onChange={value => {
         if (value === time) return;
         if (times.includes(value)) showToast({ message: copy.duplicateTime, tone: "error" });
@@ -109,17 +108,21 @@ function BriefingGroup({ settings, update }: { settings: SettingsView; update: R
 
 function ProactiveGroup({ settings, update }: { settings: SettingsView; update: ReturnType<typeof useSettings>["update"] }) {
   const S = getAppCopy(useAppLocale()).settings;
-  return <ListGroup label={S.briefing.proactiveTitle} footer={S.memory.quietHoursDescription}>
-    <SelectRow title={S.memory.proactiveLevel} value={settings.proactive_level ?? "sometimes"}
-      options={[{ value: "off", label: S.memory.proactiveOff }, { value: "sometimes", label: S.memory.proactiveSometimes }, { value: "often", label: S.memory.proactiveOften }]}
-      onSelect={proactive_level => void update({ proactive_level })} />
-    <SwitchRow title={S.memory.researchAhead} value={settings.proactive_research_enabled ?? true} disabled={settings.proactive_level === "off"}
-      onChange={proactive_research_enabled => void update({ proactive_research_enabled })} />
-    <SwitchRow title={S.memory.researchBrowser} value={settings.proactive_research_browser ?? true}
-      disabled={settings.proactive_level === "off" || settings.proactive_research_enabled === false}
-      onChange={proactive_research_browser => void update({ proactive_research_browser })} />
-    <TimeRow title={S.memory.quietHoursStart} value={settings.quiet_hours_start ?? "22:00"}
-      onChange={quiet_hours_start => void update({ quiet_hours_start })} />
-    <TimeRow title={S.memory.quietHoursEnd} value={settings.quiet_hours_end ?? "07:00"} onChange={quiet_hours_end => void update({ quiet_hours_end })} />
-  </ListGroup>;
+  return <>
+    <ListGroup label={S.briefing.proactiveTitle}>
+      <SelectRow title={S.memory.proactiveLevel} value={settings.proactive_level ?? "sometimes"}
+        options={[{ value: "off", label: S.memory.proactiveOff }, { value: "sometimes", label: S.memory.proactiveSometimes }, { value: "often", label: S.memory.proactiveOften }]}
+        onSelect={proactive_level => void update({ proactive_level })} />
+      <SwitchRow title={S.memory.researchAhead} value={settings.proactive_research_enabled ?? true} disabled={settings.proactive_level === "off"}
+        onChange={proactive_research_enabled => void update({ proactive_research_enabled })} />
+      <SwitchRow title={S.memory.researchBrowser} value={settings.proactive_research_browser ?? true}
+        disabled={settings.proactive_level === "off" || settings.proactive_research_enabled === false}
+        onChange={proactive_research_browser => void update({ proactive_research_browser })} />
+    </ListGroup>
+    <ListGroup label={S.memory.quietHours} footer={S.memory.quietHoursDescription}>
+      <TimeRow title={S.memory.quietHoursStart} value={settings.quiet_hours_start ?? "22:00"}
+        onChange={quiet_hours_start => void update({ quiet_hours_start })} />
+      <TimeRow title={S.memory.quietHoursEnd} value={settings.quiet_hours_end ?? "07:00"} onChange={quiet_hours_end => void update({ quiet_hours_end })} />
+    </ListGroup>
+  </>;
 }

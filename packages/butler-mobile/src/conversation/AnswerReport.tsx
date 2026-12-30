@@ -5,8 +5,7 @@ import { HugeiconsIcon } from "@hugeicons/react-native";
 import { getAppCopy } from "../../../butler-i18n/src/index.ts";
 import type { ReportBlockView, ReportItemView } from "../../../butler-protocol/src/answer-blocks-view.ts";
 import type { SessionPendingAsks } from "../../../butler-protocol/src/pending-asks-contracts.ts";
-import { Button, icons, ListGroup, ListGroupItem, ListRow, Meter, Text, useTokens } from "@/ds";
-import { GROUP_INNER_GAP, InListGroup } from "../ds/internal/listGroup";
+import { Button, icons, ListGroup, ListRow, Meter, Text, useTokens } from "@/ds";
 import { useAppLocale } from "@/i18n";
 import { useConversation } from "./live";
 
@@ -87,18 +86,18 @@ function ReportRow({ item, decide, page }: { item: ReportItemView; decide: boole
     ? <Button label={copy.conversation.report.choose} size="sm" variant="secondary" onPress={() => router.push("/settings/general")} />
     : meta && !done && onPress ? <Button label={item.kind === "question" ? copy.conversation.report.answer : copy.conversation.report.review}
       size="sm" variant="secondary" onPress={onPress} /> : null;
-  return <>
-    <ListRow title={item.title} titleLines={2} meta={progress ? undefined : status} onPress={onPress}
-      icon={<HugeiconsIcon icon={glyph} size={t.length("--icon-size-sm")} color={t.color(markColors[tone])} />} />
-    {item.text || progress || meta || action ? <InListGroup.Provider value={false}><ListGroupItem>
-      {item.text ? <View style={{ marginStart: t.length("--icon-size-lg") + GROUP_INNER_GAP }}>
-        <Text variant="caption" tone="secondary">{item.text}</Text>
+  return <ListRow title={item.title} titleLines={2} description={item.text || undefined} descriptionLines="all" meta={status} onPress={onPress}
+    icon={<HugeiconsIcon icon={glyph} size={t.length("--icon-size-sm")} color={t.color(markColors[tone])} />}
+    footer={progress || meta || action ? <View style={{ gap: t.length("--space-2") }}>
+      {progress ? <Meter value={Math.min(100, progress.value / progress.max * 100)} /> : null}
+      {meta || action ? <View style={{
+        flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap",
+        gap: t.length("--space-2"),
+      }}>
+        {meta ? <Text variant="caption" tone="tertiary">{meta}</Text> : null}
+        {action ? <View style={{ flexGrow: 1, alignItems: "flex-end", maxWidth: "100%" }}>{action}</View> : null}
       </View> : null}
-      {progress ? <Meter label={item.title} meta={status ?? ""} value={Math.min(100, progress.value / progress.max * 100)} /> : null}
-      {meta ? <Text variant="caption" tone="tertiary">{meta}</Text> : null}
-      {action}
-    </ListGroupItem></InListGroup.Provider> : null}
-  </>;
+    </View> : undefined} />;
 }
 
 function openItem({ kind, ref }: ReportItemView): (() => void) | undefined {
