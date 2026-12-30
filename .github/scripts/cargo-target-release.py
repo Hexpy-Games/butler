@@ -305,9 +305,17 @@ def persistent_target(expected):
     refs = legacy_refs(Path(base))
     target = runner_cache.prepare(base, os.environ['GITHUB_REF'], compatible_tag(expected), refs)
     os.environ['CARGO_TARGET_DIR'] = str(target)
+    link = os.environ.get('BUTLER_TARGET_LINK')
+    if link:
+        runner_cache.point_link(link, target)
     with open(os.environ['GITHUB_ENV'], 'a') as output:
-        output.write(f'CARGO_TARGET_DIR={target}\n')
+        output.write(f'CARGO_TARGET_DIR={build_directory(target)}\n')
     return target
+
+
+def build_directory(target):
+    """Where Cargo builds: the host's short link to target, or target itself."""
+    return os.environ.get('BUTLER_TARGET_LINK') or target
 
 
 def target_path(path):
@@ -338,7 +346,7 @@ def save_local(target, expected):
     marker = dict(identity=expected, sources_sha256=cache.digest(sources))
     target_path(target / 'ci-local.json').write_text(json.dumps(marker))
     if os.environ.get('BUTLER_PERSISTENT_TARGET'):
-        runner_cache.record_size(os.environ['BUTLER_PERSISTENT_TARGET'], target)
+        runner_cache.record_size(os.environ['BUTLER_PERSISTENT_TARGET'], Path(os.path.realpath(target)))
 
 
 def restore_tree(directory, expected, compatible=False):
