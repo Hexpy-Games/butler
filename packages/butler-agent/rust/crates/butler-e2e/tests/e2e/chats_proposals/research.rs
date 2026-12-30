@@ -241,17 +241,22 @@ async fn accepted_research_step_asks_before_creating_a_schedule() -> Result<(), 
     .await?;
     seed(&s, false)?;
     set_rounds(&script, vec![findings()]);
-    script
-        .wait_for_tools
-        .store(true, std::sync::atomic::Ordering::Relaxed);
     script.rounds.lock().unwrap().insert(
         NEXT.into(),
-        vec![call(
-            "create-schedule",
-            "create_automation",
-            &json!({"title":"Grant follow-up","prompt":"Check the grant deadline",
-                "schedule_type":"interval","interval_minutes":60}),
-        )],
+        vec![
+            call(
+                "describe-schedule",
+                "tool_describe",
+                &json!({"ids":["native:create_automation"]}),
+            ),
+            call(
+                "create-schedule",
+                "tool_call",
+                &json!({"id":"native:create_automation","arguments":{
+                    "title":"Grant follow-up","prompt":"Check the grant deadline",
+                    "schedule_type":"interval","interval_minutes":60}}),
+            ),
+        ],
     );
     s.restart().await?;
     proposal(&s).await?;
