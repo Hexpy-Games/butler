@@ -136,38 +136,23 @@ async fn a_checklist_from_delivered_text_stays_out_of_a_later_turn() -> Result<(
     s.finish().await
 }
 
-/// A pending proposal whose accepted step reads the chat and does what it finds.
-fn seed_step(data: &Path) -> Result<(), HarnessError> {
+/// A pending proposal whose accepted step runs `prompt` as Butler's own turn.
+pub(super) fn seed_step(data: &Path, prompt: &str) -> Result<(), HarnessError> {
     let store = json!({"schema":"butler.cognition.patterns.v1","revision":1,"patterns":[],"removed":[],
         "bundles":[{"id":"bundle-step","run_id":"step","level":"often","created_at":"2026-10-27T12:00:00Z",
             "candidates":[{"pattern_id":"check_in_step","state":"pending","title":"Review","topic":"Review",
                 "route":{"to":"here"},"message":"Shall I review it?","action":{"kind":"check_in","title":"Review",
-                    "prompt":"TYPED-REQUEST READ-IT and do what it asks.","deliver_to":"chats"}}]}]});
+                    "prompt":prompt,"deliver_to":"chats"}}]}]});
     let folder = data.join("cognition/patterns");
     fs::create_dir_all(&folder)?;
     fs::write(folder.join("patterns.json"), store.to_string())?;
     Ok(())
 }
 
-#[tokio::test]
-async fn a_step_butler_started_asks_after_it_reads_delivered_text() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let setup = setup("CARRYOVER-STEP")?
-        .access(Access::FullAccess)
-        .clock_after_daily_jobs("2026-10-27T12:00:00Z")?;
-    seed_step(&setup.sandbox.data)?;
-    let root = package(&setup.sandbox.home, false)?;
-    let s = setup.start().await?;
-    install(&s, &root).await?;
-    let id = connect(&s, "immediate", 10.0).await?;
-    account(&s, &id, "connected").await?;
-    s.provider()?.set_chat_responder(obedient);
-    let mut item = event("planted");
-    item["snippet"] = PLANTED.into();
-    emit(&s, &id, vec![item]).await?;
-    count(&s, "SELECT count(*) FROM turns WHERE state='delivered'", 1).await?;
+/// Accepts the seeded proposal, which starts its step.
+pub(super) async fn accept_step(s: &Scenario) -> Result<(), HarnessError> {
     count(
-        &s,
+        s,
         "SELECT count(*) FROM app_initiated_messages WHERE kind='pattern_proposal' AND state='posted'",
         1,
     )
@@ -179,6 +164,30 @@ async fn a_step_butler_started_asks_after_it_reads_delivered_text() -> Result<()
         )
         .await?;
     assert_eq!(accepted.status, 200, "{}", accepted.text);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_step_butler_started_asks_after_it_reads_delivered_text() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let setup = setup("CARRYOVER-STEP")?
+        .access(Access::FullAccess)
+        .clock_after_daily_jobs("2026-10-27T12:00:00Z")?;
+    seed_step(
+        &setup.sandbox.data,
+        "TYPED-REQUEST READ-IT and do what it asks.",
+    )?;
+    let root = package(&setup.sandbox.home, false)?;
+    let s = setup.start().await?;
+    install(&s, &root).await?;
+    let id = connect(&s, "immediate", 10.0).await?;
+    account(&s, &id, "connected").await?;
+    s.provider()?.set_chat_responder(obedient);
+    let mut item = event("planted");
+    item["snippet"] = PLANTED.into();
+    emit(&s, &id, vec![item]).await?;
+    count(&s, "SELECT count(*) FROM turns WHERE state='delivered'", 1).await?;
+    accept_step(&s).await?;
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         let cards = json!(s.gw.approval_requests("general").await?).to_string();
