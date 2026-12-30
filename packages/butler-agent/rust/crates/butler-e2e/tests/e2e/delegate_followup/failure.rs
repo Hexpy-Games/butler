@@ -58,12 +58,15 @@ async fn child_repetition_and_parent_redelegation_have_separate_feedback()
             .count(),
         4
     );
+    // The direction sent to the first child ends on its own; only the two blocked
+    // assignments are compared here.
     let parent_results: Vec<_> = requests
         .iter()
         .filter(|r| {
-            butler_e2e::e2e::matching::key("/v1/responses", r, &Default::default())
-                .user_request
-                .contains("Delegated result")
+            let request = butler_e2e::e2e::matching::key("/v1/responses", r, &Default::default())
+                .user_request;
+            request.contains("Delegated result")
+                && request.contains("Source requires owner credentials")
         })
         .collect();
     assert_eq!(parent_results.len(), 2);
@@ -85,7 +88,7 @@ async fn child_repetition_and_parent_redelegation_have_separate_feedback()
     let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite")).unwrap();
     let count: i64 = db
         .query_row(
-            "SELECT count(*) FROM btcc_steward_results WHERE failure_key IS NOT NULL",
+            "SELECT count(*) FROM btcc_steward_results WHERE failure_key IS NOT NULL AND status='blocked'",
             [],
             |row| row.get(0),
         )
@@ -213,16 +216,11 @@ async fn child_that_only_talks_fails_once() -> Result<(), HarnessError> {
         assert!(Instant::now() < deadline, "{}", s.agent.logs());
         tokio::time::sleep(Duration::from_millis(20)).await;
     };
-    let child = wait_result(&s, &relation, "failed").await?;
-    assert!(
-        child["result"]
-            .to_string()
-            .contains("The research is still open."),
-        "{child}"
-    );
+    wait_result(&s, &relation, "failed").await?;
     // Two records, the refused closing, five requests to go on, and the last words.
     assert!(asked("role: steward") <= 9, "{}", asked("role: steward"));
     assert_eq!(asked("Delegated result"), 1);
+    assert_eq!(asked("The research is still open."), 1);
     s.finish().await?;
     server.abort();
     Ok(())

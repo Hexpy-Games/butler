@@ -76,10 +76,10 @@ async fn reply(
                 &json!({"path":"final-mutation.txt","content":"forbidden"}),
             ),
             Mode::Unfinished if step > 4 => message("The calculation is still pending."),
-            Mode::Unfinished => progress(step, &body),
-            Mode::AlwaysEmpty => message(""),
             Mode::SlowProgress => slow_progress(step, &body),
-            Mode::Progress | Mode::FinalTools | Mode::FinalEmptyTools => progress(step, &body),
+            Mode::Progress | Mode::FinalTools | Mode::FinalEmptyTools | Mode::Unfinished => {
+                progress(step, &body)
+            }
             Mode::ParallelFiles if step == 0 => json!(
                 (0..3)
                     .map(|i| call(
@@ -99,6 +99,7 @@ async fn reply(
                 "The total follows.\n\n:::read_file\n{\"requests\":[{\"path\":\"source\"}]}\n:::",
             ),
             Mode::ApprovalRecovery if step == 1 => command(true),
+            Mode::AlwaysEmpty => message(""),
             Mode::Empty | Mode::ApprovalRecovery if step < 5 => message(""),
             Mode::Reasoning if step == 0 => {
                 json!({"id":"rs_1","type":"reasoning","summary":[{"type":"summary_text","text":"Need to calculate the result."}]})
