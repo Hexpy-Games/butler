@@ -71,7 +71,7 @@ fn prepare_body(
             body
         }
         Carrier::Anthropic => anthropic(request, config),
-        Carrier::Gemini => gemini(request),
+        Carrier::Gemini => gemini(request, &config.metadata),
         Carrier::Chat { stream } => chat(request, &config.metadata, &config.wire_model, stream)?,
     };
     Ok(PreparedBody {
@@ -247,7 +247,7 @@ fn anthropic(request: &ModelRoundRequest<'_>, config: &ProviderRequestConfig) ->
         }
     }
     // Messages requires a limit: the catalog's, which context sizing also reserves.
-    let max = [request.max_output_tokens, config.metadata.max_output_tokens]
+    let max = [request.max_output_tokens, config.metadata.output_reserve()]
         .into_iter()
         .flatten()
         .filter_map(|value| value.to_string().parse::<u64>().ok())
@@ -270,7 +270,7 @@ fn anthropic(request: &ModelRoundRequest<'_>, config: &ProviderRequestConfig) ->
     Value::Object(body)
 }
 
-fn gemini(request: &ModelRoundRequest<'_>) -> Value {
+fn gemini(request: &ModelRoundRequest<'_>, metadata: &ModelProviderMetadata) -> Value {
     let mut body = Map::new();
     if let Some(value) = request
         .instructions
@@ -291,7 +291,7 @@ fn gemini(request: &ModelRoundRequest<'_>) -> Value {
     }
     generation.insert(
         "thinkingConfig".into(),
-        serde_json::json!({"thinkingLevel":reasoning::gemini_level(request.reasoning_effort),"includeThoughts":true}),
+        serde_json::json!({"thinkingLevel":reasoning::gemini_level(metadata, request),"includeThoughts":true}),
     );
     if !generation.is_empty() {
         body.insert("generationConfig".into(), generation.into());
