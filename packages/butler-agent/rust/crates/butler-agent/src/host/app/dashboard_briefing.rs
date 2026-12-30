@@ -112,10 +112,14 @@ impl butler_gateway::gateway::AppBriefingPort for AppDashboardBriefing {
         let recall = self.recall.clone();
         Box::pin(async move {
             let cue = if language.starts_with("ko") {
-                format!("{date}에 해당하는 생일, 기념일, 사용자에게 중요한 날")
+                format!(
+                    "{} 생일, 기념일, 사용자에게 중요한 날",
+                    date.format("%-m월 %-d일")
+                )
             } else {
                 format!(
-                    "Birthdays, anniversaries, and days that matter to the user that fall on {date}"
+                    "Birthdays, anniversaries, and days that matter to the user on {}",
+                    date.format("%B %-d")
                 )
             };
             let results = recall

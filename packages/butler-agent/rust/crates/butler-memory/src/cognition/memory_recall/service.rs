@@ -213,7 +213,7 @@ impl MemoryRecall {
         self
     }
 
-    /// Finds message excerpts across user sessions without calling a model.
+    /// Finds message excerpts across user sessions without a language-model judge.
     pub async fn recall_without_judge(
         &self,
         cue: String,
@@ -233,7 +233,7 @@ impl MemoryRecall {
             cue,
             seed_phrases: vec![],
             vector_queries: vec![],
-            include_vector: false,
+            include_vector: true,
             include_internal: false,
             limit,
             scope: RecallScope::AllUserSessions,
