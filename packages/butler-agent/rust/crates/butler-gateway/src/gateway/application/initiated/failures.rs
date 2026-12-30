@@ -1,5 +1,6 @@
 //! One durable failure notice per result, shared by terminal and capped retries.
 use super::{super::*, outbox};
+use crate::gateway::application::message_visibility::background_run;
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
@@ -115,7 +116,15 @@ pub(in crate::gateway::application) fn save_reply_quiet(
     now: &str,
 ) -> Result<(), AppStorageError> {
     let quiet = super::Gate::for_admission(db, facts, now)?.quiet()?;
-    db.execute("UPDATE turns SET quiet=?1 WHERE id=?2 AND (json_type(execution_controls_json,'$.subsession_result')='object' OR json_type(execution_controls_json,'$.schedule_run')='object' OR EXISTS(SELECT 1 FROM app_initiated_messages i WHERE i.message_id=turns.user_message_id AND i.kind='command_event'))", params![quiet,turn]).map_err(AppStorageError::sqlite)?;
+    db.execute(
+        concat!(
+            "UPDATE turns SET quiet=?1 WHERE id=?2 AND (json_type(execution_controls_json,'$.subsession_result')='object' OR ",
+            background_run!("execution_controls_json"),
+            " OR EXISTS(SELECT 1 FROM app_initiated_messages i WHERE i.message_id=turns.user_message_id AND i.kind='command_event'))"
+        ),
+        params![quiet, turn],
+    )
+    .map_err(AppStorageError::sqlite)?;
     Ok(())
 }
 

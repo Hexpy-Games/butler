@@ -3,7 +3,8 @@ use super::{super::*, gate::Hold, outbox};
 use crate::gateway::InputOrigin;
 use crate::gateway::application::{sessions::identity::resolve_owner, storage::AppStorageCode};
 use crate::gateway::{GatewayApplication, MessageSendRequest, SendMessageCommand};
-use rusqlite::params;
+use butler_turn::btcc::AccessMode;
+use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
 
 /// Quiet hours hold the results of scheduled and connector runs, not of a turn that only carries the outside-content mark.
@@ -168,7 +169,8 @@ impl AppApplication {
                             [id],
                             |r| r.get::<_, String>(0),
                         )
-                        .map(Value::String)
+                        .optional()
+                        .map(|mode| mode.map_or_else(|| json!(AccessMode::ReadOnly), Value::String))
                         .map_err(AppStorageError::sqlite);
                 }
                 let access = super::super::settings::conversation_access_mode(db, &chat)?;

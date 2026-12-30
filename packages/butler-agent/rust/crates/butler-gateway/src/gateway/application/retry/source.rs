@@ -320,11 +320,12 @@ fn source_run(
             run.browser = Some(browser);
             access
         }
-        // A result can inherit only the outside-content mark of a run without a
-        // schedule: the chat alone limits its access.
-        None if run.automation_id.is_empty() => AccessMode::FullAccess,
-        // A connector's own reply has that mark on its message.
-        None if run.connector_event => return Ok(None),
+        // Without a schedule the chat alone limits access. Runs saved before
+        // deliveries left the id empty name their account in it.
+        None if run.automation_id.is_empty() || run.connector_event => {
+            run.automation_id.clear();
+            AccessMode::FullAccess
+        }
         None => {
             run.browser = Some(ScheduleBrowserOptions::default());
             AccessMode::ReadOnly

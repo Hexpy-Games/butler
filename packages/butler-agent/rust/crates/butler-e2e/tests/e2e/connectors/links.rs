@@ -1,7 +1,7 @@
 use super::*;
 use butler_e2e::e2e::{cassette::ResponseRecord, scenario::Access};
 
-fn configure_web_search(s: &Scenario) -> Result<(), HarnessError> {
+pub(super) fn configure_web_search(s: &Scenario) -> Result<(), HarnessError> {
     let config_path = s.sandbox.data.join("butler.config.json");
     let mut config: Value = serde_json::from_slice(&fs::read(&config_path)?)?;
     config["webSearch"] =

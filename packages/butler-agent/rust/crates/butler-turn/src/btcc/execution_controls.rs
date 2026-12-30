@@ -53,6 +53,7 @@ pub const OUTSIDE_STEP_ORIGIN: &str = "outside_step";
 /// scheduler, not "run now") never wait for an approval (D8).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduleRunContext {
+    /// The schedule, or empty when no schedule started the run.
     #[serde(default)]
     pub automation_id: String,
     #[serde(default)]

@@ -56,7 +56,7 @@ pub(super) async fn current(owner: &GuidedTools) -> Result<AccessMode, BtccError
         crate::host::schedule_access(&owner.app_endpoint, schedule.automation_id.clone()).await;
     let mut last = schedule.last_read.lock();
     let mode = match read {
-        // Not a schedule's id, such as a connector run's.
+        // Not a schedule's id. Runs stored before deliveries left the id empty name their account in it.
         Ok(None) => return Ok(start),
         Ok(Some(mode)) => {
             last.mode = Some(mode.clone());

@@ -112,6 +112,10 @@ pub trait AppAuthorityHandoff: Send + Sync + 'static {
         self.decide(input)
     }
     fn retry_decided(&self) -> ApplicationFuture<Vec<(String, String, String)>>;
+    fn question_origin(
+        &self,
+        request_ref: String,
+    ) -> ApplicationFuture<Option<butler_turn::btcc::ScheduleRunContext>>;
     fn settle_question_followup(&self, request_ref: String) -> ApplicationFuture<()>;
     fn delete_session_context(&self, _runtime_session_id: String) -> ApplicationFuture<()> {
         Box::pin(async { Ok(()) })

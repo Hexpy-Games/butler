@@ -1,12 +1,32 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::btcc::authority::questions::question_followup_text;
 use crate::btcc::{
     AcceptedWorkResult, AdmittedModelSelection, AlreadyDeliveredOutcome, AuthorityLoopContinuation,
     ChangedFileSummary, ExecutionOutcome, FinalArtifact, ModelIdentity, ModelRoundResult,
-    ProgressDestination, RouteState, RuntimeFailure, TurnContinuationBudgetEvent,
-    TurnContinuationBudgetState, TurnRequest, WorkStatus,
+    OUTSIDE_STEP_ORIGIN, ProgressDestination, RouteState, RuntimeFailure, ScheduleRunContext,
+    TurnContinuationBudgetEvent, TurnContinuationBudgetState, TurnRequest, WorkStatus,
 };
+
+/// The outside-content mark a turn hands to a turn the user starts from it.
+pub fn outside_run(context: &Value) -> Option<ScheduleRunContext> {
+    let origin = context.get("messageOrigin").and_then(Value::as_str);
+    let delivered = origin == Some("connector")
+        || context.pointer("/scheduleRun/delivered") == Some(&Value::Bool(true));
+    let marked = delivered
+        || origin == Some(OUTSIDE_STEP_ORIGIN)
+        || context.pointer("/scheduleRun/connector_event") == Some(&Value::Bool(true));
+    marked.then(|| ScheduleRunContext {
+        automation_id: String::new(),
+        run_id: String::new(),
+        unattended: false,
+        browser: None,
+        connector_event: true,
+        delivered,
+        scheduled_at: None,
+    })
+}
 
 /// The durable lifecycle state of a turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,12 +112,25 @@ impl TurnRecord {
     }
 
     /// The message text, or nothing when it came from outside.
+    /// Of a later answer only the typed text and, in a turn without the
+    /// outside mark, what the card showed count.
     pub fn text_unless_outside(&self) -> String {
+        let origin = self.context.get("messageOrigin").and_then(Value::as_str);
+        if origin == Some("question_followup") {
+            if outside_run(&self.context).is_some() {
+                return self.question_followup_typed_text();
+            }
+            return question_followup_text(&self.original_message, true);
+        }
         if self.text_from_outside() {
             String::new()
         } else {
             self.original_message.clone()
         }
+    }
+
+    pub(in crate::btcc) fn question_followup_typed_text(&self) -> String {
+        question_followup_text(&self.original_message, false)
     }
 }
 

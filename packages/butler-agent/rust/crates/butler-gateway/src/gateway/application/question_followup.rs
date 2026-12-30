@@ -15,6 +15,11 @@ pub(super) async fn send(
     input: &str,
     origin: InputOrigin,
 ) -> Result<(), GatewayApplicationError> {
+    let schedule_run = app
+        .dependencies
+        .authority_handoff
+        .question_origin(request_ref.into())
+        .await?;
     app.send_message(SendMessageCommand {
         origin,
         chat_id: session.into(),
@@ -33,7 +38,7 @@ pub(super) async fn send(
             access_mode: None,
             plan_mode: None,
             subsession_result: None,
-            schedule_run: None,
+            schedule_run,
         },
     })
     .await?;

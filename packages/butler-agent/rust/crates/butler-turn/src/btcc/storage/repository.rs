@@ -3,10 +3,10 @@ use crate::btcc::turn::{
     CanonicalMessageStore, ContinuationBudgetTransition, HostDependencies,
     ModelRoundAcceptanceWrite, ModelRoundKey, ModelRouteEventWrite, PortFuture, PreparedTurn,
     ProgressEventRepository, ProgressWrite, SettledTurn, StateExecutionClaim,
-    StopPersistenceOutcome, StorageReadiness, TransitionCommitError, TurnRecord, TurnStore,
-    TurnTransition,
+    StopPersistenceOutcome, StorageReadiness, TransitionCommitError, TurnRecord, TurnSemanticState,
+    TurnStore, TurnTransition,
 };
-use crate::btcc::{BtccError, ProgressDestination};
+use crate::btcc::{BtccError, ProgressDestination, TurnCommand};
 use rusqlite::{OptionalExtension, params};
 use tokio_util::sync::CancellationToken;
 
@@ -30,13 +30,38 @@ pub struct BtccRepositories {
 impl TurnStore for BtccRepositories {
     fn load_or_admit(&self, prepared: &PreparedTurn) -> PortFuture<'_, (TurnRecord, bool)> {
         let command = prepared.command.clone();
+        let recovery_attempt = match &command {
+            TurnCommand::Run(command) => command.recovery_attempt,
+            TurnCommand::Wake(command) => command.recovery_attempt,
+            TurnCommand::Resume(command) => command.recovery_attempt,
+        };
         let admission_input_hash = prepared.admission_input_hash.clone();
         let storage = self.storage.clone();
         let limits = self.continuation_limits.clone();
         Box::pin(async move {
-            admission::load_or_admit(&storage, command, admission_input_hash, limits)
-                .await
-                .map_err(BtccError::from)
+            let (mut turn, fresh) =
+                admission::load_or_admit(&storage, command, admission_input_hash, limits).await?;
+            // Only the user starts another attempt, so approvals can wait for them.
+            if recovery_attempt.is_some_and(|attempt| attempt > 1)
+                && turn.semantic_state == TurnSemanticState::Admitted
+                && let Some(unattended) = turn.context.pointer_mut("/scheduleRun/unattended")
+                && unattended.as_bool() == Some(true)
+            {
+                let turn_id = turn.turn_id.clone();
+                storage
+                    .execute(move |db| {
+                        db.execute(
+                            "UPDATE btcc_turns SET context_json=json_set(context_json,'$.scheduleRun.unattended',json('false')) \
+                             WHERE turn_id=?1 AND semantic_state='admitted' AND json_extract(context_json,'$.scheduleRun.unattended')=1",
+                            [turn_id],
+                        )
+                        .map_err(StorageError::sqlite)?;
+                        Ok(())
+                    })
+                    .await?;
+                *unattended = serde_json::Value::Bool(false);
+            }
+            Ok((turn, fresh))
         })
     }
     fn find_turn(&self, turn_id: &str) -> PortFuture<'_, Option<TurnRecord>> {

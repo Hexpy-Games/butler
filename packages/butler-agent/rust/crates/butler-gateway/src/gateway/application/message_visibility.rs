@@ -24,12 +24,29 @@ use rusqlite::{Connection, OptionalExtension};
 
 use super::storage::AppStorageError;
 
+/// SQL predicate, true when a schedule or a connector started the turn and nobody watches it.
+/// A turn that only carries the outside-content mark is the user's.
+macro_rules! background_run {
+    ($controls:literal) => {
+        concat!(
+            "(COALESCE(json_extract(",
+            $controls,
+            ",'$.schedule_run.unattended'),0)=1 OR ",
+            "COALESCE(json_extract(",
+            $controls,
+            ",'$.schedule_run.automation_id'),'')<>'')"
+        )
+    };
+}
+pub(super) use background_run;
+
 /// SQL predicate, true when the `messages` row aliased `m` is owner-visible.
 /// Every public message read (list, window, preview, export, branch context)
 /// splices this same text.
 macro_rules! owner_visible {
     () => {
-        "NOT (m.role='user' AND (\
+        concat!(
+            "NOT (m.role='user' AND (\
          (m.text GLOB 'Subsession result'||char(10)||'*' \
           AND m.text GLOB '*'||char(10)||'Relation ref: relation-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]*' \
           AND m.text GLOB '*'||char(10)||'Result ref: steward-result-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]*') \
@@ -39,7 +56,10 @@ macro_rules! owner_visible {
          THEN json_extract(dt.execution_controls_json,'$.subsession_result') END IS NOT NULL) \
          OR EXISTS (SELECT 1 FROM turns st WHERE st.user_message_id=m.id AND \
          CASE WHEN json_valid(st.execution_controls_json) \
-         THEN json_extract(st.execution_controls_json,'$.schedule_run') END IS NOT NULL)))"
+         THEN (",
+            $crate::gateway::application::message_visibility::background_run!("st.execution_controls_json"),
+            " OR COALESCE(json_extract(st.execution_controls_json,'$.schedule_run.run_id'),'')<>'') END)))"
+        )
     };
 }
 pub(super) use owner_visible;
