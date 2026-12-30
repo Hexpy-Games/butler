@@ -362,7 +362,7 @@
                 "project",
                 "none"
               ],
-              "description": "project (default): runs contained; writes only in the project and allowed folders; network is open; secrets and Butler data cannot be read. none: no containment, for any state_effect; asks the user unless a saved rule allows it or access is full."
+              "description": "project (default): runs contained; writes only in the project and allowed folders; network is open; secrets and Butler data cannot be read; on macOS the microphone is blocked, and a recording can come out silent instead of failing, so use none to record audio. none: no containment, for any state_effect; asks the user unless a saved rule allows it or access is full."
             },
             "folders": {
               "type": "array",
@@ -10413,7 +10413,7 @@
               "project",
               "none"
             ],
-            "description": "project (default): runs contained; writes only in the project and allowed folders; network is open; secrets and Butler data cannot be read. none: no containment, for any state_effect; asks the user unless a saved rule allows it or access is full."
+            "description": "project (default): runs contained; writes only in the project and allowed folders; network is open; secrets and Butler data cannot be read; on macOS the microphone is blocked, and a recording can come out silent instead of failing, so use none to record audio. none: no containment, for any state_effect; asks the user unless a saved rule allows it or access is full."
           },
           "folders": {
             "type": "array",
