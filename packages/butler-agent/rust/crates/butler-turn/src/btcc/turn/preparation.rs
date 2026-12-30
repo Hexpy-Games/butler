@@ -181,6 +181,12 @@ impl DefaultTurnPreparation {
             let binding = request::replay_binding(&turn, &request)?;
             let command = self.inherited_resume_command(&request).await?;
             self.refresh_copies(&turn, &request).await?;
+            // Only the user starts another attempt, so approvals can wait for them.
+            if request.recovery_attempt.is_some_and(|attempt| attempt > 1) {
+                self.repositories
+                    .attend_turn(request.turn_id.clone())
+                    .await?;
+            }
             return self
                 .finish(request, binding, command, Admission::Replay)
                 .await;

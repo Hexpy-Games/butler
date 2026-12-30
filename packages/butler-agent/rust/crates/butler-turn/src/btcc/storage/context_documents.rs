@@ -103,6 +103,23 @@ impl BtccRepositories {
         })
     }
 
+    pub(in crate::btcc) fn attend_turn(&self, turn_id: String) -> PortFuture<'_, ()> {
+        Box::pin(async move {
+            self.storage
+                .execute(move |db| {
+                    db.execute(
+                        "UPDATE btcc_turns SET context_json=json_set(context_json,'$.scheduleRun.unattended',json('false')) \
+                         WHERE turn_id=?1 AND semantic_state='admitted' AND json_extract(context_json,'$.scheduleRun.unattended')=1",
+                        [turn_id],
+                    )
+                    .map_err(StorageError::sqlite)?;
+                    Ok(())
+                })
+                .await
+                .map_err(BtccError::from)
+        })
+    }
+
     /// Points an admitted turn at renewed user and project documents. Its
     /// session documents stay; the prompt of a stored continuation goes.
     pub(in crate::btcc) fn replace_shared_references(

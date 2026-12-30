@@ -5,7 +5,7 @@
 use butler_core::json::JsonDocument;
 use butler_turn::btcc::{
     AccessDecision, AccessMode, AuthorityLoopContinuation, BtccError, CapabilityKind, GrantUse,
-    ToolExecutionError, TurnTaint,
+    ToolExecutionError, TurnTaint, outside_run,
 };
 use parking_lot::Mutex;
 use serde_json::{Map, Value, json};
@@ -78,7 +78,7 @@ impl TurnGuard {
 }
 
 fn delivered_event(context: &Value) -> bool {
-    context["messageOrigin"] == "connector" || context["scheduleRun"]["delivered"] == true
+    outside_run(context).is_some_and(|run| run.delivered)
 }
 
 /// A delete is irreversible, and a message the user did not write may carry
@@ -105,11 +105,7 @@ fn initial_taint(context: &Value, restored: Option<&AuthorityLoopContinuation>) 
     let resumed = restored
         .and_then(|continuation| continuation.extensions.get(TAINT_KEY))
         .and_then(Value::as_str);
-    if resumed == Some("connector_event")
-        || context["messageOrigin"] == "connector"
-        || context["messageOrigin"] == butler_turn::btcc::OUTSIDE_STEP_ORIGIN
-        || context["scheduleRun"]["connector_event"] == true
-    {
+    if resumed == Some("connector_event") || outside_run(context).is_some() {
         return TurnTaint::ConnectorEvent;
     }
     let attached = context

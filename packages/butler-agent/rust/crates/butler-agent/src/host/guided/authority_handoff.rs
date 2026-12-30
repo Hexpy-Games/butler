@@ -12,7 +12,9 @@ use butler_gateway::gateway::{
     AppAllowedFolder, AppAuthorityDecision, AppAuthorityDecisionInput, AppAuthorityHandoff,
     AppAuthorityPage, AppGrantView, ApplicationFuture, GatewayApplicationError, InboundQueue,
 };
-use butler_turn::btcc::{AuthorityDecisionInput, AuthorityError, PrincipalAuthority};
+use butler_turn::btcc::{
+    AuthorityDecisionInput, AuthorityError, PrincipalAuthority, ScheduleRunContext,
+};
 
 #[derive(Clone)]
 pub(crate) struct AuthorityHandoff {
@@ -400,6 +402,19 @@ impl AppAuthorityHandoff for AuthorityHandoff {
             Ok(followups)
         })
     }
+    fn question_origin(
+        &self,
+        request_ref: String,
+    ) -> ApplicationFuture<Option<ScheduleRunContext>> {
+        let authority = self.authority.clone();
+        Box::pin(async move {
+            authority
+                .question_origin(request_ref)
+                .await
+                .map_err(authority_error)
+        })
+    }
+
     fn settle_question_followup(&self, request_ref: String) -> ApplicationFuture<()> {
         let authority = self.authority.clone();
         Box::pin(async move {

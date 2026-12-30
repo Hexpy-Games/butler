@@ -238,7 +238,8 @@ impl SubsessionService {
     ) -> Result<Option<crate::btcc::WorkDisposition>, BtccError> {
         // A queued cancellation can precede turn admission. It saves a result
         // without creating either a Turn or execution authority for a stop.
-        if status == "cancelled"
+        // A child can also fail before its turn is admitted.
+        if (status == "cancelled" || failure_code.is_some())
             && !self
                 .repository
                 .child_turn_exists(session.into(), turn.into())

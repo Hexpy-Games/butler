@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use super::contracts::*;
 use super::{identity, projection};
+use crate::btcc::ScheduleRunContext;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -436,6 +437,14 @@ pub(super) fn answer_deferred(
 }
 
 impl PrincipalAuthority {
+    pub async fn question_origin(
+        &self,
+        request_ref: String,
+    ) -> AuthorityResult<Option<ScheduleRunContext>> {
+        self.in_lane(move |repo| repo.question_origin(&request_ref))
+            .await
+    }
+
     pub async fn settle_question_followup(&self, request_ref: String) -> AuthorityResult<()> {
         self.in_lane(move |repo| repo.settle_question_followup(&request_ref))
             .await
