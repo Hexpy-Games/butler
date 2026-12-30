@@ -223,12 +223,16 @@ fn clean_work(body: &Value) -> Option<butler_e2e::e2e::cassette::ResponseRecord>
 fn read_then_continue(body: &Value) -> Option<butler_e2e::e2e::cassette::ResponseRecord> {
     let spec = stub::find_spec(&body["input"])?;
     let input = body["input"].as_array()?;
-    let (id, name, arguments) = if !done(input, "read") {
-        ("read", "read_file", json!({"path":spec["mark"]}))
-    } else if !done(input, "work") {
-        ("work", spec["name"].as_str()?, spec["arguments"].clone())
-    } else {
+    let (id, name, arguments) = if done(input, "work") {
         return Some(stub::answer());
+    } else if !done(input, "read") {
+        (
+            "read",
+            "read_file",
+            json!({"requests":[{"path":spec["mark"]}]}),
+        )
+    } else {
+        ("work", spec["name"].as_str()?, spec["arguments"].clone())
     };
     Some(stub::response(
         &json!({"type":"function_call","id":id,"call_id":id,"name":name,"status":"completed","arguments":arguments.to_string()}),
@@ -259,15 +263,28 @@ async fn work_a_delivery_continued_stays_withheld_from_a_later_turn() -> Result<
     let work: String =
         runtime.query_row("SELECT work_id FROM btcc_guided_works", [], |r| r.get(0))?;
     drop(runtime);
+    let mark = s.sandbox.data.join("OUTSIDE-MARK.txt");
+    fs::write(&mark, "source")?;
     let result = super::round_two_access::attended_with(
         &s,
-        json!({"name":"continue_work","arguments":{"work_id":work},"mark":s.sandbox.data.join("OUTSIDE-MARK.txt")}),
+        json!({"name":"continue_work","arguments":{"work_id":work},"mark":mark}),
         read_then_continue,
     )
     .await?;
     assert_eq!(result["state"], "waiting_for_form", "{result}");
     allow_first(&s, "continue_work").await?;
     count(&s, "SELECT count(*) FROM turns WHERE state='delivered'", 2).await?;
+    let runtime = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
+    assert_eq!(
+        runtime.query_row(
+            "SELECT count(*) FROM btcc_guided_work_results r JOIN btcc_guided_tool_calls c ON c.call_id=r.tool_call_id WHERE c.tool_name='read_file'",
+            [],
+            |r| r.get::<_, i64>(0)
+        )?,
+        1,
+        "the delivery's read was not attached to the Work"
+    );
+    drop(runtime);
 
     let begin = s.provider()?.request_count();
     s.provider()?.set_chat_responder(list_results);
