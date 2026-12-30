@@ -21,13 +21,19 @@ pub(super) struct Section {
 }
 
 impl Item {
-    fn new(kind: &str, id: String, title: String, at: String, facts: Value) -> Self {
+    pub(super) fn new(
+        kind: &str,
+        id: String,
+        title: String,
+        at: impl Into<Option<String>>,
+        facts: Value,
+    ) -> Self {
         Self {
             report: ReportItem {
                 id,
                 kind: kind.into(),
                 title,
-                at: Some(at),
+                at: at.into(),
                 text: None,
                 tone: None,
                 state: None,
@@ -40,7 +46,7 @@ impl Item {
     }
 }
 
-fn reference() -> ReportRef {
+pub(super) fn reference() -> ReportRef {
     ReportRef {
         ask_id: None,
         ask_session_id: None,
@@ -214,14 +220,16 @@ pub(super) fn chats(
             "session",
             id.clone(),
             title.clone(),
-            row.get(2).map_err(SQL)?,
+            row.get::<_, String>(2).map_err(SQL)?,
             json!({
                 "title":title,"project": optional(row, 3)?, "first_request":optional(row, 4)?,
                 "last_reply":optional(row, 5)?, "last_user_activity":optional(row, 6)?
             }),
         );
         let state = optional(row, 7)?;
-        item.report.state = state.as_deref().map(|state| wording::state(language, state).into());
+        item.report.state = state
+            .as_deref()
+            .map(|state| wording::state(language, state).into());
         item.report.tone = match state.as_deref() {
             Some("delivered") => Some("success".into()),
             Some("failed" | "runtime_fault") => Some("danger".into()),
@@ -259,7 +267,7 @@ pub(super) fn schedules(
             "automation",
             id.clone(),
             title.clone(),
-            row.get(2).map_err(SQL)?,
+            row.get::<_, String>(2).map_err(SQL)?,
             json!({"title":title,"error_class":optional(row, 3)?}),
         );
         item.report.state = Some(wording::state(language, "failed").into());
@@ -289,9 +297,17 @@ pub(super) fn mail(db: &Connection, from: &str, to: &str) -> Result<Section, App
             .map_err(super::outbox::json_error)?;
         let display = compose::without_urls(data["from"]["display"].as_str().unwrap_or_default());
         let address = compose::without_urls(data["from"]["address"].as_str().unwrap_or_default());
-        let sender = if display.trim().is_empty() { address.trim() } else { display.trim() };
+        let sender = if display.trim().is_empty() {
+            address.trim()
+        } else {
+            display.trim()
+        };
         let subject = compose::without_urls(data["subject"].as_str().unwrap_or_default());
-        let title = if subject.trim().is_empty() { sender } else { subject.trim() };
+        let title = if subject.trim().is_empty() {
+            sender
+        } else {
+            subject.trim()
+        };
         if title.is_empty() {
             continue;
         }
@@ -300,10 +316,11 @@ pub(super) fn mail(db: &Connection, from: &str, to: &str) -> Result<Section, App
             "mail",
             row.get(0).map_err(SQL)?,
             title.into(),
-            row.get(1).map_err(SQL)?,
+            row.get::<_, String>(1).map_err(SQL)?,
             json!({"sender":sender,"subject":subject,"snippet":snippet}),
         );
-        item.report.state = (!subject.trim().is_empty() && !sender.is_empty()).then(|| sender.into());
+        item.report.state =
+            (!subject.trim().is_empty() && !sender.is_empty()).then(|| sender.into());
         section.items.push(item);
     }
     Ok(section)

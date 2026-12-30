@@ -6,7 +6,7 @@ use tokio_util::sync::CancellationToken;
 
 use butler_gateway::gateway::{
     AppProjectDashboardBriefingPort, AppProjectDashboardBriefingPrompt, ApplicationFuture,
-    GatewayApplicationError,
+    BriefingSpecialDay, GatewayApplicationError,
 };
 use butler_models::models::{
     ModelCatalog, ModelConfiguration, ModelProvider, PromptUsageAttribution,
@@ -19,6 +19,7 @@ pub(crate) struct AppDashboardBriefing {
     configuration: Arc<ModelConfiguration>,
     provider: Arc<ModelProvider>,
     data_root: String,
+    recall: Arc<butler_memory::cognition::MemoryRecall>,
     rules: Arc<butler_memory::cognition::RememberedRuleOwner>,
 }
 
@@ -30,6 +31,7 @@ impl AppDashboardBriefing {
             configuration: models.configuration.clone(),
             provider: models.provider.clone(),
             data_root: data_root.to_string_lossy().into_owned(),
+            recall: runtime.memory_reads.recall.clone(),
             rules: runtime.memory_writes.clone(),
         }
     }
@@ -53,6 +55,80 @@ impl butler_gateway::gateway::AppBriefingPort for AppDashboardBriefing {
                 .map(|rule| rule.text)
                 .collect();
             Ok(serde_json::json!({"persona":persona,"standing_instructions":standing}))
+        })
+    }
+
+    fn weather(&self, lat: f64, lon: f64) -> ApplicationFuture<Option<serde_json::Value>> {
+        Box::pin(async move {
+            let fetch = async {
+                const MAX_BYTES: usize = 1024 * 1024;
+                let source = std::env::var("BUTLER_WEATHER_URL").unwrap_or_default();
+                let url = match source.trim() {
+                    "off" => return None,
+                    "" => "https://api.met.no/weatherapi/locationforecast/2.0/complete",
+                    url => url,
+                };
+                let client = butler_log::http::external(butler_log::http::Purpose::new("weather"))
+                    .redirect(butler_log::http::RedirectPolicy::none())
+                    .user_agent(format!(
+                        "Butler/{} https://butler-agent.com",
+                        crate::host::build_info::current().version
+                    ))
+                    .build()
+                    .ok()?;
+                let mut response = client
+                    .get(url)
+                    .query(&[("lat", format!("{lat:.2}")), ("lon", format!("{lon:.2}"))])
+                    .phase(butler_log::http::Phase::new("weather", 0).sensitive())
+                    .send()
+                    .await
+                    .ok()?;
+                if !response.status().is_success() {
+                    return None;
+                }
+                let mut bytes = Vec::new();
+                while let Some(chunk) = response.chunk().await.ok()? {
+                    if chunk.len() > MAX_BYTES - bytes.len() {
+                        return None;
+                    }
+                    bytes.extend_from_slice(&chunk);
+                }
+                serde_json::from_slice(&bytes).ok()
+            };
+            Ok(
+                tokio::time::timeout(std::time::Duration::from_secs(5), fetch)
+                    .await
+                    .ok()
+                    .flatten(),
+            )
+        })
+    }
+
+    fn special_days(
+        &self,
+        date: chrono::NaiveDate,
+        language: String,
+    ) -> ApplicationFuture<Vec<BriefingSpecialDay>> {
+        let recall = self.recall.clone();
+        Box::pin(async move {
+            let cue = if language.starts_with("ko") {
+                format!("{date}에 해당하는 생일, 기념일, 사용자에게 중요한 날")
+            } else {
+                format!(
+                    "Birthdays, anniversaries, and days that matter to the user that fall on {date}"
+                )
+            };
+            let results = recall
+                .recall_without_judge(cue, 20)
+                .await
+                .unwrap_or_default();
+            Ok(results
+                .into_iter()
+                .map(|(excerpt, conversation_message_id)| BriefingSpecialDay {
+                    excerpt,
+                    conversation_message_id,
+                })
+                .collect())
         })
     }
 }

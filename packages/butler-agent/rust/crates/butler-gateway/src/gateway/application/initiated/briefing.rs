@@ -10,10 +10,23 @@ pub(super) mod clock;
 mod compose;
 mod sources;
 pub(super) mod store;
+mod today;
 mod wording;
 
 pub trait AppBriefingPort: Send + Sync + 'static {
     fn context(&self) -> ApplicationFuture<Value>;
+    fn weather(&self, lat: f64, lon: f64) -> ApplicationFuture<Option<Value>>;
+    fn special_days(
+        &self,
+        date: chrono::NaiveDate,
+        language: String,
+    ) -> ApplicationFuture<Vec<BriefingSpecialDay>>;
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct BriefingSpecialDay {
+    pub excerpt: String,
+    pub conversation_message_id: String,
 }
 
 struct Settings {
@@ -95,6 +108,9 @@ impl AppApplication {
             return Ok(());
         };
         let now = self.dependencies.identity_clock.now_iso();
+        let place = facts.native_settings["briefing"]["place"]["id"]
+            .as_str()
+            .map(str::to_owned);
         let (gate, ready) = self
             .storage
             .execute(move |db| {
@@ -107,17 +123,27 @@ impl AppApplication {
                     Some((due, at)) if at <= gate.now => store::prepare(db, &due, &gate)?,
                     Some(_) => {}
                 }
-                let ready = ready_pending(db, &gate)?;
+                let ready = ready_pending(db, &gate)?
+                    .map(|row| {
+                        gate.local(row.due.as_str().max(&gate.now))
+                            .map(|local| (row, local))
+                    })
+                    .transpose()?;
                 Ok((gate, ready))
             })
             .await
             .map_err(app_error)?;
-        if let Some(row) = ready {
+        if let Some((row, local)) = ready {
             self.briefing_writing.store(true, Ordering::Release);
             let writing = Writing(self.clone_handle());
             tokio::spawn(async move {
                 let attempts = row.attempts + 1;
-                if writing.0.write_briefing(row, gate).await.is_err() {
+                if writing
+                    .0
+                    .write_briefing(row, gate, local, place)
+                    .await
+                    .is_err()
+                {
                     tracing::warn!(
                         category = "proactive",
                         event = "briefing.write_failed",
@@ -133,6 +159,8 @@ impl AppApplication {
         &self,
         row: store::Pending,
         gate: Gate,
+        local: chrono::NaiveDateTime,
+        place: Option<String>,
     ) -> Result<(), GatewayApplicationError> {
         let shutdown = self.dependencies.service_shutdown.clone();
         if shutdown.is_cancelled() {
@@ -140,9 +168,12 @@ impl AppApplication {
         }
         let due = row.due;
         let now = gate.now.clone();
-        let local = gate.local(due.as_str().max(&now)).map_err(app_error)?;
         let day = local.date().to_string();
-        let read = self.read_briefing(&gate, &day).await?;
+        let read = tokio::select! {
+            biased;
+            () = shutdown.cancelled() => return Ok(()),
+            result = self.read_briefing(&gate, &due, local, place) => result?,
+        };
         if read.sections.is_empty() {
             return self
                 .storage
@@ -187,9 +218,15 @@ impl AppApplication {
             .map_err(app_error)
     }
 
-    async fn read_briefing(&self, gate: &Gate, day: &str) -> Result<Read, GatewayApplicationError> {
+    async fn read_briefing(
+        &self,
+        gate: &Gate,
+        due: &str,
+        local: chrono::NaiveDateTime,
+        place: Option<String>,
+    ) -> Result<Read, GatewayApplicationError> {
         let now = gate.now.clone();
-        let day = day.to_owned();
+        let day = local.date().to_string();
         let (period, mail_from, covered, first, openings) = self
             .storage
             .read(move |db| {
@@ -209,7 +246,7 @@ impl AppApplication {
         let language = gate.language.clone();
         let from = period.clone();
         let zone = gate.tz.clone();
-        let (sections, period) = self
+        let (mut sections, period) = self
             .storage
             .read(move |db| {
                 let exclude = decide
@@ -225,10 +262,11 @@ impl AppApplication {
                     || [&epics, &schedules, &mail]
                         .iter()
                         .any(|section| !section.items.is_empty());
-                let mut sections: Vec<_> = today::read(db).into_iter().collect();
-                if new {
-                    sections.extend([decide, chats, epics, schedules, mail]);
-                }
+                let sections = if new {
+                    vec![decide, chats, epics, schedules, mail]
+                } else {
+                    Vec::new()
+                };
                 let period = (
                     super::gate::local(&zone, &from)?,
                     super::gate::local(&zone, &now)?,
@@ -237,6 +275,12 @@ impl AppApplication {
             })
             .await
             .map_err(app_error)?;
+        if first
+            && let Some(section) =
+                today::read(self, gate, due, local, place, !sections.is_empty()).await
+        {
+            sections.insert(0, section);
+        }
         Ok(Read {
             period,
             first,
@@ -305,10 +349,4 @@ pub(in crate::gateway::application) fn settings_changed(
         store::mark(db, now, enabled == Some(true))?;
     }
     Ok(())
-}
-
-mod today {
-    pub(super) fn read(_db: &rusqlite::Connection) -> Option<super::sources::Section> {
-        None
-    }
 }

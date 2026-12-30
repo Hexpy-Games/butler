@@ -1,7 +1,8 @@
 //! Bundled place and holiday data, read on demand.
 pub mod holidays;
 pub mod places;
-pub use places::{PlaceLabel, find, search};
+pub use holidays::on;
+pub use places::{Place, PlaceLabel, find, search};
 
 use std::io::{self, BufRead, BufReader};
 

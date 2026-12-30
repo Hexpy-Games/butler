@@ -92,12 +92,7 @@ pub(super) fn merge(db: &Connection) -> Result<Option<(String, Option<String>)>,
 }
 
 pub(super) fn prepare(db: &Connection, due: &str, gate: &Gate) -> Result<(), AppStorageError> {
-    let mut today = None;
-    if let Some((previous, Some(json))) = merge(db)?
-        && gate.local(&previous)?.date() == gate.local(due.max(&gate.now))?.date()
-    {
-        today = Some(json);
-    }
+    let today = merge(db)?.and_then(|(_, today)| today);
     db.execute(
         "INSERT INTO app_briefings(due_at,state,today_json) VALUES(?1,'pending',?2)",
         params![due, today],
@@ -203,6 +198,14 @@ pub(super) fn send(db: &mut Connection, written: Written) -> Result<(), AppStora
     }
     let source = format!("briefing:{due}");
     let text = report_block::fallback_text(&report, |count| wording::more(&language, count));
+    if report
+        .groups
+        .iter()
+        .flat_map(|group| &group.items)
+        .any(|item| item.kind == "place")
+    {
+        tx.execute("UPDATE app_briefing_install SET place_asked_at=?1 WHERE id=1 AND place_asked_at IS NULL", [&read_at]).map_err(SQL)?;
+    }
     let payload = json!({"report": report, "title": wording::label(&language)});
     outbox::enqueue(
         &tx,

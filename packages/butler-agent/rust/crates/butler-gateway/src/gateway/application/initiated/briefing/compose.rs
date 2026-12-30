@@ -14,6 +14,7 @@ text: One or two short sentences per item, adding what the title and state do no
 Time: the local time and the period covered are supplied. Write for that time of day. After the first briefing of the day, tell only what changed since the previous one.
 Tone: speak warmly to this person about their day. Warmth comes only from the supplied facts, such as a late night of work, the weather, or a day that matters to them. Do not guess feelings or circumstances, do not flatter, and do not use stock greetings or closings. Speak calmly about sad anniversaries.
 When a persona or standing instruction sets a tone, follow it instead of this tone.
+special_day candidates come from memory. Include one only if it clearly falls on today's date; otherwise leave it out.
 State only supplied facts. If something is not supplied, leave it out without mentioning it. No links, no Markdown.
 Recent openings are supplied. Do not reuse their structure or phrasing."#;
 
@@ -26,12 +27,12 @@ pub(super) fn prompt(
     settings: &Value,
     sections: &[Section],
 ) -> AppProjectDashboardBriefingPrompt {
-    let sections: Vec<_> = sections.iter().map(|section| {
-        let items: Vec<_> = section.items.iter().enumerate().map(|(i, item)| {
+    let sections: Vec<_> = sections.iter().filter_map(|section| {
+        let items: Vec<_> = section.items.iter().enumerate().filter(|(_, item)| item.report.kind != "place").map(|(i, item)| {
             json!({"ref":short_ref(section.key, i),"kind":item.report.kind,"title":item.report.title,
                 "state":item.report.state,"facts":item.facts})
         }).collect();
-        json!({"key":section.key,"omitted":section.omitted,"items":items})
+        (section.key != "today" || !items.is_empty()).then(|| json!({"key":section.key,"omitted":section.omitted,"items":items}))
     }).collect();
     let data = json!({"recent_openings":openings,"sections":sections})
         .to_string()
@@ -96,6 +97,9 @@ pub(super) fn report(
             let mut items = Vec::new();
             for entry in reply["items"].as_array().into_iter().flatten() {
                 if let (Some(id), Some(text)) = (entry["ref"].as_str(), entry["text"].as_str())
+                    && available.get(id).is_some_and(|(_, item)| {
+                        section.key != "today" || item.report.kind == "special_day"
+                    })
                     && let Some((_, mut item)) = available.remove(id)
                 {
                     item.report.text = Some(without_urls(text));
@@ -106,11 +110,22 @@ pub(super) fn report(
                 let mut remaining: Vec<_> = available.into_values().collect();
                 remaining.sort_by_key(|(index, _)| *index);
                 for (_, mut item) in remaining {
+                    if item.report.kind == "special_day" {
+                        continue;
+                    }
                     if section.key == "decide" {
                         item.report.text = item.facts["summary"].as_str().map(str::to_owned);
                     }
                     items.push(item.report);
                 }
+            }
+            if section.key == "today" {
+                items.sort_by_key(|item| match item.kind.as_str() {
+                    "holiday" => 0,
+                    "special_day" => 1,
+                    "weather" => 2,
+                    _ => 3,
+                });
             }
             (!items.is_empty()).then(|| ReportGroup {
                 key: section.key.into(),

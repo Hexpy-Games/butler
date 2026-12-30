@@ -58,7 +58,6 @@ pub use crate::gateway::inbound_queue::{
     InboundSettlementListener, InboundStopListener, QueuedInboundEvent,
 };
 pub use crate::gateway::message_file_store::AppMessageFiles;
-pub use application::AppBriefingPort;
 pub use application::briefing_snapshot::{
     AppSuggestionChat, AppSuggestionContext, read_suggestion_context,
 };
@@ -134,6 +133,7 @@ pub use application::{
     task_graph_model_label, task_graph_response,
 };
 pub use application::{AppBackgroundRun, AppBackgroundRunResult, AppChildRepair, AppLiveWork};
+pub use application::{AppBriefingPort, BriefingSpecialDay};
 pub use application::{AppConversationPurge, AppPurgeKeys, unpurged_deletion};
 pub use application::{
     AppCredentialReplaceInput, AppOauthStartInput, AppProviderKeyInput, AppSetupPort,
