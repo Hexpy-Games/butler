@@ -384,6 +384,9 @@ async fn a_run_with_something_to_show_keeps_its_reply() -> Result<(), HarnessErr
             usize::from(!quiet),
             "{prompt}: {assistant:?}"
         );
+        for message in assistant {
+            assert_eq!(message["turn_started_at"], turn["created_at"], "{prompt}");
+        }
         if quiet {
             assert_eq!(turn["quiet"], true, "{prompt}");
         }
