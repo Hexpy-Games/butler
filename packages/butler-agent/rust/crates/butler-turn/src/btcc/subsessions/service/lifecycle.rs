@@ -264,7 +264,7 @@ impl SubsessionService {
             && handoff.requested_action.needs_wake()
             && self.handoff_returned(session, &handoff).await?
         {
-            value.next_condition = Some("This handoff was already returned in an earlier result. Do not start that command again if it is running, has finished, or the user declined it.".into());
+            value.next_condition = Some("This handoff was already returned in an earlier result. Do not start that command again if it is running or the user declined it. If it has finished, start it again only if this result needs a new run.".into());
         }
         Ok(disposition)
     }
