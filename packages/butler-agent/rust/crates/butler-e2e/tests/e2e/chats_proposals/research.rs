@@ -214,6 +214,7 @@ async fn accepted_research_runs_the_offered_step_as_butler_input() -> Result<(),
     .await
     .expect("reply to accepted research step")?;
     assert!(!rows.iter().any(|m| m["role"] == "user"));
+    s.turn("general", "Thanks.").await?;
     assert_eq!(
         script
             .requests

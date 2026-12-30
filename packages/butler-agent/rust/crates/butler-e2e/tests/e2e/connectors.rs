@@ -5,6 +5,7 @@
     clippy::panic,
     reason = "test assertions"
 )]
+mod carryover;
 mod intake;
 mod lifecycle;
 mod review;

@@ -161,6 +161,12 @@ pub(super) fn reads_external(name: &str, args: &Value) -> bool {
         )
 }
 
+/// Whether a finished call brought in outside content: by what the tool reads,
+/// or because Butler's own store says the result holds some.
+pub(super) fn brings_external(name: &str, args: &Value, result: &JsonDocument) -> bool {
+    reads_external(name, args) || result.field("outside_content").ok().flatten() == Some("true")
+}
+
 impl GuidedTools {
     pub(super) fn taint(&self) -> TurnTaint {
         *self.turn_taint.lock()

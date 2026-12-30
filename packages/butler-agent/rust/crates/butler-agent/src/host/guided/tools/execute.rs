@@ -10,7 +10,7 @@ use butler_turn::btcc::{
 
 use super::GuidedTools;
 use super::occurrence::{Occurrence, occurrence};
-use super::turn_guard::reads_external;
+use super::turn_guard::brings_external;
 
 pub(super) async fn execute(
     owner: &GuidedTools,
@@ -85,7 +85,7 @@ pub(super) async fn execute(
         // completed tool-journal result before a decision exists.
         return Ok(result);
     }
-    let external = reads_external(&effective_name, &presentation_args);
+    let external = brings_external(&effective_name, &presentation_args, &result);
     complete(owner, invocation, call, call_id, (result, external)).await
 }
 
@@ -254,7 +254,9 @@ fn observe(
     (effective_name, args): (&str, &Value),
     output: &JsonDocument,
 ) -> Result<(), ToolExecutionError> {
-    owner.observe_result(effective_name, args);
+    if brings_external(effective_name, args, output) {
+        owner.mark_external();
+    }
     super::browser::discover_reached(owner, effective_name, output);
     super::discovery::remember_described(owner, call, output)
 }
