@@ -55,7 +55,7 @@ pub(crate) struct Package {
     #[serde(default)]
     pub connectors: Vec<butler_core::plugins::ConnectorDefinition>,
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub(crate) struct Server {
     pub transport: String,
     pub command: Option<String>,

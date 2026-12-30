@@ -62,6 +62,7 @@
           "context": {
             "tool": "mail/thread"
           },
+          "reads": ["mail/thread", "mail/search"],
           "destinations": {
             "resource": "connector://destinations",
             "argument": "destination"
@@ -89,10 +90,12 @@
               "tool": "mail/search"
             },
             {
-              "tool": "mail/draft_reply"
+              "tool": "mail/draft_reply",
+              "labels": {"body":"body"}
             },
             {
-              "tool": "mail/send"
+              "tool": "mail/send",
+              "labels": {"recipient":"to","cc":"cc","subject":"subject","body":"body"}
             },
             {
               "tool": "mail/unsubscribe"
