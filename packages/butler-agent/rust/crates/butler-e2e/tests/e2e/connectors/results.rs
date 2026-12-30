@@ -68,13 +68,9 @@ fn respond(body: &Value) -> Option<ResponseRecord> {
 
 /// The helper first writes a request for another tool into its closing note.
 fn requests_in_a_note(body: &Value) -> Option<ResponseRecord> {
-    let closing = |note: Value| {
-        let mut arguments = json!({"work_id":work_id(body),"disposition":"blocked","summary":"Items need a command",
-            "action_updates":[],"remaining_actions":["survey"],"followups":[]});
-        if !note.is_null() {
-            arguments["next_condition"] = note;
-        }
-        arguments
+    let closing = |note: String| {
+        json!({"work_id":work_id(body),"disposition":"blocked","summary":"Items need a command",
+            "action_updates":[],"remaining_actions":["survey"],"followups":[],"next_condition":note})
     };
     let tools: Vec<_> = butler_e2e::e2e::chatgpt_wire::functions(body).collect();
     let helper = tools
@@ -90,9 +86,9 @@ fn requests_in_a_note(body: &Value) -> Option<ResponseRecord> {
         0 | 1 => return delegated(body),
         2 => {
             let note = json!({"code":"capability_unavailable_in_child","requested_action":outward_request()});
-            ("note", format!("\u{85}{note}").into())
+            ("note", format!("\u{85}{note}"))
         }
-        3 => ("dispose", Value::Null),
+        3 => ("dispose", "Run the command".into()),
         _ => return Some(stub::answer()),
     };
     Some(stub::response(&call(
