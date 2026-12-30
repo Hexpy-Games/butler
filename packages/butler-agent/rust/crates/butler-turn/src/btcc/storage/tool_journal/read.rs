@@ -209,15 +209,17 @@ pub(super) fn list_signatures(
 pub(super) fn completed_marks(
     db: &Connection,
     turn_id: &str,
-) -> StorageResult<Vec<(String, bool)>> {
+) -> StorageResult<Vec<(String, bool, bool)>> {
     let mut statement = db
         .prepare(
-            "SELECT tool_name,coalesce(external_content,0) FROM btcc_guided_tool_calls
+            "SELECT tool_name,coalesce(external_content,0),
+             coalesce(json_extract(result_json,'$.outside_content'),0)=1
+             FROM btcc_guided_tool_calls
              WHERE turn_id=?1 AND status='completed' ORDER BY rowid",
         )
         .map_err(StorageError::sqlite)?;
     statement
-        .query_map([turn_id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .query_map([turn_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
         .map_err(StorageError::sqlite)?
         .map(|row| row.map_err(StorageError::sqlite))
         .collect()

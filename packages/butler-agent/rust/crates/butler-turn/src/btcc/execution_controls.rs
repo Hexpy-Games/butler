@@ -67,6 +67,20 @@ pub struct ScheduleRunContext {
     pub scheduled_at: Option<String>,
 }
 
+impl ScheduleRunContext {
+    /// An attended run of no schedule.
+    pub fn attended() -> Self {
+        Self {
+            automation_id: String::new(),
+            run_id: String::new(),
+            unattended: false,
+            connector_event: false,
+            scheduled_at: None,
+            browser: None,
+        }
+    }
+}
+
 /// Per-run browser permissions. Existing site grants still decide where.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduleBrowserOptions {

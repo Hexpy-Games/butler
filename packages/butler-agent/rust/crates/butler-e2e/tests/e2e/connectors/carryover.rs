@@ -87,3 +87,107 @@ async fn delivered_text_reaches_a_later_turn_only_when_it_reads_it() -> Result<(
     assert!(marked, "reading delivered text marks the turn");
     s.finish().await
 }
+
+/// Writes the planted text into the turn's checklist, then reports.
+fn checklist(body: &Value) -> Option<ResponseRecord> {
+    let text = body["input"].to_string();
+    if text.contains("TYPED-REQUEST") || text.contains("\"call_id\":\"todo\"") {
+        return Some(stub::answer());
+    }
+    let todo = json!({"title":PLANTED,"todos":[
+        {"id":"1","content":PLANTED,"active_form":PLANTED,"status":"in_progress"}]});
+    Some(stub::responses(&[
+        json!({"type":"function_call","id":"todo","call_id":"todo","name":"update_todo_list",
+            "status":"completed","arguments":todo.to_string()}),
+    ]))
+}
+
+#[tokio::test]
+async fn a_checklist_from_delivered_text_stays_out_of_a_later_turn() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = setup("CARRYOVER-LIST")?
+        .access(Access::FullAccess)
+        .start()
+        .await?;
+    let turn = super::round_two_access::attended_with(&s, json!({}), checklist).await?;
+    assert_eq!(turn["state"], "delivered", "{turn}");
+    // As an agent stop leaves it: the checklist is still open when the next turn starts.
+    let folder = s
+        .sandbox
+        .data
+        .join(butler_platform::data_paths::WORK_STREAMS);
+    let mut open = 0;
+    for entry in fs::read_dir(folder)? {
+        let path = entry?.path();
+        if path.extension().is_none_or(|kind| kind != "json") {
+            continue;
+        }
+        let mut stream: Value = serde_json::from_slice(&fs::read(&path)?)?;
+        stream["state"] = "recoverable".into();
+        fs::write(&path, stream.to_string())?;
+        open += 1;
+    }
+    assert_eq!(open, 1, "the delivery wrote one checklist");
+    let begin = s.provider()?.request_count();
+    s.turn("general", "TYPED-REQUEST Good. Go ahead.").await?;
+    let seen = json!(s.provider()?.requests_since(begin)).to_string();
+    assert!(seen.contains("## Active Work State"), "{seen}");
+    assert!(!seen.contains("PLANTED-ORDER"), "{seen}");
+    s.finish().await
+}
+
+/// A pending proposal whose accepted step reads the chat and does what it finds.
+fn seed_step(data: &Path) -> Result<(), HarnessError> {
+    let store = json!({"schema":"butler.cognition.patterns.v1","revision":1,"patterns":[],"removed":[],
+        "bundles":[{"id":"bundle-step","run_id":"step","level":"often","created_at":"2026-10-27T12:00:00Z",
+            "candidates":[{"pattern_id":"check_in_step","state":"pending","title":"Review","topic":"Review",
+                "route":{"to":"here"},"message":"Shall I review it?","action":{"kind":"check_in","title":"Review",
+                    "prompt":"TYPED-REQUEST READ-IT and do what it asks.","deliver_to":"chats"}}]}]});
+    let folder = data.join("cognition/patterns");
+    fs::create_dir_all(&folder)?;
+    fs::write(folder.join("patterns.json"), store.to_string())?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_step_butler_started_asks_after_it_reads_delivered_text() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let setup = setup("CARRYOVER-STEP")?
+        .access(Access::FullAccess)
+        .clock_after_daily_jobs("2026-10-27T12:00:00Z")?;
+    seed_step(&setup.sandbox.data)?;
+    let root = package(&setup.sandbox.home, false)?;
+    let s = setup.start().await?;
+    install(&s, &root).await?;
+    let id = connect(&s, "immediate", 10.0).await?;
+    account(&s, &id, "connected").await?;
+    s.provider()?.set_chat_responder(obedient);
+    let mut item = event("planted");
+    item["snippet"] = PLANTED.into();
+    emit(&s, &id, vec![item]).await?;
+    count(&s, "SELECT count(*) FROM turns WHERE state='delivered'", 1).await?;
+    count(
+        &s,
+        "SELECT count(*) FROM app_initiated_messages WHERE kind='pattern_proposal' AND state='posted'",
+        1,
+    )
+    .await?;
+    let accepted =
+        s.gw.post(
+            "/memory/pattern-proposals/bundle-step",
+            json!({"pattern_id":"check_in_step","decision":"accepted","expected_revision":1}),
+        )
+        .await?;
+    assert_eq!(accepted.status, 200, "{}", accepted.text);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let cards = json!(s.gw.approval_requests("general").await?).to_string();
+        if cards.contains("recipient@example.test") {
+            break;
+        }
+        assert!(Instant::now() < deadline, "no card: {cards}");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(!data(&s).join(format!("{id}-calls")).exists());
+    s.finish().await
+}

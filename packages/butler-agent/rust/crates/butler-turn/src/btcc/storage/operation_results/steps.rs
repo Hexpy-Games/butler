@@ -18,7 +18,12 @@ pub(in crate::btcc::storage) const OUTCOME: &str = r"CASE
 END";
 
 // Use the turns' own session rows; the binding indexes identify Work membership.
-pub(in crate::btcc::storage) const EARLIER_TURNS: &str = "SELECT earlier.turn_id
+/// A turn that did not begin outside does not get the steps of one that did.
+pub(in crate::btcc::storage) fn earlier_turns(session: &str) -> String {
+    let caller = outside_turn_sql("caller");
+    let member = outside_turn_sql("member");
+    format!(
+        "SELECT earlier.turn_id
 FROM btcc_guided_turn_work_bindings current INDEXED BY idx_btcc_guided_turn_current_work
 CROSS JOIN btcc_turns caller ON caller.turn_id = current.turn_id
 CROSS JOIN btcc_guided_turn_work_bindings earlier INDEXED BY idx_btcc_guided_turn_work_history
@@ -26,10 +31,21 @@ CROSS JOIN btcc_guided_turn_work_bindings earlier INDEXED BY idx_btcc_guided_tur
 CROSS JOIN btcc_turns member ON member.turn_id = earlier.turn_id
 WHERE current.turn_id = ?1 AND current.is_current = 1
   AND earlier.is_current = 1 AND earlier.turn_id != current.turn_id
-  AND caller.session_id = {session} AND member.session_id = caller.session_id";
+  AND caller.session_id = {session} AND member.session_id = caller.session_id
+  AND ({caller} OR NOT {member})"
+    )
+}
+
+/// Whether the turn `alias` began with content from outside Butler, as SQL.
+pub(in crate::btcc::storage) fn outside_turn_sql(alias: &str) -> String {
+    format!(
+        "(COALESCE(json_extract({alias}.context_json,'$.messageOrigin'),'') IN ('connector','outside_step') \
+         OR COALESCE(json_extract({alias}.context_json,'$.scheduleRun.connector_event'),0)=1)"
+    )
+}
 
 fn candidates(session: &str) -> String {
-    let earlier = EARLIER_TURNS.replace("{session}", session);
+    let earlier = earlier_turns(session);
     format!(
         "WITH earlier_turns AS ({earlier}),
 candidate_calls AS MATERIALIZED (
@@ -139,7 +155,7 @@ pub(super) fn discover_work(
 }
 
 pub(super) fn direct_turn(db: &Connection, input: &ExactResultRangeInput) -> StorageResult<String> {
-    let earlier = EARLIER_TURNS.replace("{session}", "?3");
+    let earlier = earlier_turns("?3");
     let sql = format!(
         "SELECT c.turn_id FROM btcc_guided_tool_calls c
         WHERE c.call_id = ?2 AND (c.turn_id = ?1 OR c.turn_id IN ({earlier}))"
