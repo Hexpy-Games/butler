@@ -147,6 +147,14 @@ impl WebAccess {
                 if !attempt.url().username().is_empty() || attempt.url().password().is_some() {
                     return attempt.stop();
                 }
+                // A search answer can point anywhere, and following it would contact a site nobody chose.
+                if attempt
+                    .previous()
+                    .first()
+                    .is_some_and(|first| first.host_str() != attempt.url().host_str())
+                {
+                    return attempt.stop();
+                }
                 attempt.follow()
             }))
             .timeout(REQUEST_TIMEOUT)

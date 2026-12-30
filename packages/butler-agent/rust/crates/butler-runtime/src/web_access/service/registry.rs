@@ -24,6 +24,8 @@ pub(super) struct Registry {
     discovered: HashSet<String>,
     /// Exact URLs from the user's message: their origins are trusted, like search results'.
     user: HashSet<String>,
+    /// Search results lend only their own address, not their site.
+    exact_results: bool,
 }
 
 /// One search result as `browser_open` opens it.
@@ -152,22 +154,28 @@ impl WebSession {
         }
     }
 
+    /// Use exact search result addresses for discovery.
+    pub fn exact_results(&self) {
+        self.state.lock().registry.exact_results = true;
+    }
+
     /// Whether `url` is on a trusted site: the origin of a URL in the user's
     /// message or of a search result. Pages only opened, landed on, clicked or
     /// reached by popup lend no trust.
     pub fn trusted(&self, url: &str) -> bool {
-        self.state.lock().registry.trusts(url)
+        self.state.lock().registry.trusts(url, true)
     }
 
     /// Whether this turn found `url` itself (a search result, a URL in the user's
-    /// message, or a page it read or opened), or `url` is on a trusted site:
-    /// requesting it sends nothing to an untrusted site.
+    /// message, or a page it read or opened), or an eligible origin matches:
+    /// a user-message origin, or a result origin when exact results are off.
     pub fn discovered(&self, url: &str) -> bool {
         let key = exact_key(url);
         let state = self.state.lock();
-        state.registry.discovered.contains(&key)
-            || state.registry.is_result(&key)
-            || state.registry.trusts(url)
+        let registry = &state.registry;
+        registry.discovered.contains(&key)
+            || registry.is_result(&key)
+            || registry.trusts(url, !registry.exact_results)
     }
 
     /// The result ids, found URLs, opened tabs and planner state this turn
@@ -264,12 +272,15 @@ impl WebSession {
 
 impl Registry {
     /// Whether `url` shares an origin with a user-message URL or a search result.
-    fn trusts(&self, url: &str) -> bool {
+    fn trusts(&self, url: &str, result_origins: bool) -> bool {
         self.user
             .iter()
-            .map(String::as_str)
-            .chain(self.results.iter().map(|result| result.url.as_str()))
             .any(|found| butler_turn::btcc::same_origin(url, found))
+            || (result_origins
+                && self
+                    .results
+                    .iter()
+                    .any(|result| butler_turn::btcc::same_origin(url, &result.url)))
     }
 
     /// Whether the exact URL `key` is one of this turn's search results.

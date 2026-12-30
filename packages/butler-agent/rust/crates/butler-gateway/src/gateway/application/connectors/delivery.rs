@@ -79,6 +79,7 @@ impl AppApplication {
                 run_id: id.clone(),
                 unattended: true,
                 connector_event: true,
+                delivered: true,
                 browser: None,
                 scheduled_at: None,
             }),

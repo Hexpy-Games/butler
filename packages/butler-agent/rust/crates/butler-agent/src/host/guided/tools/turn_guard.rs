@@ -24,6 +24,8 @@ const WEB_KEY: &str = "turnWeb";
 pub(crate) struct TurnGuard {
     pub(super) schedule_run: Option<butler_turn::btcc::ScheduleRunContext>,
     pub(super) initial_taint: TurnTaint,
+    /// The turn, or the run that handed it this work, was started by a connector delivery.
+    pub(super) delivered_event: bool,
     /// The user wrote this turn's message: the App did not compose it (no
     /// `appPosted`, no `messageOrigin`) and no schedule posted it.
     pub(super) user_started: bool,
@@ -78,10 +80,15 @@ impl TurnGuard {
                 .cloned()
                 .and_then(|run| serde_json::from_value(run).ok()),
             initial_taint: initial_taint(context, restored),
+            delivered_event: delivered_event(context),
             user_started,
             requested,
         }
     }
+}
+
+fn delivered_event(context: &Value) -> bool {
+    context["messageOrigin"] == "connector" || context["scheduleRun"]["delivered"] == true
 }
 
 /// A delete is irreversible, and a message the user did not write may carry
@@ -126,22 +133,25 @@ fn initial_taint(context: &Value, restored: Option<&AuthorityLoopContinuation>) 
     }
 }
 
-/// The web provenance a turn starts with: URLs it was given (found exactly),
-/// the user's own words (trusted sites), plus what the turn found and the
-/// result ids it handed out before a suspension.
+/// Restore what the turn found and the result ids it handed out before a
+/// suspension. Delivered events use exact search result URLs and skip URLs
+/// in the delivered message. The user's own words lend site trust.
 pub(super) fn restore_web(
     session: &butler_runtime::web_access::WebSession,
     message: &str,
     user_words: &str,
+    delivered_event: bool,
     restored: Option<&AuthorityLoopContinuation>,
 ) {
     if let Some(saved) = restored.and_then(|continuation| continuation.extensions.get(WEB_KEY)) {
         session.restore(saved);
     }
-    // Every URL the turn was given is found exactly; only the user's own
-    // words lend their site trust.
-    for url in super::dispatch::web_provenance(message) {
-        session.discover(&url);
+    if delivered_event {
+        session.exact_results();
+    } else {
+        for url in super::dispatch::web_provenance(message) {
+            session.discover(&url);
+        }
     }
     for url in super::dispatch::web_provenance(user_words) {
         session.discover_user(&url);
@@ -265,6 +275,9 @@ impl GuidedTools {
             if run.connector_event {
                 *self.turn_taint.lock() = TurnTaint::ConnectorEvent;
             }
+            if run.delivered {
+                self.web_session.exact_results();
+            }
             *self.instruction_run.lock() = Some(run);
         }
         Ok(())
@@ -305,6 +318,7 @@ impl GuidedTools {
             .current_run()
             .or_else(|| connector_event.then(ScheduleRunContext::attended))?;
         result.connector_event |= connector_event;
+        result.delivered |= self.binding.turn_guard.delivered_event;
         result.scheduled_at = None;
         Some(result)
     }
