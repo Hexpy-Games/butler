@@ -8589,6 +8589,32 @@
       "effectBoundary": "reviewed_persistent",
       "durable": false,
       "concurrencySafe": false
+    },
+    {
+      "name": "end_quietly",
+      "definition": {
+        "type": "function",
+        "name": "end_quietly",
+        "description": "End this scheduled run without leaving a message. Only for a run whose request wants a message only when there is something to report, when this run found nothing.",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {},
+          "required": []
+        },
+        "effectBoundary": "turn_local",
+        "concurrencySafe": false,
+        "interruptBehavior": "continue",
+        "transcriptVisibility": "visible"
+      },
+      "effectBoundary": "turn_local",
+      "category": "automation",
+      "tags": [
+        "schedule",
+        "automation"
+      ],
+      "durable": false,
+      "concurrencySafe": false
     }
   ],
   "workerForbidden": [
@@ -15316,6 +15342,21 @@
       "concurrencySafe": false,
       "interruptBehavior": "continue",
       "transcriptVisibility": "visible"
+    },
+    "end_quietly": {
+      "type": "function",
+      "name": "end_quietly",
+      "description": "End this scheduled run without leaving a message. Only for a run whose request wants a message only when there is something to report, when this run found nothing.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+      },
+      "effectBoundary": "turn_local",
+      "concurrencySafe": false,
+      "interruptBehavior": "continue",
+      "transcriptVisibility": "visible"
     }
   },
   "allLedgerEffects": [
@@ -15365,7 +15406,8 @@
       "connector_fetch",
       "connector_rule_set",
       "connector_rule_list",
-      "connector_rule_remove"
+      "connector_rule_remove",
+      "end_quietly"
     ],
     "project": [
       "project_ledger_status",

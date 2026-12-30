@@ -11,6 +11,10 @@ use crate::gateway::application::{
 };
 use butler_core::public_text::trim_js_whitespace;
 
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent transport flags and claim verification"
+)]
 pub(super) struct FinalCandidate {
     pub action_id: String,
     pub event_id: String,
@@ -22,6 +26,7 @@ pub(super) struct FinalCandidate {
     pub text: String,
     pub no_visible_reply: bool,
     pub observed_only: bool,
+    pub quiet_run: bool,
     pub changed_files: Vec<Value>,
     pub outputs: Vec<String>,
     pub documents: Vec<String>,
@@ -76,7 +81,6 @@ pub(super) fn candidate(
     }
     allowed_roots.push(butler_data.join("artifacts/public-data"));
     let (candidates, file_grants) = file_candidates(&message, &allowed_roots);
-    let changed_files = changed_files(&message);
     let text_body = sanitize(message.get("text"));
     let plan = message
         .get("plan")
@@ -94,7 +98,8 @@ pub(super) fn candidate(
         text: text_body,
         no_visible_reply: metadata.get("noVisibleReply") == Some(&Value::Bool(true)),
         observed_only: metadata.get("observedOnly") == Some(&Value::Bool(true)),
-        changed_files,
+        quiet_run: metadata.get("quietRun") == Some(&Value::Bool(true)),
+        changed_files: changed_files(&message),
         outputs: ids(&message, "outputs"),
         documents: ids(&message, "documents"),
         plan,

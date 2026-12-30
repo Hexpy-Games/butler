@@ -323,6 +323,7 @@ fn message(
         id: row.id.clone(),
         chat_id: row.chat_id,
         turn_id: row.turn_id.clone(),
+        turn_started_at: None,
         model_ref: None,
         conversation_session_id: row.conversation_session_id,
         conversation_turn_id: row.conversation_turn_id,

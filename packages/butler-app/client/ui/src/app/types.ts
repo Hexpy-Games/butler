@@ -948,6 +948,8 @@ export interface MessageRecord {
   id: string;
   chat_id?: string;
   turn_id?: string;
+  /** When the reply's turn started: its prompt may be hidden from the reader. */
+  turn_started_at?: string;
   model_ref?: string;
   role:
     | "user"

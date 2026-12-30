@@ -270,7 +270,9 @@ impl GuidedTools {
         Ok(())
     }
 
-    fn current_run(&self) -> Option<butler_turn::btcc::ScheduleRunContext> {
+    pub(in crate::host::guided) fn current_run(
+        &self,
+    ) -> Option<butler_turn::btcc::ScheduleRunContext> {
         self.instruction_run
             .lock()
             .clone()

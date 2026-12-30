@@ -2,7 +2,7 @@ use rusqlite::Connection;
 
 use super::{ConversationError, ConversationIdentityClock, ConversationResult};
 
-pub(super) const VERSION: u64 = 10;
+pub(super) const VERSION: u64 = 11;
 
 const SQL: &str = r"
 CREATE TABLE IF NOT EXISTS conversation_sessions (
@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS conversation_bindings (
 CREATE TABLE IF NOT EXISTS conversation_turns (
   id TEXT PRIMARY KEY, session_id TEXT NOT NULL, seq INTEGER NOT NULL, actor TEXT NOT NULL,
   status TEXT NOT NULL, request_id TEXT, started_at TEXT NOT NULL, completed_at TEXT,
+  silent INTEGER NOT NULL DEFAULT 0,
   UNIQUE (session_id, seq),
   FOREIGN KEY (session_id) REFERENCES conversation_sessions(id) ON DELETE CASCADE
 );
@@ -139,21 +140,29 @@ fn migrate(
         "INSERT OR IGNORE INTO conversation_source_identity (singleton, identity) VALUES (1, ?1)",
         [uuid::Uuid::new_v4().to_string()],
     ).map_err(ConversationError::sqlite)?;
-    for (name, definition) in [
-        ("origin_kind", "TEXT NOT NULL DEFAULT 'unknown'"),
-        ("origin_ref", "TEXT"),
-        ("origin_reason", "TEXT"),
-        ("origin_version", "TEXT"),
-        ("origin_evidence_json", "TEXT"),
+    for (table, name, definition) in [
+        (
+            "conversation_messages",
+            "origin_kind",
+            "TEXT NOT NULL DEFAULT 'unknown'",
+        ),
+        ("conversation_messages", "origin_ref", "TEXT"),
+        ("conversation_messages", "origin_reason", "TEXT"),
+        ("conversation_messages", "origin_version", "TEXT"),
+        ("conversation_messages", "origin_evidence_json", "TEXT"),
+        ("conversation_turns", "silent", "INTEGER NOT NULL DEFAULT 0"),
     ] {
-        let exists: bool = connection.query_row(
-            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('conversation_messages') WHERE name=?1)",
-            [name], |row| row.get(0),
-        ).map_err(ConversationError::sqlite)?;
+        let exists: bool = connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1) WHERE name=?2)",
+                [table, name],
+                |row| row.get(0),
+            )
+            .map_err(ConversationError::sqlite)?;
         if !exists {
             connection
                 .execute_batch(&format!(
-                    "ALTER TABLE conversation_messages ADD COLUMN {name} {definition}"
+                    "ALTER TABLE {table} ADD COLUMN {name} {definition}"
                 ))
                 .map_err(ConversationError::sqlite)?;
         }

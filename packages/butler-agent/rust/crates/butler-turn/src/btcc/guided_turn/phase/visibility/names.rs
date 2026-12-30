@@ -60,6 +60,7 @@ pub(super) const NON_FULL: &[&str] = &[
     "recall_memory",
     "query_memory",
     "list_automations",
+    "end_quietly",
     "create_automation",
     "update_automation",
     "delete_automation",

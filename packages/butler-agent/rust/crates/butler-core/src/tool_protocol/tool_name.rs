@@ -166,6 +166,7 @@ tool_names! {
     OutputPublish = "output_publish",
     AnswerBlocks = "answer_blocks",
     ProposePlan = "propose_plan",
+    EndQuietly = "end_quietly",
     BrowserHistorySearch = "browser_history_search",
     LibrarySearch = "library_search",
     LibraryOrganize = "library_organize",
