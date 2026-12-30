@@ -78,11 +78,7 @@ impl TurnGuard {
 }
 
 fn delivered_event(context: &Value) -> bool {
-    context["messageOrigin"] == "connector"
-        || (context["scheduleRun"]["connector_event"] == true
-            && context["scheduleRun"]["automation_id"]
-                .as_str()
-                .is_some_and(|id| id.starts_with("connector:")))
+    context["messageOrigin"] == "connector" || context["scheduleRun"]["delivered"] == true
 }
 
 /// A delete is irreversible, and a message the user did not write may carry
@@ -128,8 +124,8 @@ fn initial_taint(context: &Value, restored: Option<&AuthorityLoopContinuation>) 
 }
 
 /// Restore what the turn found and the result ids it handed out before a
-/// suspension. URLs in the message count as found except for delivered events.
-/// The user's own words lend site trust.
+/// suspension. Delivered events use exact search result URLs and skip URLs
+/// in the delivered message. The user's own words lend site trust.
 pub(super) fn restore_web(
     session: &butler_runtime::web_access::WebSession,
     message: &str,
@@ -140,7 +136,9 @@ pub(super) fn restore_web(
     if let Some(saved) = restored.and_then(|continuation| continuation.extensions.get(WEB_KEY)) {
         session.restore(saved);
     }
-    if !delivered_event {
+    if delivered_event {
+        session.exact_results();
+    } else {
         for url in super::dispatch::web_provenance(message) {
             session.discover(&url);
         }
@@ -250,6 +248,9 @@ impl GuidedTools {
             if run.connector_event {
                 *self.turn_taint.lock() = TurnTaint::ConnectorEvent;
             }
+            if run.delivered {
+                self.web_session.exact_results();
+            }
             *self.instruction_run.lock() = Some(run);
         }
         Ok(())
@@ -284,17 +285,20 @@ impl GuidedTools {
     /// The run's attendance, browser options and connector provenance pass to the turns it causes. Its due time does not: only the turn the scheduler started can be late.
     pub(super) fn inherited_run(&self) -> Option<butler_turn::btcc::ScheduleRunContext> {
         let connector_event = self.taint() == TurnTaint::ConnectorEvent;
+        let delivered = self.binding.turn_guard.delivered_event;
         let mut result = self.current_run().or_else(|| {
             connector_event.then(|| butler_turn::btcc::ScheduleRunContext {
                 automation_id: String::new(),
                 run_id: String::new(),
                 unattended: false,
                 connector_event,
+                delivered,
                 scheduled_at: None,
                 browser: None,
             })
         })?;
         result.connector_event |= connector_event;
+        result.delivered |= delivered;
         result.scheduled_at = None;
         Some(result)
     }

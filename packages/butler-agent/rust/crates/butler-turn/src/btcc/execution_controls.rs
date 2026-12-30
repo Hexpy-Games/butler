@@ -63,6 +63,9 @@ pub struct ScheduleRunContext {
     /// Untrusted event origin inherited by delegated turns.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub connector_event: bool,
+    /// A connector delivery started this run or the turn that handed it on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub delivered: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheduled_at: Option<String>,
 }

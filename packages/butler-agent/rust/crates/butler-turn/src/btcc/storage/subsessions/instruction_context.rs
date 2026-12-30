@@ -30,9 +30,12 @@ impl SqliteSubsessionRepository {
                 .transpose()?;
             let mut run = incoming.unwrap_or(ScheduleRunContext {
                 automation_id: String::new(), run_id: String::new(), unattended: false,
-                connector_event: false, scheduled_at: None, browser: None,
+                connector_event: false, delivered: false, scheduled_at: None, browser: None,
             });
-            run.connector_event |= previous.is_some_and(|run| run.connector_event);
+            if let Some(previous) = previous {
+                run.connector_event |= previous.connector_event;
+                run.delivered |= previous.delivered;
+            }
             let encoded = serde_json::to_string(&run).map_err(context_error)?;
             let changed = db.execute("UPDATE btcc_subsession_delegations SET instruction_run_context_json=?2 WHERE relation_id=?1",
                 params![relation, encoded]).map_err(StorageError::sqlite)?;
@@ -62,6 +65,9 @@ pub(super) fn current(
         return Ok(initial);
     };
     let mut run: ScheduleRunContext = serde_json::from_str(&raw).map_err(context_error)?;
-    run.connector_event |= initial.is_some_and(|r| r.connector_event);
+    if let Some(initial) = initial {
+        run.connector_event |= initial.connector_event;
+        run.delivered |= initial.delivered;
+    }
     Ok(Some(run))
 }
