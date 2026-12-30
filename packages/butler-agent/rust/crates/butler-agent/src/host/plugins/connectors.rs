@@ -4,7 +4,7 @@ mod credentials;
 mod intake;
 mod rules;
 mod runtime;
-use super::{Plugins, Result, error};
+use super::{Plugins, Result, error, types::Package};
 use butler_core::plugins::{
     ConnectorAccount as Account, ConnectorDefinition as Connector, ConnectorStoreRef as SharedStore,
 };
@@ -43,6 +43,23 @@ struct Call {
     args: Map<String, Value>,
     response: oneshot::Sender<Result<Value>>,
 }
+
+// Use declarations only from the bundled plugin and only when its servers match the installed plugin.
+fn apply_shipped_declarations(owner: &Plugins, package: &Package, definition: &mut Connector) {
+    let shipped = owner
+        .shipped
+        .get(&package.name)
+        .filter(|p| p.servers == package.servers)
+        .and_then(|p| p.connectors.iter().find(|c| c.id == definition.id));
+    definition.reads = shipped.map(|c| c.reads.clone()).unwrap_or_default();
+    definition.reply = shipped.and_then(|c| c.reply.clone());
+    for action in &mut definition.actions {
+        action.labels = shipped
+            .and_then(|c| c.actions.iter().find(|a| a.tool == action.tool))
+            .and_then(|a| a.labels.clone());
+    }
+}
+
 impl Connectors {
     pub(super) fn new(owner: Weak<Plugins>) -> Arc<Self> {
         Arc::new(Self {
@@ -92,15 +109,22 @@ impl Connectors {
         }
     }
     fn definition(&self, plugin: &str, connector: &str) -> Result<Connector> {
-        self.owner()?
-            .state
-            .lock()
+        let owner = self.owner()?;
+        let state = owner.state.lock();
+        let package = &state
             .registry
             .plugins
             .get(plugin)
-            .and_then(|p| p.package.connectors.iter().find(|c| c.id == connector))
+            .ok_or_else(|| error("connector_not_found"))?
+            .package;
+        let mut definition = package
+            .connectors
+            .iter()
+            .find(|c| c.id == connector)
             .cloned()
-            .ok_or_else(|| error("connector_not_found"))
+            .ok_or_else(|| error("connector_not_found"))?;
+        apply_shipped_declarations(&owner, package, &mut definition);
+        Ok(definition)
     }
     fn inventory(&self) -> Result<Value> {
         let owner = self.owner()?;

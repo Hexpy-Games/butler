@@ -26,7 +26,7 @@ use parking_lot::Mutex;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
 };
 use types::*;
@@ -50,10 +50,22 @@ pub(crate) struct Plugins {
     root: PathBuf,
     data: PathBuf,
     bundled: PathBuf,
+    shipped: BTreeMap<String, Package>,
     safe_mode: bool,
     state: Mutex<State>,
     mutation: Mutex<()>,
     writes: Arc<ConfigurationWrites>,
+}
+fn read_shipped(bundled: &Path) -> BTreeMap<String, Package> {
+    std::fs::read_dir(bundled)
+        .into_iter()
+        .flatten()
+        .filter_map(std::result::Result::ok)
+        .map(|entry| entry.path())
+        .filter(|dir| dir.is_dir())
+        .filter_map(|dir| manifest::read(&dir).ok())
+        .map(|package| (package.name.clone(), package))
+        .collect()
 }
 impl Plugins {
     pub(crate) fn data_root(&self) -> &std::path::Path {
@@ -84,12 +96,14 @@ impl Plugins {
                 .filter_map(|p| p.pending_inspection.clone())
                 .map(|i| (i.staging_id.clone(), i))
                 .collect();
+            let shipped = read_shipped(&bundled);
             Ok(Arc::new_cyclic(|weak| Self {
                 connectors: connectors::Connectors::new(weak.clone()),
                 authority: std::sync::OnceLock::new(),
                 root,
                 data,
                 bundled,
+                shipped,
                 safe_mode,
                 mutation: Mutex::new(()),
                 state: Mutex::new(State {

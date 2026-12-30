@@ -51,6 +51,30 @@ pub struct Destinations {
     pub argument: String,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+/// Tool argument names for values shown in an action label.
+pub struct Labels {
+    /// Tool argument containing the recipient.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipient: Option<String>,
+    /// Tool argument containing the copied recipients.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cc: Option<String>,
+    /// Tool argument containing the subject.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
+    /// Tool argument containing the body.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+/// Tool references for replies, called only by the runtime.
+pub struct Reply {
+    /// Plugin-relative server/tool reference for answering one received item.
+    pub tool: String,
+    /// Plugin-relative server/tool reference for checking whether the answer was sent.
+    pub status: String,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 /// A declared connector operation.
 pub struct Action {
     /// Plugin-relative server/tool reference.
@@ -65,6 +89,9 @@ pub struct Action {
     /// Relocates the item, invalidating its previous address. Destination
     /// actions always relocate; this also covers actions without a destination.
     pub relocates: bool,
+    /// Optional argument names for the action label.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub labels: Option<Labels>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 /// A generic account-bound plugin event component.
@@ -80,11 +107,17 @@ pub struct Connector {
     pub events: Events,
     /// Declared read-only context lookup.
     pub context: Context,
+    /// Plugin-relative server/tool references for read-only operations.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reads: Vec<String>,
     /// Optional destination discovery contract.
     pub destinations: Option<Destinations>,
     #[serde(default)]
     /// Declared operations available to this connector.
     pub actions: Vec<Action>,
+    /// Optional reply tools for the runtime.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply: Option<Reply>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 /// Delivery scheduling for pending account events.
