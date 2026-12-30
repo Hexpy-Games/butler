@@ -4,11 +4,13 @@ mod fetch;
 pub(super) mod policy;
 
 use super::{HttpError, HttpState, query};
+use crate::gateway::{AppHistoryCommand, AppLibraryCommand};
 use axum::{
     http::{HeaderMap, HeaderValue, Uri, header},
     response::Response,
 };
 use indexmap::IndexMap;
+use serde_json::Value;
 use std::{
     path::PathBuf,
     sync::Arc,
@@ -78,18 +80,66 @@ impl Favicons {
                 Entry::Ready { .. } => {}
             }
         }
-        if cache.len() == 256 {
-            let oldest = cache
-                .iter()
-                .position(|(_, entry)| matches!(entry, Entry::Ready { .. }))?;
-            cache.shift_remove_index(oldest);
-        }
+        Self::make_room(&mut cache)?;
         let (sender, receiver) = watch::channel(None);
         cache.insert(host.to_owned(), Entry::Pending(receiver.clone()));
         let service = Arc::clone(self);
         let host = host.to_owned();
         tokio::spawn(async move { service.populate(host, user_agent, sender).await });
         Some(receiver)
+    }
+
+    fn make_room(cache: &mut IndexMap<String, Entry>) -> Option<()> {
+        if cache.len() == 256 {
+            let oldest = cache
+                .iter()
+                .position(|(_, entry)| matches!(entry, Entry::Ready { .. }))?;
+            cache.shift_remove_index(oldest);
+        }
+        Some(())
+    }
+
+    async fn cached(&self, host: &str) -> Option<Option<Icon>> {
+        {
+            let mut cache = self.cache.lock().await;
+            match cache.get_full(host) {
+                Some((_, _, Entry::Pending(_))) => return None,
+                Some((index, _, Entry::Ready { icon, fetched }))
+                    if icon.is_some() || fetched.elapsed() < Duration::from_secs(3600) =>
+                {
+                    let icon = icon.clone();
+                    let last = cache.len() - 1;
+                    cache.move_index(index, last);
+                    return Some(icon);
+                }
+                Some((index, _, Entry::Ready { .. })) => {
+                    cache.shift_remove_index(index);
+                }
+                None => {}
+            }
+        }
+        let root = self.root.clone()?;
+        let host = host.to_owned();
+        let (host, answer) = tokio::task::spawn_blocking(move || {
+            let answer = disk::load(&root, &host);
+            (host, answer)
+        })
+        .await
+        .ok()?;
+        let answer = answer?;
+        if let Some(icon) = &answer {
+            let mut cache = self.cache.lock().await;
+            if !cache.contains_key(&host) && Self::make_room(&mut cache).is_some() {
+                cache.insert(
+                    host,
+                    Entry::Ready {
+                        icon: Some(icon.clone()),
+                        fetched: Instant::now(),
+                    },
+                );
+            }
+        }
+        Some(answer)
     }
 
     async fn icon(self: &Arc<Self>, host: &str, user_agent: Option<HeaderValue>) -> Option<Icon> {
@@ -173,8 +223,30 @@ pub(super) async fn get(
 ) -> Result<Response, HttpError> {
     let params = query(uri);
     let host = params.get("host").map_or("", String::as_str);
-    let user_agent = headers.get(header::USER_AGENT).cloned();
-    let icon = state.favicons.icon(host, user_agent).await;
+    if !policy::valid_host(host) {
+        return Ok(super::image_fetch::response(None));
+    }
+    let icon = if let Some(icon) = state.favicons.cached(host).await {
+        icon
+    } else if matches!(
+        state
+            .application
+            .library(AppLibraryCommand::History(
+                AppHistoryCommand::MayFetchIcon {
+                    host: host.to_owned(),
+                    turn: params.get("turn").cloned(),
+                }
+            ))
+            .await,
+        Ok(Value::Bool(true))
+    ) {
+        state
+            .favicons
+            .icon(host, headers.get(header::USER_AGENT).cloned())
+            .await
+    } else {
+        None
+    };
     Ok(super::image_fetch::response(
         icon.map(|icon| (icon.bytes, icon.mime)),
     ))

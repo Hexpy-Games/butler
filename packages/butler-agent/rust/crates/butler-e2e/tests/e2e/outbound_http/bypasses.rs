@@ -5,6 +5,7 @@ use butler_e2e::e2e::{
     fake_chatgpt::FakeChatGptAuthority,
     fake_servers::GOOD_KEY,
     scenario::{Fixture, Scenario, Setup},
+    security::AdminClient,
 };
 
 async fn assert_seen(s: &Scenario, server: &FakeServer) -> Result<(), HarnessError> {
@@ -103,6 +104,17 @@ async fn log_http_setup_oauth_local_models_and_mcp_are_logged_once() -> Result<(
     assert!(added.status < 300, "{}", added.text);
     let probe = crate::mcp_support::probe(&s).await?;
     assert!(crate::mcp_support::healthy(&probe), "{probe}");
+    let saved = AdminClient::new(s.gw.clone(), s.agent.launch.admin_credential().unwrap())
+        .send(
+            reqwest::Method::POST,
+            "/internal/browser-host/visits",
+            Some(json!({"visits":[{"url":"https://logged.invalid/","title":"Logged",
+                "favicon":"https://logged.invalid/icon.png","visitedAt":chrono::Utc::now().to_rfc3339(),
+                "transition":"link","tabKind":"mine","butlerDriven":false,"source":"butler"}]})),
+            &[],
+        )
+        .await?;
+    assert_eq!(saved.status, 200, "{}", saved.text);
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             let response =

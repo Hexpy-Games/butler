@@ -58,6 +58,7 @@ tower = { version = "0.5.3", default-features = false, features = ["util"] }
 tz-rs.workspace = true
 thiserror.workspace = true
 unicode-normalization.workspace = true
+idna.workspace = true
 url.workspace = true
 x25519-dalek = { version = "=2.0.1", features = ["static_secrets"] }
 zip.workspace = true

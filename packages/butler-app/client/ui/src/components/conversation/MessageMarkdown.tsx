@@ -1,4 +1,3 @@
-import { faviconSrc } from "@/app/favicons.ts";
 import { useAppLocale } from "@/app/copy.ts";
 import { memo, useMemo, type ComponentProps } from "react";
 import ReactMarkdown from "react-markdown";
@@ -8,6 +7,7 @@ import type { MessageFileRef, SessionArtifactSummary } from "@/app/types.ts";
 import { MarkdownContent, rehypeTextLang, MarkdownTable, useStreamingReveal } from "@/butler-ds";
 import type { RefreshFileUrls } from "@/hooks/useMessageFileSource.ts";
 import { AnswerLink } from "./AnswerLink";
+import { useReplyFavicon } from "./answerBlockActions";
 import { answerUrlTransform } from "./answerLinks";
 import { MarkdownCodeBlock } from "./MarkdownCodeBlock";
 import { MessageInlineImage } from "./MessageInlineImage";
@@ -69,6 +69,7 @@ function MessageMarkdownComponent({
   streaming = false,
 }: MessageMarkdownProps) {
   useAppLocale();
+  const faviconSrc = useReplyFavicon();
   const rehypePlugins = useStreamingReveal(text, streaming);
   const components = useMemo(
     () => markdownComponents(attachments, artifacts, refreshFileUrls),

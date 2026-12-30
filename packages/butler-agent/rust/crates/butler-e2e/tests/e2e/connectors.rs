@@ -5,6 +5,7 @@
     clippy::panic,
     reason = "test assertions"
 )]
+mod icons;
 mod intake;
 mod lifecycle;
 mod review;

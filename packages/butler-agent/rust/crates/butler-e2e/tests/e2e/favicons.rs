@@ -5,12 +5,16 @@
     clippy::panic,
     reason = "test assertions"
 )]
+use crate::browser_history::visit;
 use butler_e2e::e2e::{
     HarnessError,
     fake_servers::FakeServer,
     media,
     scenario::{Scenario, Setup},
+    security::AdminClient,
 };
+use reqwest::Method;
+use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{
     fs,
@@ -193,6 +197,21 @@ async fn favicon_fetch_sends_viewer_identity_and_remembers_refusals() -> Result<
     let setup = Setup::new("FAVICON-03")?.env("BUTLER_E2E_FAVICON_ORIGIN", &site.base_url);
     let root = setup.sandbox.data.join("cache/favicons");
     let mut s = setup.start().await?;
+    let time = chrono::Utc::now().to_rfc3339();
+    let visits = [
+        visit("https://viewer.invalid/", &time, "Viewer"),
+        visit("https://refused.invalid/", &time, "Refused"),
+        visit("https://after-restart.invalid/", &time, "After restart"),
+    ];
+    let saved = AdminClient::new(s.gw.clone(), s.agent.launch.admin_credential().unwrap())
+        .send(
+            Method::POST,
+            "/internal/browser-host/visits",
+            Some(json!({"visits":visits})),
+            &[],
+        )
+        .await?;
+    assert_eq!(saved.status, 200, "{}", saved.text);
     assert_eq!(icon(&s, "viewer.invalid", BROWSER).await?, 200);
     let seen = site.seen();
     for (path, accept) in [

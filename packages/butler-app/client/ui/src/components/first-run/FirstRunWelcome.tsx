@@ -16,11 +16,10 @@ import {
 import { SUPPORTED_UI_LANGUAGES, type FirstRunLanguage } from "@/app/firstRunSetup.ts";
 import { FirstRunPrepStatus, PreparationLine } from "./FirstRunPrepStatus";
 import type { FirstRunFlow } from "./useFirstRunFlow";
+import { BUTLER_SITE_ICON } from "@/app/butlerSite";
 
 /** Opens the Butler user manual's first-run page in the system browser. */
 export const FIRST_RUN_GUIDE_URL = "https://butler-agent.com/help/getting-started/first-run/";
-/** The guide site's icon, shipped in the app so first run needs no network fetch for it. */
-export const FIRST_RUN_GUIDE_ICON = "/site-icons/butler-agent.com.svg";
 
 /** Welcome: introduction, interface language and the start action. */
 export function FirstRunWelcome({ flow }: { flow: FirstRunFlow }) {
@@ -69,7 +68,7 @@ export function FirstRunWelcome({ flow }: { flow: FirstRunFlow }) {
             <Inline gap="sm" justify="center" cross="center">
               <PreparationLine flow={flow} />
               <Typo.Caption tone="tertiary" aria-hidden="true">·</Typo.Caption>
-              <Typo.Caption as="span"><InlineReference kind="external" href={FIRST_RUN_GUIDE_URL} iconSrc={FIRST_RUN_GUIDE_ICON}>{copy.learnMore}</InlineReference></Typo.Caption>
+              <Typo.Caption as="span"><InlineReference kind="external" href={FIRST_RUN_GUIDE_URL} iconSrc={BUTLER_SITE_ICON}>{copy.learnMore}</InlineReference></Typo.Caption>
             </Inline>
           </>}
         </Stack>

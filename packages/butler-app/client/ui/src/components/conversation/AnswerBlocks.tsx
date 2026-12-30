@@ -13,7 +13,7 @@ import { openConversationLink } from "../browser/browserBridge";
 import { AnswerItem } from "./AnswerItem";
 import { AnswerCards } from "./AnswerCards";
 import { AnswerChart, AnswerGallery, AnswerSourceLine, AnswerTable } from "./AnswerDataBlocks";
-import { AnswerSessionContext, runAnswerAction, useAnswerSession } from "./answerBlockActions";
+import { AnswerSessionContext, ReplyTurnContext, runAnswerAction, useAnswerSession } from "./answerBlockActions";
 import { AnswerLeafBlocks } from "./AnswerLeafBlocks";
 import { AnswerBlockFrame, AnswerBlockOriginContext, type AnswerBlockOrigin } from "./AnswerBlockFrame";
 import { AnswerContainers } from "./AnswerContainers";
@@ -62,7 +62,8 @@ export const AnswerBlocks = memo(function AnswerBlocks({ sets, sessionId, turnId
   const entries = useMemo(() => draft ? draftBlocks(draft) : [], [draft]);
   const rendered = final ? parsed : entries.map(entry => entry.view ?? entry.raw);
   if (!rendered.length) return null;
-  return <AnswerBlockOriginContext.Provider value={origin}><AnswerSessionContext.Provider value={sessionId}><Presence present={present} motion="fade"><div ref={presence.ref} data-test-class="answer-blocks" data-motion={reducedMotion ? "reduced" : undefined}><Stack gap="md">
+  // A draft is not stored yet, so its icons are asked for again with the turn once the reply is final.
+  return <ReplyTurnContext.Provider value={final ? turnId : undefined}><AnswerBlockOriginContext.Provider value={origin}><AnswerSessionContext.Provider value={sessionId}><Presence present={present} motion="fade"><div ref={presence.ref} data-test-class="answer-blocks" data-motion={reducedMotion ? "reduced" : undefined}><Stack gap="md">
     {rendered.map((raw, index) => {
       const block = raw as AnswerBlockView;
       const entry = final ? undefined : entries[index];
@@ -79,5 +80,5 @@ export const AnswerBlocks = memo(function AnswerBlocks({ sets, sessionId, turnId
         {streaming && ready && block.type !== "cards" && block.type !== "table" ? <Skeleton height="row" width="full" /> : null}
       </AnswerBlockFrame>;
     })}
-  </Stack></div></Presence></AnswerSessionContext.Provider></AnswerBlockOriginContext.Provider>;
+  </Stack></div></Presence></AnswerSessionContext.Provider></AnswerBlockOriginContext.Provider></ReplyTurnContext.Provider>;
 });
