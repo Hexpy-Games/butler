@@ -4,7 +4,7 @@ use super::{GuidedTools, dispatch::encoded, effect::authority::action_title};
 use crate::host::guided::command::BackgroundScope;
 use butler_core::json::JsonDocument;
 use butler_runtime::background_commands::{WakeOn, WakeRequest};
-use butler_turn::btcc::{ModelRoundToolCall, ToolExecutionError};
+use butler_turn::btcc::{ModelRoundToolCall, ToolExecutionError, TurnRecord};
 use serde_json::{Map, Value, json};
 
 impl GuidedTools {
@@ -42,11 +42,11 @@ pub(super) async fn scope(
     let agent = owner.binding.source_session_id.clone();
     let wake = match wake {
         Some(on) => {
-            let title = action_title(args).ok_or("wake_needs_summary")?;
             let conversation = owner.subsessions.app_conversation(&agent).await;
             if !matches!(conversation, Ok(Some(_))) {
                 return Err("wake_unavailable");
             }
+            let title = action_title(args).ok_or("wake_needs_summary")?;
             // The due time stays with this turn: a woken reply is not starting late.
             let run = owner.inherited_run();
             Some(WakeRequest {
@@ -66,12 +66,25 @@ pub(super) async fn scope(
     }))
 }
 
+pub(super) fn delegated(turn: &TurnRecord) -> bool {
+    matches!(
+        turn.context
+            .pointer("/executionPolicy/role")
+            .and_then(Value::as_str),
+        Some("steward" | "worker")
+    )
+}
+
 /// The result of a command whose scope was refused, with what to fix where the model can.
-pub(super) fn refusal(reason: &str) -> Value {
+pub(super) fn refusal(reason: &str, delegated: bool) -> Value {
     let mut refusal = json!({"status":"not_dispatched","reason":reason});
     if reason == "wake_needs_summary" {
         refusal["recovery"] = json!(
             "With wake, summary is shown as the command's name: one line, at most 32 characters, no path, secret or internal detail. Fix summary and call again."
+        );
+    } else if reason == "wake_unavailable" && delegated {
+        refusal["recovery"] = json!(
+            "Only the main conversation can be woken. Finish the rest of your work and wait for any Worker still running, then end with record_work_disposition blocked and capability_handoff={code:capability_unavailable_in_child,requested_action:{tool_name:run_command,arguments:{this call's arguments, with absolute paths and cwd}}}. The main conversation is then asked to make this call itself. If more than one command needs a wake, hand over one command that does all of it. Background commands you started stop when you end, so hand over a command that can be started again and only follows work that keeps running on its own, never one that starts that work a second time; files it needs must stay in place. Do not ask for a schedule that checks the same thing."
         );
     }
     refusal

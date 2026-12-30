@@ -9,7 +9,9 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
-use butler_turn::btcc::{BtccError, DurableWorkService, WorkTurnScope, WorkView};
+use butler_turn::btcc::{
+    BtccError, DurableWorkService, RequestedCapabilityAction, WorkTurnScope, WorkView,
+};
 
 use decode::Command;
 
@@ -128,6 +130,7 @@ impl GuidedWorkTools {
 
     /// A hand-back naming a tool this session can call is model input to
     /// correct, not a runtime fault: the model records its disposition again.
+    /// A delegated session can hand back an action that needs a wake.
     fn handoff_rejection(&self, args: &Map<String, Value>) -> Option<Value> {
         let handoff = args.get("capability_handoff")?;
         let tool = handoff["requested_action"]["tool_name"]
@@ -135,8 +138,10 @@ impl GuidedWorkTools {
             .unwrap_or_default();
         let message = match &self.child_tools {
             None => "capability_handoff is only for a delegated session. Record the disposition again without it.".to_owned(),
+            Some(_) if serde_json::from_value::<RequestedCapabilityAction>(handoff["requested_action"].clone())
+                .is_ok_and(|action| action.needs_wake()) => return None,
             Some(tools) if tools.iter().any(|name| name == tool) => format!(
-                "{tool} is granted in this session; capability_handoff is only for a tool this session lacks. Record the disposition again without capability_handoff, and say in the summary what failed."
+                "{tool} is granted in this session; capability_handoff is only for a tool this session lacks, or for a run_command that needs wake (keep wake in its arguments). Otherwise record the disposition again without capability_handoff, and say in the summary what failed."
             ),
             Some(_) => return None,
         };
