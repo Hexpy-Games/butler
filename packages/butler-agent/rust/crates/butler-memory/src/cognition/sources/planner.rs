@@ -1,8 +1,9 @@
 //! Planning the registration of a conversation source: eligibility, revision and source rows.
 
 use butler_turn::conversation::{
-    ConversationMessageWithParts, ConversationOriginKind, ConversationProvenance, ConversationRole,
-    ConversationSourceReader, ConversationStatus, decode_message_scalars,
+    ConversationError, ConversationMessageWithParts, ConversationOriginKind,
+    ConversationProvenance, ConversationRole, ConversationSourceReader, ConversationStatus,
+    decode_message_scalars,
 };
 
 use super::identity::{RevisionTail, episode_revision, projection_hash, recovered_parts_hash};
@@ -12,6 +13,49 @@ use super::types::{
 };
 use crate::cognition::CognitionCode;
 use crate::cognition::{MEMORY_SOURCE_WINDOW_BYTES, split_historical_source_spans};
+
+pub(in crate::cognition) fn skips_turn_request(origin: ConversationOriginKind) -> bool {
+    matches!(
+        origin,
+        ConversationOriginKind::InternalControl | ConversationOriginKind::Connector
+    )
+}
+
+fn skips_turn_answer(origin: ConversationOriginKind) -> bool {
+    origin == ConversationOriginKind::Connector
+}
+
+/// Whether memory may read a user request or public answer from a turn's outcome.
+pub fn may_read_turn_message(
+    reader: &ConversationSourceReader,
+    turn_id: &str,
+    role: ConversationRole,
+) -> Result<bool, ConversationError> {
+    let Some(outcome) = reader.read_turn_outcome(turn_id)? else {
+        return Ok(false);
+    };
+    let Some(request_id) = outcome.request_message_id else {
+        return Ok(false);
+    };
+    let Some(request) = reader.read_message(&request_id)? else {
+        return Ok(false);
+    };
+    if skips_turn_request(request.message.origin_kind) {
+        return Ok(false);
+    }
+    match role {
+        ConversationRole::User => Ok(true),
+        ConversationRole::Assistant => {
+            let Some(answer_id) = outcome.public_assistant_message_id else {
+                return Ok(false);
+            };
+            Ok(reader
+                .read_message(&answer_id)?
+                .is_some_and(|answer| !skips_turn_answer(answer.message.origin_kind)))
+        }
+        _ => Ok(false),
+    }
+}
 
 /// Prepares the registration plan of a conversation source.
 pub fn prepare_conversation_source(
@@ -102,12 +146,10 @@ fn turn(
         .map(|id| reader.read_message(id))
         .transpose()?
         .flatten();
-    if request.as_ref().is_some_and(|message| {
-        matches!(
-            message.message.origin_kind,
-            ConversationOriginKind::InternalControl | ConversationOriginKind::Connector
-        )
-    }) {
+    if request
+        .as_ref()
+        .is_some_and(|message| skips_turn_request(message.message.origin_kind))
+    {
         return Ok(PreparedConversationSource::SupersedeInternalControl {
             turn_id: turn_id.to_owned(),
         });
@@ -193,7 +235,7 @@ fn eligible_turn_messages(
         .flatten();
     if assistant
         .as_ref()
-        .is_some_and(|message| message.message.origin_kind == ConversationOriginKind::Connector)
+        .is_some_and(|message| skips_turn_answer(message.message.origin_kind))
     {
         return Ok(vec![request]);
     }
