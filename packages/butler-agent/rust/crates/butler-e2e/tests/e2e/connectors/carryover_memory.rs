@@ -18,12 +18,17 @@ enum Started {
     Butler,
     User,
     Schedule,
+    /// The user's request became a plan, which the user accepted.
+    Plan,
 }
 
 /// Reports the planted text wherever it shows, opening the chat or delegating first when the request says so.
 fn reporting(body: &Value) -> Option<ResponseRecord> {
     let text = body["input"].to_string();
     let role = body.to_string();
+    if text.contains("fixture-plan:") && !text.contains("Go ahead with this plan.") {
+        return crate::plan_mode::stub::respond(body);
+    }
     let spec = if role.contains("role: worker") {
         reader(body)
     } else if role.contains("role: steward") {
@@ -161,11 +166,13 @@ fn memory_text(s: &Scenario) -> String {
     text
 }
 
-/// Allows what the steward records until the second report shows.
-async fn reported(s: &Scenario) -> Result<(), HarnessError> {
+/// Waits for the second report, allowing what a steward `records`; no other card may hold it up.
+async fn reported(s: &Scenario, records: bool) -> Result<(), HarnessError> {
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
-        crate::access_tiers::authority::approve(s, "general", "allow", Some("once")).await?;
+        if records {
+            crate::access_tiers::authority::approve(s, "general", "allow", Some("once")).await?;
+        }
         let reports: i64 = db(s).query_row(
             "SELECT count(*) FROM messages WHERE role='assistant' AND text LIKE 'It says:%'",
             [],
@@ -221,8 +228,13 @@ async fn carried(
         }
         Started::Butler => super::carryover::accept_step(&s).await?,
         Started::Schedule => schedule(&s, request).await?,
+        Started::Plan => {
+            crate::plan_mode::plan_mode(&s, "general", true).await?;
+            let proposal = crate::plan_mode::propose(&s, "general", "Report", request).await?;
+            crate::plan_mode::accept_ok(&s, "general", &proposal).await?;
+        }
     }
-    reported(&s).await?;
+    reported(&s, request != READS).await?;
     let begin = s.provider()?.request_count();
     s.turn("general", AUTHORED).await?;
     let seen: String = s
@@ -280,6 +292,7 @@ async fn what_the_user_asked_to_open_stays() -> Result<(), HarnessError> {
         ("CARRYOVER-ASKED-HANDED", DELEGATES, Started::User),
         ("CARRYOVER-ASKED-HANDED-DOWN", DELEGATES_DOWN, Started::User),
         ("CARRYOVER-SCHEDULED", READS, Started::Schedule),
+        ("CARRYOVER-PLANNED", READS, Started::Plan),
     ] {
         carried(name, request, started, true).await?;
     }
