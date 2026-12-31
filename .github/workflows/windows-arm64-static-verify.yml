@@ -1,0 +1,104 @@
+# Throwaway verification on a research branch; never merged.
+name: Windows ARM64 stage 2 verify
+on: push
+permissions:
+  contents: read
+  packages: read
+jobs:
+  build:
+    runs-on: windows-11-arm
+    timeout-minutes: 240
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/windows-release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/build-windows-agent
+        with:
+          profile: release
+          cache-key: package-windows-arm64
+          artifact-base-url: https://example.invalid/none
+      - name: Static runtime and binaries
+        if: always()
+        shell: powershell
+        run: |
+          Get-PSDrive C,D -ErrorAction SilentlyContinue | Format-Table Name,Used,Free
+          python packages/butler-agent/rust/scripts/prepare-static-ort.py --verify-lib-path $env:ORT_LIB_PATH | ForEach-Object { $_.Substring(0, 200) }
+          foreach ($b in 'butler-agent','butler-sandbox') {
+            $p = "$env:CARGO_TARGET_DIR\aarch64-pc-windows-msvc\release\$b.exe"
+            dumpbin /headers $p | Select-String machine; (Get-Item $p).Length
+          }
+          Get-ChildItem dist/release/agent | Format-Table Name,Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-windows-arm64
+          path: dist/release/agent/*
+          retention-days: 3
+  verify:
+    needs: build
+    runs-on: windows-11-arm
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: powershell
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: agent-windows-arm64
+          path: arm
+      - name: Install rules in both directions
+        run: |
+          $ErrorActionPreference = 'Continue'
+          gh release download v0.1.12 --repo Hexpy-Games/butler --dir x64 --pattern 'butler-agent-*-windows-x64.zip'
+          $arm = (Get-ChildItem arm/*-windows-arm64.zip).FullName
+          $x64 = (Get-ChildItem x64/*-windows-x64.zip).FullName
+          Expand-Archive $arm bin-arm; Expand-Archive $x64 bin-x64
+          Get-Content bin-arm/native-agent-manifest.json
+          $env:BUTLER_SECRET_STORE = 'file'; $env:BUTLER_PLATFORM_SYSTEM_SECRETS = '0'; $env:BUTLER_APP_DISABLE_SHELL_REGISTRATION = '1'
+          $bad = 0
+          foreach ($case in @(@('arm','arm',$arm,0), @('x64','arm',$arm,1), @('arm','x64',$x64,1), @('x64','x64',$x64,0))) {
+            $root = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid())
+            foreach ($d in 'home','data','local','roaming') { New-Item -ItemType Directory "$root/$d" | Out-Null }
+            $env:HOME = "$root/home"; $env:USERPROFILE = "$root/home"; $env:BUTLER_DATA = "$root/data"
+            $env:LOCALAPPDATA = "$root/local"; $env:APPDATA = "$root/roaming"
+            $out = & ".\bin-$($case[0])\butler-agent.exe" install --from $case[2] --no-restart --json 2>&1 | Out-String
+            $code = $LASTEXITCODE
+            "== $($case[0]) Agent installs $($case[1]) zip: exit $code"; $out.Trim()
+            $left = @(Get-ChildItem $root -Recurse -Filter butler-agent.exe -ErrorAction SilentlyContinue)
+            "installed executables: $($left.Count)"
+            if (($case[3] -eq 0) -ne ($code -eq 0) -or ($case[3] -ne 0 -and $left.Count)) { $bad = 1 }
+          }
+          exit $bad
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: arm64
+      - uses: ./.github/actions/rust-agent-setup
+        with:
+          native-deps: prebuilt-ort
+          cache-key: arm64-verify
+          restore-cargo-target: 'false'
+      - name: Stub E2E with the release executable
+        if: ${{ !cancelled() }}
+        working-directory: packages/butler-agent/rust
+        env:
+          BUTLER_E2E_TIER: stub
+          BUTLER_E2E_SKIP_BUILD: '1'
+          BUTLER_E2E_WITHOUT_FIXTURES: '1'
+          BUTLER_E2E_BROWSER_BACKEND: headless
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_INCREMENTAL: '0'
+          RUST_TEST_THREADS: 4
+        run: |
+          & "$env:GITHUB_WORKSPACE\bin-arm\butler-sandbox.exe" --probe; "probe exit=$LASTEXITCODE"
+          powershell.exe -NoProfile -NonInteractive -Command "Set-Content -LiteralPath '$env:RUNNER_TEMP\warm.txt' -Value x"
+          $env:BUTLER_E2E_BIN = "$env:GITHUB_WORKSPACE\bin-arm\butler-agent.exe"
+          [Environment]::SetEnvironmentVariable('NEXTEST_BIN_EXE_butler-sandbox', "$env:GITHUB_WORKSPACE\bin-arm\butler-sandbox.exe")
+          $failed = 0
+          foreach ($filter in 'turn::turn_01', 'windows_commands::', 'windows_sandbox::', 'voice_input::', 'browser_headless::') {
+            "== $filter"
+            python ..\..\..\.github\scripts\isolated.py cargo test --locked -p butler-e2e --no-fail-fast --test 'e2e_*' $filter -- --skip ::requires_e2e_fixtures::
+            if ($LASTEXITCODE) { $failed = 1 }
+          }
+          exit $failed
