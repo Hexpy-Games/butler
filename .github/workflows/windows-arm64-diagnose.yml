@@ -1,0 +1,85 @@
+# Throwaway diagnosis on a research branch; never merged.
+name: Windows ARM64 failure diagnosis
+on: push
+permissions:
+  contents: read
+  packages: read
+  actions: read
+jobs:
+  diagnose:
+    runs-on: windows-11-arm
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: powershell
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release executables already built from this code
+        run: |
+          gh run download 53044987509 --repo Hexpy-Games/butler -n agent-windows-arm64 --dir arm
+          if ($LASTEXITCODE) { exit 1 }
+          Expand-Archive (Get-ChildItem arm/*-windows-arm64.zip).FullName bin-arm
+      - uses: oven-sh/setup-bun@v2
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: arm64
+      - uses: ./.github/actions/rust-agent-setup
+        with:
+          native-deps: prebuilt-ort
+          cache-key: arm64-verify
+          restore-cargo-target: 'false'
+      - name: Module set of an ordinary PC and the policy probe
+        if: ${{ !cancelled() }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $m = "$env:ProgramFiles\WindowsPowerShell\Modules"
+          $keep = 'Microsoft.PowerShell.Operation.Validation', 'PackageManagement', 'Pester', 'PowerShellGet', 'PSReadLine'
+          Get-ChildItem $m -Directory | Where-Object { $keep -notcontains $_.Name } | Remove-Item -Recurse -Force
+          $path = "$m;$env:SystemRoot\system32\WindowsPowerShell\v1.0\Modules"
+          [Environment]::SetEnvironmentVariable('PSModulePath', $path, 'Machine')
+          "PSModulePath=$path" | Add-Content $env:GITHUB_ENV
+          $probe = "$env:RUNNER_TEMP\windows-policy-probe.exe"
+          Add-Type -TypeDefinition (Get-Content -Raw packages\butler-agent\rust\crates\butler-platform\tests\support\windows-policy-probe.cs) -OutputAssembly $probe -OutputType ConsoleApplication
+          "BUTLER_E2E_WINDOWS_POLICY_PROBE=$probe" | Add-Content $env:GITHUB_ENV
+      - name: Repeat the failing tests and record processes
+        working-directory: packages/butler-agent/rust
+        env:
+          BUTLER_E2E_TIER: stub
+          BUTLER_E2E_SKIP_BUILD: '1'
+          BUTLER_E2E_WITHOUT_FIXTURES: '1'
+          BUTLER_E2E_BROWSER_BACKEND: headless
+          BUTLER_E2E_WINDOWS_SANDBOX_DESKTOP: '1'
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_INCREMENTAL: '0'
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $env:BUTLER_E2E_BIN = "$env:GITHUB_WORKSPACE\bin-arm\butler-agent.exe"
+          [Environment]::SetEnvironmentVariable('NEXTEST_BIN_EXE_butler-sandbox', "$env:GITHUB_WORKSPACE\bin-arm\butler-sandbox.exe")
+          $out = "$env:RUNNER_TEMP\diag"; New-Item -ItemType Directory $out | Out-Null
+          cargo test --locked -p butler-e2e --test e2e_os --test e2e_models --no-run
+          Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled, AntivirusEnabled | Format-List
+          $snap = Start-Process powershell.exe -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$env:GITHUB_WORKSPACE\.github\arm64-diag\snap.ps1", "$out\snap.log"
+          foreach ($round in 1, 2) {
+            foreach ($threads in 1, 4) {
+              "== round=$round threads=$threads commands $([DateTime]::UtcNow.ToString('HH:mm:ss.fff'))"
+              python ..\..\..\.github\scripts\isolated.py cargo test --locked -p butler-e2e --test e2e_os windows_commands::capabilities:: -- --test-threads=$threads *> "$out\commands-$round-$threads.log"
+              Select-String -Path "$out\commands-$round-$threads.log" -Pattern '^test ', '^Error', '^test result' | ForEach-Object Line
+            }
+            "== round=$round full group threads=4 $([DateTime]::UtcNow.ToString('HH:mm:ss.fff'))"
+            python ..\..\..\.github\scripts\isolated.py cargo test --locked -p butler-e2e --test e2e_os windows_commands:: -- --test-threads=4 *> "$out\group-$round.log"
+            Select-String -Path "$out\group-$round.log" -Pattern 'FAILED', '^Error', '^test result' | ForEach-Object Line
+            "== round=$round voice $([DateTime]::UtcNow.ToString('HH:mm:ss.fff'))"
+            python ..\..\..\.github\scripts\isolated.py cargo test --locked -p butler-e2e --test e2e_models voice_input:: -- --test-threads=4 *> "$out\voice-$round.log"
+            Select-String -Path "$out\voice-$round.log" -Pattern '^test ', '^Error', '^test result' | ForEach-Object Line
+          }
+          Stop-Process -Id $snap.Id
+          Copy-Item "$env:TEMP\butler-e2e\failures" "$out\failures" -Recurse -ErrorAction SilentlyContinue
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arm64-diag
+          path: ${{ runner.temp }}/diag
+          retention-days: 3
