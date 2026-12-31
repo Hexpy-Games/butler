@@ -1,0 +1,8 @@
+.level {
+  flex: 1;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  color: var(--text-primary);
+}

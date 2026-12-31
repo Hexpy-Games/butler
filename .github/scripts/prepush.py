@@ -119,12 +119,15 @@ def clippy_lines(path):
     return commands
 
 
-def for_target(command, target):
+def for_target(command, target, host):
     command = list(command)
     if '--target' in command:
-        if command[command.index('--target') + 1] != target:
+        index = command.index('--target')
+        if command[index + 1] != target:
             raise ValueError('CI Clippy target changed; update prepush target mapping')
-    else:
+        del command[index:index + 2]
+    # The host's own target needs no flag, so all its checks share one build directory.
+    if target != host:
         command[2:2] = ['--target', target]
     return command
 
@@ -134,8 +137,8 @@ def clippy_commands(host):
     arm_commands = clippy_lines('.github/workflows/rust-archive.yml')
     windows_commands = clippy_lines('deploy/windows-preview-quality.ps1')
     return [(host, cmd) for cmd in host_commands] + [
-        (ARM, for_target(cmd, ARM)) for cmd in arm_commands] + [
-        (WINDOWS, for_target(cmd, WINDOWS)) for cmd in windows_commands]
+        (ARM, for_target(cmd, ARM, host)) for cmd in arm_commands] + [
+        (WINDOWS, for_target(cmd, WINDOWS, host)) for cmd in windows_commands]
 
 
 def selection(paths):

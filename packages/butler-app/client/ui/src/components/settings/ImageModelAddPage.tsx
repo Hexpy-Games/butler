@@ -3,7 +3,7 @@ import { api } from "@/app/api";
 import { appCopy, useAppLocale } from "@/app/copy";
 import { notifyError, notifyStatus } from "@/app/notifications";
 import { useButlerStore } from "@/app/store";
-import type { ModelCatalogView } from "@/app/types";
+import type { AppModelSummary, ModelCatalogView } from "@/app/types";
 import { ButtonContainer, SettingsSection } from "@/butler-ds";
 import { useSettingsUIStore } from "@/stores/settingsUIStore";
 import type { ImageModel, ImageSettings } from "../images/imageApi";
@@ -45,6 +45,16 @@ export function ImageModelAddPage() {
 function HostedImageModelForm({ providerId, models, onSaved }: {
   providerId: string; models: ImageModel[]; onSaved: (settings: ImageSettings) => void;
 }) {
+  return <HostedMediaModelForm providerId={providerId} models={models.map(imageModelSummary)} onSaved={onSaved}
+    register={(model_ref, credential_id) => api<ImageSettings>("/settings/image-model/registered", {
+      method: "POST", body: JSON.stringify({ model_ref, credential_id }),
+    })} />;
+}
+
+export function HostedMediaModelForm<T>({ providerId, models, onSaved, register }: {
+  providerId: string; models: AppModelSummary[]; onSaved: (settings: T) => void;
+  register: (modelRef: string, credentialId: string) => Promise<T>;
+}) {
   const catalog = useButlerStore(s => s.modelCatalog);
   const setCatalog = useButlerStore(s => s.setModelCatalog);
   const [modelRef, setModelRef] = useState(models[0]?.model_ref ?? "");
@@ -62,14 +72,14 @@ function HostedImageModelForm({ providerId, models, onSaved }: {
           body: JSON.stringify({ provider_id: providerId, auth_type: "api_key", api_key: apiKey, label }) });
         setCatalog(result.catalog); id = result.credential.id; setCredentialId(id); setApiKey("");
       }
-      const settings = await api<ImageSettings>("/settings/image-model/registered", { method: "POST", body: JSON.stringify({ model_ref: modelRef, credential_id: id }) });
+      const settings = await register(modelRef, id);
       notifyStatus(copy.registeredStatus(models.find(m => m.model_ref === modelRef)!.display_name), { tone: "ok" });
       onSaved(settings);
     } catch (error) { notifyError(error, appCopy.settings.errors.saveFailed); }
     finally { setBusy(false); }
   };
   return <>
-    <HostedModelSelectFields modelOptions={models.map(imageModelSummary)} modelRef={modelRef} providerId={providerId} providers={catalog.providers}
+    <HostedModelSelectFields modelOptions={models} modelRef={modelRef} providerId={providerId} providers={catalog.providers}
       showProviderSelect={false} showTokenCaption={false} onModelRefChange={setModelRef} onProviderIdChange={() => {}} />
     <HostedCredentialFields modelCatalog={{ ...catalog, provider_credentials: catalog.provider_credentials?.filter(c => c.auth_type === "api_key") }} providerId={providerId}
       authMethod="api_key" authMethods={["api_key"]} credentialId={credentialId} apiBaseUrl="" apiKey={apiKey} credentialLabel={label}

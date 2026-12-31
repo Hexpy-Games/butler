@@ -36,6 +36,10 @@ runs:
         foreach ($tool in @('python', 'cargo', 'rustc', 'rustup', 'cl', 'bun', 'node')) {
           if (!(Get-Command $tool -ErrorAction SilentlyContinue)) { throw "Self-hosted Windows runner requires existing $tool on PATH; installers are forbidden" }
         }
+        if (!(($env:LIBCLANG_PATH -and (Test-Path -LiteralPath "$env:LIBCLANG_PATH\libclang.dll" -PathType Leaf)) -or
+              (Test-Path -LiteralPath "$env:ProgramFiles\LLVM\bin\libclang.dll" -PathType Leaf))) {
+          throw "Self-hosted Windows runner requires existing libclang.dll in LIBCLANG_PATH or Program Files\LLVM\bin; installers are forbidden"
+        }
         @('RUSTUP_AUTO_INSTALL=0', 'RUSTUP_TOOLCHAIN=1.99.0') | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
     - name: Isolate job profile and snapshot protocol registration
       shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}"
@@ -45,6 +49,9 @@ runs:
         $root = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString('N'))
         # A sibling in this runner's _work tree survives checkout's git clean.
         $cache = Join-Path (Split-Path $env:GITHUB_WORKSPACE -Parent) 'butler-windows-runner'
+        # Native build tools fail past MAX_PATH, so Cargo builds through this short
+        # junction. It sits outside the cache, whose cleanup refuses links.
+        $link = Join-Path (Split-Path $env:GITHUB_WORKSPACE -Parent) 't'
         New-Item -ItemType Directory -Force "$root/home","$root/data","$root/local","$root/roaming","$root/tmp" | Out-Null
         & ./deploy/windows-protocol-snapshot.ps1 -Output "$root/protocol-before.json"
         # Keep build resource use bounded and preserve task identity if the
@@ -57,6 +64,7 @@ runs:
         }
         @("RUNNER_JOB_ROOT=$root", "RUNNER_CACHE_ROOT=$cache", "CARGO_TARGET_DIR=$cache/${{ inputs.workflow }}",
           "BUTLER_PERSISTENT_TARGET=$cache/${{ inputs.workflow }}",
+          "BUTLER_TARGET_LINK=$link",
           "BUTLER_PERSISTENT_TARGET_MAX_GB=${{ inputs.cargo-cache-max-gb }}",
           "BUTLER_RUNNER_MIN_FREE_GB=${{ inputs.min-free-gb }}",
           "BUTLER_DEPENDENCY_CACHE_MAX_GB=${{ inputs.dependency-cache-max-gb }}",
@@ -109,6 +117,6 @@ runs:
           $ErrorActionPreference = 'Stop'
           if ($LASTEXITCODE -ne 0) { throw 'Static ORT preparation/hash verification failed' }
           $native = $prepared | ConvertFrom-Json
-          @("ORT_LIB_PATH=$($native.ort_lib_path)", "PROTOC=$($native.protoc)",
+          @("ORT_LIB_PATH=$($native.ort_lib_path)", "PROTOC=$($native.protoc)", "CMAKE=$($native.cmake)",
             'ORT_PREFER_DYNAMIC_LINK=0', 'ORT_SKIP_DOWNLOAD=1') | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
         } finally { $env:CARGO_TARGET_DIR = $cargoTarget }

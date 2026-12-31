@@ -194,6 +194,10 @@ pub async fn main(args: Vec<OsString>, build_info: crate::BuildInfo) -> ExitCode
     if args.len() == 1 && args[0] == "--private-embedding-worker" {
         return crate::host::embedding::worker::run().await;
     }
+    // Internal child mode: transcribe one PCM stream with a local voice model.
+    if args.len() == 2 && args[0] == crate::host::voice::worker::ARGUMENT {
+        return crate::host::voice::worker::run(&args[1]);
+    }
     // Internal child mode: the bundled mail plugin runs `${BUTLER_AGENT} --mail-connector`.
     // Exit at once, as the standalone connector did: dropping the runtime would wait on
     // its blocking stdin reader until the host closes stdin.

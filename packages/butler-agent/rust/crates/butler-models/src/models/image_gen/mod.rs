@@ -220,7 +220,7 @@ pub async fn resolve(request: &mut ImageGenRequest) -> Result<(), ImageGenError>
     Ok(())
 }
 
-fn versioned_base(url: &str) -> String {
+pub(super) fn versioned_base(url: &str) -> String {
     let url = url.trim_end_matches('/');
     let segment = url.rsplit('/').next().unwrap_or_default();
     let version = segment.strip_prefix('v').is_some_and(|suffix| {

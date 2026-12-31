@@ -152,6 +152,8 @@ def missing_tools(paths, jobs, modules):
         str(command[0]) for command in commands if '/' not in str(command[0]))
     if any(command[:2] == ['cargo', 'nextest'] for command in commands):
         tools.add('cargo-nextest')
+    if 'cargo' in tools and not os.environ.get('CMAKE'):
+        tools.add('cmake')
     return sorted(tool for tool in tools if not shutil.which(tool)) + (['BUTLER_E2E_EMBEDDING_ASSETS'] if no_assets else [])
 
 
