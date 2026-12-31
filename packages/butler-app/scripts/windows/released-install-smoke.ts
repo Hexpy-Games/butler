@@ -61,16 +61,21 @@ try {
     status: "complete", gateway: "any", fields: {}, skipped_fields: [], created_at: now, updated_at: now, completed_at: now }));
   run(installer, []);
   await waitFor(() => existsSync(updater), "released one-click install");
+  console.log("PHASE setup-done", Date.now() - started);
   await relaunchInstalledAppForDebugging(join(installed, "Butler.exe"), debugPort, env, owned);
+  console.log("PHASE relaunched", Date.now() - started);
   page = await electronPage(debugPort);
+  console.log("PHASE window", Date.now() - started);
   assert.equal((await bridge(page, "getAppInfo")).version, version);
   assert.equal((await bridge(page, "health")).ok, true);
+  console.log("PHASE agent-healthy", Date.now() - started);
   await bridge(page, "updateSettings", { language: "en", onboarding: {
     consent_version: FIRST_RUN_CONSENT_VERSION, accepted_at: now, completed_at: now,
   }, model: "openai/gpt-6-luna", reasoning_effort: "low", access_mode: "ask_first" });
   const session = (await bridge(page, "createSession", { kind: "chat", title: "Published release" })).session;
   await bridge(page, "sendMessage", { chatId: session.id, text: "Reply with Windows release ready.", clientMessageId: crypto.randomUUID() });
   await waitFor(async () => (await bridge(page!, "listTurns", { chatId: session.id })).turns.some((turn: any) => turn.state === "delivered"), "released stub chat");
+  console.log("PHASE chat-delivered", Date.now() - started);
   const messages = (await bridge(page, "listMessages", { chatId: session.id })).messages;
   assert.equal(messages.length, 2);
   assert.equal(messages[0].role, "user");
@@ -84,9 +89,11 @@ try {
   await page.expression("setTimeout(() => window.butlerApp.quitApp({confirmed:true}), 50); true");
   page.close(); page = null;
   await waitForOwnedExit(owned, "released App and Agent quit");
+  console.log("PHASE quit", Date.now() - started);
   run(updater, ["--uninstall", "--silent"]);
   uninstalled = true;
   await waitFor(() => !existsSync(stub), "released uninstall");
+  console.log("PHASE uninstalled", Date.now() - started);
   assertShortcuts(shortcuts, false);
   assert.equal(powershell("Test-Path 'HKCU:\\Software\\Classes\\butler'", env), "False");
   assert.equal(readFileSync(join(data, "sentinel.txt"), "utf8"), "released data retained\n");
