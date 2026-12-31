@@ -1,16 +1,18 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, Grid } from "@/butler-ds";
 
 export function PointMenu({ x, y, onClose, onClosed, children }: {
-  x: number; y: number; onClose: () => void; onClosed?: () => void; children: ReactNode;
+  x: number; y: number; onClose: (outside: boolean) => void; onClosed?: () => void; children: ReactNode;
 }) {
-  return <DropdownMenu open onOpenChange={(open) => { if (!open) onClose(); }}>
+  const outside = useRef(false);
+  return <DropdownMenu open onOpenChange={(open) => { if (!open) onClose(outside.current); }}>
     <DropdownMenuTrigger asChild>
       <Grid aria-hidden tabIndex={-1} ref={(node: HTMLElement | null) => {
         if (node) node.getBoundingClientRect = () => new DOMRect(x, y, 0, 0);
       }}>{null}</Grid>
     </DropdownMenuTrigger>
-    <DropdownMenuContent sideOffset={0} align="start" onCloseAutoFocus={(event) => { event.preventDefault(); onClosed?.(); }}>
+    <DropdownMenuContent sideOffset={0} align="start" onInteractOutside={() => { outside.current = true; }}
+      onCloseAutoFocus={(event) => { event.preventDefault(); if (!outside.current) onClosed?.(); }}>
       {children}
     </DropdownMenuContent>
   </DropdownMenu>;

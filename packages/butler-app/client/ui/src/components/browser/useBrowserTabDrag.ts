@@ -4,6 +4,7 @@ import { useButlerStore } from "@/app/store";
 import { projectSpace } from "@/app/space/projection";
 import { notifyStatus } from "@/app/notifications";
 import { appCopy } from "@/app/copy";
+import { nativeShortcutModifier } from "@/app/nativeNotifications";
 import { browserCall, type BrowserTab } from "./browserBridge";
 import { endBrowserTabDrag, useBrowserTabDrag } from "./browserTabDrag";
 
@@ -66,7 +67,7 @@ export function useBrowserTabDragHandler(tabs: BrowserTab[]) {
   }, [scroll.update, scroll.stop]);
   return (event: PointerEvent<HTMLDivElement>) => {
     endBrowserTabDrag();
-    if (event.button !== 0 || event.ctrlKey || (event.target as Element).closest("button")) return;
+    if (event.button !== 0 || (event.ctrlKey && nativeShortcutModifier() === "⌘") || (event.target as Element).closest("button")) return;
     const strip = event.currentTarget;
     const tab = tabAt(strip, event.target, tabs);
     if (tab) start.current = { tab, x: event.clientX, y: event.clientY, strip };

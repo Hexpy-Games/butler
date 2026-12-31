@@ -3,7 +3,7 @@ import { browserCall, type BrowserSnapshot } from "./browserBridge";
 import { PointMenu } from "./PointMenu";
 
 export function PageMenu({ menu }: { menu: NonNullable<BrowserSnapshot["pageMenu"]> }) {
-  return <PointMenu x={menu.x} y={menu.y} onClose={() => void browserCall("page-menu.close", { id: menu.id })}>
+  return <PointMenu x={menu.x} y={menu.y} onClose={(outside) => void browserCall("page-menu.close", { id: menu.id, outside })}>
     {menu.items.map((item, index) => "separator" in item ? <DropdownMenuSeparator key={index} /> :
       <DropdownMenuItem key={item.id} disabled={!item.enabled} onSelect={() => void browserCall("page-menu.run", { id: menu.id, item: item.id })}>
         {item.label}{item.shortcut && <DropdownMenuShortcut>{item.shortcut}</DropdownMenuShortcut>}

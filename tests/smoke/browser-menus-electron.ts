@@ -101,14 +101,19 @@ try {
   const chat = await app.call<string>("create", { owner: "conversation:general", url: local });
   await rightTab(2);
   await app.shot("tab-conversation", true);
-  await dismiss();
+  await app.page.clickSelector('[data-slot="address-field"] [role="button"]');
+  await waitBrowser(() => app.page.expression(`!document.querySelector('${menu}')`), "address click dismissed the tab menu");
+  assert.equal(await app.page.expression("document.activeElement === document.querySelector('[data-slot=address-field] input')"), true);
 
   await app.call("activate", { id: first });
   await rightPage(first, "#page");
   assert.deepEqual((await labels()).slice(0, 5), ["Back", "Forward", "Reload", "Add view to chat", "Print…"]);
   assert.ok(!(await labels()).includes("Inspect"));
   await app.shot("page", true);
-  await dismiss();
+  await app.page.clickSelector('[data-slot="address-field"] [role="button"]');
+  await waitBrowser(async () => !(await state()).pageMenu && await app.page.expression(`!document.querySelector('${menu}')`), "address click dismissed the page menu");
+  assert.equal(await app.page.expression("document.activeElement === document.querySelector('[data-slot=address-field] input')"), true);
+  assert.equal(await app.main(`${app.win}.webContents.isFocused() && !${contents(first)}.isFocused()`), true);
   await app.call("activate", { id: chat });
   await app.page.clickSelector('[data-slot="titlebar-leading"] button');
   await rightPage(chat, "#page");
