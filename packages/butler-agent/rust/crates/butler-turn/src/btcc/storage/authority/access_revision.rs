@@ -1,8 +1,9 @@
 //! Explicit principal changes belong to one admitted run, never a conversation default.
 use super::query::sql;
 use crate::btcc::authority::contracts::{AuthorityResult, DecisionWrite};
-use crate::btcc::{AccessMode, TurnRecord};
+use crate::btcc::{AccessMode, ScheduleRunContext, TurnRecord};
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::Deserialize;
 use serde_json::Value;
 
 struct Lineage {
@@ -59,7 +60,12 @@ fn admitted(db: &Connection, turn: &str) -> AuthorityResult<Option<(String, Acce
     Ok(Some((
         session,
         mode,
-        context.get("scheduleRun").is_some_and(|v| !v.is_null()),
+        context.get("scheduleRun").is_some_and(|value| {
+            !value.is_null()
+                && ScheduleRunContext::deserialize(value)
+                    .ok()
+                    .is_none_or(|run| run.sets_access())
+        }),
     )))
 }
 

@@ -1,6 +1,6 @@
 //! Work-indexed Task reads and atomic delegation attachment.
 use super::*;
-use crate::btcc::WorkTask;
+use crate::btcc::{ScheduleRunContext, WorkTask};
 use rusqlite::Connection;
 
 fn encode<T: serde::Serialize>(value: &T) -> Result<String, StorageError> {
@@ -133,6 +133,23 @@ pub(super) fn refresh_packet(
                 usage: crate::btcc::TaskInputUse::Facts,
                 reason: None,
             });
+        }
+    }
+    // Input Task summaries can carry outside text into the Worker turn.
+    if !task.inputs.is_empty() && instruction_context::opened_below(db, &stored.parent_session_id)?
+    {
+        stored
+            .packet
+            .schedule_run
+            .get_or_insert_with(ScheduleRunContext::attended)
+            .connector_event = true;
+        if let Some(intent) = stored.dispatch_intent.as_mut() {
+            intent
+                .envelope
+                .native_steward_context
+                .schedule_run
+                .get_or_insert_with(ScheduleRunContext::attended)
+                .connector_event = true;
         }
     }
     let inputs = encode(&task.inputs)?;

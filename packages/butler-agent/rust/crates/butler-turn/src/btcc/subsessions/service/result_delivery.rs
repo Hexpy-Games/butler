@@ -64,11 +64,10 @@ impl SubsessionService {
         };
         let timestamp = &input.timestamp;
         let mut text = input.text.clone();
-        let worker = self
+        if let Some(worker) = self
             .repository
             .relation_for_result(pending.result_id.clone())
-            .await?;
-        if let Some(worker) = &worker
+            .await?
             && let Some(new) = &worker.packet.superseded_by
         {
             let action = worker
@@ -94,12 +93,11 @@ impl SubsessionService {
         let mut run = self
             .instruction_run_context(&pending.parent_session_id)
             .await?;
-        // A report holding outside text marks the turn it starts.
-        if let Some(worker) = worker
-            && self
-                .repository
-                .opened_below(worker.child_session_id.clone())
-                .await?
+        // Outside text opened in this session or below it marks every turn a report starts.
+        if self
+            .repository
+            .opened_below(pending.parent_session_id.clone())
+            .await?
         {
             run.get_or_insert_with(crate::btcc::ScheduleRunContext::attended)
                 .connector_event = true;
