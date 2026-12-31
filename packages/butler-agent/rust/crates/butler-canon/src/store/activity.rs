@@ -145,3 +145,53 @@ pub(super) fn proposal(tx: &Transaction<'_>, ctx: &Context, row: &Value, kind: &
     }
     Ok(())
 }
+
+pub fn since(db: &Connection, at: i64, limit: usize) -> Result<Value> {
+    let mut items = rows(db, "WITH changes AS MATERIALIZED (
+        SELECT a.at,COALESCE(e.id,n.epic_id) epic_id FROM canon_activity a
+        LEFT JOIN canon_epics e ON e.id=a.entity_id
+        LEFT JOIN canon_spec_nodes n ON n.node_id=a.entity_id AND n.scope_kind='project' AND n.visibility='canon'
+        WHERE a.at>?1),
+      latest AS (SELECT epic_id,MAX(at) at FROM changes WHERE epic_id IS NOT NULL GROUP BY epic_id)
+      SELECT e.id,e.project_id,e.title,p.title plan_title,e.canon_status status,l.at,COUNT(*) OVER() total_items
+      FROM latest l CROSS JOIN canon_epics e ON e.id=l.epic_id LEFT JOIN canon_plans p ON p.id=e.plan_id
+      ORDER BY l.at DESC,e.id LIMIT ?2", params![at, limit])?;
+    let omitted = items
+        .first()
+        .and_then(|row| row["total_items"].as_u64())
+        .unwrap_or_default()
+        .saturating_sub(items.len() as u64);
+    criteria::enrich(db, &mut items)?;
+    for item in &mut items {
+        let id = text(item, "id")?;
+        let changes = rows(db, "SELECT a.kind,a.summary,a.body,a.at FROM canon_activity a WHERE a.at>?1
+            AND (a.entity_id=?2 OR a.entity_id IN(SELECT node_id FROM canon_spec_nodes WHERE epic_id=?2 AND scope_kind='project' AND visibility='canon'))
+            ORDER BY a.at DESC,a.seq DESC LIMIT 5", params![at, id])?;
+        item["changes"] = json!(
+            changes
+                .into_iter()
+                .map(|mut row| {
+                    if row["kind"] == "status"
+                        && let Some(transition) = row["body"]
+                            .as_str()
+                            .and_then(|body| serde_json::from_str::<Value>(body).ok())
+                    {
+                        row["from"] = transition["from"].clone();
+                        row["to"] = transition["to"].clone();
+                    }
+                    if let Some(fields) = row.as_object_mut() {
+                        fields.remove("body");
+                    }
+                    row
+                })
+                .collect::<Vec<_>>()
+        );
+        item["confirmed"] = json!(item["criteria"]["confirmed"].as_u64().unwrap_or_default());
+        item["total"] = json!(item["criteria"]["total"].as_u64().unwrap_or_default());
+        if let Some(fields) = item.as_object_mut() {
+            fields.remove("total_items");
+            fields.remove("criteria");
+        }
+    }
+    Ok(json!({"items":items,"omitted":omitted}))
+}

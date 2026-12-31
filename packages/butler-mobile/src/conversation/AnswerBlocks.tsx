@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { useContext, useMemo } from "react";
 import { PixelRatio, View, useWindowDimensions } from "react-native";
 import { getAppCopy } from "../../../butler-i18n/src/index.ts";
 import { link, toMarkdown } from "../../../butler-protocol/src/answer-blocks-markdown.ts";
@@ -14,10 +14,11 @@ import { saveImage, shareImage } from "./imageActions";
 import { assetImage, frameFit, imageAspect } from "./imageOutputs";
 import { ImageSessionContext, openImageViewer } from "./imageViewer";
 import { useConversation } from "./live";
+import { AnswerReport } from "./AnswerReport";
 
 export function AnswerBlocks({ sets }: { sets: AnswerBlockSet[] }) {
   const t = useTokens();
-  const blocks = sets.flatMap(set => parseAnswerBlocks(set.spec)?.blocks ?? []);
+  const blocks = useMemo(() => sets.flatMap(set => parseAnswerBlocks(set.spec)?.blocks ?? []), [sets]);
   return <View style={{ width: "100%", gap: t.length("--space-3") }}>
     {blocks.map((block, index) => <Block key={index} block={block} />)}
   </View>;
@@ -59,6 +60,7 @@ function Block({ block }: { block: AnswerBlockView }) {
     case "text": case "table": case "facts": case "metrics": case "chart": case "callout":
     case "actions": case "timeline": case "checklist": case "progress": case "quote":
       return <Markdown text={toMarkdown({ v: 2, blocks: [block] })} />;
+    case "report": return <AnswerReport report={block} />;
     case "epics":
       return null;
   }

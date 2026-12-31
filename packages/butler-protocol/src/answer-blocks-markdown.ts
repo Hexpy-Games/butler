@@ -1,9 +1,14 @@
-import type { AnswerBlock, AnswerBlocks, CardItem, CardValue } from "./app-contracts.ts";
+import type { CardItem, CardValue } from "./app-contracts.ts";
+import type { AnswerBlockView, AnswerBlocksView } from "./answer-blocks-view.ts";
 
 /** Preserve plain block text without letting it introduce Markdown syntax. */
 function text(value: string | number | null | undefined): string {
-  return String(value ?? "").replace(/\\/g, "\\\\")
-    .replace(/[\n\r]+/g, " ").replace(/([`*_{}[\]()<>#+.!|~-])/g, "\\$1");
+  return escapeMarkdown(value);
+}
+
+export function escapeMarkdown(value: string | number | null | undefined, keepLines = false): string {
+  const plain = String(value ?? "");
+  return (keepLines ? plain : plain.replace(/[\n\r]+/g, " ")).replace(/\\/g, "\\\\").replace(/([`*_{}[\]()<>#+.!|~-])/g, "\\$1");
 }
 
 export function link(label: string, source?: string): string {
@@ -49,9 +54,9 @@ function table(columns: string[], rows: (string | number | null)[][]): string {
   return [row(columns), row(columns.map(() => "---")).replace(/\\-/g, "-"), ...rows.map(row)].join("\n");
 }
 
-function blockMarkdown(block: AnswerBlock, imageUrl: (url?: string) => string | undefined): string {
+function blockMarkdown(block: AnswerBlockView, imageUrl: (url?: string) => string | undefined): string {
   switch (block.type) {
-    case "epics": return "";
+    case "epics": case "report": return "";
     case "columns": case "group": return block.blocks.map(child => titledBlock(child, imageUrl)).join("\n\n");
     case "tabs": return block.tabs.map(tab => `### ${text(tab.label)}\n\n${tab.blocks.map(child => titledBlock(child, imageUrl)).join("\n\n")}`).join("\n\n");
     case "timeline": return block.items.map(item => `- **${text(item.when)}** ${text(item.title)}${item.text ? ` — ${text(item.text)}` : ""}`).join("\n");
@@ -59,7 +64,7 @@ function blockMarkdown(block: AnswerBlock, imageUrl: (url?: string) => string | 
     case "progress": return block.items.map(item => `${text(item.label)}: ${item.value} / ${item.max ?? 100}${item.unit ? ` ${text(item.unit)}` : ""}`).join("\n");
     case "text": return block.text;
     case "quote": return `> ${text(block.text)}${block.cite ? ` — ${text(block.cite)}` : ""}`;
-    case "image": return `![${text(block.caption)}](${imageUrl((block as AnswerBlock & { image_url?: string }).image_url) ?? ""})`;
+    case "image": return `![${text(block.caption)}](${imageUrl((block).image_url) ?? ""})`;
     case "cards": return block.items.map(card).join("\n");
     case "table": return table(block.columns, block.rows);
     case "gallery": return block.items.map(item => `- ${link(item.caption ?? item.img, item.source)} · ${text(item.img)}`).join("\n");
@@ -71,12 +76,12 @@ function blockMarkdown(block: AnswerBlock, imageUrl: (url?: string) => string | 
   }
 }
 
-function titledBlock(block: AnswerBlock, imageUrl: (url?: string) => string | undefined): string {
-  if (block.type === "epics") return "";
+function titledBlock(block: AnswerBlockView, imageUrl: (url?: string) => string | undefined): string {
+  if (block.type === "epics" || block.type === "report") return "";
   return [block.title ? `### ${text(block.title)}` : "", blockMarkdown(block, imageUrl)].filter(Boolean).join("\n\n");
 }
 
 /** Portable copy/export representation, resolving decorated image URLs as the renderer does. */
-export function toMarkdown(spec: AnswerBlocks, imageUrl: (url?: string) => string | undefined = url => url): string {
+export function toMarkdown(spec: AnswerBlocksView, imageUrl: (url?: string) => string | undefined = url => url): string {
   return spec.blocks.map(block => titledBlock(block, imageUrl)).filter(Boolean).join("\n\n");
 }

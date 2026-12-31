@@ -29,7 +29,7 @@ pub(super) fn prompt(
         prompt: super::pack::prompt_json(pack)?,
         cache_scope: "project_briefing".into(),
         usage_phase: "project_briefing".into(),
-        requested_output_tokens: super::pack::OUTPUT_TOKENS,
+        requested_output_tokens: Some(super::pack::OUTPUT_TOKENS),
     })
 }
 

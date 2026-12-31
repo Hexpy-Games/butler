@@ -6,3 +6,4 @@ CREATE TABLE IF NOT EXISTS canon_activity (
 );
 CREATE INDEX IF NOT EXISTS canon_activity_status ON canon_activity(entity_id,seq DESC) WHERE kind='status';
 CREATE INDEX IF NOT EXISTS canon_activity_entity ON canon_activity(entity_id,seq DESC);
+CREATE INDEX IF NOT EXISTS canon_activity_at ON canon_activity(at);

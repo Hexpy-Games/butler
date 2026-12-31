@@ -271,6 +271,8 @@ pub(super) fn create_post_backfill_indexes(connection: &Connection) -> Result<()
              UPDATE chats SET kind='chat' WHERE kind='general';\
              CREATE INDEX IF NOT EXISTS messages_streaming_turn_idx \
                ON messages(turn_id) WHERE role='assistant' AND status='streaming';\
+             CREATE INDEX IF NOT EXISTS messages_role_updated_idx \
+               ON messages(role,updated_at,id);\
              CREATE INDEX IF NOT EXISTS messages_assistant_turn_idx \
                ON messages(chat_id,turn_id) WHERE role='assistant';\
              CREATE INDEX IF NOT EXISTS turns_fresh_retry_idx \

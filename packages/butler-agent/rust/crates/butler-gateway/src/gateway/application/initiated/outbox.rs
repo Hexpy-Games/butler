@@ -12,6 +12,7 @@ pub(super) struct Entry {
     pub(super) chat: String,
     pub(super) kind: String,
     next_attempt_at: Option<String>,
+    source_key: String,
     /// S5 connector items under an explicit user rule may bypass quiet hours.
     /// All S2 producers leave this false.
     pub(super) bypass_quiet_hours: bool,
@@ -27,6 +28,16 @@ impl Entry {
         }
         if self.kind == "command_event" {
             gate.command_hold(db, &self.chat)
+        } else if self.kind == "briefing" {
+            let due = self
+                .source_key
+                .strip_prefix("briefing:")
+                .ok_or_else(super::super::automations::timing::invalid)?;
+            gate.hold(
+                db,
+                &self.chat,
+                self.bypass_quiet_hours && !super::briefing::clock::late(due, &gate.now)?,
+            )
         } else if self.kind == "work_result" {
             gate.work_hold(&self.chat, self.bypass_quiet_hours)
         } else {
@@ -60,7 +71,7 @@ pub(in crate::gateway::application) fn enqueue(
 }
 
 fn held(db: &Connection) -> Result<Vec<Entry>, AppStorageError> {
-    let mut statement = db.prepare_cached("SELECT id,chat_id,bypass_quiet_hours,kind,next_attempt_at FROM app_initiated_messages WHERE state='held' AND posting=0 AND (reason IS NULL OR reason<>'session_model_unavailable' OR kind='command_event') ORDER BY created_at,rowid").map_err(AppStorageError::sqlite)?;
+    let mut statement = db.prepare_cached("SELECT id,chat_id,bypass_quiet_hours,kind,next_attempt_at,source_key FROM app_initiated_messages WHERE state='held' AND posting=0 AND (reason IS NULL OR reason<>'session_model_unavailable' OR kind='command_event') ORDER BY created_at,rowid").map_err(AppStorageError::sqlite)?;
     statement
         .query_map([], |r| {
             Ok(Entry {
@@ -68,6 +79,7 @@ fn held(db: &Connection) -> Result<Vec<Entry>, AppStorageError> {
                 chat: r.get(1)?,
                 kind: r.get(3)?,
                 next_attempt_at: r.get(4)?,
+                source_key: r.get(5)?,
                 bypass_quiet_hours: r.get(2)?,
             })
         })
@@ -133,7 +145,13 @@ impl AppApplication {
         self.storage
             .execute(move |db| {
                 if matches!(entry.hold(&gate, db)?, Hold::Free) {
-                    post(db, &subscribers, &entry, &gate.now, gate.quiet()?)?;
+                    post(
+                        db,
+                        &subscribers,
+                        &entry,
+                        &gate.now,
+                        entry.kind != "briefing" && gate.quiet()?,
+                    )?;
                 }
                 Ok(())
             })
@@ -155,6 +173,7 @@ impl AppApplication {
                 id: String::new(),
                 kind: String::new(),
                 next_attempt_at: None,
+                source_key: String::new(),
                 chat: "general".into(),
                 bypass_quiet_hours: false,
             });
@@ -200,6 +219,27 @@ fn post(
     // Another dispatcher may have posted the row after the held-entry read.
     if inserted == 0 {
         return Ok(());
+    }
+    if entry.kind == "briefing" {
+        let raw: String = tx
+            .query_row(
+                "SELECT payload_json FROM app_initiated_messages WHERE id=?1",
+                [&entry.id],
+                |r| r.get(0),
+            )
+            .map_err(AppStorageError::sqlite)?;
+        let payload: Value = serde_json::from_str(&raw).map_err(json_error)?;
+        let mut sets = Vec::new();
+        butler_runtime::capabilities::answer_blocks::accept(
+            &mut sets,
+            &entry.id,
+            json!({"v":2,"blocks":[payload["report"]]}),
+        );
+        tx.execute(
+            "UPDATE messages SET blocks_json=?2 WHERE id=?1",
+            params![message_id, json!(sets).to_string()],
+        )
+        .map_err(AppStorageError::sqlite)?;
     }
     tx.execute("UPDATE app_initiated_messages SET state='posted',message_id=?1,posted_at=?2,quiet=?3 WHERE id=?4", params![message_id,now,quiet,entry.id]).map_err(AppStorageError::sqlite)?;
     tx.execute(

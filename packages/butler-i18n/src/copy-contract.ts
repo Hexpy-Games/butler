@@ -289,6 +289,7 @@ interface ConversationCopy {
     copied: string;
     copyFailed: string;
   };
+  report: { review: string; answer: string; done: string; choose: string; more(count: number): string };
   answerBlocks: {
     preparing: string;
     prepared: string;
@@ -1674,6 +1675,23 @@ export interface AppCopy {
       system: string;
       archives: string;
       about: string;
+    };
+    briefing: {
+      title: string;
+      description: string;
+      enabled: string;
+      times: string;
+      removeTime: string;
+      addTime: string;
+      timeLimit: string;
+      duplicateTime: string;
+      place: string;
+      placeDescription: string;
+      noPlace: string;
+      searchPlaces: string;
+      places: string;
+      emptyPlaces: string;
+      proactiveTitle: string;
     };
     sectionAliases: {
       general: string[];

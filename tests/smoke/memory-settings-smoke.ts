@@ -112,6 +112,9 @@ try {
       }
       else if (state !== "settings-search") await checkConsolidationControls(page, "ko", state, data);
       if (smokeCapture) await page.screenshot({ path: resolve(output, `${requested}-${state}.png`), fullPage: true });
+      if (state === "settings-search") {
+        assert.equal(await page.locator('[data-settings-section-id="noticed-patterns"] [data-setting-id="proactive-level"], [data-settings-section-id="noticed-patterns"] [data-setting-id="quiet-hours"]').count(), 0);
+      }
       console.log(`${requested}: ${state} passed`);
     } catch (error) {
       await page.screenshot({ path: resolve(output, `${requested}-${state}-failed.png`), fullPage: true });

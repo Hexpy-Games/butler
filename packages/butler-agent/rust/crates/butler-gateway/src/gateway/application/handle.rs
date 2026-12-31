@@ -19,6 +19,7 @@ impl AppApplication {
             composing: self.composing.clone(),
             initiated_decisions: self.initiated_decisions.clone(),
             automation_wake: self.automation_wake.clone(),
+            briefing_writing: self.briefing_writing.clone(),
             automation_queued: self.automation_queued.clone(),
             automation_runs: self.automation_runs.clone(),
             queue_mutations: self.queue_mutations.clone(),

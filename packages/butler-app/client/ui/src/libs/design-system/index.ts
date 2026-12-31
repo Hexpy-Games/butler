@@ -100,6 +100,7 @@ export * from "./blocks/Wallpaper";
 export * from "./blocks/WallpaperPicker";
 export * from "./blocks/SurfacePanel";
 export * from "./blocks/MetricCard";
+export * from "./blocks/RecordList";
 export * from "./blocks/MetricGrid";
 export * from "./blocks/CardList";
 export * from "./blocks/SortableCardList";

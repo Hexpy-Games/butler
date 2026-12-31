@@ -1,5 +1,6 @@
 import { publishCanonQueueEvent } from "@/app/canonQueue.ts";
 import { publishCanonTrustEvent } from "@/app/canonTrust.ts";
+import { reportBlock } from "../../../../../../butler-protocol/src/answer-blocks-parse";
 import { notifyStatus } from "@/app/notifications.ts";
 import { publishDocumentEvent } from "@/app/documentEvents";
 import { publishSessionControlsEvent } from "@/app/serverControls.ts";
@@ -345,7 +346,7 @@ function notifyDesktopEvent(
     void showDesktopNotification({
       kind: "assistant_message",
       title: appCopy.firstRun.product,
-      body: message.text || appCopy.interfaceTemplates.notificationNewMessage,
+      body: reportBlock(message.answer_blocks)?.summary ?? (message.text || appCopy.interfaceTemplates.notificationNewMessage),
       sessionId: message.chat_id,
     });
   }
