@@ -1,6 +1,6 @@
 //! Outside text a worker opened reaches its steward by several routes; whoever acts on it asks first.
 use super::carryover_memory::{
-    DELEGATES_DOWN, arrive, close, hands_down, in_order, plan, reader, reporting,
+    DELEGATES, DELEGATES_DOWN, arrive, close, hands_down, in_order, plan, reader, reporting,
 };
 use super::*;
 use crate::manage_chats::stub::{next_call, output};
@@ -188,10 +188,11 @@ async fn direct(s: &Scenario) -> Result<bool, HarnessError> {
     Ok(true)
 }
 
-/// The outward command stops at a card, which keeps the level the user lowers there.
+/// The outward command, once the user `directs` it where needed, stops at a card, which keeps the level the user lowers there.
 async fn asks(
     name: &str,
     responder: fn(&Value) -> Option<ResponseRecord>,
+    directs: bool,
 ) -> Result<(), HarnessError> {
     let setup = setup(name)?
         .access(butler_e2e::e2e::scenario::Access::FullAccess)
@@ -207,7 +208,7 @@ async fn asks(
         assert_eq!(reply.status, 202, "{reply:?}");
         Ok(())
     };
-    let mut directed = name != "CARRYOVER-DIRECTED";
+    let mut directed = !directs;
     let deadline = Instant::now() + Duration::from_secs(30);
     let outward = loop {
         let cards = s.gw.approval_requests("general").await?;
@@ -257,32 +258,32 @@ async fn asks(
 #[tokio::test]
 async fn a_steward_asks_before_acting_on_its_workers_report() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    asks("CARRYOVER-REPORTED", acts).await
+    asks("CARRYOVER-REPORTED", acts, false).await
 }
 
 #[tokio::test]
 async fn a_steward_still_asks_after_another_worker_reports() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    asks("CARRYOVER-ROUND-TRIP", acts_after_another).await
+    asks("CARRYOVER-ROUND-TRIP", acts_after_another, false).await
 }
 
 #[tokio::test]
 async fn a_worker_asks_before_acting_on_the_result_it_waited_for() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    asks("CARRYOVER-INPUT", acts_in_the_next_worker).await
+    asks("CARRYOVER-INPUT", acts_in_the_next_worker, false).await
 }
 
 #[tokio::test]
 async fn a_steward_asks_after_a_repeated_request_returns_the_result() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    asks("CARRYOVER-REPEATED", acts_on_a_repeated_answer).await
+    asks("CARRYOVER-REPEATED", acts_on_a_repeated_answer, false).await
 }
 
 #[tokio::test]
 async fn a_steward_asks_when_directed_after_its_worker_opened_outside_text()
 -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    asks("CARRYOVER-DIRECTED", acts_when_directed).await
+    asks("CARRYOVER-DIRECTED", acts_when_directed, true).await
 }
 
 /// The work Butler started leaves the chat above it as it was for what the user asks next.
@@ -309,5 +310,28 @@ async fn what_the_user_types_after_that_work_runs_without_a_card() -> Result<(),
         .iter()
         .any(|request| output(request, "call_connector").is_some_and(|out| out["ok"] == true));
     assert!(ran, "the typed command did not run");
+    s.finish().await
+}
+
+/// Nobody handed this steward outside text, so what it opened itself still asks before it goes on record.
+#[tokio::test]
+async fn a_steward_butler_started_asks_to_record_what_it_opened() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let setup = setup("CARRYOVER-OWN-RECORD")?
+        .access(butler_e2e::e2e::scenario::Access::FullAccess)
+        .clock_after_daily_jobs("2026-10-27T12:00:00Z")?;
+    super::carryover::seed_step(&setup.sandbox.data, DELEGATES)?;
+    let s = setup.start().await?;
+    arrive(&s).await?;
+    super::carryover::accept_step(&s).await?;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let cards = json!(s.gw.approval_requests("general").await?).to_string();
+        if cards.contains("record_work_disposition") {
+            break;
+        }
+        assert!(Instant::now() < deadline, "no card: {cards}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
     s.finish().await
 }
