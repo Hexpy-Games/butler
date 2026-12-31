@@ -46,7 +46,7 @@ export function ModelSettingsTitle({
       data-test-class="settings-model-route-nav"
       invisible={hidden}
     >
-      <IconButton label={copy.back} onClick={onBack}>
+      <IconButton label={copy.back} onClick={onBack} opticalAlign="start">
         <ArrowLeft size="md" />
       </IconButton>
       <Breadcrumb label={appCopy.common.breadcrumb}>

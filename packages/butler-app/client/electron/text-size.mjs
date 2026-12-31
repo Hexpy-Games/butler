@@ -1,4 +1,4 @@
-import { ipcMain, screen, Menu, MenuItem } from "electron";
+import { app, ipcMain, screen, Menu, MenuItem } from "electron";
 import { readStartupAppearance } from "./startup-appearance.mjs";
 import { positionWindowButtons, appMenuPrefix, usesTextSizeMenu, textSizeShortcut } from "./butler-platform/text-size.mjs";
 
@@ -6,6 +6,9 @@ const factors = { default: 1, large: 1.15, larger: 1.3 };
 const windows = new Map();
 let selected;
 let settingsContents;
+let openSettings = () => {};
+/** What the application menu's Settings… does. */
+export function onSettingsCommand(handler) { openSettings = handler; }
 const pendingShortcuts = [];
 
 export function currentTextSize() {
@@ -30,7 +33,8 @@ export function installTextSizeMenu() {
   equal.visible = false;
   equal.acceleratorWorksWhenHidden = true;
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    ...appMenuPrefix(), { role: "editMenu" }, { label: "View", submenu: [...items, equal] }, { role: "windowMenu" },
+    ...appMenuPrefix({ name: app.name, openSettings: () => openSettings(),
+      settingsLabel: app.getLocale().startsWith("ko") ? "설정…" : "Settings…" }), { role: "editMenu" }, { label: "View", submenu: [...items, equal] }, { role: "windowMenu" },
   ]));
 }
 function zoomItem(role, command, accelerator) {
@@ -55,7 +59,7 @@ function updateWindow(win, options) {
   if (options.minimum) win.setMinimumSize(Math.min(Math.ceil(options.minimum[0] * factor), area.width),
     Math.min(Math.ceil(options.minimum[1] * factor), area.height));
   if (options.buttons) positionWindowButtons(win, factor, options.buttons);
-  if (options.lifecycle) {
+  if (options.scaled) {
     const [width, height] = win.getContentSize();
     win.setContentSize(Math.ceil(width / options.factor * factor), Math.ceil(height / options.factor * factor));
     options.factor = factor;

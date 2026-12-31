@@ -14,7 +14,7 @@ type AppLocale = ShowcaseRenderContext["locale"];
 const HERO_WALLPAPER: WallpaperSource = { kind: "live", module: "butler.bloom" };
 
 const GLASS = {
-  "en-US": { title: "Glass over live content", body: "The fluid background keeps moving under the surface; the tint and the edge keep the text readable in both themes." },
+  "en-US": { title: "Glass over live content", body: "The fluid background keeps moving under the surface; the nearly opaque fill keeps the text readable in both themes." },
   "ko-KR": { title: "움직이는 내용 위의 유리", body: "유체 배경이 표면 아래에서 계속 움직여도 틴트와 가장자리 덕분에 두 테마 모두에서 글이 잘 읽힙니다." },
 } as const;
 

@@ -1,3 +1,4 @@
+import { isSettingsWindow } from "@/app/settingsWindow";
 import { conversationAgentTabs } from "./conversationAgentTabs";
 import type { BrowserTab } from "./browserTab";
 import { create } from "zustand";
@@ -139,7 +140,8 @@ export async function openConversationLink(url: string, sessionId: string | unde
 
 /** Desktop links share the main-process opener; remote clients keep web navigation. */
 export async function openLink(url: string) {
-  if (window.butlerBrowser && /^https?:/iu.test(url)) {
+  // Settings hold the main window, and Butler's browser with it: their links open in the user's browser.
+  if (window.butlerBrowser && !isSettingsWindow() && /^https?:/iu.test(url)) {
     connectBrowser();
     await browserCall("open-link", { url });
   } else window.open(url, "_blank", "noopener,noreferrer");

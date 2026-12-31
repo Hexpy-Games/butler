@@ -35,7 +35,7 @@ try {
   app.stub.set([describeBrowser, () => bridgeBrowser("browser_open", { url: app.url }), request => { tab = latestBrowser(request, "tab").tab as string; return null; }]);
   await app.send("Open the fixture"); await app.delivered();
   assert.ok(tab); assert.equal((await tabOf(tab)).holder, "agent");
-  await app.click(getAppCopy("en-US").space.general);
+  await app.click(getAppCopy("en-US").lists.butler);
 
   // 1. Not taken over yet: the wait hands the tab to the user and holds.
   app.stub.set([describeBrowser, waitFor]);

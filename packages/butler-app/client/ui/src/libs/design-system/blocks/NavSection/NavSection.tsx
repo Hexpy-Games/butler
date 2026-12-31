@@ -28,12 +28,12 @@ export function NavSection({
     <Stack
       as="section"
       align="column"
-      gap="sm"
+      gap="none"
       className={dsClass(styles.section, className)}
     >
       <NavSectionHeading title={title} actions={actions} />
       <Collapsible open={!collapsed} keepMounted className={dsClass(styles.content)} aria-hidden={collapsed}>
-        <Stack align="column" gap="xs">
+        <Stack align="column" gap="none">
           {children}
         </Stack>
       </Collapsible>

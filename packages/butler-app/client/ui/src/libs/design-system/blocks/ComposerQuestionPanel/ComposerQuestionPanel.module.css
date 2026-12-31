@@ -35,3 +35,15 @@
 .working {
   margin-inline-end: auto;
 }
+
+/* In the conversation the options line up with the card's icon and title. */
+[data-placement="conversation"] .line {
+  gap: var(--message-card-gap);
+}
+[data-placement="conversation"] .error {
+  padding: var(--space-md) var(--composer-panel-inset) 0
+    var(--composer-panel-text);
+}
+[data-placement="conversation"] .tabInset {
+  padding-block-start: var(--space-md);
+}

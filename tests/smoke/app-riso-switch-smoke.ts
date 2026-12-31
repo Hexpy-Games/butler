@@ -4,6 +4,7 @@ import { strict as assert } from "node:assert";
 import type { MessageRecord } from "../../packages/butler-app/client/ui/src/app/types.ts";
 import { installInitiatedGateway, session } from "../support/initiated-fixtures";
 import { launchSmokeBrowser } from "../support/smoke-browser";
+import { openChat, openGeneralChat } from "../support/app-lists.ts";
 
 type Draw = { keep: boolean; column: boolean };
 const CANVAS = 'canvas[data-test-class~="conversation-wallpaper"]';
@@ -76,12 +77,12 @@ try {
   }, CANVAS);
 
   // New chat -> a chat whose view is still loading, then its messages; then back to the new chat.
-  await page.locator('[data-tree-item="s:general"] [data-test-class~="tree-row"]').click();
+  await openGeneralChat(page);
   await page.waitForTimeout(300);
   release();
   await page.getByText("2번째 답변").waitFor();
   await page.waitForTimeout(500);
-  await page.locator('[data-tree-item="s:other"] [data-test-class~="tree-row"]').click();
+  await openChat(page, "other");
   await page.getByText("2번째 답변").waitFor({ state: "hidden" });
   await page.waitForTimeout(500);
 

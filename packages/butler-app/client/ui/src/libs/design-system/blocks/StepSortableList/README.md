@@ -35,6 +35,10 @@ gets its line first: when title, `more` (a collapsed 묶음's count, ko: 외 N�
 and meta do not fit, the meta wraps to its own line, then `more`; the title
 truncates only when it alone is wider than the line, and `more` never does.
 
+A list narrower than 20rem (the session details) is plain: no cards and no
+indent. The number stands in the icon column, and the grip takes its place
+while the row is hovered or focused.
+
 A single step's card is not interactive; only its grip and ⋯ are. A 묶음's
 cards each carry `StackDeck`'s toggle, a sibling of the grip and ⋯ (no
 control nests another): tab order is toggle, grip, ⋯, and the toggle's focus

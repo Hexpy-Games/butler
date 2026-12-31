@@ -218,7 +218,7 @@ export const conversation: GlossaryPart[] = [
     en: "plan decision card",
     desc: "제시된 계획을 승인하거나 수정 방향을 전달합니다.",
     ds: [],
-    app: ["packages/butler-app/client/ui/src/components/conversation/ComposerPlanDecisionSurface.tsx"],
+    app: ["packages/butler-app/client/ui/src/components/conversation/ProposalCard.tsx"],
     avoid: [],
   },
   {

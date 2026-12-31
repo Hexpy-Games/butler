@@ -1,3 +1,4 @@
+import { openListRow } from "../support/electron-list-row";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 /** CDP input routed through the real App native view stack. */
 import { strict as assert } from "node:assert";
@@ -39,14 +40,27 @@ async function input(action: string, from: Point, to?: Point) {
   await viewInput(action, from, to);
 }
 async function picks(count: number) { await waitBrowser(() => app.main(`${subject()}.selections?.length===${count}`), `${count} picks`); }
+const pickPoint = async (source: "page" | "bar") => source === "page" ? await point("#pick") : await app.main<Point>(`(async()=>{const b=${subject()}.view.getBounds();const r=await ${browser}.pointer.view.webContents.executeJavaScript("(()=>{const r=document.querySelector('[data-slot=selection-bar]').getBoundingClientRect();return {x:r.x+24,y:r.y+r.height/2}})()");return {x:b.x+r.x,y:b.y+r.y}})()`);
 async function dragPick(source: "page" | "bar", destination: string) {
-  const from = source === "page" ? await point("#pick") : await app.main<Point>(`(async()=>{const b=${subject()}.view.getBounds();const r=await ${browser}.pointer.view.webContents.executeJavaScript("(()=>{const r=document.querySelector('[data-slot=selection-bar]').getBoundingClientRect();return {x:r.x+24,y:r.y+r.height/2}})()");return {x:b.x+r.x,y:b.y+r.y}})()`);
-  await input("drag", from, await rendererPoint(destination));
+  await input("drag", await pickPoint(source), await rendererPoint(destination));
+  await waitBrowser(() => app.main(`!${browser}.selection.dragTab && !${browser}.selection.down`), "drag settled");
+}
+/** The general chat stands without the list: a held pick opens it at the window's left edge. */
+async function dragPickToRow(source: "page" | "bar", row: string) {
+  await viewInput("move", await pickPoint(source)); await nativeAligned(app);
+  const from = await pickPoint(source);
+  await viewInput("down", from); await viewInput("dragmove", { x: from.x + 10, y: from.y });
+  await waitBrowser(() => app.main(`${browser}.selection.dragTab===${JSON.stringify(tab)}`), "held pick leaves the page");
+  await viewInput("dragmove", { x: 2, y: from.y });
+  await waitBrowser(() => app.page.expression(`(()=>{const n=document.querySelector(${JSON.stringify(row)}),r=n?.getBoundingClientRect();
+    return Boolean(r) && document.querySelector('[data-left-peek="true"]')!==null && n.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})()`), "held pick opens the list");
+  const to = await rendererPoint(row);
+  await viewInput("dragmove", to); await viewInput("up", to);
   await waitBrowser(() => app.main(`!${browser}.selection.dragTab && !${browser}.selection.down`), "drag settled");
 }
 try {
   const other = await app.gateway.api<{ session: { id: string } }>("/sessions", { method: "POST", body: JSON.stringify({ kind: "chat", title: "Pointer destination" }) });
-  await app.page.reload(); await shellReady(app, "en"); await app.click(getAppCopy("en-US").space.general);
+  await app.page.reload(); await shellReady(app, "en"); await app.click(getAppCopy("en-US").lists.butler);
   await app.call("open");
   tab = await app.call<string>("create", { owner: "conversation:general", profile: "signed_out", url: server.url.href });
   await app.click("Show browser"); await app.call("activate", { id: tab }); await nativeAligned(app);
@@ -92,10 +106,10 @@ try {
     await nativeAligned(app);
     await dragPick(source, '[data-test-class="library-entry"]');
     await waitBrowser(async () => (await app.gateway.api<{ items: unknown[] }>("/library?kind=scrap")).items.length === scraps.items.length + 1, `${source} to Library`);
-    await dragPick(source, row);
-    await app.click("Pointer destination");
+    await dragPickToRow(source, row);
+    await openListRow(app.page, "Pointer destination");
     await waitBrowser(() => app.page.expression(`document.querySelectorAll('[data-slot=element-chip]').length===${chipCount}`), `${source} to conversation`);
-    await app.click(getAppCopy("en-US").space.general); await app.call("activate", { id: tab }); await nativeAligned(app);
+    await app.click(getAppCopy("en-US").lists.butler); await app.call("activate", { id: tab }); await nativeAligned(app);
   }
   await app.call("pick", { id: tab, value: false });
   await input("click", await point("#link")); await waitBrowser(() => page("proof.clicks===1"), "forwarded link click");

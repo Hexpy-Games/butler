@@ -8,7 +8,7 @@ const app = await browserAgentApp(evidence, () => null);
 try {
   await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "en" }) });
   await app.page.reload();
-  await app.page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="app-sidebar"]')));
+  await app.page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="rail-butler"]')));
   await app.call("open");
   await app.click("Browser");
   for (const ending of ["close", "quit-save"]) {

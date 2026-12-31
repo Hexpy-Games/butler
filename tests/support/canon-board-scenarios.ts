@@ -4,6 +4,7 @@ import { strict as assert } from "node:assert";
 import type { Page } from "playwright";
 import type { NativeAppServerHandle } from "./native-app-server.ts";
 import type { CanonOverview, EpicDetail, PlanDetail, CanonStatus } from "../../packages/butler-protocol/src/canon-contracts.ts";
+import { openProjectDashboard } from "./app-lists.ts";
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 export async function seedCanonBoard(server: NativeAppServerHandle): Promise<{ projectId: string; planId: string; emptyPlanId: string; singlePlanId: string }> {
   const { project } = await server.api<{ project: { id: string } }>("/projects", post({ source: "scratch", display_name: "캐논 보드" }));
@@ -33,12 +34,9 @@ export async function openCanonBoard(page: Page): Promise<void> {
   if (page.viewportSize()!.width === 390 && await page.locator('[data-test-class="right-panel-overlay-close"]').isVisible()) {
     await closeCanonAside(page);
   }
-  const dashboard = page.getByRole("button", { name: "캐논 보드 프로젝트 대시보드", exact: true });
   await page.locator('[data-test-class~="mac-window"]').waitFor();
   await page.waitForFunction(() => document.documentElement.lang.startsWith("ko"));
-  const showSidebar = page.getByRole("button", { name: "사이드바 보기", exact: true });
-  if (await showSidebar.isVisible()) await showSidebar.click();
-  await dashboard.click();
+  await openProjectDashboard(page, "캐논 보드");
   await page.getByRole("tab", { name: "보드", exact: true }).click();
 }
 export async function waitToast(page: Page, text: string): Promise<void> {

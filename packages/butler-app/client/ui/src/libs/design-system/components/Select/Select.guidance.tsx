@@ -100,7 +100,7 @@ export const guidance: ShowcaseGuidance = {
     "Option and value icons are aria-hidden and sit outside the item text, so typeahead matches the label.",
     "On phones and touch screens the trigger is 44px tall with --space-md leading side and --radius-control-touch corners, matching the button beside it.",
   ],
-  tokens: ["--control-height-md", "--menu-item-height", "--radius-popover", "--motion-enter-menu", "--motion-scale-menu", "--icon-size-md", "--radius-control-touch"],
+  tokens: ["--control-height-md", "--menu-item-height", "--menu-highlight-bg", "--menu-highlight-fg", "--radius-item", "--radius-popover", "--motion-enter-menu", "--motion-scale-menu", "--icon-size-md", "--radius-control-touch"],
   internalExports: {
     SelectScrollUpButton: "Rendered by SelectContent when the list overflows.",
     SelectScrollDownButton: "Rendered by SelectContent when the list overflows.",

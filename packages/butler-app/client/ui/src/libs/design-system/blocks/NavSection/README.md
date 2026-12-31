@@ -7,6 +7,9 @@ Inside a `SidebarShell` the shell sets the heading inset, aligns headings with
 and without actions to the density's action height, and pulls heading actions
 to the row edge; product code does not set `--nav-section-*` properties.
 
+The heading is a quiet label: 12px (`--typo-note-size`), semibold, directly above
+its rows with no gap of its own.
+
 ## What is this block
 
 NavSection is a Butler design-system block for grouping navigation items under a titled section with optional actions.

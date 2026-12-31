@@ -15,6 +15,9 @@ It gives activity rows consistent spacing, hover affordance, and metadata layout
 ## How to use this component
 Pass preformatted title, description, meta, and icon nodes.
 
+`surface="plain"` drops the feed's own surface for one that already stands on a
+card.
+
 ## Who can use this component
 Domain containers that already own activity data.
 

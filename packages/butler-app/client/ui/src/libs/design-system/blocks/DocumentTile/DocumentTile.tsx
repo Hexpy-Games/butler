@@ -33,6 +33,8 @@ export interface DocumentTileProps {
   actionTarget?: string;
   ariaLabel?: string;
   clickTarget?: "action" | "tile";
+  /** row: a line of a list inside a card, without a frame of its own. */
+  surface?: "card" | "row";
   onOpen?: () => void;
 }
 
@@ -49,6 +51,7 @@ export function DocumentTile({
   ariaLabel,
   clickTarget = "action",
   onOpen,
+  surface = "card",
 }: DocumentTileProps) {
   const rel = actionTarget === "_blank" ? "noreferrer" : undefined;
   const hasActions = actions.length > 0;
@@ -68,7 +71,7 @@ export function DocumentTile({
         </span>
       ) : null}
       <Stack gap="xs" className={dsClass(styles.copy)}>
-        <Typo.Body weight="medium" lineClamp={2} wrap="anywhere" title={title}>
+        <Typo.Body weight={surface === "row" ? undefined : "medium"} lineClamp={2} wrap="anywhere" title={title}>
           {title}
         </Typo.Body>
         {badge || secondLine ? (
@@ -84,7 +87,8 @@ export function DocumentTile({
   return (
     <Card
       aria-label={isTileClickable ? (ariaLabel ?? actionLabel) : undefined}
-      className={dsClass(styles.tile)}
+      className={dsClass(styles.tile, surface === "row" && styles.rowSurface)}
+      padding={surface === "row" ? "none" : "md"}
       data-slot="document-tile"
       interactive={isTileClickable}
       role={isTileClickable ? "button" : undefined}

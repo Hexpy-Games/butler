@@ -1,4 +1,5 @@
 import { openDocument } from "../components/documents/documentApi";
+import { openSettingsWindow } from "./settingsWindow.ts";
 import { withCanonProposals } from "../components/conversation/canonProposalMessages.ts";
 import { initialDocumentView, persistDocumentView } from "./documentRoute";
 import { reconcileAnswerDrafts } from "./answerDrafts";
@@ -1067,6 +1068,7 @@ export const useButlerStore = create<ButlerStore>()((set, get) => ({
   openSettings: async (section = "general") => {
     const leave = leaveCanonEditor();
     if (leave !== true && !await leave) return;
+    if (openSettingsWindow(section)) return;
     set((state) => ({
       settingsReturnView:
         state.view.kind === "settings" ? state.settingsReturnView : state.view,

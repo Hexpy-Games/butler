@@ -17,7 +17,6 @@ import type {
   SessionViewBridgeError,
   SessionViewBridgeInput,
   SessionViewBridgeResult,
-  WorkStatusView,
 } from "./types.ts";
 
 declare global {
@@ -107,7 +106,6 @@ interface ButlerAppBridge extends PendingAsksBridge {
   getSessionView?: (
     input?: SessionViewBridgeInput,
   ) => Promise<SessionViewBridgeResult | SessionView>;
-  getWorkStatus?: () => Promise<WorkStatusView>;
   getAllowedFolders?: () => Promise<unknown>;
   addAllowedFolder?: (input: unknown) => Promise<unknown>;
   removeAllowedFolder?: (input: unknown) => Promise<unknown>;
@@ -156,10 +154,6 @@ export async function api<T = unknown>(path: string, init: ApiOptions = {}): Pro
     if (!resyncPath) throw error;
     return await request(resyncPath);
   }
-}
-
-export async function getWorkStatus(): Promise<WorkStatusView> {
-  return await api<WorkStatusView>("/work-status");
 }
 
 function sessionViewResyncPath(
@@ -538,7 +532,6 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
       return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, "mutateSpace", { resource, body: parseBody(options.body) }));
     }
   }
-  if (method === "GET" && url.pathname === "/work-status") return await callBridge<T>(bridge, "getWorkStatus");
   if (method === "GET" && url.pathname === "/new-chat-briefing") {
     return await callBridge<T>(bridge, "getNewChatBriefing", {
       date: url.searchParams.get("date") ?? undefined,

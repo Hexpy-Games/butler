@@ -10,6 +10,25 @@
   text-align: left;
 }
 
+/* The fill reaches 8px past the text on every side, as a list row's does. */
+.rowSurface[data-slot="document-tile"] {
+  width: calc(100% + 2 * var(--space-sm));
+  padding: var(--space-xs) var(--space-sm);
+  margin-inline: calc(-1 * var(--space-sm));
+  border: 0;
+  background: transparent;
+}
+
+.rowSurface[data-slot="document-tile"]:hover {
+  background: var(--selection);
+}
+
+.rowSurface .actions {
+  height: var(--typo-body-line-height);
+  align-items: center;
+  margin-inline-end: calc((var(--icon-size-md) - var(--control-height-sm)) / 2);
+}
+
 .body {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

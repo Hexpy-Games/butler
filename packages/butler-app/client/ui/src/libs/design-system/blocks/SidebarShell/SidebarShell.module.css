@@ -18,8 +18,8 @@
   --nav-sticky-surface: transparent;
   --nav-sticky-filter: none;
   --selection-strong: color-mix(in srgb, var(--selection) 75%, transparent);
-  --nav-tree-indent: var(--space-sm);
-  --nav-section-heading-inset: var(--space-xs);
+  --nav-tree-indent: var(--space-lg);
+  --nav-section-heading-inset: var(--space-sm);
   --nav-section-heading-min-height: var(--sidebar-action-size);
   --nav-section-actions-edge-offset: calc(-1 * var(--space-xs));
 
@@ -40,12 +40,29 @@
   -webkit-touch-callout: none;
 }
 
+@media (width > 640px) {
+  .shell {
+    --sidebar-padding-inline: 10px;
+  }
+}
+
+/* A pointer needs no touch-sized heading: the label sits close to its rows. */
+@media (width > 640px) and (pointer: fine) {
+  .shell {
+    --nav-section-heading-min-height: var(--control-height-xs);
+  }
+}
+
 /* Icons in the sidebar share the density icon size. The optical offset is 0:
    Typo trims row text to its letters, so icon and text centre without it. */
 .shell svg {
   width: var(--sidebar-icon-size);
   height: var(--sidebar-icon-size);
   translate: 0 var(--sidebar-icon-optical-offset);
+}
+
+.shell svg [stroke-width="1.5"] {
+  stroke-width: var(--icon-stroke-row);
 }
 
 /* Icon action clusters (row actions, heading actions) sit tight. */
@@ -272,7 +289,6 @@
   z-index: 30;
   flex: none;
   background: var(--nav-sticky-surface, var(--color-surface-base));
-  padding-bottom: calc(var(--space-sm) - var(--focus-ring-room));
   backdrop-filter: var(--nav-sticky-filter, none);
 }
 
@@ -322,6 +338,66 @@
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--sidebar-row-spacing, var(--space-xs));
+}
+
+/* A list column (`surface="list"`): its title in
+   the window row, over a card that meets the content card. */
+.shell[data-surface="list"] {
+  --sidebar-padding-inline: 0px;
+  --sidebar-scrollbar-offset: 0px;
+  --sidebar-action-size: 26px;
+  --nav-action-edge-offset: 0px;
+  --nav-list-pinned-bg: color-mix(
+    in srgb,
+    var(--shell-card-bg) 60%,
+    transparent
+  );
+
+  padding: 0;
+}
+
+.shell[data-surface="list"] > .titlebar {
+  padding-inline: var(--sidebar-titlebar-leading) var(--space-md);
+}
+
+.shell[data-surface="list"] > .content {
+  overflow: clip;
+}
+
+.shell[data-surface="list"] .header {
+  padding: var(--space-xs) var(--space-sm);
+  border-bottom: var(--border-hairline) solid var(--line);
+}
+
+.shell[data-surface="list"] .scrollFrame {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+}
+
+.shell[data-surface="list"] .scrollContent {
+  padding: var(--space-sm);
+}
+
+:is([data-panel-layout="docked"]:not([data-left-peek="true"]))
+  > [data-slot="adaptive-shell-sidebar"]
+  .shell[data-surface="list"]
+  > .content {
+  height: auto;
+  margin-bottom: var(--shell-card-inset);
+  border: var(--border-hairline) solid var(--shell-card-edge);
+  border-right: 0;
+  border-radius: var(--shell-card-radius) 0 0 var(--shell-card-radius);
+  background: var(--shell-list-bg);
+}
+
+/* Floating, the list has no window controls to clear. */
+[data-left-peek="true"]
+  > [data-slot="adaptive-shell-sidebar"]
+  .shell[data-surface="list"]
+  > .titlebar {
+  height: 42px;
+  padding-inline-start: calc(var(--space-sm) + var(--space-lg));
 }
 
 @media (width <= 640px) {

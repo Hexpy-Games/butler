@@ -78,7 +78,7 @@ export const guidance: ShowcaseGuidance = {
   ],
   content: [
     "Every prop is neutral: value is a price, a distance, a duration, a rating or a count. Format it in the container (“76,390원”, “4.6 km”, “25 min”).",
-    "Eyebrow: a rank and a short reason, about 24 characters. Subtitle: author, venue, area or maker. Facts: up to four short items.",
+    "Eyebrow: a rank and a short reason in the accent colour, about 24 characters. Subtitle: author, venue, area or maker. Facts: up to four short items.",
     "Text: plain, one or two sentences about why this item; never repeat the title or the value.",
     "Source: the site and the time it was read (“오후 5:41 확인” / “Checked 5:41 PM”); never call a stored value current.",
     "Loading: ItemCardSkeleton in the set's media aspect holds the next slot. It is the exact box of a card with a subtitle, a one-line title, facts and a footer, so swapping it for that card shifts nothing.",
@@ -91,5 +91,5 @@ export const guidance: ShowcaseGuidance = {
     "wasLabel is read before the struck-through amount. Show more carries aria-expanded and aria-controls.",
     "ItemCardSkeleton is aria-hidden unless it gets a label; label one skeleton (role status) so loading is announced once.",
   ],
-  tokens: ["--surface-raised", "--line", "--text-secondary", "--text-tertiary", "--space-sm", "--space-md", "--typo-body-line-height", "--typo-label-line-height", "--typo-caption-line-height"],
+  tokens: ["--message-card-bg", "--message-card-inset", "--accent-text", "--text-secondary", "--text-tertiary", "--space-sm", "--space-md", "--typo-body-line-height", "--typo-label-line-height", "--typo-caption-line-height"],
 };

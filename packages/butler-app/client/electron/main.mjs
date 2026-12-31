@@ -5,7 +5,7 @@ import { shellRegistrationAllowed as profileAllowsShellRegistration } from "./sh
 import * as desktopShell from "./desktop-shell.mjs";
 import { watchStorageCorrection } from "./app-storage-correction.mjs";
 import { isLifecycleWindow } from "./lifecycle-window.mjs";
-import { appZoomFactor, textSizePreferences, registerTextSizeWindow, installTextSizeMenu } from "./text-size.mjs";
+import { appZoomFactor, textSizePreferences, registerTextSizeWindow, installTextSizeMenu, onSettingsCommand } from "./text-size.mjs";
 import { scaledWindowButtonPosition } from "./butler-platform/text-size.mjs";
 import { defaultWindowBounds } from "./window-bounds.mjs";
 import { prepareStartupRetry, restoreLaunchServerEnvironment } from "./app-relaunch-context.mjs";
@@ -29,7 +29,8 @@ import {
   session,
   shell,
 } from "electron";
-import { openExternalSignIn, openLink, installAppLinks } from "./browser/links.mjs";
+import { openExternalLink, openExternalSignIn, openLink, installAppLinks } from "./browser/links.mjs";
+import { createSettingsWindow } from "./settings-window.mjs";
 import { installUserBrowser } from "./browser/ipc.mjs";
 import { saveBrowserForQuit } from "./browser/quit.mjs";
 import { prepareAppPackageUpdate } from "./app-package-update.mjs";
@@ -176,7 +177,7 @@ const appLogging = installAppLogging({ app, ipcMain, dataRoot: appWritableDataRo
   getVersion: async () => JSON.parse(await readFile(resolve(__dirname, "package.json"), "utf8")).version,
   readConfig: () => readAppData("/logs/config", { signal: AbortSignal.timeout(1000) }),
   readSettings: () => readAppData("/settings", { signal: AbortSignal.timeout(1000) }),
-  isSender: event => event.sender === mainWindow?.webContents, isWriter: () => appLogOwner,
+  isSender: isAppPageSender, isWriter: () => appLogOwner,
   resetUnsettled: () => fullResetUnsettled({ butlerData: butlerDataRoot })
 });
 const preloadPath = resolve(__dirname, "preload.cjs");
@@ -369,6 +370,7 @@ const nativeNotificationState = {
   lastShownAt: null,
 };
 autoUpdater.on("before-quit-for-update", () => {
+  settingsWindow.release();
   isQuitting = true;
   finalQuitAllowed = true;
 });
@@ -1692,22 +1694,31 @@ async function showMainWindow() {
   return win;
 }
 
+/** The main page whose workspace takes navigation; a request made before then waits for it. */
+let navigationPage = null;
+let pageNavigation = null;
 function sendNativeNavigation(request) {
   if (isMenuBarHelperProcess) {
     openButlerFromTray(argsForNavigationRequest(request));
     return;
   }
+  const page = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null;
+  const ready = page !== null && page === navigationPage;
+  // Setup has no settings to open, and they must not appear once it ends.
+  if (page && !ready && request.action === "open-settings") return;
+  if (!ready) pageNavigation = request;
   void showMainWindow()
-    .then((win) => {
-      const send = () => win.webContents.send("butler:native-navigation", request);
-      if (win.webContents.isLoading()) {
-        win.webContents.once("did-finish-load", send);
-      } else {
-        send();
-      }
-    })
+    .then((win) => { if (ready) win.webContents.send("butler:native-navigation", request); })
     .catch(handleFatalStartupError);
 }
+ipcMain.on("butler:native-navigation-ready", (event, ready) => {
+  const page = event.sender;
+  if (page !== mainWindow?.webContents) return;
+  navigationPage = ready ? page : null;
+  if (!ready || !pageNavigation) return;
+  page.send("butler:native-navigation", pageNavigation);
+  pageNavigation = null;
+});
 
 function flushPendingNativeNavigation() {
   if (!pendingNativeNavigation) return;
@@ -2023,6 +2034,55 @@ const browserHost = legacyDataBlocked ? null : createBrowserHost({
 let userBrowser;
 let mainWindowOpening = null;
 // Single flight: startup, Dock activate, a second launch, the tray and notifications all await one window.
+/** The look and page bridge every App window shares. */
+function appWindowOptions() {
+  return {
+    title: appDisplayName,
+    icon: appIconForWindow(),
+    frame: isLinux ? false : undefined,
+    titleBarStyle: "hidden",
+    trafficLightPosition: scaledWindowButtonPosition(appZoomFactor(), macTrafficLightPosition),
+    transparent: usesTransparentWindow,
+    vibrancy: isMac ? macVibrancy : undefined,
+    visualEffectState: isMac ? "active" : undefined,
+    backgroundMaterial: isWindows ? windowsBackgroundMaterial : undefined,
+    roundedCorners: true,
+    hasShadow: true,
+    autoHideMenuBar: true,
+    backgroundColor: usesTransparentWindow ? macTransparentBackground
+      : nativeTheme.shouldUseDarkColors ? "#1f2023" : "#f8f9fa",
+    webPreferences: {
+      ...textSizePreferences(),
+      preload: preloadPath,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      additionalArguments: [...textSizePreferences().additionalArguments, appCacheBudgetArgument],
+    },
+  };
+}
+
+const settingsWindow = createSettingsWindow({
+  ipcMain, BrowserWindow, getMain: () => mainWindow, isAppSender: event => event.sender === mainWindow?.webContents,
+  options: appWindowOptions, zoom: appZoomFactor, url: () => rendererUrl, openExternal: openExternalLink,
+  prepare: (win, sizing) => {
+    registerTextSizeWindow(win, sizing);
+    win.setMenu(null);
+    if (isMac) win.setVibrancy(macVibrancy);
+    win.webContents.on("did-finish-load", () => { void syncPowerStateToWindow(win); });
+    win.webContents.on("will-navigate", (event, url) => { if (!isAppNavigationUrl(url)) event.preventDefault(); });
+    win.webContents.on("devtools-opened", () => { if (!developerModeEnabled()) win.webContents.closeDevTools(); });
+  },
+});
+
+/** The App's own pages: the main window's and the settings window's. */
+function isAppPageSender(event) {
+  return event.sender === mainWindow?.webContents || settingsWindow.owns(event.sender);
+}
+// The page opens settings, so the command waits for a workspace and holds the page behind them.
+onSettingsCommand(() => { if (!settingsWindow.focus()) sendNativeNavigation({ action: "open-settings" }); });
+app.on("before-quit", () => settingsWindow.release());
+
 function createWindow() {
   mainWindowOpening ??= openMainWindow().finally(() => { mainWindowOpening = null; });
   return mainWindowOpening;
@@ -2045,7 +2105,7 @@ async function openMainWindow() {
   }
   if (!legacyDataBlocked) {
     void loadInitialNativeShellPreferences().catch(() => undefined);
-    userBrowser ??= installUserBrowser(app, () => mainWindow, readDesktopLanguage, () => serverUrl);
+    userBrowser ??= installUserBrowser(app, () => mainWindow, readDesktopLanguage, () => serverUrl, settingsWindow.allowsBrowser);
     userBrowser.history = browserHost.history;
     userBrowser.onState = () => browserHost.changed();
     userBrowser.pullCredential = (token, origin) => browserHost.credential(token, origin);
@@ -2095,40 +2155,24 @@ async function openMainWindow() {
     // Height: the new-chat hero and first suggestion row need 480 or more above the composer.
     minWidth,
     minHeight,
-    title: appDisplayName,
-    icon: appIconForWindow(),
-    frame: isLinux ? false : undefined,
-    titleBarStyle: "hidden",
-    trafficLightPosition: scaledWindowButtonPosition(appZoomFactor(), macTrafficLightPosition),
-    transparent: usesTransparentWindow,
-    vibrancy: isMac ? macVibrancy : undefined,
-    visualEffectState: isMac ? "active" : undefined,
-    backgroundMaterial: isWindows ? windowsBackgroundMaterial : undefined,
-    roundedCorners: true,
-    hasShadow: true,
-    autoHideMenuBar: true,
-    backgroundColor: usesTransparentWindow ? macTransparentBackground
-      : nativeTheme.shouldUseDarkColors ? "#1f2023" : "#f8f9fa",
+    ...appWindowOptions(),
     webPreferences: {
-      ...textSizePreferences(),
-      preload: preloadPath,
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
+      ...appWindowOptions().webPreferences,
       additionalArguments: [...textSizePreferences().additionalArguments, appCacheBudgetArgument, ...(legacyDataBlocked ? ["--butler-legacy-data"] : []),
         ...(dataGeneration?.resetFailed ? ["--butler-full-reset-failed"] : [])],
     },
   });
   registerTextSizeWindow(win, { settings: true, minimum: [344, 480], buttons: macTrafficLightPosition });
   mainWindow = win;
-  win.webContents.on("did-start-navigation", (_event, _url, _inPlace, isMainFrame) => {
+  win.webContents.on("did-start-navigation", (_event, _url, inPlace, isMainFrame) => {
+    if (isMainFrame && !inPlace) navigationPage = null;
     if (!isMainFrame) return;
     readyPowerStateWebContents.delete(win.webContents);
     sentPowerStateByWebContents.delete(win.webContents);
   });
   win.webContents.on("did-finish-load", () => { void syncPowerStateToWindow(win); });
   const firstDataPaint = waitForStartupRenderer(win);
-  userBrowser ??= installUserBrowser(app, () => mainWindow, readDesktopLanguage, () => serverUrl);
+  userBrowser ??= installUserBrowser(app, () => mainWindow, readDesktopLanguage, () => serverUrl, settingsWindow.allowsBrowser);
   win.on("hide", () => userBrowser.syncAll());
   win.on("show", () => userBrowser.syncAll());
   win.on("closed", () => userBrowser.hide());
@@ -2349,7 +2393,7 @@ ipcMain.handle("butler:first-run-setup-cancel", () =>
 );
 
 ipcMain.handle("butler:ui-crash", (event, input) => {
-  if (event.sender !== mainWindow?.webContents) throw new Error("invalid_crash_sender");
+  if (!isAppPageSender(event)) throw new Error("invalid_crash_sender");
   appLogging.crash(input);
   return uiCrashStore.append(input);
 });
@@ -2427,6 +2471,7 @@ const appUpdateCoordinator = createAppUpdateCoordinator({
     if (state.status === "failed") void reportAppUpdateStage("failed").catch(() => {});
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send("butler:app-update-state", state);
+      settingsWindow.send("butler:app-update-state", state);
       if (state.status === "choice_required") mainWindow.show();
     }
   },
@@ -2442,7 +2487,7 @@ ipcMain.handle("butler:update-progress", (event, value) => {
 
 ipcMain.handle("butler:app-update-state", () => appUpdateCoordinator.state());
 ipcMain.handle("butler:app-update-choice", (event, input) => {
-  if (event.sender !== mainWindow?.webContents) return { ok: false };
+  if (!isAppPageSender(event)) return { ok: false };
   return appUpdateCoordinator.choose(input);
 });
 ipcMain.handle("butler:quit-and-install-update", async () =>
@@ -2534,6 +2579,7 @@ ipcMain.handle("butler:full-reset-relaunch", async (event) => {
     userDataPath,
     previousGeneration: await readRecordedDataGeneration(userDataPath),
     quiesceRenderer: async () => {
+      settingsWindow.release();
       if (!mainWindow || mainWindow.isDestroyed()) return;
       mainWindow.hide();
       await mainWindow.webContents.loadURL("about:blank").catch(() => undefined);
@@ -2591,14 +2637,14 @@ async function reconcileWindowDataGeneration() {
 // read only by the Agent and never reach the renderer.
 ipcMain.handle("butler:pick-browser-folder", async (event) => {
   if (!isSecuritySenderOrigin(event.senderFrame?.origin, { appOrigin: APP_RENDERER_ORIGIN, devOrigin: explicitUiUrl ? rendererOrigin : null })) return null;
-  const result = await dialog.showOpenDialog(mainWindow ?? undefined, { properties: ["openDirectory"] });
+  const result = await dialog.showOpenDialog(windowForControlEvent(event) ?? undefined, { properties: ["openDirectory"] });
   return result.canceled ? null : result.filePaths[0] ?? null;
 });
 
 ipcMain.handle("butler:pick-import-file", async (event, kind) => {
   if (!isSecuritySenderOrigin(event.senderFrame?.origin, { appOrigin: APP_RENDERER_ORIGIN, devOrigin: explicitUiUrl ? rendererOrigin : null })) return null;
   const filters = kind === "bookmarks" ? [{ name: "HTML", extensions: ["html", "htm"] }] : [{ name: "CSV", extensions: ["csv"] }];
-  const result = await dialog.showOpenDialog(mainWindow ?? undefined, { properties: ["openFile"], filters });
+  const result = await dialog.showOpenDialog(windowForControlEvent(event) ?? undefined, { properties: ["openFile"], filters });
   const path = result.canceled ? null : result.filePaths[0];
   return path ? { path, name: basename(path) } : null;
 });
@@ -2688,11 +2734,11 @@ registerLogsExport({
   dialog,
   serverFetch: appServerFetch,
   readUiCrashes: () => uiCrashStore.read(),
-  isTrustedSender: (event) => event.sender === mainWindow?.webContents,
+  isTrustedSender: isAppPageSender,
   saveLabel: async () => getDesktopCopy(await readDesktopLanguage()).save,
 });
 
-registerDocumentExport({ ipcMain, dialog, BrowserWindow, isTrustedSender: event => event.sender === mainWindow?.webContents });
+registerDocumentExport({ ipcMain, dialog, BrowserWindow, isTrustedSender: isAppPageSender });
 
 registerOpenMessageFile({
   ipcMain,

@@ -8,6 +8,7 @@ import { closeCanonAside } from "../support/canon-board-aside.ts";
 import { openCanonBoard, seedCanonBoard } from "../support/canon-board-scenarios.ts";
 import { createNativeAppServer, type NativeAppServerHandle } from "../support/native-app-server.ts";
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
+import { list, showProject, showProjects } from "../support/app-lists.ts";
 
 const shots = process.env.BUTLER_SMOKE_SHOTS;
 const lock = "연결이 끊겨 고칠 수 없습니다";
@@ -209,7 +210,7 @@ async function verifyOnline(page: Page, server: NativeAppServerHandle, projectId
   await captureStatus(page, board, header, `${cell}-detached`, "연결 끊김");
   assert(await newEpic.isDisabled());
   if (!mobile) {
-    const backlogGroup = page.locator(`[data-tree-item="p:${projectId}"] [data-canon-group="backlog"]`);
+    const backlogGroup = page.locator('[data-canon-group="backlog"]');
     const sidebarNew = backlogGroup.getByRole("button", { name: "백로그에 새 과제", exact: true });
     await sidebarNew.waitFor();
     assert(await sidebarNew.isDisabled());
@@ -250,12 +251,8 @@ async function verifyOnline(page: Page, server: NativeAppServerHandle, projectId
   }
   await closeCanonAside(page);
 
-  await page.getByRole("button", { name: /^사이드바 (보기|숨기기)$/u }).first().waitFor();
-  const show = page.getByRole("button", { name: "사이드바 보기", exact: true });
-  if (await show.isVisible()) await show.click();
-  const project = page.locator(`[data-tree-item="p:${projectId}"] [data-test-class="tree-row"]`);
-  if (await project.getAttribute("aria-expanded") === "false") await project.click();
-  await page.locator(`[data-tree-item="p:${projectId}"] [data-canon-group="backlog"] [data-test-class="canon-sidebar-group"]`).click({ button: "right" });
+  await showProject(page, "캐논 보드");
+  await page.locator('[data-canon-group="backlog"] [data-test-class="canon-sidebar-group"]').click({ button: "right" });
   await page.getByRole("menuitem", { name: "계획 개요", exact: true }).click();
   await page.locator('[data-test-class="canon-plan-overview"]').waitFor();
   assert(await page.locator('[data-test-class="canon-plan-overview"]').getByRole("combobox", { name: "단축키가 입력창과 충돌 · 상태", exact: true }).isDisabled());
@@ -263,7 +260,7 @@ async function verifyOnline(page: Page, server: NativeAppServerHandle, projectId
   await openCanonBoard(page);
   if (!mobile) {
     await board.getByText("버틀러 계정에 로그인해야 합니다", { exact: true }).waitFor();
-    await page.locator(`[data-tree-item="p:${projectId}"] [data-canon-group="backlog"]`).waitFor({ state: "detached" });
+    await page.locator('[data-canon-group="backlog"]').waitFor({ state: "detached" });
     fake.signedOut = false;
     await board.getByRole("button", { name: "다시 시도", exact: true }).click();
     await board.locator(`[data-kanban-item="${epicId}"]`).waitFor();
@@ -297,9 +294,8 @@ async function captureStatus(page: Page, board: Locator, header: Locator, file: 
 }
 
 async function verifyJoin(page: Page, cell: string, { fake, requests }: Awaited<ReturnType<typeof verifyOnline>>) {
-  const sidebar = page.getByRole("button", { name: "사이드바 보기", exact: true });
-  if (await sidebar.isVisible()) await sidebar.click();
-  await page.getByRole("button", { name: "스페이스 메뉴", exact: true }).click();
+  await showProjects(page);
+  await list(page).getByRole("button", { name: "새 프로젝트", exact: true }).click();
   const menu = page.getByRole("menu");
   const item = menu.getByRole("menuitem", { name: joinLabel, exact: true });
   await item.waitFor();

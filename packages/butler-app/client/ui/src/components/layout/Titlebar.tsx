@@ -13,6 +13,7 @@ import {
   sessionFromNavigation,
 } from "@/app/utils.ts";
 import type { ActiveChatView } from "@/app/types.ts";
+import { GeneralTitleMenu } from "./GeneralTitleMenu";
 import { TitlebarShell } from "@/butler-ds";
 import { TitlebarWorkspaceSubtitle } from "./TitlebarWorkspaceSubtitle";
 import { WindowControls } from "./WindowControls";
@@ -84,7 +85,7 @@ export function Titlebar({ sidebarOpen, splitChatWidth }: { sidebarOpen?: boolea
       dataTestClass="custom-titlebar"
       windowControls={<WindowControls />}
       splitChatWidth={splitChatWidth}
-      titleActions={activeSession ? <TitlebarSessionMenu activeSession={activeSession} canOpenSessionFolder={canOpenSessionFolder}
+      titleActions={activeSession?.id === "general" ? <GeneralTitleMenu /> : activeSession ? <TitlebarSessionMenu activeSession={activeSession} canOpenSessionFolder={canOpenSessionFolder}
         sessionMenuOpen={sessionMenuOpen} setSessionMenuOpen={setSessionMenuOpen} /> : undefined}
       chatTrailing={storeView.kind === "session" && !viewerTakesWorkspace && (hasInfoContent || graphEnabled) ? <SessionInfoActions /> : undefined}
       trailing={

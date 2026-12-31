@@ -20,12 +20,12 @@ async function signOutSite(site) {
   return { removed: cookies.length };
 }
 
-export function installUserBrowser(app, getWindow, getLanguage, getServerUrl) {
+export function installUserBrowser(app, getWindow, getLanguage, getServerUrl, allowsAlso = () => false) {
   const browser = createUserBrowser(app, getWindow, getLanguage);
   installSignInOffers(browser);
   ipcMain.handle("butler-browser:call", async (event, op, input = {}) => {
     const win = getWindow();
-    if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) throw new Error("browser_forbidden");
+    if (!win || ((event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) && !allowsAlso(event, op))) throw new Error("browser_forbidden");
     switch (op) {
       case "pick": return browser.selection.mode(input.id, input.value);
       case "selection-command": return browser.selection.command(input.op, input.id);

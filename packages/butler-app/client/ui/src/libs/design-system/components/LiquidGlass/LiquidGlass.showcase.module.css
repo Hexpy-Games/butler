@@ -1,0 +1,47 @@
+/* DS Viewer: text and marks for the glass to bend. */
+.stage {
+  position: relative;
+  display: grid;
+  gap: var(--space-xl);
+  overflow: hidden;
+  padding: var(--space-2xl);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--conversation-bg);
+  isolation: isolate;
+}
+
+.text {
+  position: absolute;
+  z-index: -1;
+  inset: var(--space-md);
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--font-size-3);
+  line-height: var(--typo-body-line-height);
+}
+
+.mark {
+  position: absolute;
+  z-index: -1;
+  top: 30%;
+  right: 12%;
+  width: 120px;
+  height: 120px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.surface {
+  position: relative;
+  padding: var(--space-lg) var(--space-xl);
+  border-radius: var(--adaptive-composer-radius);
+}
+
+.surface[data-lines="1"] {
+  min-height: 60px;
+}
+
+.surface[data-lines="9"] {
+  min-height: 236px;
+}

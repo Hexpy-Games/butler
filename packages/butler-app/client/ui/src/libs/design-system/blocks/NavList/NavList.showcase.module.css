@@ -1,0 +1,16 @@
+/* DS Viewer: the width of the app's list column, on its list fill. */
+.column {
+  width: min(100%, 320px);
+  padding: var(--space-sm);
+  border: var(--border-hairline) solid var(--line);
+  border-radius: var(--radius-popover);
+  background: var(--shell-list-bg, var(--color-surface-base));
+}
+
+.window {
+  --adaptive-viewport-block-size: 520px;
+
+  width: min(100%, 320px);
+  height: 520px;
+  overflow: hidden;
+}

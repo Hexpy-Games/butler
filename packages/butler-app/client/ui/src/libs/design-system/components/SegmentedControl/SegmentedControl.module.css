@@ -1,13 +1,9 @@
-/* A flat track: a hairline --line edge on --surface, the options inset by
-   --space-1, and the selected option filled with --selection. No raised
-   thumb and no shadow, the same surface as the default Tabs list.
-   The default option is --control-height-md in a 40px track. sm keeps the
-   --control-height-sm track: a --control-height-xs option inset by the focus
-   ring's width, its hairline drawn inside that inset so the ring stays whole
-   inside the scrolling track. On touch and at phone width each default
-   option grows to --control-hit-target. */
+/* A recessed track and one raised thumb. Every option uses the primary text
+   colour; the thumb and its weight mark the selected one. sm keeps the
+   --control-height-sm track with a --control-height-xs option. On touch and
+   at phone width each default option grows to --control-hit-target. */
 .group {
-  --segmented-inset: var(--space-1);
+  --segmented-inset: 2px;
 
   display: inline-flex;
   width: fit-content;
@@ -17,9 +13,9 @@
   gap: var(--segmented-inset);
   padding: var(--segmented-inset);
   overflow-x: auto;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: var(--segmented-track);
   scrollbar-width: none;
 }
 
@@ -31,7 +27,6 @@
   --segmented-inset: var(--focus-ring-width);
 
   border: 0;
-  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .stretch {
@@ -44,18 +39,18 @@
 .item {
   display: inline-flex;
   min-width: 0;
-  min-height: var(--control-height-md);
+  min-height: var(--control-height-sm);
   align-items: center;
   justify-content: center;
   gap: var(--space-xs);
   padding: 0 var(--space-sm);
   border: 0;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-item);
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   font: inherit;
   font-size: var(--font-size-2);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--typo-label-line-height);
   white-space: nowrap;
   cursor: pointer;
@@ -81,8 +76,10 @@
 }
 
 .item[data-state="on"] {
-  background: var(--selection);
+  background: var(--segmented-thumb);
+  box-shadow: var(--segmented-thumb-shadow);
   color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
 }
 
 .item:focus-visible {

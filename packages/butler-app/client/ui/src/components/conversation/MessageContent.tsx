@@ -63,7 +63,7 @@ function MessageContentComponent({
           stewardProgress={stewardProgress} refreshFileUrls={refreshFileUrls} attachedParts={<>
             <MessageArtifacts origin={message.initiated} bubble={isGeneralChat(message.chat_id)} text={message.text} artifacts={artifacts} attachments={message.attachments ?? []}
               refreshFileUrls={refreshFileUrls} />
-            <MessageChangedFiles bubble={isGeneralChat(message.chat_id)} files={message.changed_files ?? []} attachments={message.attachments ?? []}
+            <MessageChangedFiles files={message.changed_files ?? []} attachments={message.attachments ?? []}
               artifacts={artifacts} text={message.text} />
           </>} />
       ) : message.role === "user" ? (

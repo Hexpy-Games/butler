@@ -9,6 +9,7 @@ import { chromium } from "playwright";
 import { createNativeAppServer } from "../support/native-app-server.ts";
 import { timeBasedFiniteAnimationsSettled } from "../support/animation-settle.ts";
 import { assertNewChatSurfaces } from "../support/newchat-visual.ts";
+import { openGeneralChat, showRail } from "../support/app-lists.ts";
 
 const output = resolve(process.env.BUTLER_SMOKE_SCREENSHOTS ?? "/tmp/onboarding-p7-screenshots");
 mkdirSync(output, { recursive: true });
@@ -45,13 +46,9 @@ try {
       };
       await assertNewChatSurfaces(page);
       await capture("new-chat");
-      const general = page.getByRole("button", { name: getAppCopy("ko-KR").space.general, exact: true });
-      if (!(await general.isVisible())) await page.getByRole("button", { name: "사이드바 보기", exact: true }).click();
-      await general.click();
-      assert.equal(await page.locator('[data-test-class="titlebar-title"]').innerText(), getAppCopy("ko-KR").space.general);
-      // A mobile navigation selection closes its drawer; show it for this capture.
-      if (!(await general.isVisible())) await page.getByRole("button", { name: "사이드바 보기", exact: true }).click();
-      if (width === 390) await page.getByRole("button", { name: "사이드바 숨기기", exact: true }).last().click();
+      const general = page.locator('[data-test-class="rail-butler"]');
+      await openGeneralChat(page);
+      assert.equal(await page.locator('[data-test-class="titlebar-title"]').innerText(), getAppCopy("ko-KR").lists.butler);
       await page.locator('[data-slot="composer-compact-preview"]').click();
       const editor = page.locator('[contenteditable="true"]');
       await editor.fill("안녕 "); await editor.press("End");
@@ -95,9 +92,9 @@ try {
       }
       assert.equal(waitingStatusCount, 1);
       await capture("question");
-      if (width === 390) await page.getByRole("button", { name: "사이드바 보기", exact: true }).click();
+      await showRail(page);
       const row = await general.boundingBox();
-      assert(row && row.x >= 0 && row.x + row.width <= width, "sidebar General row is inside the viewport");
+      assert(row && row.x >= 0 && row.x + row.width <= width, "the general chat's icon is inside the viewport");
       await capture("sidebar");
     } finally { await server.stop(); }
   }

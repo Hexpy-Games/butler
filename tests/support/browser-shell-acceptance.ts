@@ -11,7 +11,7 @@ export const pane = '[data-slot="browser-pane"]';
 
 export async function shellReady(app: ShellApp, locale: string) {
   await waitBrowser(() => app.page.expression(`document.documentElement.lang === ${JSON.stringify(locale === "ko" ? "ko-KR" : "en-US")} &&
-    [...document.querySelectorAll('[data-test-class="app-sidebar"] button, [data-test-class="app-sidebar"] [role="button"]')].some(n => n.textContent?.trim() === ${JSON.stringify(getAppCopy(appLocaleFromLanguage(locale)).space.general)})`), "localized navigation loaded");
+    [...document.querySelectorAll('[data-test-class="rail-butler"]')].some(n => n.getAttribute("aria-label") === ${JSON.stringify(getAppCopy(appLocaleFromLanguage(locale)).lists.butler)})`), "localized navigation loaded");
 }
 
 export async function togglePane(app: ShellApp, open: boolean) {
@@ -104,7 +104,7 @@ export async function shellGeometry(app: ShellApp, width: number, evidence: stri
   assert.ok(facts.chatContainsPaint.includes("paint"));
   assert.equal(facts.chat, 400);
   assert.deepEqual(facts.corners, ["12px", "12px"]);
-  assert.equal(facts.sidebar, width === 1440);
+  assert.equal(facts.sidebar, false, "the general chat stands without a list");
   assert.ok(facts.title.height >= 48);
   assert.equal(facts.draggable, 0);
   if (width === 1440) assert.ok(facts.dragWidth >= 1028, `drag width ${facts.dragWidth}`);

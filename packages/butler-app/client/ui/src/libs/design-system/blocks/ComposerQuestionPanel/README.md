@@ -5,9 +5,10 @@ DS-only question form, a sibling of ComposerDecisionPanel. Place it inside Compo
 
 ## Placement
 `placement="conversation"` shows the same panel in the transcript, where
-Butler asked: inside a flat bordered `Card radius="lg"` (12px, no shadow, no
-TintedGlass), with a 12px content inset and control-radius (8px) buttons.
-The header row stays icon, small label and title. The default
+Butler asked, on the conversation's card (see `MessageCard`): a blurred fill
+without an outline, a 16px inset, the icon in the shared icon column and
+everything else on the shared text edge. Nothing divides header, body and
+actions. Buttons have the control radius (8px). The default
 `placement="composer"` is unchanged. In the conversation the panel never collapses: Later, shown only while onCollapse is passed, keeps the card open.
 
 ## Contract

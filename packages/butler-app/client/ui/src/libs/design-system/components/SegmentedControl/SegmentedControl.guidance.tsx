@@ -56,5 +56,5 @@ export const guidance: ShowcaseGuidance = {
     "role=radiogroup with arrow-key roving focus; pass ariaLabel naming the choice.",
     "The focused option shows the shared focus ring; the track's inset keeps it whole.",
   ],
-  tokens: ["--selection", "--surface", "--line", "--radius-control", "--motion-fast", "--control-height-md", "--control-height-xs", "--control-hit-target", "--focus-ring"],
+  tokens: ["--segmented-track", "--segmented-thumb", "--segmented-thumb-shadow", "--radius-control", "--radius-item", "--motion-fast", "--control-height-sm", "--control-height-xs", "--control-hit-target", "--focus-ring"],
 };

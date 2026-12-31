@@ -1,10 +1,11 @@
 import type { DsBaseProps } from "../../lib/dsProps";
-import type { HTMLAttributes, KeyboardEvent, ReactNode } from "react";
+import type { HTMLAttributes, KeyboardEvent, ReactNode, Ref } from "react";
 import { cn } from "../../lib/utils";
 import styles from "./Card.module.css";
 
 export interface CardProps extends DsBaseProps<HTMLAttributes<HTMLDivElement>> {
   children: ReactNode;
+  ref?: Ref<HTMLDivElement>;
   padding?: "none" | "sm" | "md";
   interactive?: boolean;
   selected?: boolean;
@@ -21,6 +22,8 @@ export interface CardProps extends DsBaseProps<HTMLAttributes<HTMLDivElement>> {
    * follows its corners.
    */
   radius?: "control" | "lg";
+  /** `raised` (default): the outlined raised surface. `message`: a card in the conversation, a fill without an outline over the blurred background. */
+  surface?: "raised" | "message";
 }
 
 export function Card({
@@ -30,7 +33,9 @@ export function Card({
   padding = "md",
   selected = false,
   activity,
+  ref,
   radius = "control",
+  surface = "raised",
   onClick,
   onKeyDown,
   ...props
@@ -47,12 +52,14 @@ export function Card({
   };
   return (
     <div
+      ref={ref}
       className={cn(styles.card, className)}
       data-interactive={interactive ? "true" : undefined}
       data-padding={padding}
       data-selected={selected ? "true" : undefined}
       data-activity={activity}
       data-radius={radius === "lg" ? "lg" : undefined}
+      data-surface={surface === "message" ? "message" : undefined}
       data-slot="card"
       role={actionable ? "button" : undefined}
       tabIndex={actionable ? 0 : undefined}

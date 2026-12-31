@@ -82,7 +82,7 @@ export const guidance: ShowcaseGuidance = {
     },
     {
       name: "Session details in the aside",
-      description: "aside takes a function of the layout: docked, flat cards in the margin and the column moves left; floating, the sections bare on one glass panel.",
+      description: "aside takes a function of the layout: docked, borderless cards in the margin and the column moves left; floating, the sections bare on one glass panel.",
       render: () => <div style={{ height: 420 }}><ThreadWithDetails /></div>,
     },
   ],
@@ -93,6 +93,7 @@ export const guidance: ShowcaseGuidance = {
     },
   ],
   content: [
+    "Messages and a docked aside have no edge fade: a mask would stop their cards from blurring what is behind them.",
     "The jump button says what is below (New messages) or where it goes (Jump to latest).",
     "rail takes a TabRail and railView the conversation id: the column moves left only as far as needed, once per view.",
     "aside holds session details, not actions on a message: a few short sections (NavSection rows), empty ones hidden. Name it with asideLabel.",

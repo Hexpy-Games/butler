@@ -20,6 +20,7 @@
   align-items: flex-end;
   justify-content: space-between;
   min-width: 0;
+  padding-inline: var(--settings-section-header-inset, 0);
 }
 
 .copy {
@@ -50,7 +51,7 @@
   gap: var(--settings-field-gap);
   min-width: 0;
   padding: var(--settings-section-padding);
-  border: var(--border-hairline) solid var(--line);
+  border: var(--border-hairline) solid var(--settings-panel-edge, var(--line));
   border-radius: var(--radius-panel);
   background: var(--settings-panel-bg);
 }
@@ -74,7 +75,9 @@
 }
 
 .title {
-  color: var(--text-primary);
+  color: var(--settings-section-title-color, var(--text-primary));
+  font-size: var(--settings-section-title-size, var(--typo-h4-size));
+  line-height: var(--settings-section-title-line, var(--typo-h4-line-height));
 }
 
 /* One step below the body-size field label, above field descriptions. */

@@ -3,10 +3,10 @@ import { useDecision } from "./useInitiatedDecision.ts";
 import { CanonHold, CanonTakeHere } from "./CanonDecisionPanels.tsx";
 import { api } from "@/app/api";
 import { appCopy, useAppLocale } from "@/app/copy";
-import { initiatedAction } from "@/app/initiatedAction";
+import { initiatedAction, initiatedTiming } from "@/app/initiatedAction";
 import type { InitiatedOrigin, PatternCandidate, PatternProposalPanel, SchedulePausePanel } from "@/app/initiatedTypes";
 import { useButlerStore } from "@/app/store";
-import { Button, ButtonContainer, Card, Clock3, ComposerDecisionPanel, Clickable, Inline, MessageSquare, Stack, Typo } from "@/butler-ds";
+import { Button, ButtonContainer, Clock3, ComposerDecisionPanel, Clickable, MessageCard, MessageSquare, Stack, Typo } from "@/butler-ds";
 import { patternMeta } from "../settings/hooks/usePatterns";
 
 export function InitiatedPanels({ origin }: { origin?: InitiatedOrigin }) {
@@ -79,7 +79,7 @@ function ScheduleProposal({ panel, candidate }: { panel: PatternProposalPanel; c
     text={candidate.state === "accepted" ? copy.created(action) : copy.skipped(action)}
     automationId={candidate.state === "accepted" ? candidate.automation_id : undefined} />;
   return <ComposerDecisionPanel placement="conversation" icon={<Clock3 size="lg" />} data-test-class="initiated-proposal"
-    title={action} details={[candidate.title, ...(candidate.evidence ? [patternMeta({ ...candidate, evidence: candidate.evidence, id: candidate.pattern_id })] : [])]}
+    title={candidate.action.title} details={[initiatedTiming(candidate.action.schedule, timezone, true), candidate.title, ...(candidate.evidence ? [patternMeta({ ...candidate, evidence: candidate.evidence, id: candidate.pattern_id })] : [])]}
     onOpen={() => openSchedule()}
     actions={<ProposalActions panel={panel} candidate={candidate} />} />;
 }
@@ -94,10 +94,9 @@ function OnceProposal({ panel, candidate }: { panel: PatternProposalPanel; candi
 
 function StartedConversation({ conversation }: { conversation: { session_id: string; title: string } }) {
   const copy = appCopy.conversation.initiated;
-  return <Card interactive padding="sm" data-test-class="initiated-conversation" aria-label={copy.openConversation(conversation.title)}
-    onClick={() => useButlerStore.getState().openSession(conversation.session_id, conversation.title)}>
-    <Inline gap="sm" wrap={false}><MessageSquare size="md" /><Typo.Body as="span" truncate>{conversation.title}</Typo.Body></Inline>
-  </Card>;
+  return <MessageCard data-test-class="initiated-conversation" icon={<MessageSquare size="lg" />} title={conversation.title}
+    headerLabel={copy.openConversation(conversation.title)}
+    onOpen={() => useButlerStore.getState().openSession(conversation.session_id, conversation.title)} />;
 }
 
 function Pause({ panel }: { panel: SchedulePausePanel }) {
@@ -112,7 +111,7 @@ function Pause({ panel }: { panel: SchedulePausePanel }) {
   if (panel.state !== "pending") return <SettledSuggestion
     text={panel.state === "continued" ? copy.continuing(action) : copy.paused(action)} automationId={panel.automation_id} />;
   return <ComposerDecisionPanel placement="conversation" icon={<Clock3 size="lg" />} data-test-class="initiated-pause"
-    title={action} details={[copy.unopened(panel.unopened_count)]} onOpen={() => openSchedule(panel.automation_id)}
+    title={panel.title} details={[initiatedTiming(panel.schedule, timezone, false), copy.unopened(panel.unopened_count)]} onOpen={() => openSchedule(panel.automation_id)}
     actions={<DecisionActions busy={decision.busy} onDecide={decide} />} />;
 }
 

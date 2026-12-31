@@ -1,3 +1,4 @@
+import { openSchedules } from "../support/app-lists.ts";
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
 // Public UI -> gateway smoke; native login calls use an isolated bridge stub.
 import { readFileSync } from "node:fs";
@@ -26,7 +27,7 @@ try {
   const context = await browser.newContext({ timezoneId: "Asia/Seoul", viewport: { width: 1440, height: 900 } });
   await server.signIn(context);
   const page = await context.newPage();
-  await page.addInitScript(({ code, url }) => {
+  await context.addInitScript(({ code, url }) => {
     let openAtLogin = false;
     const electron = {
       contextBridge: { exposeInMainWorld: (name: string, value: unknown) => Reflect.set(window, name, value) },
@@ -35,6 +36,7 @@ try {
         invoke: async (channel: string, input?: { openAtLogin: boolean }) => {
           if (channel === "butler:get-server-url") return url;
           if (channel === "butler:get-local-auth-headers") return {};
+          if (channel === "butler:settings-window-open") { Reflect.set(window, "settingsWindowOpened", true); return { ok: true }; }
           if (channel === "butler:get-login-settings") return { openAtLogin };
           if (channel === "butler:set-login-settings") { openAtLogin = input!.openAtLogin; return { openAtLogin }; }
           return {};
@@ -43,12 +45,12 @@ try {
     };
     new Function("require", "process", code)(() => electron, { env: { BUTLER_APP_SERVER_URL: url }, argv: [], platform: "darwin" });
   }, { code: readFileSync("packages/butler-app/client/electron/preload.cjs", "utf8"), url: server.url });
-  await page.addInitScript(({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)), {
+  await context.addInitScript(({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)), {
     key: LEGACY_FIRST_RUN_STORAGE_KEY, value: legacyFirstRunCompleteRecord(),
   });
   await page.goto(server.url);
   await page.locator('[data-test-class~="app-sidebar"]').waitFor();
-  await page.getByText("Schedules", { exact: true }).first().click();
+  await openSchedules(page);
   await page.getByRole("button", { name: "New schedule", exact: true }).click();
   await page.getByPlaceholder("Schedule title").fill("Daily eight");
   await page.getByPlaceholder("Prompt body").fill("Summarize the day");
@@ -73,7 +75,7 @@ try {
   const savedTitle = page.getByText("Daily eight", { exact: true });
   await savedTitle.waitFor();
   const savedRow = savedTitle.locator("../../..");
-  assert(await savedRow.getByText(getAppCopy("en-US").space.general, { exact: true }).isVisible()
+  assert(await savedRow.getByText(getAppCopy("en-US").lists.butler, { exact: true }).isVisible()
     && await savedRow.getByText("General", { exact: true }).count() === 0, "the saved schedule row shows the localized chat name");
   await savedTitle.click();
   await modelTrigger.getByText(/Stub B/u).waitFor();
@@ -121,7 +123,7 @@ try {
   await server.api(`/automations/${scheduleId}`, { method: "PATCH", body: JSON.stringify({ model: stubB }) });
   await server.api(`/model-catalog/local-models/${encodeURIComponent(stubB)}`, { method: "DELETE" });
   await page.reload();
-  await page.getByText("Schedules", { exact: true }).first().click();
+  await openSchedules(page);
   await page.getByText("Daily eight", { exact: true }).click();
   await modelTrigger.getByText(inheritedLabel, { exact: true }).waitFor();
   const unavailableUnchanged = page.waitForResponse((response) => response.request().method() === "PATCH" && response.url().includes("/automations/"));
@@ -136,12 +138,17 @@ try {
   assert((await unavailableCleared).request().postDataJSON().model === "", "default clears an unavailable override");
   await page.getByRole("button", { name: "Back to schedules", exact: true }).click();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  const login = page.getByRole("switch", { name: "Start at login", exact: true });
+  await page.waitForFunction(() => Reflect.get(window, "settingsWindowOpened") === true);
+  // The App opens this address in its settings window.
+  const settings = await context.newPage();
+  await settings.goto(`${server.url}?window=settings`);
+  const login = settings.getByRole("switch", { name: "Start at login", exact: true });
   await login.check();
   assert(await login.isChecked(), "General settings toggled native login state");
+  await settings.close();
   await server.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "ko" }) });
   await page.reload();
-  await page.getByText("예약 작업", { exact: true }).first().click();
+  await openSchedules(page);
   await page.getByText(/켜짐 · 매일 오전 8:00 · 다음:/u).waitFor();
   assert(await page.getByText("예약 작업을 위해 로그인 시 시작을 켜세요. 설정 → 일반.", { exact: true }).count() === 0, "login hint was not repeated");
   console.log("Schedule UI smoke passed: local-time payload, chosen and cleared model, unchanged-model payload, unavailable-model fallback, localized list and one-time login hint");

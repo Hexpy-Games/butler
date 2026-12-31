@@ -88,6 +88,9 @@ export * from "./components/GlyphToggle";
 // Blocks
 export * from "./blocks/AdaptiveShell";
 export * from "./blocks/NavRow";
+export * from "./blocks/NavRail";
+export * from "./blocks/MessageCard";
+export * from "./blocks/NavList";
 export * from "./blocks/NavDropTarget";
 export * from "./blocks/SplitButton";
 export * from "./blocks/NavSection";

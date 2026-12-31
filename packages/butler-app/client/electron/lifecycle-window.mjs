@@ -56,7 +56,7 @@ export function createLifecycleWindow({ BrowserWindow, kind, bounds, locale, onA
     webPreferences: { ...textSizePreferences(), preload: join(directory, "lifecycle-preload.cjs"), sandbox: true,
       contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, devTools: !app.isPackaged },
   });
-  registerTextSizeWindow(window, { lifecycle: true });
+  registerTextSizeWindow(window, { scaled: true });
   timing(`${kind}_create_end`);
   window.webContents.once("dom-ready", () => timing(`${kind}_dom_ready`));
   window.webContents.once("did-finish-load", () => timing(`${kind}_load_end`));

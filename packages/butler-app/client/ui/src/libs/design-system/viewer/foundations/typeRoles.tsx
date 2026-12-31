@@ -34,6 +34,7 @@ export const ROLE_COPY: Record<string, { use: string; en: string; ko: string }> 
   label: { use: "Field labels, row labels", en: "Translucent sidebar", ko: "반투명 사이드바" },
   "section-title": { use: "Sidebar and menu group titles", en: "Pinned", ko: "고정됨" },
   code: { use: "Commands, paths, token names", en: "bun run lint:ds", ko: "const 인사 = \"안녕하세요\";" },
+  note: { use: "List headings, table headers, answer times", en: "Yesterday", ko: "어제" },
   caption: { use: "Metadata, hints, timestamps", en: "Edited 3 minutes ago · 2 files", ko: "3분 전 수정 · 파일 2개" },
 };
 

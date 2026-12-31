@@ -6,8 +6,8 @@ import styles from "./NavRow.module.css";
 
 /** Row-one controls and full-width row-two metadata have independent tracks. */
 export function NavRowContent({
-  icon, reserveIcon = false, iconInteractive, label, badge, actions, actionsVisibility = "visible", meta,
-}: Pick<NavRowProps, "icon" | "reserveIcon" | "iconInteractive" | "label" | "badge" | "actions" | "actionsVisibility" | "meta">) {
+  icon, iconTone, reserveIcon = false, iconInteractive, label, badge, actions, actionsVisibility = "visible", meta,
+}: Pick<NavRowProps, "icon" | "iconTone" | "reserveIcon" | "iconInteractive" | "label" | "badge" | "actions" | "actionsVisibility" | "meta">) {
   const hasHoverActions = Boolean(actions && actionsVisibility !== "visible");
   return (
     <>
@@ -16,6 +16,7 @@ export function NavRowContent({
           <span
             className={cn(styles.icon, !icon && styles.iconReserve)}
             aria-hidden={iconInteractive && icon ? undefined : true}
+            data-tone={iconTone}
             data-slot="nav-row-icon"
           >
             {icon}

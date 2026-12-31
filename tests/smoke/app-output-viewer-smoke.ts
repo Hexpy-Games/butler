@@ -1,4 +1,5 @@
 // Real stub Turn → output store → isolated listener → the shared App UI.
+import { openListRow } from "../support/electron-list-row";
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { verifyElectronHtml, verifyBrowserHtmlRefresh } from "../support/html-artifact-client-smoke";
 import { htmlArtifactSmoke, htmlArtifactFixture } from "../support/html-artifact-smoke.ts";
@@ -13,6 +14,7 @@ import { launchSmokeBrowser } from "../support/smoke-browser.ts";
 import { electronPage, electronFrame } from "../support/electron-page-cdp.ts";
 import { outputTunnel } from "../support/output-tunnel.ts";
 import { appCopy, setAppCopyLanguage } from "../../packages/butler-app/client/ui/src/app/copy.ts";
+import { list, showChats } from "../support/app-lists.ts";
 
 const screenshots = process.env.BUTLER_SMOKE_SCREENSHOTS;
 const electronOnly = process.env.BUTLER_SMOKE_ELECTRON_ONLY === "1";
@@ -42,11 +44,8 @@ async function waitForOutput(server: NativeAppServerHandle): Promise<{ id: strin
 }
 async function openViewer(page: Page, server: NativeAppServerHandle) {
   await page.goto(server.url, { waitUntil:"commit" });
-  const general = page.locator('[data-test-class="app-sidebar"]').getByText(sessionTitle, { exact: true });
-  const showSidebar = page.getByRole("button", { name:appCopy.titlebar.showLeftPanel, exact:true });
-  await showSidebar.or(page.getByRole("button", { name:appCopy.titlebar.hideLeftPanel, exact:true })).waitFor();
-  if (await showSidebar.isVisible()) await showSidebar.click();
-  try { await general.click(); } catch (error) {
+  await showChats(page);
+  try { await list(page).getByText(sessionTitle, { exact: true }).click(); } catch (error) {
     await capture(page, "failed-sidebar");
     console.log("Sidebar was not ready at the unchanged deadline.");
     throw error;
@@ -145,8 +144,7 @@ async function captureCell(server: NativeAppServerHandle, secret: string, langua
     if (!baseline && width === 1440 && theme === "light" && !wallpaper) {
       await page.getByRole("combobox", { name:appCopy.artifacts.revision }).selectOption("1");
       await page.frameLocator('[data-test-class="artifact-viewer"] iframe').getByRole("heading", { name:"Ready", exact:true }).waitFor();
-      await page.locator('[data-test-class="file-viewer-header"]').getByRole("button", { name:appCopy.browser.more, exact:true }).click();
-      await page.getByRole("menuitem", { name:appCopy.artifacts.reload, exact:true }).click();
+      await page.locator('[data-test-class="file-viewer-header"]').getByRole("button", { name:appCopy.artifacts.reload, exact:true }).click();
       await page.frameLocator('[data-test-class="artifact-viewer"] iframe').getByRole("heading", { name:"Ready", exact:true }).waitFor();
       await page.getByRole("combobox", { name:appCopy.artifacts.revision }).selectOption("2");
     }
@@ -183,10 +181,7 @@ async function electronClient(server: NativeAppServerHandle, language: string) {
   try {
     page = await electronPage(port);
     await page.waitForFunction(()=>document.readyState === "complete" && Boolean((window as unknown as { butlerApp?:unknown }).butlerApp));
-    await page.waitForFunction(()=>Boolean(document.querySelector('[data-test-class="app-sidebar"]')));
-    await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-test-class="app-sidebar"] *')).some(e=>e.textContent?.trim() === "Output task"));
-    await page.expression(`document.querySelector('[data-test-class="app-sidebar"] [aria-label="${sessionTitle}"]').focus()`);
-    await page.press("Enter");
+    await openListRow(page, sessionTitle);
     await page.waitForFunction(()=>Boolean(document.querySelector('[data-test-class="message-artifact-list"] [aria-label="Output"]')));
     await page.clickText("Output", '[data-test-class="message-artifact-list"] *');
     await page.waitForFunction(()=>Boolean(document.querySelector('[data-test-class="artifact-viewer"] iframe')));

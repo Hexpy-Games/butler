@@ -1,7 +1,7 @@
 import { CanonBoundChats } from "./CanonBoundChats.tsx";
 import { spaceActivity } from "@/app/space/activity.ts";
 import { useState } from "react";
-import { NavDropTarget, NavRow, Ticket, IconSlot, Stack, Typo } from "@/butler-ds";
+import { NavDropTarget, NavListRow, NavListStatus } from "@/butler-ds";
 import { carriesSessionState, useCanonSidebarState } from "@/app/canonSidebarState.ts";
 import { useButlerStore } from "@/app/store.ts";
 import { projectSpace } from "@/app/space/projection.ts";
@@ -9,27 +9,29 @@ import { useSessionUnread } from "@/app/space/unread.ts";
 import { appCopy } from "@/app/copy.ts";
 import type { EpicCard } from "@/app/canonApi.ts";
 import { useLongPressAction } from "../layout/useLongPressAction.ts";
-import { SpaceActivity } from "../space/SpaceActivity.tsx";
+import { epicTime } from "@/app/canonEpicTime.ts";
+import { CanonEpicMenu } from "./CanonEpicMenu.tsx";
 import { SpaceRowMenu } from "../space/SpaceRowMenu.tsx";
-import { SpaceIdentity } from "../space/SpaceIdentity.tsx";
 import { CanonAvatar } from "./CanonAvatar.tsx";
+import { LOCAL_PERSON_ID } from "./localPerson.ts";
 import { openEpicConversation } from "./canonNavigation.ts";
 import { CANON_EPIC_MIME, useCanonSidebarDrag } from "./canonSidebarDrag.ts";
 
-export function CanonEpicRow({ projectId, groupKey, epic, busy, onDrop }: {
-  projectId: string; groupKey: string; epic: EpicCard; busy: boolean;
+export function CanonEpicRow({ projectId, groupKey, epic, busy, locked, onDrop }: {
+  projectId: string; groupKey: string; epic: EpicCard; busy: boolean; locked: boolean;
   onDrop: (sourceId: string, targetId: string, after: boolean) => void;
 }) {
   const row = useButlerStore(state => epic.home_session_id ? projectSpace(state.navigation).get(`s:${epic.home_session_id}`) : undefined);
+  const at = useButlerStore(state => epicTime(epic, projectSpace(state.navigation)));
   const active = useButlerStore(state => state.activeChatId === epic.home_session_id && state.view.kind === "session");
   const carries = useCanonSidebarState(state => carriesSessionState(state.sessions[epic.home_session_id ?? ""], epic.id));
   const session = carries ? row?.session : undefined;
   const unread = useSessionUnread(session);
   const held = epic.queue?.state === "running" && epic.queue.hold;
   const running = spaceActivity(session) === "working";
-  const glyph = <IconSlot size="sidebar"><Ticket /></IconSlot>;
+  const person = epic.agent?.person ?? epic.assignee;
   const [menuOpen, setMenuOpen] = useState(false);
-  const longPress = useLongPressAction(() => { if (row) setMenuOpen(true); });
+  const longPress = useLongPressAction(() => { setMenuOpen(true); });
   const [drop, setDrop] = useState<"before" | "after">();
   const source = useCanonSidebarDrag(state => state.source);
   const valid = source?.projectId === projectId && source.groupKey === groupKey && source.epic.id !== epic.id;
@@ -54,14 +56,12 @@ export function CanonEpicRow({ projectId, groupKey, epic, busy, onDrop }: {
       if (valid && !busy) onDrop(source.epic.id, epic.id, drop === "after");
       setDrop(undefined); useCanonSidebarDrag.getState().end();
     }}>
-    <NavRow dataTestClass="canon-epic-row" iconInteractive active={active} ariaLabel={epic.title}
-      ariaDescription={unread ? appCopy.space.unread : undefined}
-      icon={row ? <SpaceIdentity row={row} glyph={glyph} /> : glyph}
-      label={<Stack as="span" align="row" cross="center" gap="sm" minWidth="0">
-        <Typo.Text data-test-class="canon-epic-title" as="span" truncate shrink minWidth="0">{epic.title}</Typo.Text><Stack as="span" shrink={false}><CanonAvatar agent={epic.agent} person={epic.assignee} /></Stack>
-      </Stack>}
-      actions={row ? <SpaceRowMenu row={row} running={running} attention={held} quiet={!carries} open={menuOpen} onOpenChange={setMenuOpen} /> : <SpaceActivity running={running} attention={held} />}
-      onContextMenu={row ? event => { event.preventDefault(); event.stopPropagation(); setMenuOpen(true); } : undefined}
+    <NavListRow indent={1} dataTestClass="canon-epic-row" active={active} title={epic.title} mark={<NavListStatus status={epic.canon_status} />}
+      description={appCopy.canon.statuses[epic.canon_status]} unread={unread ? appCopy.space.unread : undefined}
+      adornment={(epic.agent || person !== LOCAL_PERSON_ID) && <CanonAvatar agent={epic.agent} person={epic.assignee} />}
+      actions={row ? <SpaceRowMenu listed row={row} running={running} attention={held} quiet={!carries} at={at} open={menuOpen} onOpenChange={setMenuOpen} />
+        : <CanonEpicMenu projectId={projectId} epic={epic} locked={locked} running={running} attention={held} at={at} open={menuOpen} onOpenChange={setMenuOpen} />}
+      onContextMenu={event => { event.preventDefault(); event.stopPropagation(); setMenuOpen(true); }}
       onClick={() => void openEpicConversation(projectId, epic)} />
   </NavDropTarget><CanonBoundChats epic={epic} /></>;
 }

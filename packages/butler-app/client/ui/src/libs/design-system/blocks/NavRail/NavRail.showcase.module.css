@@ -1,0 +1,10 @@
+/* DS Viewer: the shell's rail width and a window's height. */
+.frame {
+  display: flex;
+  width: 68px;
+  height: 380px;
+  padding-block: var(--space-md);
+  border: var(--border-hairline) solid var(--line);
+  border-radius: var(--radius-popover);
+  background: var(--color-surface-base);
+}

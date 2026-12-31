@@ -3,6 +3,7 @@ import { strict as assert } from "node:assert";
 import type { Locator, Page, Request } from "playwright";
 import { join } from "node:path";
 import { canonAsideClose, closeCanonAside } from "./canon-board-aside.ts";
+import { openProjectDashboard } from "./app-lists.ts";
 
 /** Public-path regression: selection never reads the project dashboard. */
 export async function verifyDashboardSelection(page: Page, projectId: string, shots: string, name: string) {
@@ -38,7 +39,7 @@ export async function verifyDashboardSelection(page: Page, projectId: string, sh
   await closeCanonAside(page);
   const refresh = page.waitForResponse(response => response.request().method() === "GET"
     && new URL(response.url()).pathname === '/projects/' + projectId + '/dashboard');
-  await page.getByRole("button", { name: "캐논 보드 프로젝트 대시보드", exact: true }).click();
+  await openProjectDashboard(page, "캐논 보드");
   assert((await refresh).ok(), "Explicit dashboard navigation still refreshes data");
 }
 

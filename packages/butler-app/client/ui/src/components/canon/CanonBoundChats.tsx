@@ -1,18 +1,24 @@
-import { Box, NavRow, Stack } from "@/butler-ds";
+import { useState } from "react";
+import { NavListRow, Stack } from "@/butler-ds";
 import { useButlerStore } from "@/app/store.ts";
-import { projectSpace } from "@/app/space/projection.ts";
+import { projectSpace, type SpaceRowData } from "@/app/space/projection.ts";
 import type { EpicCard } from "@/app/canonApi.ts";
 import { nestsUnder } from "@/app/canonSidebarState.ts";
-import { SpaceIdentity } from "../space/SpaceIdentity.tsx";
+import { SpaceRowMenu } from "../space/SpaceRowMenu.tsx";
+function BoundChatRow({ row }: { row: SpaceRowData }) {
+  const active = useButlerStore(state => state.activeChatId === row.node.entityId);
+  const [menuOpen, setMenuOpen] = useState(false);
+  return <NavListRow indent={1} mark={<></>} title={row.title} active={active}
+    actions={<SpaceRowMenu listed row={row} at={row.updatedAt} open={menuOpen} onOpenChange={setMenuOpen} />}
+    onContextMenu={event => { event.preventDefault(); event.stopPropagation(); setMenuOpen(true); }}
+    onClick={() => void useButlerStore.getState().openSession(row.node.entityId)} />;
+}
 export function CanonBoundChats({ epic }: { epic: EpicCard }) {
   const navigation = useButlerStore(state => state.navigation);
-  const active = useButlerStore(state => state.activeChatId);
   const rows = projectSpace(navigation);
   const bound = epic.sessions.filter(s => nestsUnder(epic, s)).flatMap(({ session_id: id }) => {
     const row = rows.get(`s:${id}`); return row ? [row] : [];
   });
   if (!bound.length) return null;
-  return <Box paddingStart="lg"><Stack gap="none" data-test-class="canon-bound-chats">{bound.map(row => <NavRow key={row.node.entityId}
-    label={row.title} icon={<SpaceIdentity row={row} />} active={active === row.node.entityId}
-    onClick={() => void useButlerStore.getState().openSession(row.node.entityId)} /> )}</Stack></Box>;
+  return <Stack gap="none" data-test-class="canon-bound-chats">{bound.map(row => <BoundChatRow key={row.node.entityId} row={row} />)}</Stack>;
 }

@@ -18,4 +18,6 @@ never the window width:
 - On a narrower card, the actions wrap to their own row, still right-aligned
   to the card's content edge. Several actions follow the same rule and wrap
   together.
-- Cards 400px (25rem) wide or narrower use a 32px icon and a tighter gap.
+- The card is the conversation's (see `MessageCard`): a blurred fill without an
+  outline, a 16px inset, the icon in the shared icon column.
+- Open is a secondary button; the result, not the button, leads.

@@ -110,7 +110,7 @@ function ArtifactListActionButton({ action }: { action: ArtifactListAction }) {
 
   if (action.href) {
     return (
-      <Button asChild size="sm" variant="outline">
+      <Button asChild size="sm" variant="secondary">
         <a
           aria-label={action.ariaLabel ?? action.label}
           download={action.download}
@@ -133,7 +133,7 @@ function ArtifactListActionButton({ action }: { action: ArtifactListAction }) {
       size="sm"
       text={action.label}
       type="button"
-      variant="outline"
+      variant="secondary"
       onClick={handleClick}
     />
   );
