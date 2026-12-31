@@ -12,7 +12,7 @@ export default function GeneralSettings() {
   const app = getAppCopy(useAppLocale());
   const S = app.settings;
   const { settings, error, reload, update } = useSettings();
-  return <SettingsScreen title={S.sections.general}>
+  return <SettingsScreen title={S.sections.general} automaticallyAdjustKeyboardInsets={false}>
     {!settings ? <ListGroup><LoadState error={error} onRetry={reload} /></ListGroup> : <>
       <ListGroup label={S.pageSections.languageRegion}>
         <SelectRow title={S.fields.timezone} value={settings.timezone.trim() || "UTC"}
