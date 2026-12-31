@@ -1,6 +1,8 @@
 //! Invoke the concrete domain owner; the caller owns occurrence and result journaling.
 
 pub(super) mod file_observation;
+mod handed_in;
+pub(super) use handed_in::HandedIn;
 mod link_targets;
 mod mcp;
 mod project;

@@ -188,6 +188,7 @@ pub(crate) struct GuidedTools {
     attachment_context: Arc<butler_runtime::context::AttachmentContext>,
     session_worktrees: butler_turn::workspace::SessionWorktrees,
     web_session: butler_runtime::web_access::WebSession,
+    handed: Mutex<dispatch::HandedIn>,
     app_endpoint: Arc<crate::host::ActiveAppEndpoint>,
     pub(super) binding: GuidedToolBinding,
     permission_surface: Mutex<Option<Arc<permission_surface::Snapshot>>>,
@@ -329,6 +330,9 @@ impl GuidedTools {
             attachment_context,
             session_worktrees,
             web_session,
+            handed: Mutex::new(dispatch::HandedIn::new(
+                binding.turn_guard.inherited.clone(),
+            )),
             app_endpoint,
             turn_taint: Mutex::new(binding.turn_guard.initial_taint),
             attention_sent: Mutex::new(Default::default()),

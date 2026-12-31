@@ -444,6 +444,10 @@ impl SubsessionService {
             && let Some(object) = output.as_object_mut()
         {
             object.insert("outside_content".into(), Value::Bool(true));
+        } else if self.result_read_outside(&stored.child_session_id).await?
+            && let Some(object) = output.as_object_mut()
+        {
+            object.insert("external_content".into(), Value::Bool(true));
         }
         Ok(Some(output))
     }

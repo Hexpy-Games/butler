@@ -194,10 +194,10 @@ pub use storage::{
 #[cfg(feature = "test-support")]
 pub use storage::{ContextDocumentInput, TestStorageFixture, test_prepared_turn};
 pub use subsessions::{
-    ChildLiveWork, ChildRepair, InterruptedSubsessionEvent, OpenSubtask, StewardDelegationRequest,
-    SubsessionCancelRequest, SubsessionChildQueue, SubsessionDirectionRequest, SubsessionEnqueue,
-    SubsessionResumeRequest, SubsessionService, SubtaskState, WorkerDelegationRequest,
-    WorkerProfile, WorkerProfileReader,
+    ChildLiveWork, ChildRepair, InheritedReading, InterruptedSubsessionEvent, OpenSubtask,
+    StewardDelegationRequest, SubsessionCancelRequest, SubsessionChildQueue,
+    SubsessionDirectionRequest, SubsessionEnqueue, SubsessionResumeRequest, SubsessionService,
+    SubtaskState, WorkerDelegationRequest, WorkerProfile, WorkerProfileReader,
 };
 pub use work::WorkStatus as DurableWorkStatus;
 pub use work::policy::{

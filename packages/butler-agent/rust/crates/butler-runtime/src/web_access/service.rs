@@ -15,6 +15,7 @@ const SEARCH_ENDPOINT: &str = "https://html.duckduckgo.com/html/";
 
 mod fetch;
 mod registry;
+pub use registry::address_key;
 mod session;
 
 use crate::web_access::WebAccessCode;

@@ -7,16 +7,19 @@ pub fn outside_turn_sql(alias: &str) -> String {
     )
 }
 
+/// The `below(id)` table: `session` (an SQL expression) and every session delegated below it.
+pub fn below_sql(session: &str) -> String {
+    format!(
+        "WITH RECURSIVE below(id) AS (SELECT {session} UNION SELECT r.child_session_id FROM below JOIN btcc_session_relations r ON r.parent_session_id=below.id)"
+    )
+}
+
 /// Whether a turn of the child session or one delegated below it opened outside content.
 pub fn opened_below_sql(session: &str) -> String {
     format!(
-        "EXISTS(WITH RECURSIVE below(id) AS (
-           SELECT {session}
-           UNION
-           SELECT r.child_session_id FROM below
-           JOIN btcc_session_relations r ON r.parent_session_id=below.id
-         )
+        "EXISTS({}
          SELECT 1 FROM below JOIN btcc_turns o ON o.session_id=below.id
-         WHERE COALESCE(json_extract(o.context_json,'$.openedOutside'),0)=1)"
+         WHERE COALESCE(json_extract(o.context_json,'$.openedOutside'),0)=1)",
+        below_sql(session)
     )
 }
