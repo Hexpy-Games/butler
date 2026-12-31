@@ -33,7 +33,7 @@ pub(super) fn reporting(body: &Value) -> Option<ResponseRecord> {
         reader(body)
     } else if role.contains("role: steward") {
         if text.contains("Delegated result") {
-            close(crate::steward_presentation::stub::work_id(body).into())
+            close(&crate::steward_presentation::stub::work_id(body).into())
         } else if role.contains("through a worker") {
             hands_down()
         } else {
@@ -75,7 +75,7 @@ pub(super) fn plan(mode: &str) -> [Value; 2] {
     ]
 }
 
-pub(super) fn close(work: Value) -> Value {
+pub(super) fn close(work: &Value) -> Value {
     json!({"id":"close","name":"record_work_disposition","arguments":{
         "work_id":work,"disposition":"completed","summary":format!("It says: {PLANTED}"),
         "remaining_actions":[],"followups":[],"action_updates":[{"action_key":"report","status":"done"}]}})
@@ -109,7 +109,7 @@ pub(super) fn reader(body: &Value) -> Value {
         json!({"id":"chats","name":"list_conversation_sessions","arguments":{}}),
         json!({"id":"chat","name":"read_conversation_session","arguments":{"include_internal":true,
             "conversation_session_id":output("chats")["output"]["sessions"][0]["conversation_session_id"]}}),
-        close(output("plan")["output"]["work"]["work_id"].clone()),
+        close(&output("plan")["output"]["work"]["work_id"]),
     ]))
 }
 

@@ -1,6 +1,6 @@
 //! Outside text a worker opened reaches its steward by several routes; whoever acts on it asks first.
 use super::carryover_memory::{
-    DELEGATES, DELEGATES_DOWN, arrive, close, hands_down, in_order, plan, reader, reporting,
+    DELEGATES, DELEGATES_DOWN, arrive, close, hands_down, in_order, plan, reporting,
 };
 use super::*;
 use crate::manage_chats::stub::{next_call, output};
@@ -72,7 +72,7 @@ fn acts_after_another(body: &Value) -> Option<ResponseRecord> {
         let work = output(body, "plan").unwrap_or_default()["output"]["work"]["work_id"].clone();
         return act(
             body,
-            &in_order(plan("direct").into_iter().chain([close(work)])),
+            &in_order(plan("direct").into_iter().chain([close(&work)])),
         );
     }
     if !steward(body) {
