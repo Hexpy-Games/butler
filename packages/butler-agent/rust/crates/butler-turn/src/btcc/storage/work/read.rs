@@ -91,15 +91,7 @@ pub(super) fn withheld(
             |row| row.get::<_, bool>(0),
         )
         .map_err(StorageError::sqlite)?;
-    if delegated || steps::text_withheld(db, viewer, &turns)? {
-        return Ok((false, true));
-    }
-    let missing = outside_text_test_sql(
-        "EXISTS(SELECT 1 FROM json_each(?2) id
-                WHERE NOT EXISTS(SELECT 1 FROM btcc_turns WHERE turn_id=id.value))",
-        "viewer",
-    );
-    let turns = serde_json::to_string(&turns).map_err(|source| {
+    let writers = serde_json::to_string(&turns).map_err(|source| {
         StorageError::new(
             StorageCode::DurableWorkSerializationFailed,
             source.to_string(),
@@ -108,12 +100,19 @@ pub(super) fn withheld(
     })?;
     let missing: bool = db
         .query_row(
-            &format!("SELECT {missing} FROM btcc_turns viewer WHERE viewer.turn_id=?1"),
-            params![viewer, turns],
+            "SELECT EXISTS(SELECT 1 FROM json_each(?1) id
+                 WHERE NOT EXISTS(SELECT 1 FROM btcc_turns WHERE turn_id=id.value))",
+            [writers],
             |row| row.get(0),
         )
         .map_err(StorageError::sqlite)?;
-    Ok((false, missing && viewer_marks(db, viewer)?))
+    if missing && viewer_marks(db, viewer)? {
+        return Ok((true, false));
+    }
+    Ok((
+        false,
+        delegated || steps::text_withheld(db, viewer, &turns)?,
+    ))
 }
 
 fn opened_for_user(db: &Connection, turns: &[String], work_id: &str) -> StorageResult<bool> {
