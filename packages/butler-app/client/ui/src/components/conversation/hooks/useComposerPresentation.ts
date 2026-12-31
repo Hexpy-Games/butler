@@ -19,6 +19,7 @@ export function useComposerPresentation({
   protectedExpanded: boolean;
 }) {
   const hasElements = useElementDraft(s => s.session === activeChatId && s.items.length > 0);
+  const hasQuotes = useComposerStore((store) => store.quotes.length > 0);
   const draftSessionId = useComposerStore((store) => store.draftSessionId);
   const hasVoiceJob = useVoiceStore((store) => store.jobs.has(draftSessionId));
   const voicePopoverOpen = useVoiceStore((store) => store.downloadPopoverOpen);
@@ -54,6 +55,11 @@ export function useComposerPresentation({
       ) {
         return;
       }
+      // Folding moves the conversation, so a press that may select message text leaves the composer as it is.
+      if (event.target instanceof Element && event.target.closest("[data-quote-source]")) {
+        internalPointerActive.current = true;
+        return;
+      }
       if (container?.contains(document.activeElement)) {
         (document.activeElement as HTMLElement).blur();
       }
@@ -87,7 +93,7 @@ export function useComposerPresentation({
   );
 
   return {
-    expanded: !collapse || engaged || protectedExpanded || hasElements || hasVoiceJob || voicePopoverOpen,
+    expanded: !collapse || engaged || protectedExpanded || hasElements || hasQuotes || hasVoiceJob || voicePopoverOpen,
     onBlurCapture,
     onFocusCapture,
     onPointerDownCapture,

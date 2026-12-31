@@ -2,7 +2,12 @@
 use super::*;
 
 /// `None` when the conversation has no queue. Human text stays in `untrusted_content`.
-pub fn note(db: &Connection, session: &str) -> Result<Option<Value>> {
+pub fn note(
+    db: &Connection,
+    session: &str,
+    viewer: &str,
+    viewer_marks: bool,
+) -> Result<Option<Value>> {
     let items = rows(db, sql::NOTE_ITEMS, [session])?;
     if items.is_empty() {
         return Ok(None);
@@ -29,7 +34,7 @@ pub fn note(db: &Connection, session: &str) -> Result<Option<Value>> {
                 let mut content = json!({"title":item["title"]});
                 if item["state"] == "done"
                     && let Some(work) = item["btcc_work_id"].as_str()
-                    && let Some(result) = runtime::closing_summary(db, work)?
+                    && let Some(result) = runtime::closing_summary(db, work, viewer, viewer_marks)?
                 {
                     content["result"] = json!(result);
                 }

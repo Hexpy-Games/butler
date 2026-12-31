@@ -10,6 +10,18 @@ pub(super) fn may_fetch(
     turn: Option<&str>,
 ) -> Result<Value, AppStorageError> {
     if let Some(turn) = turn {
+        let withheld: bool = db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM turns t
+                 JOIN session_queued_messages q ON q.turn_id=t.id
+                 WHERE t.id=?1 AND q.app_posted=1 AND t.outside_text IS NOT 0)",
+                [turn],
+                |row| row.get(0),
+            )
+            .map_err(AppStorageError::sqlite)?;
+        if withheld {
+            return Ok(Value::Bool(false));
+        }
         let (unicode, _) = idna::domain_to_unicode(host);
         let unicode = unicode.to_lowercase();
         let mut statement = db

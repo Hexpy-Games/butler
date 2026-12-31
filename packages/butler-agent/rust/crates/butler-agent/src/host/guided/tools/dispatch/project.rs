@@ -35,10 +35,12 @@ pub(super) async fn execute(
         } else {
             &record["parentId"]
         };
-        if let Some(work) = work.as_str()
-            && owner.work.holds_outside_text(work).await
-        {
-            result["outside_content"] = Value::Bool(true);
+        if let Some(work) = work.as_str() {
+            match owner.work.holds_outside_text(work).await {
+                (true, _) => result["outside_content"] = Value::Bool(true),
+                (false, true) => result["read_outside"] = Value::Bool(true),
+                _ => {}
+            }
         }
     }
     encoded(&result)

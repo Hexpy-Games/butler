@@ -59,6 +59,7 @@ pub(super) async fn skipped_input(
         category: Some("reviewed_effect".into()),
         public_action_title: (owner.taint() != TurnTaint::Clean)
             .then(|| "authority.taintReason".into()),
+        turn_action: None,
         honor_standing_permission: false,
         unattended: true,
     };

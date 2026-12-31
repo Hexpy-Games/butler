@@ -77,6 +77,7 @@ impl AppApplication {
                 unattended: true,
                 connector_event: true,
                 delivered: true,
+                exact_addresses: false,
                 browser: None,
                 scheduled_at: None,
             }),

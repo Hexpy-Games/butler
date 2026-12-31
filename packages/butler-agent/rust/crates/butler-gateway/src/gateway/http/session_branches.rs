@@ -17,7 +17,7 @@ use super::{
 };
 use crate::gateway::application::{AppSessionBranchDestination, AppSessionBranchRequest};
 use crate::gateway::{
-    AppSessionViewPage, AppStartTopicConversationRequest, SendMessageCommand,
+    AppSessionViewPage, AppSourceQuery, AppStartTopicConversationRequest, SendMessageCommand,
     protocol::{APP_PROTOCOL_VERSION, ApiEnvelope},
 };
 
@@ -124,12 +124,28 @@ async fn post_app(state: Arc<HttpState>, request: Request<Body>) -> Result<Respo
 /// ends at that answer, with the same window cursors as `/session-view`.
 async fn post_source(state: Arc<HttpState>, request: Request<Body>) -> Result<Response, HttpError> {
     let bytes = read_body_with_limit(request.into_body(), MAX_REQUEST_BODY_SIZE).await?;
-    let session_id = serde_json::from_slice::<Value>(&bytes)
-        .ok()
+    let body = serde_json::from_slice::<Value>(&bytes).ok();
+    let session_id = body
+        .as_ref()
         .and_then(|body| body.get("sessionId")?.as_str().map(str::to_owned))
         .filter(|id| !id.trim().is_empty())
         .ok_or_else(|| HttpError::public(400, "session_required", "Session id is required."))?;
-    let source = state.application.branch_source(session_id).await?;
+    let message_id = body
+        .as_ref()
+        .and_then(|body| body.get("messageId"))
+        .map(|id| {
+            id.as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| HttpError::public(400, "invalid_request", "Message id is invalid."))
+        })
+        .transpose()?;
+    let source = state
+        .application
+        .branch_source(AppSourceQuery {
+            session_id,
+            message_id,
+        })
+        .await?;
     let page = AppSessionViewPage {
         after_cursor: None,
         before_cursor: Some(source.cursor.saturating_add(1)),
@@ -195,6 +211,7 @@ fn app_branch_request(body: AppSessionBranchRequest) -> Option<AppStartTopicConv
     Some(AppStartTopicConversationRequest {
         request_id: body.request_id,
         current_session_id: None,
+        turn_id: None,
         source_session_id: Some(body.source_session_id),
         source_message_id: Some(body.source_message_id),
         title: body.title,

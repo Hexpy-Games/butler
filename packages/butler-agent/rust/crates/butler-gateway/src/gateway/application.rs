@@ -167,7 +167,7 @@ pub use relocation_port::{
     AppRelocationHost, AppRelocationSnapshot, AppRelocationTransportBinding,
     AppRelocationWorkspaceMarker, AppRelocationWorkspacePlan, AppRelocationWorkspaceRequest,
 };
-pub use session_branches::AppBranchSourceLocation;
+pub use session_branches::{AppBranchSourceLocation, AppSourceQuery};
 pub(crate) use session_branches::{AppSessionBranchDestination, AppSessionBranchRequest};
 pub use session_branches::{AppSessionBranchResult, AppStartTopicConversationRequest};
 pub use session_controls::{AppSessionControlUpdate, AppSessionControlsView};
@@ -496,5 +496,5 @@ fn skill_error(error: butler_runtime::skills::SkillError) -> GatewayApplicationE
         _ => GatewayApplicationError::internal(),
     }
 }
-
 mod snapshot_input;
+mod snapshot_references;

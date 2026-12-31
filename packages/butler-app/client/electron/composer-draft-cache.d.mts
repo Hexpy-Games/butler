@@ -4,6 +4,7 @@ export interface ComposerDraftFileSnapshot {
   text: string;
   content_parts?: import("../../../butler-protocol/src/app-contracts.ts").MessageContent;
   element_attachments?: import("../../../butler-protocol/src/browser-element").ElementAttachment[];
+  quotes?: import("../../../butler-protocol/src/app-contracts.ts").MessageQuote[];
   updated_at: string;
 }
 

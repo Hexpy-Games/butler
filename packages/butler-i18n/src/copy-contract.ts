@@ -281,6 +281,13 @@ interface ConversationCopy {
     unopened: (count: number) => string;
     action: (frequency: string, title: string, date?: string) => string;
   };
+  quotes: {
+    quote: string;
+    selectedText: string;
+    openSource: string;
+    remove: string;
+    sourceUnavailable: string;
+  };
   messageActions: {
     showMore: string;
     showLess: string;
@@ -389,6 +396,10 @@ interface ConversationCopy {
 }
 
 export interface BrowserCopy {
+  menu: {
+    duplicate: string; newBeside: string; mute: string; unmute: string; removeBookmark: string; copyAddress: string;
+    moveToMyTabs: string; closeOthers: string; closeRight: string; reopen: string;
+  };
   siteData: { title: string; label: string; description: string; clear: string; confirmTitle: string; confirmMessage: string; items: string; itemList: string; kept: string; cleared: string; failed: string; desktopOnly: string };
   history: { erase: string; title: string; search: string; clear: string; butlerOnly: string; empty: string; hour: string; today: string; week: string; all: string; suggestions: string; pageLabel: string; pageDescription: string; };
   tabCount: string; newTabIn: string; moreTabs: string; tabMoved: string; agentControl: string; handBack: string; stills: string; still: string; stillPending: string; stillUnavailable: string; stillFailure: Record<string, string>;

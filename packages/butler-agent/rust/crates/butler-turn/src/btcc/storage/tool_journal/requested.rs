@@ -1,4 +1,4 @@
-use rusqlite::Connection;
+use rusqlite::{Connection, Transaction, params};
 
 use crate::btcc::StorageCode;
 use crate::btcc::storage::common::json;
@@ -25,9 +25,14 @@ pub(super) fn requested_by_user(db: &Connection, turn_id: &str) -> StorageResult
 }
 
 pub(in crate::btcc::storage) fn asked_by(db: &Connection, turn_id: &str) -> StorageResult<AskedBy> {
-    let mut query = db
-        .prepare(
-            "WITH RECURSIVE up(id) AS (
+    origin(db, turn_id, false)
+}
+
+pub(super) fn started_by_user(db: &Connection, turn_id: &str) -> StorageResult<bool> {
+    Ok(origin(db, turn_id, true)? == AskedBy::User)
+}
+
+const ORIGIN: &str = "WITH RECURSIVE up(id) AS (
                SELECT ?1
                UNION
                SELECT r.parent_turn_id FROM up JOIN btcc_turns t ON t.turn_id=up.id
@@ -43,20 +48,32 @@ pub(in crate::btcc::storage) fn asked_by(db: &Connection, turn_id: &str) -> Stor
                SELECT json_extract(t.context_json,'$.acceptedProposal.turn_id')
                FROM up JOIN btcc_turns t ON t.turn_id=up.id
                WHERE json_extract(t.context_json,'$.acceptedProposal.turn_id') IS NOT NULL
+                  OR (?2 AND json_type(t.context_json,'$.acceptedProposal') IS NOT NULL)
+               UNION
+               SELECT CASE WHEN source.type='text' THEN source.value END
+               FROM up JOIN btcc_turns t ON t.turn_id=up.id
+               LEFT JOIN json_each(t.context_json,'$.startedBy') source
+                 ON json_type(t.context_json,'$.startedBy')='array'
+               WHERE ?2 AND json_type(t.context_json,'$.startedBy') IS NOT NULL
+             ), proposed(id) AS (
+               SELECT json_extract(t.context_json,'$.acceptedProposal.turn_id')
+               FROM up JOIN btcc_turns t ON t.turn_id=up.id
              )
              SELECT t.context_json,
              NOT EXISTS(SELECT 1 FROM btcc_session_relations r WHERE r.child_session_id=t.session_id)
              AND NOT EXISTS(SELECT 1 FROM btcc_session_relations r
                             WHERE r.relation_id=json_extract(t.context_json,'$.subsessionResult.relation_id'))
-             AND json_extract(t.context_json,'$.acceptedProposal.turn_id') IS NULL AS is_root
+             AND json_extract(t.context_json,'$.acceptedProposal.turn_id') IS NULL
+             AND (NOT ?2 OR json_type(t.context_json,'$.startedBy') IS NULL) AS is_root,
+             COALESCE(up.id IN (SELECT id FROM proposed),0) AS is_proposer
              FROM up LEFT JOIN btcc_turns t ON t.turn_id=up.id
-             WHERE is_root OR up.id IN (
-               SELECT json_extract(t.context_json,'$.acceptedProposal.turn_id')
-               FROM up JOIN btcc_turns t ON t.turn_id=up.id
-             )",
-        )
+             WHERE ?2 OR is_root OR is_proposer";
+
+fn origin(db: &Connection, turn_id: &str, started: bool) -> StorageResult<AskedBy> {
+    let mut query = db.prepare(ORIGIN).map_err(StorageError::sqlite)?;
+    let mut rows = query
+        .query(params![turn_id, started])
         .map_err(StorageError::sqlite)?;
-    let mut rows = query.query([turn_id]).map_err(StorageError::sqlite)?;
     let mut user = false;
     let mut butler = false;
     while let Some(row) = rows.next().map_err(StorageError::sqlite)? {
@@ -72,7 +89,9 @@ pub(in crate::btcc::storage) fn asked_by(db: &Connection, turn_id: &str) -> Stor
             } else {
                 butler = true;
             }
-        } else if outside_run(&context).is_some() {
+        } else if row.get::<_, bool>(2).map_err(StorageError::sqlite)?
+            && outside_run(&context).is_some()
+        {
             butler = true;
         }
     }
@@ -82,4 +101,16 @@ pub(in crate::btcc::storage) fn asked_by(db: &Connection, turn_id: &str) -> Stor
         (true, true) => AskedBy::Both,
         (false, false) => AskedBy::Unknown,
     })
+}
+
+pub(in crate::btcc::storage) fn note_read(tx: &Transaction<'_>, turn: &str) -> StorageResult<()> {
+    if !started_by_user(tx, turn)? {
+        tx.execute(
+            "UPDATE btcc_turns SET context_json=json_set(context_json,'$.readOutside',json('true'))
+             WHERE turn_id=?1 AND json_type(context_json,'$.readOutside') IS NOT 'true'",
+            [turn],
+        )
+        .map_err(StorageError::sqlite)?;
+    }
+    Ok(())
 }

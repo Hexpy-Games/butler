@@ -252,8 +252,10 @@ async fn arguments(
         .get("arguments")
         .cloned()
         .unwrap_or_else(|| input.clone());
+    args["turn_id"] = Value::Null;
     if let Some(turn) = input["turn_id"].as_str() {
         let turn = turn.to_owned();
+        let verified_turn = turn.clone();
         let chat = chat.to_owned();
         let message = app
             .storage
@@ -268,6 +270,9 @@ async fn arguments(
             })
             .await
             .map_err(app_error)?;
+        if message.is_some() {
+            args["turn_id"] = json!(verified_turn);
+        }
         args["origin_message_id"] = json!(message);
     }
     refs::normalize(app, &mut args).await?;

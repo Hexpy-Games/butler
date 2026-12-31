@@ -19,5 +19,5 @@ macro_rules! both {
 }
 
 mod checking;
-mod support;
-mod waiting;
+pub(crate) mod support;
+pub(crate) mod waiting;

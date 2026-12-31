@@ -122,7 +122,7 @@ pub(super) async fn open_observer(
     stores: &RuntimeStores,
     embedding: Arc<crate::host::EmbeddingOwner>,
 ) -> Result<(Arc<WorkStreams>, Arc<ConversationObserver>), BtccError> {
-    let work_streams = match WorkStreams::open(data_root.to_owned()) {
+    let work_streams = match WorkStreams::open(data_root.to_owned(), stores.btcc.clone()) {
         Ok(owner) => Arc::new(owner),
         Err(error) => {
             let _ = stores.close().await;

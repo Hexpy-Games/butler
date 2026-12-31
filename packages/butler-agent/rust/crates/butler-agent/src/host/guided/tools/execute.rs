@@ -258,7 +258,7 @@ async fn observe(
 ) -> Result<(), ToolExecutionError> {
     owner.observe_result(effective_name, args);
     if holds_outside(output) {
-        owner.mark_opened();
+        owner.mark_opened().await;
     }
     if holds_external(output) {
         owner.mark_external();

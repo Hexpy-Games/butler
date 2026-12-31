@@ -29,7 +29,18 @@ impl ConversationOriginDecision {
     }
 }
 
+const READ_OUTSIDE_REASON: &str = "read_outside_content";
+
 impl ConversationMessage {
+    /// The tool result field for the outside mark carried by this message.
+    pub fn outside_result_field(&self) -> Option<&'static str> {
+        if self.origin_reason.as_deref() == Some(READ_OUTSIDE_REASON) {
+            Some("read_outside")
+        } else {
+            self.from_outside().then_some("outside_content")
+        }
+    }
+
     /// Whether the message belongs to a turn that began with content from
     /// outside Butler: a delivery, a step written from one, or work it delegated.
     pub fn from_outside(&self) -> bool {
@@ -80,16 +91,33 @@ pub(super) fn in_session(db: &Connection, session: &str) -> ConversationResult<b
 }
 
 impl AgentConversationStore {
+    pub async fn turn_outside(&self, turn: &str) -> ConversationResult<Option<bool>> {
+        let turn = turn.to_owned();
+        self.execute(move |db| {
+            db.query_row(
+                &format!(
+                    "SELECT MAX({OUTSIDE_SQL}) FROM conversation_messages m WHERE m.turn_id=?1"
+                ),
+                [turn],
+                |row| row.get(0),
+            )
+            .map_err(ConversationError::sqlite)
+        })
+        .await
+    }
+
     /// Every reader of the turn's messages then treats them like a delivery's.
-    pub async fn mark_outside_turn(&self, turn: &str) -> ConversationResult<()> {
+    pub async fn mark_outside_turn(&self, turn: &str, read_only: bool) -> ConversationResult<()> {
         let turn = turn.to_owned();
         self.execute(move |db| {
             let tx = db.transaction().map_err(ConversationError::sqlite)?;
             let changed = tx
                 .execute(
-                    "UPDATE conversation_messages SET origin_kind='connector', origin_reason='opened_outside_content'
-                     WHERE turn_id=?1 AND origin_kind IS NOT 'connector'",
-                    [turn],
+                    "UPDATE conversation_messages SET origin_kind='connector', origin_reason=
+                        CASE WHEN ?2 THEN ?3 ELSE 'opened_outside_content' END
+                     WHERE turn_id=?1 AND (origin_kind IS NOT 'connector'
+                       OR (NOT ?2 AND origin_reason=?3))",
+                    rusqlite::params![turn, read_only, READ_OUTSIDE_REASON],
                 )
                 .map_err(ConversationError::sqlite)?;
             if changed > 0 {

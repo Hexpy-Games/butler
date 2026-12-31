@@ -96,6 +96,7 @@ pub(crate) struct OperationResultDiscoveryEntry {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct OperationResultDiscovery {
+    pub outside_field: Option<&'static str>,
     pub entries: Vec<OperationResultDiscoveryEntry>,
     pub through: f64,
     pub next_cursor: Option<f64>,
@@ -143,6 +144,7 @@ pub(crate) struct ExactResultRangeInput {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ExactResultRange {
+    pub outside_field: Option<&'static str>,
     pub encoding: &'static str,
     pub data: String,
     pub offset: usize,

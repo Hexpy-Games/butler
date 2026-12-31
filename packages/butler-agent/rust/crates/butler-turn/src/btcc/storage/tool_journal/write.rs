@@ -1,6 +1,6 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::requested::requested_by_user;
+use super::requested::{note_read, requested_by_user};
 use super::{ToolJournalFinish, ToolJournalStart};
 use crate::btcc::StorageCode;
 use crate::btcc::identity::digest;
@@ -59,6 +59,12 @@ pub(super) fn start(
     ))
 }
 
+const FINISH: &str = "UPDATE btcc_guided_tool_calls SET status=?1,result_json=?2,result_sha256=?3,
+        changed_files_json=?4,error_code=?5,finished_at=?6,
+        external_content=CASE WHEN external_content=1 THEN 1 ELSE ?7 END
+        WHERE call_id=?8 AND status IN ('started','awaiting_authority')
+        RETURNING turn_id,external_content IS 1 OR json_type(result_json,'$.read_outside') IS 'true'";
+
 pub(super) fn finish(
     db: &mut Connection,
     input: ToolJournalFinish,
@@ -80,10 +86,7 @@ pub(super) fn finish(
     let tx = db.transaction().map_err(StorageError::sqlite)?;
     let updated = tx
         .query_row(
-            "UPDATE btcc_guided_tool_calls SET status=?1,result_json=?2,result_sha256=?3,
-        changed_files_json=?4,error_code=?5,finished_at=?6,
-        external_content=CASE WHEN external_content=1 THEN 1 ELSE ?7 END
-        WHERE call_id=?8 AND status IN ('started','awaiting_authority') RETURNING turn_id",
+            FINISH,
             params![
                 input.status.as_str(),
                 result_json,
@@ -94,11 +97,14 @@ pub(super) fn finish(
                 input.external_content,
                 input.call_id
             ],
-            |row| row.get::<_, String>(0),
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?)),
         )
         .optional()
         .map_err(StorageError::sqlite)?;
-    if let Some(turn_id) = updated {
+    if let Some((turn_id, read_outside)) = updated {
+        if read_outside {
+            note_read(&tx, &turn_id)?;
+        }
         if input.opened_outside {
             // A turn the user asked for keeps working unmarked. Only readers of its Work records use this note.
             let path = if requested_by_user(&tx, &turn_id)? {

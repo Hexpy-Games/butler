@@ -156,7 +156,9 @@ impl SubsessionService {
             })
             .await?;
         if !self.relation_is_eligible(&relation).await? {
-            return self.closed_feedback(&relation).await;
+            return self
+                .closed_feedback(&relation, &request.parent_turn_id)
+                .await;
         }
         if let Some(error) = self.task_direction_error(&relation).await? {
             return Ok(error);
@@ -177,7 +179,7 @@ impl SubsessionService {
             .repository
             .create_direction(
                 relation.relation_id.clone(),
-                request.parent_turn_id,
+                request.parent_turn_id.clone(),
                 request.source_message_id,
                 instruction.into(),
                 instruction_id.clone(),
@@ -186,7 +188,9 @@ impl SubsessionService {
             .await
             .map_err(BtccError::from)?;
         let Some(direction) = direction else {
-            return self.closed_feedback(&relation).await;
+            return self
+                .closed_feedback(&relation, &request.parent_turn_id)
+                .await;
         };
         if direction.instruction_id != instruction_id || direction.instruction != instruction {
             return Err(error(BtccCode::StewardDirectionIdentityConflict));
@@ -418,7 +422,11 @@ impl SubsessionService {
         let turn_id = crate::btcc::storage::direction_turn_id(&direction.instruction_id);
         let schedule_run = self.next_run_context(&relation.child_session_id).await?;
         let text = self
-            .direction_message(relation, &direction.instruction)
+            .direction_message(
+                relation,
+                &direction.instruction,
+                &direction.source_parent_turn_id,
+            )
             .await?;
         self.enqueue_child(super::SubsessionEnqueue {
             envelope: json!({

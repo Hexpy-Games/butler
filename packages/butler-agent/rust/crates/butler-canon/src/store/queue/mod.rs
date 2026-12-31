@@ -64,7 +64,13 @@ fn chains(items: &[Value]) -> Result<BTreeMap<String, Chain>> {
     }
     Ok(result)
 }
-fn save(tx: &Transaction<'_>, session: &str, id: &str, chain: &Chain) -> Result<()> {
+fn save(
+    tx: &Transaction<'_>,
+    session: &str,
+    id: &str,
+    chain: &Chain,
+    turn: Option<&str>,
+) -> Result<()> {
     for step in &chain.steps {
         for (position, epic) in step.tasks.iter().enumerate() {
             tx.execute(
@@ -79,6 +85,9 @@ fn save(tx: &Transaction<'_>, session: &str, id: &str, chain: &Chain) -> Result<
             )?;
         }
     }
+    if let Some(turn) = turn {
+        tx.execute(sql::ADD_ORIGIN, params![session, id, turn])?;
+    }
     Ok(())
 }
 fn insert(
@@ -88,14 +97,22 @@ fn insert(
     epic: &str,
     chain: &str,
     index: usize,
-    provenance: (&str, Option<&str>),
+    provenance: (&str, Option<&str>, Option<&str>),
 ) -> Result<()> {
-    let (origin, message) = provenance;
+    let (origin, message, origin_turns) = provenance;
     bind_session(tx, ctx, epic, session)?;
     tx.execute(sql::INSERT_CHAIN, params![session, chain, epic])?;
     tx.execute(
         sql::INSERT,
-        params![session, epic, chain, ordinal(index)?, origin, message],
+        params![
+            session,
+            epic,
+            chain,
+            ordinal(index)?,
+            origin,
+            message,
+            origin_turns
+        ],
     )?;
     Ok(())
 }

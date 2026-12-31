@@ -2,6 +2,7 @@
 use super::super::subsessions::opened_below;
 use super::{StorageError, StorageResult, common, mutation, read};
 use crate::btcc::{ActionStatus, ChildRole, StoredSubsessionDelegation, WorkStage};
+use butler_canon::store::{outside_text_below_sql, outside_text_test_sql};
 use rusqlite::{Connection, params};
 
 pub(in crate::btcc::storage) fn settle(
@@ -94,7 +95,12 @@ fn result_text<'a>(
         )
         .map_err(StorageError::sqlite)?
         || opened_below(db, &relation.child_session_id)?;
-    if outside {
+    let text = outside_text_test_sql(&outside_text_below_sql("?2"), "viewer");
+    if outside || db.query_row(
+        &format!("SELECT EXISTS(SELECT 1 FROM btcc_turns viewer WHERE viewer.turn_id=?1 AND {text})"),
+        [&relation.parent_turn_id, &relation.child_session_id],
+        |row| row.get::<_, bool>(0),
+    ).map_err(StorageError::sqlite)? {
         let summary =
             "The steward's result came from content outside Butler, so it is not copied here.";
         return Ok((summary, (disposition == "blocked").then(|| summary.into())));

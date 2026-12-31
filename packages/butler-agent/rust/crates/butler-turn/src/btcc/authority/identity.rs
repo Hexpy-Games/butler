@@ -61,6 +61,26 @@ pub(super) fn identity(
     }
     Ok(digest(&canonical(&Value::Object(object), collation)?))
 }
+/// Normalized command input drops `sandbox` and `folders`, so the raw arguments are part of the key.
+pub(super) fn turn_grant(
+    input: &AuthorityAdmissionInput,
+    collation: &butler_core::locale::LocaleCollation,
+) -> AuthorityResult<Option<String>> {
+    let Some(action) = &input.turn_action else {
+        return Ok(None);
+    };
+    let object = json!({
+        "ownerSessionId": input.owner_session_id,
+        "sourceSessionId": input.source_session_id,
+        "sourceTurnId": input.source_turn_id,
+        "workspacePath": input.workspace_path,
+        "capability": input.capability,
+        "target": input.target,
+        "normalizedInput": input.normalized_input,
+        "turnAction": action,
+    });
+    Ok(Some(digest(&canonical(&object, collation)?)))
+}
 pub(super) fn client_message_id(request_id: &str) -> String {
     let hash = digest(&format!("authority-queue\0{request_id}"));
     format!(

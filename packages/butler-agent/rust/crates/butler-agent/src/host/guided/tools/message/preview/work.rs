@@ -21,6 +21,7 @@ pub(super) fn project_raw(name: &str, raw: &str) -> Result<String, BtccError> {
     for key in [
         "ok",
         "outside_content",
+        "read_outside",
         "status",
         "authority_pending",
         "executed",

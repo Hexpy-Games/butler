@@ -366,9 +366,9 @@ impl TurnPreparation for DefaultTurnPreparation {
                 })?;
             let now = self.conversation_store.identity_clock().now_iso();
             for s in settled {
-                if s.outside {
+                if let Some(read_only) = s.outside {
                     self.conversation_store
-                        .mark_outside_turn(&s.turn_id)
+                        .mark_outside_turn(&s.turn_id, read_only)
                         .await?;
                 }
                 if let Some(answered) = self

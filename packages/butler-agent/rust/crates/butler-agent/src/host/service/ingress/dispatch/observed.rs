@@ -18,11 +18,12 @@ pub(super) async fn mark(
         .as_ref()
         .and_then(|controls| controls.as_json().get("schedule_run"))
         .and_then(|value| ScheduleRunContext::deserialize(value).ok());
-    let Some(run) = schedule else { return };
-    let connector = run.unattended && run.connector_event;
-    if !connector && !run.scheduler_started() {
-        return;
-    }
+    let connector = schedule
+        .as_ref()
+        .is_some_and(|run| run.unattended && run.connector_event);
+    let scheduled = schedule
+        .as_ref()
+        .is_some_and(ScheduleRunContext::scheduler_started);
     for action in actions {
         if action.pointer("/metadata/kind").and_then(Value::as_str) != Some("final_result") {
             continue;
@@ -30,7 +31,18 @@ pub(super) async fn mark(
         let Some(turn_id) = action.pointer("/metadata/turnId").and_then(Value::as_str) else {
             continue;
         };
-        let Ok(calls) = journal.turn_calls(turn_id.to_owned()).await else {
+        let turn_id = turn_id.to_owned();
+        if let Some(outside) = journal
+            .outside_text(turn_id.clone())
+            .await
+            .unwrap_or(Some(true))
+        {
+            action["metadata"]["outside_text"] = outside.into();
+        }
+        if !connector && !scheduled {
+            continue;
+        }
+        let Ok(calls) = journal.turn_calls(turn_id).await else {
             continue;
         };
         if connector {

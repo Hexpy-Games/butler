@@ -16,6 +16,8 @@ mod registry;
 mod resume;
 mod shared;
 
+pub(in crate::btcc) use shared::copied_session_ref;
+
 pub use crate::workspace::refresh_cli_search_path;
 pub use agy_models::{AgyModel, agy_models, refresh_agy_models};
 pub use cli_path::{CliProgram, cli_program};
@@ -186,7 +188,7 @@ impl ExternalAgentLoop {
             model: input.turn.model_selection.model.clone(),
             reasoning_effort: input.model_execution.selected_reasoning_effort(),
             instructions: run.instructions,
-            stored_session_id: session_refs.current_session_id(&self.repositories).await?,
+            stored_session: session_refs.current_session(&self.repositories).await?,
             prompt: run.resolved.prompt,
             resume_prompt: run.resolved.prompt_without_history,
             tool_output: run.resolved.tool_output,

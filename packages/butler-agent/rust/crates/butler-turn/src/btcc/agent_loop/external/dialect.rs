@@ -28,6 +28,10 @@ impl Dialect {
         }
     }
 
+    pub(super) fn copies_sessions(self) -> bool {
+        self == Self::Claude
+    }
+
     pub(super) fn not_found_message(self) -> &'static str {
         match self {
             Self::Agy => AGY_NOT_FOUND_MESSAGE,
