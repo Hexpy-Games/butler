@@ -6,7 +6,7 @@ use std::path::Path;
 
 use super::{Owner, SessionWorktrees, git::GitWorktrees, path};
 use crate::workspace::WorkspaceCode;
-use crate::workspace::{WorkspaceError, WorkspaceResult};
+use crate::workspace::{GitFiles, WorkspaceError, WorkspaceResult};
 use serde::{Deserialize, Serialize};
 use tokio::sync::oneshot;
 
@@ -309,6 +309,7 @@ impl Owner {
                         plan.workspace_path.clone(),
                         "HEAD".into(),
                     ],
+                    GitFiles::CheckedOut,
                     abort.clone(),
                 )
                 .await?;
