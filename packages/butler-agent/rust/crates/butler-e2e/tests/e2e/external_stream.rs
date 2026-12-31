@@ -1,4 +1,4 @@
-//! ED-01 to ED-09: live external replies use the turn stream and timeline.
+//! ED-01 to ED-10: live external replies use the turn stream and timeline.
 #![allow(clippy::unwrap_used, reason = "E2E assertions")]
 
 use std::{path::PathBuf, time::Duration};
@@ -282,6 +282,48 @@ async fn truncated_reply(cli: Cli) -> Result<(), HarnessError> {
     assert_eq!(
         turn["safe_error_code"], "provider_output_truncated",
         "{turn}"
+    );
+    run.s.finish().await
+}
+
+#[tokio::test]
+async fn ed_10_claude_reports_exhausted_continuation() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let cli = Cli::Claude;
+    let run = start(
+        cli,
+        setup(cli, "ED-10", Access::FullAccess)?,
+        json!([[
+            {"stream":{"text":["part one "],"stop_reason":"max_tokens"}},
+            {"stream":{"text":["part two"],"stop_reason":"max_tokens"}},
+            {"notice":"API Error: ..."}
+        ]]),
+    )
+    .await?;
+    let live = LiveEvents::subscribe(&run.s.gw, 0).await?;
+    let turn = run.s.gw.say_turn("general", "Answer.").await?;
+    let ended = live
+        .wait_turn(&run.s.gw, "general", &turn, &["failed"], WAIT)
+        .await?;
+    assert_eq!(
+        ended["safe_error_code"], "provider_output_truncated",
+        "{ended}"
+    );
+    assert!(
+        !live
+            .snapshot()
+            .iter()
+            .filter_map(|event| delta(event, &turn))
+            .any(|payload| { payload["textDelta"].as_str().unwrap().contains("API Error") })
+    );
+    let messages = run.s.gw.messages("general").await?;
+    assert!(
+        !messages.iter().any(|message| {
+            message["role"] == "assistant"
+                && message["turn_id"] == turn
+                && message["text"].as_str().unwrap().contains("API Error")
+        }),
+        "{messages:?}"
     );
     run.s.finish().await
 }

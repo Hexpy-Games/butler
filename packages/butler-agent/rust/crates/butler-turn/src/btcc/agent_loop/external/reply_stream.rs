@@ -22,6 +22,10 @@ pub(super) struct ReplyStream {
     pub(super) stdout_calls: bool,
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent reply state flags"
+)]
 struct Reply {
     id: Option<String>,
     round_id: String,
@@ -32,16 +36,10 @@ struct Reply {
     thinking: String,
     block: String,
     has_calls: bool,
-    cut: ReplyCut,
+    cut: bool,
+    continued: bool,
     dropped: bool,
     marked: bool,
-}
-
-enum ReplyCut {
-    None,
-    Pending,
-    Continued,
-    ContinuedPending,
 }
 
 impl Reply {
@@ -56,7 +54,8 @@ impl Reply {
             thinking: String::new(),
             block: String::new(),
             has_calls: false,
-            cut: ReplyCut::None,
+            cut: false,
+            continued: false,
             dropped: false,
             marked: false,
         }
@@ -157,10 +156,11 @@ impl ReplyStream {
     }
 
     pub(super) fn cut(&mut self) {
-        self.reply.cut = match self.reply.cut {
-            ReplyCut::None | ReplyCut::Pending => ReplyCut::Pending,
-            ReplyCut::Continued | ReplyCut::ContinuedPending => ReplyCut::ContinuedPending,
-        };
+        self.reply.cut = true;
+    }
+
+    pub(super) fn is_cut(&self) -> bool {
+        self.reply.cut
     }
 
     /// Settles the previous reply when a new reply starts.
@@ -173,11 +173,10 @@ impl ReplyStream {
         if id.is_some() && self.reply.id.as_deref() == id {
             return;
         }
-        if matches!(self.reply.cut, ReplyCut::Pending | ReplyCut::ContinuedPending)
-            && !self.reply.has_calls
-        {
+        if self.reply.cut && !self.reply.has_calls {
             self.reply.id = id.map(str::to_owned);
-            self.reply.cut = ReplyCut::Continued;
+            self.reply.cut = false;
+            self.reply.continued = true;
             self.reset_block();
             return;
         }
@@ -196,8 +195,7 @@ impl ReplyStream {
             if let Some(observer) = &self.observer {
                 observer.round_text_continued(&self.kept);
             }
-        } else if !self.reply.has_calls
-            && !self.reply.text.is_empty()
+        } else if !self.last_text().is_empty()
             && let Some(observer) = &self.observer
         {
             observer.round_text_discarded();
@@ -211,7 +209,7 @@ impl ReplyStream {
 
     /// Joins the final text with any text retained from earlier replies.
     pub(super) fn answer(&self, last: &str) -> String {
-        let last = if matches!(self.reply.cut, ReplyCut::Continued | ReplyCut::ContinuedPending) {
+        let last = if self.reply.continued {
             self.last_text()
         } else {
             last

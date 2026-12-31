@@ -71,6 +71,15 @@ impl FakeClaude {
                 Step::Wait { wait_for } => wait_for_file(&wait_for).await,
                 Step::Linger { linger_until } => self.linger_until = Some(linger_until),
                 Step::Fail { fail } => return Ok((fail, true, None)),
+                Step::Notice { notice } => {
+                    self.write_json(&json!({
+                        "type": "assistant", "error": "max_output_tokens",
+                        "message": {"id": message_id(), "role": "assistant", "model": "<synthetic>",
+                            "content": [{"type": "text", "text": notice}]}
+                    }))
+                    .await?;
+                    return Ok((notice, true, Some("stop_sequence".to_owned())));
+                }
                 Step::Say { say } => {
                     let say = say.replace("$LAST_RESULT", &last_result);
                     let id = message_id();

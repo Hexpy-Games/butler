@@ -57,6 +57,9 @@ pub(super) enum Step {
     Fail {
         fail: String,
     },
+    Notice {
+        notice: String,
+    },
     /// The turn stops here until this file exists.
     Wait {
         wait_for: PathBuf,

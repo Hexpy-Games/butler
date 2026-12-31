@@ -66,6 +66,7 @@ pub(super) enum PromptOutcome {
 pub(super) fn stop_code(reason: &Value) -> Option<&'static str> {
     match reason.as_str()? {
         "max_tokens" => Some("provider_output_truncated"),
+        "model_context_window_exceeded" => Some("provider_context_limit_exceeded"),
         "refusal" => Some("provider_response_refused"),
         _ => None,
     }

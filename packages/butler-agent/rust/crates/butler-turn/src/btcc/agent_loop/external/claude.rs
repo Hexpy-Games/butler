@@ -280,7 +280,9 @@ impl ClaudeClient {
             Some("stream_event") if message["parent_tool_use_id"].is_null() => {
                 observe_stream_event(&message["event"], context).await;
             }
-            Some("assistant") => self.observe_assistant(message, context).await,
+            Some("assistant") if message["error"].is_null() => {
+                self.observe_assistant(message, context).await;
+            }
             Some("user") => return Ok(self.observe_user(message).map(PromptOutcome::ForeignTool)),
             Some("result") => {
                 if self.opened
@@ -288,13 +290,10 @@ impl ClaudeClient {
                 {
                     context.session_refs.persist(&session_id).await?;
                 }
-                let reason = &message["stop_reason"];
-                let code = if reason == "model_context_window_exceeded" {
-                    Some("provider_context_limit_exceeded")
-                } else {
-                    stop_code(reason)
-                };
-                if let Some(code) = code {
+                if message["is_error"] == true && context.stream.is_cut() {
+                    return Ok(Some(PromptOutcome::Stopped("provider_output_truncated")));
+                }
+                if let Some(code) = stop_code(&message["stop_reason"]) {
                     return Ok(Some(PromptOutcome::Stopped(code)));
                 }
                 let text = message["result"]
@@ -427,7 +426,8 @@ async fn observe_stream_event<H>(event: &Value, context: &mut ExternalContext<'_
         }
         Some("content_block_start") => stream.reset_block(),
         Some("message_delta")
-            if event.pointer("/delta/stop_reason").and_then(Value::as_str) == Some("max_tokens") =>
+            if event.pointer("/delta/stop_reason").and_then(Value::as_str)
+                == Some("max_tokens") =>
         {
             stream.cut();
         }
@@ -470,7 +470,7 @@ fn user_message(prompt: &str, following: &[&str]) -> Value {
 /// One model reply arrives as several lines with the same id.
 fn reply_id(message: &Value) -> Option<&str> {
     match message["type"].as_str() {
-        Some("assistant") => message.pointer("/message/id")?.as_str(),
+        Some("assistant") if message["error"].is_null() => message.pointer("/message/id")?.as_str(),
         Some("stream_event")
             if message["parent_tool_use_id"].is_null()
                 && message.pointer("/event/type").and_then(Value::as_str)
