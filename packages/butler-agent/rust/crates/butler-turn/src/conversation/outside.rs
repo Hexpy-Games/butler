@@ -16,14 +16,12 @@ macro_rules! outside_sql {
 /// [`ConversationMessage::from_outside`] as SQL over the message alias `m`.
 pub(super) const OUTSIDE_SQL: &str = outside_sql!();
 
-/// Whether turn `t` has outside messages and every one of them was imported.
+/// Whether turn `t` was written by the agent import and holds no other outside message.
 pub(super) const IMPORTED_TURN_SQL: &str = concat!(
     "(EXISTS(SELECT 1 FROM conversation_messages m WHERE m.turn_id=t.id \
-       AND m.provenance='imported' AND ",
-    outside_sql!(),
-    ") \
+       AND m.origin_reason='agent_import') \
       AND NOT EXISTS(SELECT 1 FROM conversation_messages m WHERE m.turn_id=t.id \
-       AND m.provenance<>'imported' AND ",
+       AND m.origin_reason IS NOT 'agent_import' AND ",
     outside_sql!(),
     "))"
 );

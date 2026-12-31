@@ -94,8 +94,9 @@ pub(super) fn read(
         .skip(start)
         .map(|size| size.id.clone())
         .collect();
-    let imported_turns = sizes[start..]
+    let imported_turns = sizes
         .iter()
+        .skip(start)
         .filter(|size| size.imported)
         .map(|size| size.id.clone())
         .collect();
@@ -114,7 +115,11 @@ pub(super) fn read(
         late_turn_ids,
         omitted_turns: epoch_turns + start,
         omitted_imported_turns: epoch_imported
-            + sizes[..start].iter().filter(|size| size.imported).count(),
+            + sizes
+                .iter()
+                .take(start)
+                .filter(|size| size.imported)
+                .count(),
         imported_turns,
     })
 }
