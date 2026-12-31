@@ -209,35 +209,44 @@ async fn a_step_starts_beside_the_users_steward_in_a_project() -> Result<(), Har
 }
 
 /// The user may have typed work into the answer, so a later step leaves that Work open.
-#[tokio::test]
-async fn a_typed_answer_makes_the_work_the_users() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let s = begin("OWN-WORK-ANSWER").await?;
+async fn typed_answer(name: &str, put_off: bool) -> Result<(), HarnessError> {
+    let s = begin(name).await?;
     let asked = step(&s, "general", "STEP-ASKS", true).await?;
     assert_eq!(asked["state"], "waiting_for_form", "{asked}");
+    let first = asked["id"].as_str().unwrap_or_default();
     let open = works(&s)?;
     let view = s.gw.get("/session-view?session_id=general").await?;
     let question = view.data()["pending_questions"][0].clone();
     let reply = crate::ask_user_support::reply;
-    reply(&s, &question, json!({"status":"deferred"})).await?;
-    let first = asked["id"].as_str().unwrap_or_default();
-    s.gw.wait_terminal("general", first, Duration::from_secs(30))
-        .await?;
+    let ended = || {
+        s.gw.wait_terminal("general", first, Duration::from_secs(30))
+    };
+    if put_off {
+        reply(&s, &question, json!({"status":"deferred"})).await?;
+        ended().await?;
+    }
     let answer = json!({"id":"next","selected":[],"skipped":false,
         "custom":format!("ANSWER-ORDERS {} please", open[0].0)});
-    reply(
-        &s,
-        &question,
-        json!({"status":"answered","answers":[answer]}),
-    )
-    .await?;
-    let answered = crate::manage_chats::access::next_stopped(&s, &json!(first)).await?;
-    assert_eq!(answered["state"], "delivered", "{answered}");
-    assert_eq!(result(&s, "continue")["ok"], true);
+    let answered = json!({"status":"answered","answers":[answer]});
+    reply(&s, &question, answered).await?;
+    if put_off {
+        let later = crate::manage_chats::access::next_stopped(&s, &json!(first)).await?;
+        assert_eq!(later["state"], "delivered", "{later}");
+        assert_eq!(result(&s, "continue")["ok"], true);
+    } else {
+        ended().await?;
+    }
     step(&s, "general", "STEP-STARTS", true).await?;
     assert_eq!(result(&s, "another")["error"]["code"], "user_work_open");
     assert_eq!(works(&s)?, open);
     s.finish().await
+}
+
+#[tokio::test]
+async fn a_typed_answer_makes_the_work_the_users() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    typed_answer("OWN-WORK-ANSWER-NOW", false).await?;
+    typed_answer("OWN-WORK-ANSWER-LATER", true).await
 }
 
 /// Waits until the Work the step handed over is done.
