@@ -6,6 +6,7 @@ import type {
 } from "react";
 import { useButlerStore } from "@/app/store";
 import { useElementDraft } from "../../browser/browserElements";
+import { useVoiceStore } from "../../voice/voiceStore";
 import { useComposerStore } from "../composerStore";
 
 export function useComposerPresentation({
@@ -18,6 +19,9 @@ export function useComposerPresentation({
   protectedExpanded: boolean;
 }) {
   const hasElements = useElementDraft(s => s.session === activeChatId && s.items.length > 0);
+  const draftSessionId = useComposerStore((store) => store.draftSessionId);
+  const hasVoiceJob = useVoiceStore((store) => store.jobs.has(draftSessionId));
+  const voicePopoverOpen = useVoiceStore((store) => store.downloadPopoverOpen);
   const collapse = useButlerStore((store) => store.settings.collapse_message_box);
   const engaged = useComposerStore((store) => store.engaged);
   const setEngaged = useComposerStore((store) => store.setEngaged);
@@ -83,7 +87,7 @@ export function useComposerPresentation({
   );
 
   return {
-    expanded: !collapse || engaged || protectedExpanded || hasElements,
+    expanded: !collapse || engaged || protectedExpanded || hasElements || hasVoiceJob || voicePopoverOpen,
     onBlurCapture,
     onFocusCapture,
     onPointerDownCapture,

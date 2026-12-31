@@ -1309,6 +1309,16 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
       original: "원본", compare: "길게 눌러 비교", versions: "버전", version: (n) => `버전 ${n}`,
       instruction: "무엇을 바꿀까요?", send: "보내기", readOnly: "읽기 전용", noModel: "이미지 모델 없음", editUnsupported: "편집을 지원하지 않는 모델", failed: "편집하지 못했어요", unavailable: "이미지 요청 정보를 확인할 수 없어요.",
     },
+    voice: {
+      title: "음성", input: "음성 입력", off: "사용 안 함",
+      localDescription: "말한 내용을 이 컴퓨터에서 글로 바꿉니다",
+      chooseModel: "모델 선택", download: (size) => `${size} MB 내려받기`,
+      downloading: (name) => `${name} 받는 중`, downloadFailed: "내려받지 못했습니다", retry: "다시 시도",
+      done: "입력 완료", failed: "변환 실패",
+      keyRejected: "API 키를 확인하세요", empty: "말소리가 없습니다", permission: "마이크 권한 필요",
+      noDevice: "마이크를 찾을 수 없습니다", local: "이 컴퓨터", recommended: "권장", light: "가벼움",
+      recording: "녹음 중", transcribing: "변환 중", size: (size) => `${size} MB`,
+    },
     imageViewer: {
       zoomIn: "확대", zoomOut: "축소",
       viewImage: (name) => `이미지 크게 보기: ${name}`,

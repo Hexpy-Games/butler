@@ -1,5 +1,6 @@
 //! Local asset fixtures for the explicitly selected fault build.
 use serde::Deserialize;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Deserialize)]
 pub(in crate::host) struct Asset {
@@ -19,7 +20,34 @@ fn local_source(source: &str) -> bool {
 }
 
 pub(in crate::host) fn embedding_manifest(pinned: &[&str]) -> Option<Manifest> {
-    let raw = std::env::var("BUTLER_E2E_EMBED_MANIFEST").ok()?;
+    local_manifest("BUTLER_E2E_EMBED_MANIFEST", pinned)
+}
+
+pub(in crate::host) fn voice_manifest(pinned: &[&str]) -> Option<Manifest> {
+    local_manifest("BUTLER_E2E_VOICE_MANIFEST", pinned)
+}
+
+pub(in crate::host) fn voice_text(
+    model: &std::path::Path,
+    pcm_bytes: usize,
+    owner_gone: &AtomicBool,
+) -> Option<String> {
+    std::env::var_os("BUTLER_E2E_VOICE_MANIFEST")?;
+    let mut path = model.as_os_str().to_owned();
+    path.push(".txt");
+    let path = std::path::Path::new(&path);
+    while !path.exists() {
+        if owner_gone.load(Ordering::Relaxed) {
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let content = std::fs::read_to_string(path).ok()?;
+    Some(format!("{content} {pcm_bytes}"))
+}
+
+fn local_manifest(variable: &str, pinned: &[&str]) -> Option<Manifest> {
+    let raw = std::env::var(variable).ok()?;
     let value = serde_json::from_str::<Manifest>(&raw).ok()?;
     (value.assets.len() == pinned.len()
         && value.assets.iter().zip(pinned).all(|(asset, relative)| {

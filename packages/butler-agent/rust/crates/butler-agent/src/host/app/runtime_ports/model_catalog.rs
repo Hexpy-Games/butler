@@ -1,5 +1,6 @@
 mod external_cli;
 mod image_models;
+mod voice;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -24,6 +25,7 @@ pub(crate) struct AppModelCatalog {
     settings: Arc<AppSettingsFactsAdapter>,
     installation: ResolvedInstallation,
     data_root: PathBuf,
+    voice: Arc<crate::host::voice::Voice>,
 }
 
 impl AppModelCatalog {
@@ -38,6 +40,7 @@ impl AppModelCatalog {
             settings,
             installation,
             data_root,
+            voice: Arc::new(crate::host::voice::Voice::default()),
         }
     }
 
@@ -333,6 +336,7 @@ impl AppModelCatalog {
             settings: self.settings.clone(),
             installation: self.installation.clone(),
             data_root: self.data_root.clone(),
+            voice: self.voice.clone(),
         }
     }
 }

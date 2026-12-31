@@ -9,6 +9,8 @@ export const modelInputs = {
     ["MODEL_ID", "TOKENIZER_VERSION", "ORT_WRAPPER_VERSION"],
   "packages/butler-agent/rust/crates/butler-agent/src/host/embedding/worker/assets.rs":
     ["REVISION", "MODEL_ROOT"],
+  "packages/butler-agent/rust/crates/butler-agent/src/host/voice/downloads.rs":
+    ["SOURCE"],
 };
 export const refreshCommand = "python3 deploy/licenses/refresh.py && node deploy/licenses/generate.mjs";
 export const noticeDirectories = [

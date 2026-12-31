@@ -30,7 +30,7 @@ ORT build directory as an undocumented prerequisite.
 
 **Windows preview (x64).** In an x64 Visual Studio developer shell, prepare the static ORT
 cache with `python scripts\prepare-static-ort.py` (a short `CARGO_TARGET_DIR`, see the recipe),
-set `ORT_LIB_PATH` and `PROTOC` from its output with `ORT_PREFER_DYNAMIC_LINK=0` and
+set `ORT_LIB_PATH`, `PROTOC` and `CMAKE` from its output with `ORT_PREFER_DYNAMIC_LINK=0` and
 `ORT_SKIP_DOWNLOAD=1`, and run `cargo build --release --locked -p butler-agent`. Lay the binary
 out as `<install>\bin\butler-agent.exe` next to a copy of `packages/butler-agent/resources` in
 `<install>\resources`, and run it with `--installation-root <install> --resource-root
