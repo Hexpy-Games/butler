@@ -66,7 +66,7 @@ export function installUserBrowser(app, getWindow, getLanguage, getServerUrl) {
       case "tab.close-many": return closeTabs(browser, input.id, input.value);
       case "tab.reopen": return reopenTab(browser, input.owner);
       case "page-menu.run": return runPageMenu(browser, input.id, input.item);
-      case "page-menu.close": if (typeof input.id === "string") closePageMenu(browser, input.id); return;
+      case "page-menu.close": if (typeof input.id === "string") closePageMenu(browser, input.id, true); return;
       case "popup.show": {
         const popup = browser.tabs.get(input.id)?.popupWindow;
         if (!popup || popup.isDestroyed()) throw new Error("unknown_popup");

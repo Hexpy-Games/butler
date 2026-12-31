@@ -7,8 +7,8 @@ import { PointMenu } from "./PointMenu";
 import { toggleBookmark } from "./toggleBookmark";
 import { useMoveToConversation } from "./useMoveToConversation";
 
-export function TabMenu({ tab, tabs, closedOwners, x, y, onClose }: {
-  tab: BrowserTab; tabs: BrowserTab[]; closedOwners: string[]; x: number; y: number; onClose: () => void;
+export function TabMenu({ tab, tabs, closedOwners, x, y, element, onClose }: {
+  tab: BrowserTab; tabs: BrowserTab[]; closedOwners: string[]; x: number; y: number; element: HTMLElement; onClose: () => void;
 }) {
   const copy = appCopy.browser, menu = copy.menu;
   const { sessions, move, create } = useMoveToConversation(tab);
@@ -17,7 +17,7 @@ export function TabMenu({ tab, tabs, closedOwners, x, y, onClose }: {
   const closable = (item: BrowserTab) => !item.busy && !item.inUse;
   const modifier = nativeShortcutModifier(), mac = modifier === "⌘";
   const call = (op: string, value?: unknown) => void browserCall(op, { id: tab.id, value });
-  return <PointMenu x={x} y={y} onClose={onClose}>
+  return <PointMenu x={x} y={y} onClose={onClose} onClosed={() => { if (element.isConnected) element.focus({ preventScroll: true }); }}>
     <DropdownMenuItem disabled={!tab.url || tab.busy || tab.inUse} onSelect={() => call("reload")}>
       {copy.reload}<DropdownMenuShortcut>{mac ? "⌘R" : "Ctrl+R"}</DropdownMenuShortcut>
     </DropdownMenuItem>

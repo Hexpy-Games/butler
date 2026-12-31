@@ -220,6 +220,7 @@ class UserBrowser {
       contextMenu: (params) => openPageMenu(this, tab, params),
       documentChanging: () => { if (this.pageMenu?.tab === tab) closePageMenu(this); },
       suggestKey: (input) => this.signinSuggest.key(tab, input), shortcut: (input) => {
+        if (tab.expectedInputs?.some(expected => expected.type === input.type)) return false;
         if (tab.popupWindow && input.type === "keyDown" && (input.meta || input.control) && input.key.toLowerCase() === "w") { tab.popupWindow.close(); return true; }
         return this.shortcut(input, true, tab);
       },

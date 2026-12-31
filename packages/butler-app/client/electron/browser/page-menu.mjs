@@ -20,14 +20,14 @@ export async function openPageMenu(browser, tab, params) {
   const point = menuPoint(contents, params, tab.view.getBounds());
   if (!point) return;
   closePageMenu(browser);
-  const id = randomUUID(), epoch = tab.epoch;
+  const id = randomUUID(), owner = tab.owner;
   const release = browser.nativeCover();
-  const menu = { id, tab, win, epoch, contents, params, release };
+  const menu = { id, tab, win, owner, contents, params, release };
   browser.pageMenu = menu;
   try {
     const [language] = await Promise.all([browser.getLanguage(), browser.capture(tab)]);
     if (browser.pageMenu !== menu) return;
-    if (browser.tabs.get(tab.id) !== tab || tab.epoch !== epoch || tab.view?.webContents !== contents ||
+    if (browser.tabs.get(tab.id) !== tab || tab.owner !== owner || tab.view?.webContents !== contents ||
         contents.isDestroyed() || win.isDestroyed() || tab.busy || tabInUse(browser, tab)) {
       closePageMenu(browser, id);
       return;
@@ -40,9 +40,10 @@ export async function openPageMenu(browser, tab, params) {
         label: item.label, enabled: item.enabled, registerAccelerator: false,
         accelerator: item.shortcut?.replace("⇧⌘", "Shift+Command+").replace("⌘", "Command+"),
         click: () => { void runPageMenu(browser, id, item.id); },
-      }), point, () => closePageMenu(browser, id), native => {
+      }), point, () => closePageMenu(browser, id, true), native => {
         if (browser.pageMenu !== menu) return false;
-        if (tab.epoch !== epoch || tab.busy || tabInUse(browser, tab)) { closePageMenu(browser, id); return false; }
+        if (browser.tabs.get(tab.id) !== tab || tab.owner !== owner || tab.view?.webContents !== contents ||
+            tab.busy || tabInUse(browser, tab)) { closePageMenu(browser, id); return false; }
         menu.native = native;
         return true;
       });
@@ -55,11 +56,11 @@ export async function openPageMenu(browser, tab, params) {
   } catch { closePageMenu(browser, id); }
 }
 
-export function closePageMenu(browser, menuId) {
+export function closePageMenu(browser, menuId, restoreFocus = false) {
   const menu = browser.pageMenu;
   if (!menu || (menuId !== undefined && menu.id !== menuId)) return;
   browser.pageMenu = null;
-  menu.tab.takesFocus = true;
+  if (restoreFocus) menu.tab.takesFocus = true;
   if (menu.native && !menu.win.isDestroyed()) menu.native.closePopup(menu.win);
   menu.release();
 }
@@ -69,11 +70,10 @@ export async function runPageMenu(browser, menuId, itemId) {
   if (!menu || menu.id !== menuId) return;
   const item = menu.items?.find(item => item.id === itemId);
   if (!item?.enabled || item.needsChat && !browser.pageMenuHasChat) return;
-  const { tab, params, contents, win } = menu;
-  if (browser.tabs.get(tab.id) !== tab || tab.epoch !== menu.epoch || tab.view?.webContents !== contents ||
+  const { tab, params, contents, win, owner } = menu;
+  if (browser.tabs.get(tab.id) !== tab || tab.owner !== owner || tab.view?.webContents !== contents ||
       contents.isDestroyed() || tab.busy || tabInUse(browser, tab) || !browser.pointer.acceptInput(tab, true) || tab.holder !== "user") return;
-  const epoch = tab.epoch;
-  const current = () => browser.tabs.get(tab.id) === tab && tab.epoch === epoch && tab.view?.webContents === contents &&
+  const current = () => browser.tabs.get(tab.id) === tab && tab.owner === owner && tab.view?.webContents === contents &&
     !contents.isDestroyed() && !tab.busy && !tabInUse(browser, tab) && (tab.popupWindow || browser.areaVisible && browser.activeId === tab.id);
   let attached;
   if (attachedCommands.includes(itemId)) {
@@ -88,10 +88,11 @@ export async function runPageMenu(browser, menuId, itemId) {
       tab.pageMenuAttached = ready;
     });
   }
-  closePageMenu(browser, menuId);
+  closePageMenu(browser, menuId, true);
   try {
-    if (attached && !await attached) throw new Error("page_not_attached");
+    const ready = !attached || await attached;
     if (!current()) return;
+    if (!ready) throw new Error("page_not_attached");
     if (editCommands.includes(itemId)) { contents.focus(); contents[itemId](); }
     else if (itemId === "open-link") await openLink(browser, params.linkURL, tab);
     else if (itemId === "external-link") await openExternalLink(params.linkURL);

@@ -1,5 +1,5 @@
 import { app, session } from "electron";
-import { webUrl } from "./policy.mjs";
+import { loopbackUrl, webUrl } from "./policy.mjs";
 
 /** The icons a document lists, or its origin's default icon when it lists none. */
 const DOCUMENT_ICONS = `(() => { const icons = [...document.querySelectorAll("link[rel~=icon]")].map((link) => link.href);
@@ -26,6 +26,9 @@ export function wireTab(tab, actions) {
   contents.on("media-started-playing", () => contents.setBackgroundThrottling(false));
   contents.on("media-paused", () => { if (!tab.agent && !tab.driven) contents.setBackgroundThrottling(true); });
   for (const name of ["page-title-updated", "did-start-loading", "did-stop-loading", "did-navigate", "did-navigate-in-page"]) contents.on(name, update);
+  contents.on("did-navigate", (_event, url) => {
+    if (!loopbackUrl(url) && contents.isDevToolsOpened()) contents.closeDevTools();
+  });
   contents.on("page-favicon-updated", (_event, urls) => { tab.favicon = urls.find((url) => webUrl(url)) ?? ""; tab.documentIcon = true; update(); });
   // page-favicon-updated reports only a changed icon list: a page with the same icons (a reload) sends
   // none, and so does an error page. Once a new document loads, the tab keeps its icon only if it lists it.

@@ -66,7 +66,7 @@ export function useBrowserTabDragHandler(tabs: BrowserTab[]) {
   }, [scroll.update, scroll.stop]);
   return (event: PointerEvent<HTMLDivElement>) => {
     endBrowserTabDrag();
-    if (event.button !== 0 || (event.target as Element).closest("button")) return;
+    if (event.button !== 0 || event.ctrlKey || (event.target as Element).closest("button")) return;
     const strip = event.currentTarget;
     const tab = tabAt(strip, event.target, tabs);
     if (tab) start.current = { tab, x: event.clientX, y: event.clientY, strip };

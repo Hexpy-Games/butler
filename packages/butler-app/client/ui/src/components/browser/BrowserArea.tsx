@@ -34,7 +34,7 @@ export function BrowserArea({ sessionId }: { sessionId?: string }) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [dialogContainer, setDialogContainer] = useState<HTMLDivElement | null>(null);
   const creating = useRef(false);
-  const [tabMenu, setTabMenu] = useState<{ id: string; x: number; y: number }>();
+  const [tabMenu, setTabMenu] = useState<{ id: string; x: number; y: number; element: HTMLElement }>();
   const family = useConversationFamily(sessionId ?? "");
   const rolled = sessionId ? familyAgentTabs(family, state.tabs) : [];
   const visibleTabs = state.tabs.filter((item) => item.owner === "mine" || publicBrowserOwner(item.owner, navigation));
@@ -84,18 +84,20 @@ export function BrowserArea({ sessionId }: { sessionId?: string }) {
     }} tabs={<TabStrip groups={groups} activeTabId={tab?.id ?? null} panelId="browser-page" hideChip={Boolean(sessionId)}
       onPointerDownCapture={drag} onContextMenu={(event) => {
         const target = tabAt(event.currentTarget, event.target, shown);
-        if (!target) return;
+        const element = (event.target as Element).closest<HTMLElement>('[role="tab"]');
+        if (!target || !element) return;
         event.preventDefault();
-        setTabMenu({ id: target.id, x: event.clientX, y: event.clientY });
+        setTabMenu({ id: target.id, x: event.clientX, y: event.clientY, element });
       }} onKeyDownCapture={(event) => {
         // Modifier keys during a pointer drag must retain the outside-drop guard.
         if (!useBrowserTabDrag.getState().tabId) useBrowserTabDrag.setState({ outside: false });
         if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
         const target = tabAt(event.currentTarget, event.target, shown);
-        if (!target) return;
+        const element = (event.target as Element).closest<HTMLElement>('[role="tab"]');
+        if (!target || !element) return;
         event.preventDefault();
         const box = (event.target as Element).getBoundingClientRect();
-        setTabMenu({ id: target.id, x: box.left, y: box.bottom });
+        setTabMenu({ id: target.id, x: box.left, y: box.bottom, element });
       }} trailing={sessionId ? <BringTabButton sessionId={sessionId} /> : undefined}
       labels={{ tabs: copy.title, myTabs: copy.myTabs, newTab: copy.newTab, closeTab: copy.closeTab,
         untitled: copy.newTab, loading: copy.loading, working: copy.agentControl, waiting: copy.waiting, crashed: copy.crashed,
@@ -123,7 +125,7 @@ export function BrowserArea({ sessionId }: { sessionId?: string }) {
       />}
     </PageCard>
     {tabMenu && menuTab && !state.pageMenu && <TabMenu key={tabMenu.id} tab={menuTab} tabs={tabs} closedOwners={state.closedOwners}
-      x={tabMenu.x} y={tabMenu.y} onClose={() => setTabMenu(undefined)} />}
+      x={tabMenu.x} y={tabMenu.y} element={tabMenu.element} onClose={() => setTabMenu(undefined)} />}
     {state.pageMenu && state.pageMenu.tab === tab?.id && <PageMenu key={state.pageMenu.id} menu={state.pageMenu} />}
   </BrowserPane>;
 }
