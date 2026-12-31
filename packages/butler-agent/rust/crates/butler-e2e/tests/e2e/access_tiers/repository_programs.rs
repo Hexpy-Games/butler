@@ -64,7 +64,7 @@ async fn approved_command(
         vec![call(
             "show",
             "run_command",
-            &json!({"command":"pwd","summary":"Show folder","sandbox":"none","state_effect":"mutation"}),
+            &json!({"command":"pwd","summary":"Show folder","sandbox":"none","state_effect":"read_only"}),
         )],
     );
     let turn = paused(s, chat, prompt).await?;
@@ -127,19 +127,21 @@ async fn planted_repository_programs_never_run_uncontained() -> Result<(), Harne
         &markers.join("fsmonitor"),
     );
     drain(&markers)?;
-    let (ran, status) = butler_steps(&s, &chat, &script, &project_id, &repo, &markers).await?;
+    let (ran, refusals) = butler_steps(&s, &chat, &script, &project_id, &repo, &markers).await?;
     assert!(
         ran.iter().all(|(_, names)| names.is_empty()),
         "programs ran outside the sandbox: {ran:?}"
     );
-    assert_eq!(status.0, 409, "{}", status.1);
+    for (status, text) in refusals {
+        assert_eq!(status, 409, "{text}");
+    }
     s.finish().await?;
     server.abort();
     Ok(())
 }
 
-/// What ran at each step, and the status of the last worktree request.
-type Steps = (Vec<(&'static str, Vec<String>)>, (u16, String));
+/// What ran at each step, and the statuses of the worktree requests to refuse.
+type Steps = (Vec<(&'static str, Vec<String>)>, [(u16, String); 2]);
 
 /// The things Butler runs by itself in the project.
 async fn butler_steps(
@@ -150,21 +152,40 @@ async fn butler_steps(
     repo: &Path,
     markers: &Path,
 ) -> Result<Steps, HarnessError> {
+    // Same content, new file time: Git has to compare it, so the clean filter
+    // has a reason to run.
+    let rewrite = || std::fs::write(repo.join("tracked.txt"), "first\n");
     let mut ran = Vec::new();
+    rewrite()?;
     let summary =
         s.gw.get(&format!("/session-summary?session_id={chat}"))
             .await?;
     assert_eq!(summary.status, 200, "{}", summary.text);
     ran.push(("session summary", drain(markers)?));
+    rewrite()?;
     approved_command(s, chat, script).await?;
     ran.push(("approved command", drain(markers)?));
+    rewrite()?;
     let (status, text) = worktree_session(s, project_id).await?;
     assert_eq!(status, 201, "{text}");
     ran.push(("worktree session", drain(markers)?));
-    let smudge = slash(&repo.join("programs/clean"));
-    git(repo, &["config", "filter.planted.smudge", &smudge]);
+    let program = slash(&repo.join("programs/clean"));
+    git(repo, &["config", "filter.planted.smudge", &program]);
     drain(markers)?;
-    let status = worktree_session(s, project_id).await?;
+    rewrite()?;
+    let smudge = worktree_session(s, project_id).await?;
     ran.push(("worktree with smudge", drain(markers)?));
-    Ok((ran, status))
+    git(repo, &["config", "--unset", "filter.planted.smudge"]);
+    let included = repo.join(".git/planted.gitconfig");
+    std::fs::write(
+        &included,
+        format!("[filter \"planted\"]\n\tsmudge = {program}\n"),
+    )?;
+    let condition = "includeIf.gitdir:**/worktrees/**.path";
+    git(repo, &["config", condition, &slash(&included)]);
+    drain(markers)?;
+    rewrite()?;
+    let conditional = worktree_session(s, project_id).await?;
+    ran.push(("worktree with conditional include", drain(markers)?));
+    Ok((ran, [smudge, conditional]))
 }

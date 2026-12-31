@@ -217,10 +217,15 @@ async fn schedule_lower_to_read_only_caps_resumed_and_continued_children()
     scheduled_child("read_only").await
 }
 
-#[tokio::test]
-async fn schedule_lowered_mid_answer_refuses_the_next_command() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let run = change_mid_answer("auto", "read_only").await?;
+/// The schedule is lowered to read-only while the model answers with a
+/// command, sent as a mutation or as an uncontained observation.
+async fn lowered_mid_answer_refuses(observation: bool) -> Result<(), HarnessError> {
+    let run = start_scheduled("auto", false).await?;
+    run.script
+        .uncontained_observation
+        .store(observation, Ordering::SeqCst);
+    set_schedule_mode(&run.s, &run.id, "read_only").await?;
+    run.script.release.add_permits(1);
     wait_count(&run.s, "work_result", 1).await?;
     assert_eq!(
         run.s.gw.approval_requests("general").await?,
@@ -234,6 +239,19 @@ async fn schedule_lowered_mid_answer_refuses_the_next_command() -> Result<(), Ha
     run.s.finish().await?;
     run.server.abort();
     Ok(())
+}
+
+#[tokio::test]
+async fn schedule_lowered_mid_answer_refuses_the_next_command() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    lowered_mid_answer_refuses(false).await
+}
+
+#[tokio::test]
+async fn schedule_lowered_mid_answer_refuses_an_uncontained_observation() -> Result<(), HarnessError>
+{
+    butler_e2e::gate!();
+    lowered_mid_answer_refuses(true).await
 }
 
 #[tokio::test]

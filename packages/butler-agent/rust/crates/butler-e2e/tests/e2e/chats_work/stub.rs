@@ -18,6 +18,7 @@ pub(crate) struct Script {
     pub file_actions: AtomicBool,
     pub result_mutation: AtomicBool,
     pub resume_probe: AtomicBool,
+    pub uncontained_observation: AtomicBool,
     pub child: bool,
     pub hold: AtomicBool,
     pub held: Semaphore,
@@ -43,6 +44,7 @@ pub(crate) async fn start(
         file_actions: AtomicBool::new(false),
         result_mutation: AtomicBool::new(false),
         resume_probe: AtomicBool::new(false),
+        uncontained_observation: AtomicBool::new(false),
         hold: AtomicBool::new(!unattended),
         held: Semaphore::new(0),
         parent_hold: AtomicBool::new(false),
@@ -109,6 +111,7 @@ async fn reply(State(script): State<Arc<Script>>, Json(body): Json<Value>) -> im
                 step - usize::from(script.resume_probe.load(Ordering::SeqCst) && step > 3),
                 script.unattended,
                 script.tier.load(Ordering::SeqCst),
+                script.uncontained_observation.load(Ordering::SeqCst),
             )
         }
     };
@@ -141,13 +144,15 @@ fn parent_item(script: &Script, step: usize, body: &Value) -> Value {
     message("Evidence ready.")
 }
 
-fn child_item(body: &Value, step: usize, unattended: bool, tier: bool) -> Value {
+fn child_item(body: &Value, step: usize, unattended: bool, tier: bool, observe: bool) -> Value {
     if tier && step == 2 {
-        return call(
-            "tier-command",
-            "run_command",
-            &json!({"command":MUTATION,"state_effect":"mutation","summary":"Check evidence"}),
-        );
+        let mut arguments =
+            json!({"command":MUTATION,"state_effect":"mutation","summary":"Check evidence"});
+        if observe {
+            arguments["state_effect"] = "read_only".into();
+            arguments["sandbox"] = "none".into();
+        }
+        return call("tier-command", "run_command", &arguments);
     }
     let step = if tier && step > 2 { step - 1 } else { step };
     match step {
