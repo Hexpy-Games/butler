@@ -26,6 +26,7 @@ export function beginDialog(browser, tab, value, callback) {
 export async function resolveDialog(browser, tab, answer, reason = "answered", resuming = false) {
   const dialog = tab.dialog;
   if (!dialog || dialog.answering) return;
+  if (!answer.accept && dialog.type === "beforeunload") tab.closedByUser = false;
   dialog.answering = true; clearTimeout(dialog.timer);
   if (dialog.callback) dialog.callback(answer);
   else if (dialog.native) dialog.native(answer.accept, answer.value);

@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "E2E assertions")]
 
 mod answers;
+mod continued;
 mod environment;
 mod exit;
 mod legacy;

@@ -9,6 +9,7 @@ mod continuation;
 pub mod contracts;
 mod driver;
 mod external;
+pub(super) use external::copied_session_ref;
 mod guided_policy;
 /// The ports a guided turn is composed of.
 pub mod guided_ports;

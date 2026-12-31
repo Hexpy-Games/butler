@@ -4,6 +4,7 @@ import { tabInUse } from "./usage.mjs";
 import { mouseInput } from "./pointer-input.mjs";
 import { overlaySession } from "./overlay-session.mjs";
 import { HIDDEN_PAGE } from "./agent.mjs";
+import { isSecondaryPress } from "../butler-platform/browser-shortcuts.mjs";
 
 const MODES = new Set(["observe", "click", "type", "scroll", "batch", "parked"]);
 
@@ -142,7 +143,7 @@ export class BrowserPointer {
       this.browser.selection.clearHover(tab); this.sync(tab); return;
     }
     if (this.browser.selection.mouse(tab, input)) return;
-    if (this.acceptInput(tab, input.type === "mouseDown")) {
+    if (this.acceptInput(tab, input.type === "mouseDown" && !isSecondaryPress(input))) {
       if (input.type === "mouseDown") tab.view.webContents.focus();
       tab.view.webContents.sendInputEvent(input);
     }

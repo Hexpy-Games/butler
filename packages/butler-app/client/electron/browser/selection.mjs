@@ -225,8 +225,8 @@ export class BrowserSelection {
     const tab = this.browser.tabs.get(id); if (!tab) return;
     tab.selections = []; this.changed(tab);
   }
-  result(tab, session) {
-    const elements = (tab.selections ?? []).map(item => {
+  result(tab, session, items = tab.selections ?? []) {
+    const elements = items.map(item => {
       const { ref, ...data } = item;
       // A move/navigation invalidates actable refs, without destroying the saved picks.
       return { ...data, ...(ref && ref.owner === `conversation:${session}` && ref.epoch === tab.epoch ? { ref: ref.id, observation: ref.observation } : {}) };
@@ -333,7 +333,7 @@ export class BrowserSelection {
     return item;
   }
   /** Drag-rectangle capture: the crop, its text and the elements wholly inside it. */
-  async area(tab, cssRect) {
+  async captureArea(tab, cssRect) {
     const epoch = tab.epoch, url = tab.url, bounds = tab.view.getBounds(), scale = tab.bounds?.scale ?? 1;
     const rect = rectOf(meet(edges(cssRect), { left: 0, top: 0, right: bounds.width / scale, bottom: bounds.height / scale }));
     if (!rect) return null;
@@ -355,6 +355,11 @@ export class BrowserSelection {
     const item = this.picked(tab, url, { title: (main?.title || text.split("\n")[0] || `${Math.round(rect.width)} × ${Math.round(rect.height)}`).slice(0, 200),
       text, tag: "area", rect, cropRect: rect, identity: `area:${randomUUID()}`, contains, crop });
     this.areas.set(item, { rect, scroll: main?.scroll ?? { x: 0, y: 0 } });
+    return item;
+  }
+  async area(tab, rect) {
+    const item = await this.captureArea(tab, rect);
+    if (!item) return null;
     tab.selections = [...tab.selections ?? [], item];
     this.changed(tab);
     return item;

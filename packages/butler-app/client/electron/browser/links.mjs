@@ -28,14 +28,14 @@ export function openExternalSignIn(value) {
   return openExternalLink(value);
 }
 
-export async function linkMenuItems(browser, value, source) {
+export async function linkMenuItems(browser, value) {
   const url = webUrl(value);
   if (!url) return [];
   const language = await browser.getLanguage();
   const copy = nativeContextMenuCopy(language);
   const name = defaultBrowserName(language);
   return [
-    { label: source ? copy.openInNewTab : copy.openInButler, click: () => { void openLink(browser, url, source).catch(() => {}); } },
+    { label: copy.openInButler, click: () => { void openLink(browser, url).catch(() => {}); } },
     { label: copy.openInBrowser(name), click: () => { void openExternalLink(url)?.catch(() => {}); } },
     { label: copy.copyLink, click: () => clipboard.writeText(url) },
     { type: "separator" },
