@@ -101,72 +101,55 @@ fn host_state_attribution() -> Result<(), HarnessError> {
 fn nested_shell_diagnosis() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     butler_e2e::skip_unless!(desktop(), "interactive Windows desktop required");
+    let source = std::path::PathBuf::from(
+        std::env::var("BUTLER_DIAG_DIR").map_err(|_| HarnessError("diag dir".into()))?,
+    );
     let mut f = Fixture::new("WIN-NESTED")?;
     f.env
         .insert("BUTLER_COMMAND_TIMEOUT_MS".into(), "110000".into());
-    let ps = "powershell.exe -NoLogo -NoProfile -NonInteractive -Command";
-    let write = "\"$PID | Set-Content -Encoding ASCII child.pid\"";
-    let system = "%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\Modules";
-    for (name, body) in [
-        ("constant", format!("{ps} \"'ok'\"")),
-        ("cmdlet", format!("{ps} {write}")),
-        ("again", format!("{ps} {write}\r\n{ps} {write}")),
-        (
-            "system",
-            format!("set PSModulePath={system}\r\n{ps} {write}"),
-        ),
-        (
-            "import",
-            format!(
-                "{ps} \"Import-Module ($PSHOME + '\\Modules\\Microsoft.PowerShell.Management\\Microsoft.PowerShell.Management.psd1'); $PID | Set-Content -Encoding ASCII child.pid\""
-            ),
-        ),
-        (
-            "path",
-            format!("{ps} \"[Console]::WriteLine($env:PSModulePath)\""),
-        ),
-    ] {
-        std::fs::write(
-            f.root.join(format!("{name}.cmd")),
-            format!("@echo off\r\n{body}\r\n"),
-        )?;
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(source)? {
+        let entry = entry?;
+        std::fs::copy(entry.path(), f.root.join(entry.file_name()))?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.ends_with(".cmd") {
+            names.push(name);
+        }
     }
-    for name in [
-        "path", "constant", "cmdlet", "again", "system", "import", "cmdlet", "system",
-    ] {
-        let script = format!("cmd /c {name}.cmd");
+    names.sort();
+    for name in &names {
         let start = std::time::Instant::now();
-        let output = f.run(&script);
-        eprintln!(
-            "NESTED contained {name} exit={:?} ms={} out={:?} err={:?}",
-            output.status.code(),
-            start.elapsed().as_millis(),
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
-    // The same batch files without the container: a profile never used before,
-    // and no inherited module path, as inside it.
-    for name in ["path", "cmdlet", "system", "cmdlet"] {
-        let home = f.root.join(format!("home-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(home.join("local"))?;
+        let output = f.run(&format!("cmd /c \"set DIAG_WHERE=in&& {name}\""));
+        report("contained", name, start, &output);
         let start = std::time::Instant::now();
         let output = Command::new("cmd.exe")
-            .args(["/d", "/c", &format!("{name}.cmd")])
+            .args(["/d", "/c", name])
             .current_dir(&f.root)
             .env_remove("PSModulePath")
-            .env("USERPROFILE", &home)
-            .env("LOCALAPPDATA", home.join("local"))
+            .env("DIAG_WHERE", "out")
             .output()?;
-        eprintln!(
-            "NESTED host {name} exit={:?} ms={} out={:?} err={:?}",
-            output.status.code(),
-            start.elapsed().as_millis(),
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
+        report("host", name, start, &output);
+    }
+    for place in ["in", "out"] {
+        let bytes = std::fs::read(f.root.join(format!("trace-{place}.log"))).unwrap_or_default();
+        let text = String::from_utf8_lossy(&bytes).replace('\0', "");
+        eprintln!("TRACE {place} bytes={}", bytes.len());
+        if let Ok(keep) = std::env::var("BUTLER_DIAG_OUT") {
+            std::fs::write(
+                std::path::Path::new(&keep).join(format!("trace-{place}.log")),
+                text,
+            )?;
+        }
     }
     f.finish();
     Ok(())
+}
+fn report(place: &str, name: &str, start: std::time::Instant, output: &Output) {
+    eprintln!(
+        "NESTED {place} {name} exit={:?} ms={}\n{}\n{}",
+        output.status.code(),
+        start.elapsed().as_millis(),
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
 }

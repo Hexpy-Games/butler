@@ -54,14 +54,19 @@ jobs:
       - name: Nested shells in the container
         run: |
           $ErrorActionPreference = 'Continue'
-          Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' | Select-Object ProductName, DisplayVersion, CurrentBuild, UBR | Format-List
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\diag-out" | Out-Null
+          $env:BUTLER_DIAG_OUT = "$env:RUNNER_TEMP\diag-out"
+          $env:BUTLER_DIAG_DIR = "$env:GITHUB_WORKSPACE\.github\arm64-diag"
           $env:BUTLER_E2E_BIN = "$PWD\target\debug\butler-agent.exe"
           python ..\..\..\.github\scripts\isolated.py cargo test --locked -p butler-e2e --test e2e_os nested_shell_diagnosis -- --nocapture
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: failures-${{ matrix.arch }}
-          path: failures
-          if-no-files-found: ignore
+          name: nested-shell-diag
+          path: |
+            ${{ runner.temp }}/diag-out
+            packages/butler-agent/rust/target/debug/butler-agent.exe
+            packages/butler-agent/rust/target/debug/butler-sandbox.exe
+            packages/butler-agent/rust/target/debug/deps/e2e_os-*.exe
           retention-days: 3
