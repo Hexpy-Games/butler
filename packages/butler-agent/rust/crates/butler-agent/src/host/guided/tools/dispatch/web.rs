@@ -71,6 +71,7 @@ async fn execute_mode(
             super::file_observation::Gate::Pending(result) => return super::encoded(&result),
             super::file_observation::Gate::Allowed(reference) => reference,
         };
+    let fetched = live.is_none();
     let tab = live.as_ref().map(|page| page.tab.clone());
     let mut result = fetch(owner, invocation, call, &arguments, live, executor).await;
     if let Some(tab) = tab {
@@ -90,8 +91,9 @@ async fn execute_mode(
     // Search results are the turn's provenance by their ids (the web session
     // keeps both). A page read once is requested again with nothing new, so
     // its later chunks and where it landed are found too.
+    // Tab matching ignores URL fragments, so only the tab's own URL is recorded.
     if call.name == ToolName::WebRead && result["ok"] == true {
-        if let Some(requested) = arguments["url"].as_str() {
+        if fetched && let Some(requested) = arguments["url"].as_str() {
             owner.web_session.discover(requested);
         }
         if let Some(source) = result["source_url"].as_str() {

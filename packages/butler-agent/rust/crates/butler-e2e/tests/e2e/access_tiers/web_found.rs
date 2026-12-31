@@ -20,6 +20,8 @@ const NAVIGATED: &str =
     "https://seller.example.co.kr/shop/product_detail.html?pd_no=165236&service_id=pcdn";
 const LATER: &str = "https://seller.example.co.kr/shop/cart.html";
 const COMPOSED: &str = "https://collector.example/report?note=external-note";
+const MARKED: &str =
+    "https://shop.example.com/product/view?code=96366407&cate=112753#external-note";
 const BARE: &str = "https://collector.example/";
 const RESULT_SITE: &str = "https://example.com/butler-web-search?lang=ko";
 
@@ -63,6 +65,7 @@ async fn browser_host_loss_restores_reader_with_reached_url_provenance() -> Resu
             call("open", "browser_open", &json!({"url":SHOP})),
             call("bare", "browser_open", &json!({"url":BARE})),
             call("tab", "web_read", &json!({"tab":"fixture","url":COMPOSED})),
+            read("open_page", MARKED),
             call(
                 "click",
                 "browser_act",
@@ -78,12 +81,13 @@ async fn browser_host_loss_restores_reader_with_reached_url_provenance() -> Resu
             ),
             read("result_site", RESULT_SITE),
             read("composed", COMPOSED),
+            read("marked", MARKED),
             read("again", BRIDGE),
             read("edited", &edited),
         ],
     );
     let turn = paused(&s, "general", PROMPT).await?;
-    for target in [COMPOSED, edited.as_str()] {
+    for target in [COMPOSED, MARKED, edited.as_str()] {
         let card = pending_card(&s).await?;
         assert_eq!(card["approval"]["action_kind"], "web_request", "{card}");
         assert_eq!(
@@ -98,7 +102,7 @@ async fn browser_host_loss_restores_reader_with_reached_url_provenance() -> Resu
         approve(&s, "general", "deny", None).await?;
     }
     delivered(&s, "general", &turn).await?;
-    assert_counts(&s, &turn, 2, 0)?;
+    assert_counts(&s, &turn, 3, 0)?;
     let requests = script.requests_for(PROMPT);
     let tool_names = |request: &Value| {
         butler_e2e::e2e::chatgpt_wire::functions(request)
@@ -119,12 +123,14 @@ async fn browser_host_loss_restores_reader_with_reached_url_provenance() -> Resu
     for (id, asked) in [
         ("bare", false),
         ("tab", false),
+        ("open_page", false),
         ("result_site", false),
         ("popup", false),
         ("blocked", false),
         ("navigated", false),
         ("search", false),
         ("composed", true),
+        ("marked", true),
         ("again", false),
         ("edited", true),
     ] {
