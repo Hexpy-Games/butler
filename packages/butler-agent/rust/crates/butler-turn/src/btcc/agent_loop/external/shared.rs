@@ -21,6 +21,7 @@ use crate::workspace::SessionBindingStore;
 use super::super::continuation::AuthorityLoopContinuation;
 use super::super::ports::propagated;
 use super::super::state::cancelled;
+use super::dialect::Dialect;
 use super::registry::ToolRequest;
 
 pub(super) enum ToolDispatchOutcome {
@@ -65,6 +66,15 @@ pub(super) enum PromptOutcome {
 struct SessionRef {
     session: String,
     turn: String,
+    /// The Butler session whose Claude session `session` still is.
+    /// The first run copies it instead of continuing it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    copy_of: Option<String>,
+}
+
+pub(super) struct StoredSession {
+    pub id: String,
+    pub copy_of: Option<String>,
 }
 
 type SessionRefs = BTreeMap<String, SessionRef>;
@@ -83,6 +93,31 @@ fn serialize_session_refs(refs: &SessionRefs) -> Result<String, AgentLoopError> 
             error,
         ))
     })
+}
+
+pub(in crate::btcc) fn copied_session_ref(
+    stored: Option<&str>,
+    provider: &str,
+    from_session: &str,
+    last_turn: &str,
+    turn: &str,
+) -> Option<String> {
+    if !Dialect::from_provider(provider).ok()?.copies_sessions() {
+        return None;
+    }
+    let entry = parse_session_refs(stored).remove(provider)?;
+    if entry.turn != last_turn {
+        return None;
+    }
+    serialize_session_refs(&BTreeMap::from([(
+        provider.to_owned(),
+        SessionRef {
+            session: entry.session,
+            turn: turn.to_owned(),
+            copy_of: Some(entry.copy_of.unwrap_or_else(|| from_session.to_owned())),
+        },
+    )]))
+    .ok()
 }
 
 pub(super) struct SessionRefStore<'a> {
@@ -114,10 +149,10 @@ impl<'a> SessionRefStore<'a> {
         })
     }
 
-    pub(super) async fn current_session_id(
+    pub(super) async fn current_session(
         &self,
         repositories: &BtccRepositories,
-    ) -> Result<Option<String>, AgentLoopError> {
+    ) -> Result<Option<StoredSession>, AgentLoopError> {
         let Some(entry) = self.refs.get(self.provider) else {
             return Ok(None);
         };
@@ -128,17 +163,19 @@ impl<'a> SessionRefStore<'a> {
                 .map_err(propagated)?
                 .as_deref()
                 == Some(entry.turn.as_str());
-        Ok(current.then(|| entry.session.clone()))
+        Ok(current.then(|| StoredSession {
+            id: entry.session.clone(),
+            copy_of: entry.copy_of.clone(),
+        }))
     }
 
     /// Persists the external runner's session id as soon as the dialect learns it.
     pub(super) async fn persist(&mut self, session_id: &str) -> Result<(), AgentLoopError> {
         let trimmed = session_id.trim();
         if trimmed.is_empty()
-            || self
-                .refs
-                .get(self.provider)
-                .is_some_and(|entry| entry.session == trimmed && entry.turn == self.turn_id)
+            || self.refs.get(self.provider).is_some_and(|entry| {
+                entry.session == trimmed && entry.turn == self.turn_id && entry.copy_of.is_none()
+            })
         {
             return Ok(());
         }
@@ -147,6 +184,7 @@ impl<'a> SessionRefStore<'a> {
             SessionRef {
                 session: trimmed.to_owned(),
                 turn: self.turn_id.to_owned(),
+                copy_of: None,
             },
         );
         let encoded = serialize_session_refs(&self.refs)?;
@@ -176,7 +214,7 @@ pub(super) struct ExternalLaunchConfig {
     pub model: String,
     pub reasoning_effort: ReasoningEffort,
     pub instructions: Option<String>,
-    pub stored_session_id: Option<String>,
+    pub stored_session: Option<StoredSession>,
     pub prompt: String,
     pub resume_prompt: Option<String>,
     pub tool_output: Option<String>,

@@ -2,7 +2,7 @@ import type { PageDialog } from "./BrowserDialog";
 
 export interface BrowserTab {
   popup?: { id: string; url: string }; dialog?: PageDialog | null; blockedPopup?: { url: string; site: string; reason: string } | null; opener?: string;
-  privacyFrozen?: boolean;
+  privacyFrozen?: boolean; muted?: boolean;
   id: string; owner: string; url: string; title: string; favicon: string;
   preview?: string; picking?: boolean; selectionCount?: number;
   stills?: boolean; agent?: boolean; driven?: boolean; profile?: "signed_out" | "signed_in"; epoch?: number; holder?: "agent" | "user"; sticky?: boolean; waiting?: boolean; busy?: boolean; inUse?: boolean;

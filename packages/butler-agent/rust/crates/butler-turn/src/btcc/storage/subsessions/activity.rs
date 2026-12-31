@@ -3,6 +3,23 @@
 use super::{SqliteSubsessionRepository, StorageError};
 
 impl SqliteSubsessionRepository {
+    pub(in crate::btcc) async fn latest_turn_id(&self, session: String) -> Option<String> {
+        use rusqlite::OptionalExtension;
+        self.storage
+            .read(move |db| {
+                db.query_row(
+                    "SELECT turn_id FROM btcc_turns WHERE session_id=?1 ORDER BY rowid DESC LIMIT 1",
+                    [session],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(StorageError::sqlite)
+            })
+            .await
+            .ok()
+            .flatten()
+    }
+
     /// Narrow execution presence for quit/restart. Old waiting display cards
     /// with delivered/cancelled turns are retained but are not live user work.
     pub async fn user_work_present(&self) -> Result<bool, StorageError> {

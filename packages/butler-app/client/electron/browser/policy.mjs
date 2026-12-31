@@ -20,7 +20,16 @@ export function addressUrl(input) {
     const plain = webUrl(`http://${value}`);
     return plain && !localHost(new URL(plain).hostname) ? webUrl(`https://${value}`) : plain;
   }
-  return `https://www.google.com/search?q=${encodeURIComponent(value)}`;
+  return searchUrl(value);
+}
+export function searchUrl(text) {
+  return `https://www.google.com/search?q=${encodeURIComponent(text)}`;
+}
+export function loopbackUrl(value) {
+  const url = webUrl(value);
+  if (!url) return false;
+  const host = new URL(url).hostname.replace(/\.$/u, "");
+  return host === "localhost" || host.endsWith(".localhost") || /^127\.(?:\d+\.){2}\d+$/u.test(host) || host === "[::1]";
 }
 // A bracketed IPv6 literal, a dotted host, localhost, or a single label with a letter before a numeric port or a lone
 // trailing slash (so "24/7", "3:30" and "and/or" stay searches).

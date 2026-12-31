@@ -503,6 +503,8 @@ export const koKrCopy: AppCopy = {
   taskGraph: TASK_GRAPH_COPY["ko-KR"],
   lifecycle: lifecycleCopy.ko,
   browser: {
+    menu: { duplicate: "탭 복제", newBeside: "오른쪽에 새 탭", mute: "탭 음소거", unmute: "탭 음소거 해제",
+      removeBookmark: "북마크 삭제", copyAddress: "주소 복사", moveToMyTabs: "내 탭으로 옮기기", closeOthers: "다른 탭 닫기", closeRight: "오른쪽 탭 닫기", reopen: "닫은 탭 다시 열기" },
     siteData: { title: "사이트 데이터", label: "쿠키 및 캐시", description: "모든 사이트에서 로그아웃돼요. 저장한 로그인은 남아요.", clear: "지우기", confirmTitle: "쿠키 및 캐시를 지울까요?", confirmMessage: "버틀러 브라우저의 모든 사이트에서 로그아웃돼요.", items: "지울 항목", itemList: "쿠키와 사이트 데이터\n캐시된 이미지와 파일", kept: "저장한 로그인, 결제 수단, 방문 기록, 북마크는 그대로예요.", cleared: "쿠키 및 캐시를 지웠어요", failed: "지우지 못했어요", desktopOnly: "데스크톱 앱에서만 할 수 있어요" },
     history: { erase: "지우기", title: "방문 기록", search: "방문 기록 검색", clear: "방문 기록 지우기", butlerOnly: "버틀러가 방문", empty: "방문 기록 없음", hour: "지난 1시간", today: "오늘", week: "지난 7일", all: "전체", suggestions: "주소 추천", pageLabel: "방문한 페이지", pageDescription: "버틀러 브라우저에서 연 페이지 기록을 보거나 지웁니다." },
     tabCount: "탭 {count}개", newTabIn: "{group}에 새 탭", moreTabs: "+{count}", tabMoved: "{title}: {group}, {position}번째", agentControl: "버틀러가 사용 중", handBack: "버틀러에게 돌려주기", stills: "단계 이미지", still: "브라우저 단계", stillFailure: {"dialog_pending": "대화상자 열림", "dispatch_interrupted": "입력 중단", "timeout": "입력 시간 초과", "stills_disabled": "단계 이미지 꺼짐", "document_changed": "페이지 변경", "capture_unavailable": "캡처 불가", "capture_failed": "캡처 실패", "pixels_not_captured": "캡처되지 않음", "file_deleted": "이미지 삭제됨", "control_changed": "제어권 변경", "browser_host_lost": "브라우저 연결 끊김", "gateway_restarted": "버틀러 재시작"}, stillPending: "이미지 저장 중", stillUnavailable: "이미지 없음",

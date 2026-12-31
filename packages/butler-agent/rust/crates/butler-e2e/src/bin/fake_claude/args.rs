@@ -11,6 +11,7 @@ pub(super) struct CliArgs {
     pub hook_url: Option<String>,
     pub hook_auth: Option<String>,
     pub resume: Option<String>,
+    pub fork: bool,
     pub setting_sources: Option<String>,
     pub on_failure: Option<String>,
     pub tools: Option<String>,
@@ -52,6 +53,7 @@ pub(super) fn parse_args(token: &str) -> Result<CliArgs, FakeClaudeError> {
                 }
             }
             "--resume" => parsed.resume = iter.next(),
+            "--fork-session" => parsed.fork = true,
             "--tools" => parsed.tools = iter.next(),
             "--permission-prompt-tool" => parsed.permission_prompt_tool = true,
             "--setting-sources" => parsed.setting_sources = iter.next(),
