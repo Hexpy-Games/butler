@@ -13,6 +13,7 @@ use super::super::{
     progress::{Status, model_waiting},
 };
 
+/// Tracks live text, retained answers and thinking for external replies.
 pub(super) struct ReplyStream {
     observer: Option<Arc<dyn ProviderStreamObserver>>,
     kept: String,
@@ -20,22 +21,18 @@ pub(super) struct ReplyStream {
     reply: Reply,
 }
 
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "call, discard, proposal and thinking persistence are independent reply events"
-)]
 struct Reply {
     id: Option<String>,
     round_id: String,
     stream_id: String,
     sequence: u64,
     text: String,
+    discarded_at: usize,
     thinking: String,
     block: String,
     has_calls: bool,
     dropped: bool,
     marked: bool,
-    thinking_saved: bool,
 }
 
 impl Reply {
@@ -46,12 +43,12 @@ impl Reply {
             stream_id: Uuid::new_v4().to_string(),
             sequence: 0,
             text: String::new(),
+            discarded_at: 0,
             thinking: String::new(),
             block: String::new(),
             has_calls: false,
             dropped: false,
             marked: false,
-            thinking_saved: false,
         }
     }
 }
@@ -100,6 +97,7 @@ impl ReplyStream {
         self.reply.block.clear();
     }
 
+    /// Emits the portion of a completed text block that has yet to stream.
     pub(super) fn whole_text(&mut self, text: &str) {
         if let Some(rest) = text.strip_prefix(self.reply.block.as_str()) {
             self.text(rest);
@@ -114,12 +112,14 @@ impl ReplyStream {
         self.reset_block();
     }
 
+    /// Drops interim text at a tool call unless the call keeps the reply.
     pub(super) fn call(&mut self, name: &str, input: Option<&Map<String, Value>>) {
         self.reply.marked |= name == ToolName::ProposePlan.as_str();
         self.reply.has_calls = true;
         let wait = input.and_then(|input| input.get("wait"));
-        if !keeps_reply_text(name, wait, self.reply.marked) && !self.reply.dropped {
+        if !keeps_reply_text(name, wait, self.reply.marked) {
             self.reply.dropped = true;
+            self.reply.discarded_at = self.reply.text.len();
             if let Some(observer) = &self.observer {
                 observer.round_text_discarded();
             }
@@ -129,6 +129,10 @@ impl ReplyStream {
             if let Some(observer) = &self.observer {
                 observer.round_text_continued(&self.kept);
             }
+            if self.reply.sequence > 0 {
+                self.reply.stream_id = Uuid::new_v4().to_string();
+                self.reply.sequence = 0;
+            }
         }
     }
 
@@ -136,6 +140,7 @@ impl ReplyStream {
         self.reply.has_calls
     }
 
+    /// Settles the previous reply when a new reply starts.
     pub(super) async fn next_reply(
         &mut self,
         id: Option<&str>,
@@ -170,13 +175,10 @@ impl ReplyStream {
     }
 
     pub(super) fn last_text(&self) -> &str {
-        if self.reply.dropped {
-            ""
-        } else {
-            &self.reply.text
-        }
+        &self.reply.text[self.reply.discarded_at..]
     }
 
+    /// Joins the final text with any text retained from earlier replies.
     pub(super) fn answer(&self, last: &str) -> String {
         if self.kept.is_empty() {
             last.to_owned()
@@ -204,6 +206,7 @@ impl ReplyStream {
         self.reply = Reply::new(None);
     }
 
+    /// Clears retained live text once the final answer is delivered.
     pub(super) fn delivered(&self) {
         if let Some(observer) = &self.observer {
             observer.round_text_continued("");
@@ -215,19 +218,17 @@ impl ReplyStream {
         progress: &dyn AgentLoopProgress,
         model_ref: &str,
     ) {
-        if self.reply.thinking_saved
-            || self.reply.thinking.trim().is_empty()
-            || !progress.thinking_capture()
-        {
+        let thinking = std::mem::take(&mut self.reply.thinking);
+        if thinking.trim().is_empty() || !progress.thinking_capture() {
             return;
         }
-        self.reply.thinking_saved = true;
+        let round_id = std::mem::replace(&mut self.reply.round_id, Uuid::new_v4().to_string());
         let _ = model_waiting(
             progress,
-            &self.reply.round_id,
+            &round_id,
             Status::Completed,
             Some(model_ref),
-            Some(&self.reply.thinking),
+            Some(&thinking),
         )
         .await;
     }

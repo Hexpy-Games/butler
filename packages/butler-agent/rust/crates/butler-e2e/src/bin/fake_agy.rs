@@ -64,7 +64,15 @@ struct StreamStep {
     text: Vec<String>,
     hold: Option<PathBuf>,
     calls: Vec<Value>,
+    then: Option<StreamTail>,
     stop_reason: Option<String>,
+}
+
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+struct StreamTail {
+    text: Vec<String>,
+    calls: Vec<Value>,
 }
 
 struct FakeAgy {
@@ -200,10 +208,10 @@ impl FakeAgy {
                     }
                 }
                 Step::Call { call } => {
-                    last_result = self.run_reply(session_id, &[call]).await?;
+                    last_result = self.run_reply(session_id, &[call], true).await?;
                 }
                 Step::Reply { reply } => {
-                    last_result = self.run_reply(session_id, &reply).await?;
+                    last_result = self.run_reply(session_id, &reply, true).await?;
                 }
                 Step::CallWithToken {
                     call_with_token,
@@ -265,28 +273,43 @@ impl FakeAgy {
             )
             .await?;
         }
-        for (index, text) in step.text.iter().enumerate() {
-            self.notify_update(
-                session_id,
-                json!({
-                    "sessionUpdate":"agent_message_chunk","content":{"type":"text","text":text}
-                }),
-            )
-            .await?;
-            if index == 0
-                && let Some(hold) = &step.hold
-            {
-                wait_for_file(hold).await;
+        let parts = std::iter::once((&step.text, &step.calls, step.hold.as_ref()))
+            .chain(step.then.iter().map(|tail| (&tail.text, &tail.calls, None)));
+        let mut last_result = String::new();
+        for (part, (chunks, calls, hold)) in parts.enumerate() {
+            for (index, text) in chunks.iter().enumerate() {
+                self.notify_update(
+                    session_id,
+                    json!({
+                        "sessionUpdate":"agent_message_chunk","content":{"type":"text","text":text}
+                    }),
+                )
+                .await?;
+                if index == 0
+                    && let Some(hold) = hold
+                {
+                    wait_for_file(hold).await;
+                }
+            }
+            if part == 0 || !calls.is_empty() {
+                last_result = self.run_reply(session_id, calls, part == 0).await?;
             }
         }
-        self.run_reply(session_id, &step.calls).await
+        Ok(last_result)
     }
 
-    /// Runs the calls of one reply; returns the last result.
-    async fn run_reply(&mut self, session_id: &str, calls: &[Value]) -> Result<String, AnyErr> {
-        // agy reports the usage of a reply once, ahead of the reply's calls.
-        let usage = json!({ "sessionUpdate": "usage_update", "used": 1, "size": 9 });
-        self.notify_update(session_id, usage).await?;
+    /// Runs calls and returns the last result.
+    async fn run_reply(
+        &mut self,
+        session_id: &str,
+        calls: &[Value],
+        starts_reply: bool,
+    ) -> Result<String, AnyErr> {
+        if starts_reply {
+            // agy reports the usage of a reply once, ahead of the reply's calls.
+            let usage = json!({ "sessionUpdate": "usage_update", "used": 1, "size": 9 });
+            self.notify_update(session_id, usage).await?;
+        }
         let mut last_result = String::new();
         for call in calls {
             let name = call["name"].as_str().unwrap_or_default();

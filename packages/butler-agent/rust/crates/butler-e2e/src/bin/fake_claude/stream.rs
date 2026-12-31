@@ -17,7 +17,15 @@ pub(super) struct StreamStep {
     text: Vec<String>,
     hold: Option<PathBuf>,
     calls: Vec<CallStep>,
+    then: Option<StreamTail>,
     stop_reason: Option<String>,
+}
+
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+struct StreamTail {
+    text: Vec<String>,
+    calls: Vec<CallStep>,
 }
 
 impl FakeClaude {
@@ -123,39 +131,39 @@ impl FakeClaude {
                 .await?;
             index += 1;
         }
-        let text = if step.text.is_empty() {
-            String::new()
-        } else {
-            let text = self
-                .stream_block(&id, index, "text", &step.text, step.hold.as_deref())
-                .await?;
-            index += 1;
-            text
-        };
+        let mut text = String::new();
         let mut calls = Vec::new();
-        for call in &step.calls {
-            let hook = self.tool_hook(call);
-            let tool_id = message_id();
-            self.stream_event(json!({
-                "type":"content_block_start","index":index,
-                "content_block":{"type":"tool_use","id":tool_id,"name":hook.tool_name,"input":{}}
-            }))
-            .await?;
-            self.stream_event(json!({
-                "type":"content_block_delta","index":index,
-                "delta":{"type":"input_json_delta","partial_json":hook.tool_input.to_string()}
-            }))
-            .await?;
-            self.write_json(&json!({
-                "type":"assistant","message":{"id":id,"role":"assistant","content":[
-                    {"type":"tool_use","id":tool_id,"name":hook.tool_name,"input":hook.tool_input}
-                ]}
-            }))
-            .await?;
-            self.stream_event(json!({"type":"content_block_stop","index":index}))
+        let parts = std::iter::once((&step.text, &step.calls, step.hold.as_deref()))
+            .chain(step.then.iter().map(|tail| (&tail.text, &tail.calls, None)));
+        for (chunks, part_calls, hold) in parts {
+            if !chunks.is_empty() {
+                text.push_str(&self.stream_block(&id, index, "text", chunks, hold).await?);
+                index += 1;
+            }
+            for call in part_calls {
+                let hook = self.tool_hook(call);
+                let tool_id = message_id();
+                self.stream_event(json!({
+                    "type":"content_block_start","index":index,
+                    "content_block":{"type":"tool_use","id":tool_id,"name":hook.tool_name,"input":{}}
+                }))
                 .await?;
-            calls.push((&call.name, hook, tool_id));
-            index += 1;
+                self.stream_event(json!({
+                    "type":"content_block_delta","index":index,
+                    "delta":{"type":"input_json_delta","partial_json":hook.tool_input.to_string()}
+                }))
+                .await?;
+                self.write_json(&json!({
+                    "type":"assistant","message":{"id":id,"role":"assistant","content":[
+                        {"type":"tool_use","id":tool_id,"name":hook.tool_name,"input":hook.tool_input}
+                    ]}
+                }))
+                .await?;
+                self.stream_event(json!({"type":"content_block_stop","index":index}))
+                    .await?;
+                calls.push((&call.name, hook, tool_id));
+                index += 1;
+            }
         }
         let reason = step.stop_reason.as_deref().unwrap_or(if calls.is_empty() {
             "end_turn"

@@ -192,10 +192,6 @@ impl ClaudeClient {
                     return Ok(PromptOutcome::Suspend(continuation));
                 }
                 LoopStep::Line(None) => {
-                    context
-                        .stream
-                        .save_thinking(context.progress, context.model_ref)
-                        .await;
                     return Ok(PromptOutcome::RuntimeFailure(
                         "Claude CLI closed stdout before returning a result.".to_owned(),
                     ));
@@ -234,6 +230,7 @@ impl ClaudeClient {
         }
     }
 
+    /// `None`: the same process was asked to go on.
     async fn settle<H: ExternalToolHandler>(
         &mut self,
         terminal: PromptOutcome,
@@ -257,6 +254,7 @@ impl ClaudeClient {
                     .await?;
                 Ok(None)
             }
+            // The process ends by itself, as after an answer, and saves its session.
             AnswerCheck::Wait => Ok(Some(PromptOutcome::Waiting)),
         }
     }

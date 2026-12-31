@@ -255,6 +255,8 @@ impl ExternalAgentLoop {
             .stream
             .save_thinking(context.progress, context.model_ref)
             .await;
+        // A failed run leaves no answer behind. A stopped one keeps what was
+        // said since the last tool call, as a direct model does.
         match &outcome {
             Ok(Some(PromptOutcome::Answer(_))) => context.stream.delivered(),
             Ok(Some(PromptOutcome::Stopped(_))) => {}

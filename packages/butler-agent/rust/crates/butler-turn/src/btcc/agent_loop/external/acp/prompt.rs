@@ -44,6 +44,7 @@ impl AcpClient {
                             return Ok(PromptOutcome::Stopped(code));
                         }
                     }
+                    // The child work asked for goes on without the program.
                     Err(_) if context.handler.reply_started(None) => {
                         return Ok(PromptOutcome::Waiting);
                     }

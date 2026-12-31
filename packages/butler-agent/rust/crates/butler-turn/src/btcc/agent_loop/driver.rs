@@ -348,6 +348,8 @@ fn new_provider_content(state: &State, message: Option<&ModelRoundMessage>) -> b
         })
 }
 
+/// A call that marks a proposal, or produces nothing the reply must wait for:
+/// answer blocks, or an `ask_user` card with `wait` false beside a complete reply.
 pub(super) fn keeps_reply_text(name: &str, wait: Option<&Value>, marked: bool) -> bool {
     marked
         || name == ToolName::AnswerBlocks.as_str()

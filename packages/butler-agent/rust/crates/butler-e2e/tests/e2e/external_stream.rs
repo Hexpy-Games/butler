@@ -30,7 +30,9 @@ async fn start_held(cli: Cli, name: &str) -> Result<(External, PathBuf), Harness
         json!([[
             {"stream":{"thinking":["**Checking the file**\n"],"text":["I will look. "],"calls":[
                 {"name":"read_file","arguments":{"requests":[{"path":"seed.txt"}]}}
-            ]}},
+            ],"then":{"text":["I will check again. "],"calls":[
+                {"name":"read_file","arguments":{"requests":[{"path":"seed.txt"}]}}
+            ]}}},
             {"stream":{"text":["The ","answer."],"hold":release}}
         ]]),
     )
@@ -80,6 +82,18 @@ async fn live_reply(cli: Cli) -> Result<(), HarnessError> {
             delta(event, &turn).is_some_and(|payload| payload["textDelta"] == "The ")
         })
         .await?;
+    let events = live.snapshot();
+    let mut before_answer = events.iter().take_while(|event| *event != &first);
+    let interim = before_answer
+        .find_map(|event| delta(event, &turn).filter(|p| p["textDelta"] == "I will check again. "))
+        .unwrap();
+    assert!(before_answer.any(|event| {
+        let payload = &event["payload"]["event"]["payload"];
+        event_turn_id(event) == Some(&turn)
+            && turn_event_kind(event) == Some("model.stream.completed")
+            && payload["status"] == "discarded"
+            && payload["streamId"] == interim["streamId"]
+    }));
     live.wait_for(WAIT, |event| {
         event["type"] == "turn.thinking"
             && event_turn_id(event) == Some(&turn)
