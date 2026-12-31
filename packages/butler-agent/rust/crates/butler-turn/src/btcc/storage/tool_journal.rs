@@ -13,7 +13,9 @@ mod write;
 
 use std::sync::Arc;
 
-use super::{BtccStorage, StorageResult};
+use rusqlite::OptionalExtension;
+
+use super::{BtccStorage, StorageError, StorageResult};
 pub use contracts::{
     ToolJournalCall, ToolJournalCloseoutRow, ToolJournalFinish, ToolJournalFinishStatus,
     ToolJournalRecord, ToolJournalSignature, ToolJournalStart,
@@ -141,6 +143,22 @@ impl ToolJournalRepository {
     pub async fn turn_calls(&self, turn_id: String) -> StorageResult<Vec<ToolJournalCall>> {
         self.storage
             .execute(move |db| read::turn_calls(db, &turn_id))
+            .await
+    }
+
+    /// Whether the turn's final text carries either outside mark.
+    pub async fn outside_text(&self, turn_id: String) -> StorageResult<Option<bool>> {
+        let outside = butler_canon::store::outside_text_sql("t");
+        self.storage
+            .execute(move |db| {
+                db.query_row(
+                    &format!("SELECT {outside} FROM btcc_turns t WHERE t.turn_id=?1"),
+                    [turn_id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(StorageError::sqlite)
+            })
             .await
     }
 
