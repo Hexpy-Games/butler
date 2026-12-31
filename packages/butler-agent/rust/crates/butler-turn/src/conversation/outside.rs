@@ -2,6 +2,7 @@
 use rusqlite::Connection;
 use serde_json::json;
 
+use super::codec::bump_public_revision;
 use super::types::*;
 use super::{AgentConversationStore, ConversationError, ConversationResult};
 
@@ -79,6 +80,26 @@ pub(super) fn in_session(db: &Connection, session: &str) -> ConversationResult<b
 }
 
 impl AgentConversationStore {
+    /// Every reader of the turn's messages then treats them like a delivery's.
+    pub async fn mark_outside_turn(&self, turn: &str) -> ConversationResult<()> {
+        let turn = turn.to_owned();
+        self.execute(move |db| {
+            let tx = db.transaction().map_err(ConversationError::sqlite)?;
+            let changed = tx
+                .execute(
+                    "UPDATE conversation_messages SET origin_kind='connector', origin_reason='opened_outside_content'
+                     WHERE turn_id=?1 AND origin_kind IS NOT 'connector'",
+                    [turn],
+                )
+                .map_err(ConversationError::sqlite)?;
+            if changed > 0 {
+                bump_public_revision(&tx)?;
+            }
+            tx.commit().map_err(ConversationError::sqlite)
+        })
+        .await
+    }
+
     /// Whether a turn of the session began with content from outside Butler.
     pub async fn has_outside_turn(&self, session: &str) -> ConversationResult<bool> {
         let session = session.to_owned();

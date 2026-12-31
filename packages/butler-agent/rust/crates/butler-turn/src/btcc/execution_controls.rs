@@ -89,6 +89,12 @@ impl ScheduleRunContext {
     pub fn scheduler_started(&self) -> bool {
         self.scheduled_at.is_some()
     }
+
+    /// Whether a schedule or a delivery set this run's own access; a mark for
+    /// outside text alone does not.
+    pub fn sets_access(&self) -> bool {
+        self.unattended || self.delivered || !self.automation_id.is_empty()
+    }
 }
 
 /// Per-run browser permissions. Existing site grants still decide where.

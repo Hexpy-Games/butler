@@ -416,9 +416,7 @@ impl SubsessionService {
             "steward"
         };
         let turn_id = crate::btcc::storage::direction_turn_id(&direction.instruction_id);
-        let schedule_run = self
-            .instruction_run_context(&relation.child_session_id)
-            .await?;
+        let schedule_run = self.next_run_context(&relation.child_session_id).await?;
         let text = self
             .direction_message(relation, &direction.instruction)
             .await?;

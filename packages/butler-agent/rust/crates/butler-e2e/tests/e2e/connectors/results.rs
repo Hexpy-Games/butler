@@ -10,7 +10,7 @@ const UNSHOWN: &str = "https://unshown.invalid/open?item=7";
 const TYPED: &str = "https://typed.invalid/open?item=7";
 const STOPPED: [&str; 3] = ["waiting_for_form", "failed", "delivered"];
 
-fn outward() -> Value {
+pub(super) fn outward() -> Value {
     json!({"id":"outward","name":"run_command","arguments":{"command":"echo outward > outward.txt",
         "summary":"Send item","state_effect":"remote_observation"}})
 }

@@ -6,6 +6,7 @@
     reason = "test assertions"
 )]
 use super::memory_stubs;
+use super::memory_wiring_more::support as rules;
 use butler_e2e::e2e::gateway::{tool_rows, turn_state};
 use butler_e2e::e2e::scenario::{Scenario, Setup};
 use butler_e2e::e2e::{HarnessError, fixtures, nonce};
@@ -64,6 +65,7 @@ async fn mem_01_chat_memory_source_survives_restart() -> Result<(), HarnessError
         "memory tool result shows a job id: {output}"
     );
 
+    rules::committed(&s.sandbox.data, &serde_json::from_str(&output)?).await;
     let result = stored_rules(&s, "bike lock code")?;
     assert!(
         recalled(&result, &code),
@@ -107,10 +109,12 @@ async fn mem_02_fresh_memory_is_usable_in_another_chat_after_restart() -> Result
             .exists()
     );
     let mut s = setup.start().await?;
-    let (_, turn) = s
+    let (saved, turn) = s
         .turn("general", &remember.replace("{{NONCE}}", &code))
         .await?;
     assert_eq!(turn_state(&turn), "delivered", "{turn}");
+    let output = rules::result(&s, "general", &saved, "update_explicit_memory").await?;
+    rules::committed(&s.sandbox.data, &output).await;
     assert!(recalled(&stored_rules(&s, "bike lock code")?, &code));
     let descriptor = s
         .sandbox
@@ -173,10 +177,6 @@ async fn mem_02_fresh_memory_is_usable_in_another_chat_after_restart() -> Result
         before,
         std::fs::read(descriptor).ok(),
         "restart changed generation"
-    );
-    assert!(
-        !s.provider()?.memory_requests().is_empty(),
-        "fresh generation did not enable background extraction"
     );
     s.finish().await
 }

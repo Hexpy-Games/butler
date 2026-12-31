@@ -1,32 +1,14 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::outside_run;
 use crate::btcc::authority::questions::question_followup_text;
 use crate::btcc::{
     AcceptedWorkResult, AdmittedModelSelection, AlreadyDeliveredOutcome, AuthorityLoopContinuation,
     ChangedFileSummary, ExecutionOutcome, FinalArtifact, ModelIdentity, ModelRoundResult,
-    OUTSIDE_STEP_ORIGIN, ProgressDestination, RouteState, RuntimeFailure, ScheduleRunContext,
-    TurnContinuationBudgetEvent, TurnContinuationBudgetState, TurnRequest, WorkStatus,
+    ProgressDestination, RouteState, RuntimeFailure, TurnContinuationBudgetEvent,
+    TurnContinuationBudgetState, TurnRequest, WorkStatus,
 };
-
-/// The outside-content mark a turn hands to a turn the user starts from it.
-pub fn outside_run(context: &Value) -> Option<ScheduleRunContext> {
-    let origin = context.get("messageOrigin").and_then(Value::as_str);
-    let delivered = origin == Some("connector")
-        || context.pointer("/scheduleRun/delivered") == Some(&Value::Bool(true));
-    let marked = delivered
-        || origin == Some(OUTSIDE_STEP_ORIGIN)
-        || context.pointer("/scheduleRun/connector_event") == Some(&Value::Bool(true));
-    marked.then(|| ScheduleRunContext {
-        automation_id: String::new(),
-        run_id: String::new(),
-        unattended: false,
-        browser: None,
-        connector_event: true,
-        delivered,
-        scheduled_at: None,
-    })
-}
 
 /// The durable lifecycle state of a turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

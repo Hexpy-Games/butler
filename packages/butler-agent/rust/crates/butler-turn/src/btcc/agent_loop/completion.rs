@@ -1,7 +1,11 @@
+use crate::btcc::identity::stable_json;
 use crate::btcc::{
     AgentLoopError, AgentLoopResult, ExecutionRoute, SuspensionReason, TerminalOutcome,
+    digest_identity,
 };
+use butler_core::json::JsonDocument;
 use butler_core::tool_protocol::ToolName;
+use serde_json::Value;
 
 use super::contracts::{
     AgentLoopEvent, BatchDisposition, CloseoutInput, ModelRoundMessage, ToolOutcome, ToolResult,
@@ -10,6 +14,31 @@ use super::driver::Invocation;
 use super::guided_ports::GuidedInvocation;
 use super::ports::propagated;
 use super::state::{State, emit};
+
+// Bookkeeping Butler adds to a result; it differs on every call.
+const RESULT_BOOKKEEPING_FIELDS: [&str; 11] = [
+    "evidence_receipts",
+    "evidence_capability_receipts",
+    "rejected_evidence_capability_receipts",
+    "metrics",
+    "duration_ms",
+    "durationMs",
+    "elapsed_ms",
+    "elapsedMs",
+    "butler_tool_artifact",
+    "timings",
+    "public_web_evidence_items",
+];
+
+fn reported(output: &JsonDocument) -> Value {
+    let Ok(Value::Object(mut object)) = output.read() else {
+        return Value::String(output.as_str().to_owned());
+    };
+    for field in RESULT_BOOKKEEPING_FIELDS {
+        object.remove(field);
+    }
+    Value::Object(object)
+}
 
 /// Whether a recorded tool result may still end the loop early.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -42,10 +71,36 @@ pub(super) async fn record_result(
     restored_call_id: Option<&str>,
 ) -> Result<Option<ToolOutcome>, AgentLoopError> {
     let timing = super::command_timing::CommandTiming::new("tool_settlement");
+    if !bookkeeping(&call.name) {
+        let call_identity =
+            stable_json(&serde_json::json!([call.name, call.arguments])).map_err(propagated)?;
+        let output = result
+            .output
+            .as_ref()
+            .map(|output| match reported(output) {
+                Value::String(raw) => Ok(raw),
+                value => stable_json(&value),
+            })
+            .transpose()
+            .map_err(propagated)?;
+        let result_identity = serde_json::json!([result.ok, result.error, output]);
+        state.stall.observed(
+            digest_identity(&call_identity),
+            digest_identity(&result_identity.to_string()),
+            result.ok,
+        );
+    }
     if let Some(error) = &mut result.error {
-        let identity = crate::btcc::identity::stable_json(&serde_json::json!([
+        // Records only describe work, so a reworded record refused for the same reason
+        // is the same failure.
+        let arguments = if bookkeeping(&call.name) {
+            Value::Null
+        } else {
+            Value::Object(call.arguments.clone())
+        };
+        let identity = stable_json(&serde_json::json!([
             call.name,
-            call.arguments,
+            arguments,
             error.code,
             error.field,
             error.message
@@ -245,17 +300,20 @@ pub(super) fn durable_work_tool(name: &str) -> bool {
 /// Progress records carry no evidence that the requested outcome was delivered.
 pub(super) fn bookkeeping_only(results: &[ToolResult]) -> bool {
     !results.is_empty()
-        && results.iter().all(|result| {
-            result.ok
-                && (durable_work_tool(&result.name)
-                    || matches!(
-                        ToolName::parse(&result.name),
-                        Some(
-                            ToolName::UpdateTodoList
-                                | ToolName::ListTodoList
-                                | ToolName::UpdateWorkStreamState
-                                | ToolName::ListWorkStreams
-                        )
-                    ))
-        })
+        && results
+            .iter()
+            .all(|result| result.ok && bookkeeping(&result.name))
+}
+
+fn bookkeeping(name: &str) -> bool {
+    durable_work_tool(name)
+        || matches!(
+            ToolName::parse(name),
+            Some(
+                ToolName::UpdateTodoList
+                    | ToolName::ListTodoList
+                    | ToolName::UpdateWorkStreamState
+                    | ToolName::ListWorkStreams
+            )
+        )
 }
