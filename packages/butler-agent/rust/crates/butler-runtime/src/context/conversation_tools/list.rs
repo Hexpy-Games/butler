@@ -104,10 +104,10 @@ fn read(
     let scan_continues = rows.len() == 1001;
     let mut has_more = selected.len() > parsed.limit || scan_continues;
     let mut sessions = Vec::with_capacity(parsed.limit);
-    let mut outside = false;
+    let mut outside = None;
     for row in selected.iter().take(parsed.limit) {
         let (previews, preview_outside) = previews(snapshot, parsed, row, time)?;
-        outside |= preview_outside;
+        outside = outside.into_iter().chain(preview_outside).min();
         let binding = externals.get(&row.id).and_then(Option::as_deref);
         let label = labels.get(&row.id);
         sessions.push(json!({"conversation_session_id":row.id,"external_session_id":binding,
@@ -123,8 +123,8 @@ fn read(
     let mut result = json!({"ok":true,"status":if has_more{"partial"}else{"complete"},"scope":scope,
         "current_conversation_session_id":snapshot.current_session_id,"returned":sessions.len(),
         "sessions":sessions,"next_cursor":null,"diagnostics":diagnostics});
-    if outside {
-        result["outside_content"] = json!(true);
+    if let Some(field) = outside {
+        result[field] = json!(true);
     }
     set_cursor(&mut result, parsed, revision, &rows, &selected, has_more);
     while result["sessions"]
@@ -194,11 +194,14 @@ fn previews(
     parsed: &args::ListArgs,
     row: &PublicSessionRow,
     time: Option<(&str, &str)>,
-) -> ContextResult<(Vec<Value>, bool)> {
+) -> ContextResult<(Vec<Value>, Option<&'static str>)> {
     let previews = snapshot
         .preview_messages(&row.id, origins(parsed), time, parsed.preview_messages)
         .map_err(store_error)?;
-    let outside = previews.iter().any(|m| m.message.from_outside());
+    let outside = previews
+        .iter()
+        .filter_map(|m| m.message.outside_result_field())
+        .min_by_key(|field| *field == "read_outside");
     let previews = previews
         .iter()
         .map(|message| {

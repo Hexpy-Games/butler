@@ -198,10 +198,10 @@ async fn read_native(
     call_id: &str,
     args: Value,
 ) -> Result<JsonDocument, ToolExecutionError> {
-    if super::remote::reads_main(&call.name) {
-        return encoded(&super::remote::ask_main(owner, call, call_id, args).await);
-    }
     let result = match call.name.as_str() {
+        name if super::remote::reads_main(name) => {
+            Ok(super::remote::ask_main(owner, call, call_id, args).await)
+        }
         "list_conversation_sessions" => list_conversations(owner, args).await,
         "read_conversation_context" => owner
             .conversation_tools
@@ -238,7 +238,20 @@ async fn read_native(
             )));
         }
     };
-    encoded(&result.unwrap_or_else(|error| super::message::tool_failure(&call.name, error.code())))
+    let mut result =
+        result.unwrap_or_else(|error| super::message::tool_failure(&call.name, error.code()));
+    if result.get("read_outside") == Some(&Value::Bool(true))
+        && !owner
+            .journal
+            .stored_text_marks(owner.binding.turn_id.clone())
+            .await
+            .map_err(|error| ToolExecutionError::Integrity(BtccError::from(error)))?
+            .1
+        && let Some(object) = result.as_object_mut()
+    {
+        object.remove("read_outside");
+    }
+    encoded(&result)
 }
 
 async fn list_conversations(owner: &GuidedTools, args: Value) -> Result<Value, BtccError> {

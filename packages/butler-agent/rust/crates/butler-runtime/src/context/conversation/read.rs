@@ -98,12 +98,12 @@ pub(crate) async fn read_conversation_context(
         .iter()
         .map(|v| to_context_message(v, input.include_tools))
         .collect::<Vec<_>>();
-    let rendered_count = rendered.len();
     let (messages, truncated) = apply_char_budget(rendered, max_chars);
-    let outside_content = selected
+    let outside_field = selected
         .iter()
         .take(messages.len())
-        .any(|m| m.message.from_outside());
+        .filter_map(|m| m.message.outside_result_field())
+        .min_by_key(|field| *field == "read_outside");
     let requested_anchor = input
         .anchor_message_id
         .as_deref()
@@ -119,10 +119,11 @@ pub(crate) async fn read_conversation_context(
         anchor_event_id: trim_option(input.anchor_event_id),
         direction,
         returned: messages.len(),
-        truncated: truncated || rendered_count > messages.len(),
+        truncated: truncated || selected.len() > messages.len(),
         messages,
         summaries,
-        outside_content,
+        outside_content: outside_field == Some("outside_content"),
+        read_outside: (outside_field == Some("read_outside")).then_some(true),
     })
 }
 

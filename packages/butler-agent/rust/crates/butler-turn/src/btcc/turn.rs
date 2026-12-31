@@ -114,9 +114,9 @@ impl TurnFacade {
             .store
             .find_turn(&prepared.request.turn_id)
             .await?
-            .is_some_and(|turn| opened_outside(&turn.context));
-        if outside {
-            execution.conversation.mark_outside().await?;
+            .and_then(|turn| conversation_outside(&turn.context));
+        if let Some(read_only) = outside {
+            execution.conversation.mark_outside(read_only).await?;
         }
         match &outcome.result {
             TurnOutcomeKind::Delivered(_) | TurnOutcomeKind::AlreadyDelivered(_) => {
@@ -221,7 +221,7 @@ impl TurnFacade {
                         &[SettledTurn {
                             turn_id: turn_id.to_owned(),
                             answer_turn_id: None,
-                            outside: opened_outside(&turn.context),
+                            outside: conversation_outside(&turn.context),
                         }],
                     )
                     .await
@@ -325,5 +325,15 @@ impl Coordinator {
 
     pub(crate) async fn close_host(self: &Arc<Self>) -> Result<(), BtccError> {
         self.close().await
+    }
+}
+
+fn conversation_outside(context: &serde_json::Value) -> Option<bool> {
+    if opened_outside(context) {
+        Some(false)
+    } else if context["readOutside"] == true && outside_run(context).is_none() {
+        Some(true)
+    } else {
+        None
     }
 }
