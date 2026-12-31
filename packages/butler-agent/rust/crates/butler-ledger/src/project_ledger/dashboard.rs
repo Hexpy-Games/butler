@@ -202,15 +202,31 @@ pub struct DashboardWorkHistoryEntry {
     pub status: String,
 }
 
-pub(super) fn work_history(
+/// Dashboard history from one Ledger state.
+#[derive(Clone, Debug)]
+pub struct DashboardHistory {
+    /// The current dashboard records and Work.
+    pub snapshot: DashboardLedgerSnapshot,
+    /// The Ledger's record events.
+    pub ledger: DashboardLedgerHistory,
+    /// The managed Work history entries.
+    pub works: Vec<DashboardWorkHistoryEntry>,
+}
+
+pub(super) fn history(
     root: &Path,
     binding: &ProjectLedgerBinding,
-    snapshot: &DashboardLedgerSnapshot,
-    work_id: Option<&str>,
     collation: &LocaleCollation,
-) -> Result<Vec<DashboardWorkHistoryEntry>, ProjectLedgerReadError> {
+) -> Result<DashboardHistory, ProjectLedgerReadError> {
     let root = binding::resolve(root, binding)?;
-    history::list(&root, binding, snapshot, work_id, collation)
+    let snapshot = snapshot::read(&root, binding, collation)?;
+    let ledger = ledger_history::read(&root)?;
+    let works = history::list(&root, binding, &snapshot, None, collation)?;
+    Ok(DashboardHistory {
+        snapshot,
+        ledger,
+        works,
+    })
 }
 
 pub(super) fn snapshot(
@@ -220,14 +236,6 @@ pub(super) fn snapshot(
 ) -> Result<DashboardLedgerSnapshot, ProjectLedgerReadError> {
     let root = binding::resolve(root, binding)?;
     snapshot::read(&root, binding, collation)
-}
-
-pub(super) fn read_ledger_history(
-    data_root: &Path,
-    ledger_project_id: &str,
-) -> Result<DashboardLedgerHistory, ProjectLedgerReadError> {
-    let root = binding::resolve_ledger_root(data_root, ledger_project_id)?;
-    ledger_history::read(&root)
 }
 
 pub(super) fn read_source(

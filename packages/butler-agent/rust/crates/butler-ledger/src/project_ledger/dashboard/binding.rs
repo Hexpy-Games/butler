@@ -13,7 +13,7 @@ pub(super) fn resolve(
     resolve_ledger_root(data_root, &binding.ledger_project_id)
 }
 
-pub(super) fn resolve_ledger_root(
+fn resolve_ledger_root(
     data_root: &Path,
     id: &str,
 ) -> Result<PathBuf, ProjectLedgerReadError> {

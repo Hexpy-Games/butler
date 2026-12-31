@@ -41,42 +41,23 @@ pub(super) async fn get(
         output["sessionHistoryAvailable"] = Value::Bool(true);
     }
 
-    if let Some(ledger_id) = project.ledger_project_id.clone()
-        && let Ok(snapshot) = application
-            .dependencies
-            .project_dashboard_ledger
-            .snapshot(project.id.clone(), ledger_id.clone())
+    if let Some(ledger_id) = project.ledger_project_id {
+        let port = &application.dependencies.project_dashboard_ledger;
+        match port
+            .history(project.id.clone(), ledger_id.clone())
             .await
-    {
-        let (ledger_history, managed_history) = tokio::join!(
-            application
-                .dependencies
-                .project_dashboard_ledger
-                .history(ledger_id.clone()),
-            application
-                .dependencies
-                .project_dashboard_ledger
-                .work_history(
-                    project.id.clone(),
-                    ledger_id,
-                    snapshot.revision.clone(),
-                    None,
-                ),
-        );
-        let history = match (ledger_history, managed_history) {
-            (Ok(ledger), Ok(managed)) if ledger.revision != "absent" => {
-                Some((ledger.events, managed))
+        {
+            Ok(history) => {
+                let events = (history.ledger.revision != "absent")
+                    .then_some((history.ledger.events.as_slice(), history.works.as_slice()));
+                ledger::populate(&mut output, &calendar, &history.snapshot, events);
             }
-            _ => None,
-        };
-        ledger::populate(
-            &mut output,
-            &calendar,
-            &snapshot,
-            history
-                .as_ref()
-                .map(|(ledger, managed)| (ledger.as_slice(), managed.as_slice())),
-        );
+            Err(_) => {
+                if let Ok(snapshot) = port.snapshot(project.id, ledger_id).await {
+                    ledger::populate(&mut output, &calendar, &snapshot, None);
+                }
+            }
+        }
     }
 
     filter_available_series(&mut output);

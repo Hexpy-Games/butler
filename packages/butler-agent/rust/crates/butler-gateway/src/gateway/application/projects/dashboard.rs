@@ -20,7 +20,8 @@ pub(crate) use briefing::ProjectDashboardBriefingOwner;
 pub use contracts::{
     AppProjectDashboardActionProgress, AppProjectDashboardBriefingPort,
     AppProjectDashboardBriefingPrompt, AppProjectDashboardBriefingRequest,
-    AppProjectDashboardCheckpoint, AppProjectDashboardDisposition, AppProjectDashboardLedgerError,
+    AppProjectDashboardCheckpoint, AppProjectDashboardDisposition, AppProjectDashboardHistory,
+    AppProjectDashboardLedgerError,
     AppProjectDashboardLedgerEvent, AppProjectDashboardLedgerFuture,
     AppProjectDashboardLedgerHistory, AppProjectDashboardLedgerPort,
     AppProjectDashboardLedgerRecord, AppProjectDashboardManagedPlan,
