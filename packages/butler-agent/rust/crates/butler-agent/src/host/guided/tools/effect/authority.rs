@@ -45,6 +45,7 @@ pub(in crate::host::guided) fn action_title(args: &Map<String, Value>) -> Option
     (!title.is_empty() && title.chars().count() <= 32).then(|| title.to_owned())
 }
 
+/// Returns the call arguments used to match a turn grant, excluding the summary.
 pub(in crate::host::guided::tools) fn turn_action(call: &ModelRoundToolCall) -> Value {
     let mut arguments = call.arguments.clone();
     arguments.remove("summary");

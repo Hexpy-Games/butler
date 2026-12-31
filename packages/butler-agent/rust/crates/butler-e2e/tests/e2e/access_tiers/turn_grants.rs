@@ -1,7 +1,7 @@
 //! Exact same-turn grants after reading outside content.
 use std::{sync::Arc, time::Duration};
 
-use super::authority::{approve, delivered, paused};
+use super::authority::{approve, delivered, outputs, paused};
 use super::stub::{self, Script, call};
 use butler_e2e::e2e::{
     HarnessError,
@@ -12,10 +12,12 @@ use butler_e2e::e2e::{
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 
-async fn setup() -> Result<(Scenario, String, Arc<Script>, JoinHandle<()>), HarnessError> {
+async fn setup(
+    access: Access,
+) -> Result<(Scenario, String, Arc<Script>, JoinHandle<()>), HarnessError> {
     let (url, script, server) = stub::start().await?;
     let setup = Setup::new("TURN-GRANT")?
-        .access(Access::Auto)
+        .access(access)
         .stub_cassette(Cassette::load("TOOL-01")?)
         .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"));
     let folder = setup.sandbox.home.join("proj");
@@ -39,58 +41,67 @@ async fn walk_turn(
     chat: &str,
     prompt: &str,
     actions: &[(&str, &str)],
-) -> Result<Vec<String>, HarnessError> {
-    let turn = s.gw.say_turn(chat, prompt).await?;
-    let mut seen = Vec::new();
-    loop {
-        let state =
-            s.gw.wait_turn(
-                chat,
-                &turn,
-                &["waiting_for_form", "delivered"],
-                Duration::from_secs(30),
-            )
-            .await?;
-        if turn_state(&state) == "delivered" {
-            return Ok(seen);
-        }
-        for card in s.gw.approval_requests(chat).await? {
-            let reference = card["request_ref"].as_str().unwrap();
-            let source = card["source_call_id"].as_str().unwrap();
-            let id: String = {
-                let db =
-                    rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
-                db.query_row(
-                    "SELECT json_extract(authority_continuation_json, '$.batch.calls[' ||
+) -> Result<(String, Vec<String>), HarnessError> {
+    tokio::time::timeout(Duration::from_secs(60), async {
+        let turn = s.gw.say_turn(chat, prompt).await?;
+        let mut seen = Vec::new();
+        loop {
+            let state =
+                s.gw.wait_turn(
+                    chat,
+                    &turn,
+                    &["waiting_for_form", "delivered"],
+                    Duration::from_secs(60),
+                )
+                .await?;
+            if turn_state(&state) == "delivered" {
+                return Ok((turn, seen));
+            }
+            let cards = s.gw.approval_requests(chat).await?;
+            if cards.is_empty() {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            for card in cards {
+                let reference = card["request_ref"].as_str().unwrap();
+                let source = card["source_call_id"].as_str().unwrap();
+                let id: String = {
+                    let db = rusqlite::Connection::open(
+                        s.sandbox.data.join("agent-runtime/btcc.sqlite"),
+                    )?;
+                    db.query_row(
+                        "SELECT json_extract(authority_continuation_json, '$.batch.calls[' ||
                         json_extract(authority_continuation_json, '$.batch.nextCallIndex') || '].id')
                      FROM btcc_turns WHERE turn_id=?1
                         AND json_extract(authority_continuation_json, '$.requestRef')=?2
                         AND json_extract(authority_continuation_json, '$.callId')=?3",
-                    rusqlite::params![turn, reference, source],
-                    |row| row.get(0),
-                )?
-            };
-            assert_eq!(card["reason"], "authority.taintReason", "{id}");
-            let action = actions
-                .iter()
-                .find(|(call_id, _)| *call_id == id)
-                .map_or("allow", |(_, action)| *action);
-            seen.push(id);
-            let reply =
-                s.gw.post(
-                    &format!("/authority-requests/{reference}/{action}?session_id={chat}"),
-                    json!({"scope":"once"}),
-                )
-                .await?;
-            assert_eq!(reply.status, 202, "{reply:?}");
+                        rusqlite::params![turn, reference, source],
+                        |row| row.get(0),
+                    )?
+                };
+                assert_eq!(card["reason"], "authority.taintReason", "{id}");
+                let action = actions
+                    .iter()
+                    .find(|(call_id, _)| *call_id == id)
+                    .map_or("allow", |(_, action)| *action);
+                seen.push(id);
+                let reply =
+                    s.gw.post(
+                        &format!("/authority-requests/{reference}/{action}?session_id={chat}"),
+                        json!({"scope":"once"}),
+                    )
+                    .await?;
+                assert_eq!(reply.status, 202, "{reply:?}");
+            }
         }
-    }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("Turn did not finish within 60 seconds\n{}", s.agent.logs()))
 }
 
 #[tokio::test]
 async fn an_allowed_call_is_not_asked_twice_after_outside_content() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let (s, chat, script, server) = setup().await?;
+    let (s, chat, script, server) = setup(Access::Auto).await?;
     let echo = |id, arguments: Value| {
         call(
             id,
@@ -149,13 +160,24 @@ async fn an_allowed_call_is_not_asked_twice_after_outside_content() -> Result<()
     let turn = paused(&s, &chat, clean).await?;
     approve(&s, &chat, "allow", Some("conversation")).await?;
     delivered(&s, &chat, &turn).await?;
+    let (turn, seen) = walk_turn(&s, &chat, repeat, &[]).await?;
     assert_eq!(
-        walk_turn(&s, &chat, repeat, &[]).await?,
+        seen,
         [
             "echo1", "echo3", "search1", "search3", "net1", "net3", "net4"
         ]
     );
-    assert_eq!(walk_turn(&s, &chat, next, &[]).await?, ["next-echo"]);
+    let results = outputs(&s, &chat, &turn, &script, repeat).await?;
+    assert_eq!(results.len(), 14);
+    for result in results {
+        let value: Value = serde_json::from_str(&result)?;
+        let body = value
+            .get("output")
+            .filter(|v| v.is_object())
+            .unwrap_or(&value);
+        assert_eq!(body["ok"], true, "{result}");
+    }
+    assert_eq!(walk_turn(&s, &chat, next, &[]).await?.1, ["next-echo"]);
     s.finish().await?;
     server.abort();
     Ok(())
@@ -164,7 +186,7 @@ async fn an_allowed_call_is_not_asked_twice_after_outside_content() -> Result<()
 #[tokio::test]
 async fn refused_and_unsandboxed_calls_are_asked_every_time() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let (s, chat, script, server) = setup().await?;
+    let (s, chat, script, server) = setup(Access::Auto).await?;
     let open = json!({"command":"echo open","summary":"Run open","state_effect":"mutation","sandbox":"none"});
     let net = json!({"command":"echo refused","summary":"Check remote","state_effect":"remote_observation"});
     let prompt = "Search and repeat the commands.";
@@ -180,10 +202,50 @@ async fn refused_and_unsandboxed_calls_are_asked_every_time() -> Result<(), Harn
         ],
     );
     assert_eq!(
-        walk_turn(&s, &chat, prompt, &[("net1", "deny")]).await?,
+        walk_turn(&s, &chat, prompt, &[("net1", "deny")]).await?.1,
         ["open1", "open2", "net1", "net2", "net3"]
     );
+    let reply =
+        s.gw.patch("/settings", json!({"command_sandbox_enabled":false}))
+            .await?;
+    assert_eq!(reply.status, 200);
+    let prompt = "Search and repeat the commands with isolation off.";
+    let net = json!({"command":"echo isolated-off","summary":"Check remote","state_effect":"remote_observation"});
+    script.rounds.lock().unwrap().insert(
+        prompt.into(),
+        vec![
+            call("outside", "web_search", &json!({"query":"research"})),
+            call("net1", "run_command", &net),
+            call("net2", "run_command", &net),
+        ],
+    );
+    assert_eq!(walk_turn(&s, &chat, prompt, &[]).await?.1, ["net1", "net2"]);
     s.finish().await?;
     server.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_network_command_grant_follows_the_mode() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    for (access, expected) in [
+        (Access::AskExceptReads, &["net1"][..]),
+        (Access::AskAlways, &["net1", "net2"][..]),
+    ] {
+        let (s, chat, script, server) = setup(access).await?;
+        let prompt = "Search and repeat the remote command.";
+        let net = json!({"command":"echo remote","summary":"Check remote","state_effect":"remote_observation"});
+        script.rounds.lock().unwrap().insert(
+            prompt.into(),
+            vec![
+                call("outside", "web_search", &json!({"query":"research"})),
+                call("net1", "run_command", &net),
+                call("net2", "run_command", &net),
+            ],
+        );
+        assert_eq!(walk_turn(&s, &chat, prompt, &[]).await?.1, expected);
+        s.finish().await?;
+        server.abort();
+    }
     Ok(())
 }
