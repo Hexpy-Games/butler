@@ -257,7 +257,15 @@ async fn history_stays_whole_while_records_are_saved() -> Result<(), HarnessErro
     let work = async {
         s.turn(&parent, stub::OWNER).await?;
         // The wait for the result starts at the last save, however long the saves took.
-        script.held.notified().await;
+        let mut saved = 0;
+        while tokio::time::timeout(Duration::from_secs(30), script.held.notified())
+            .await
+            .is_err()
+        {
+            let now = script.answered.load(Ordering::SeqCst);
+            assert!(now > saved, "no save after {now}: {}", s.agent.logs());
+            saved = now;
+        }
         script.release.notify_one();
         wait_project_result(&s, &parent, None).await
     };
