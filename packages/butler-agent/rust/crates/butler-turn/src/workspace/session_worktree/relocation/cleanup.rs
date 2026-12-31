@@ -47,10 +47,13 @@ async fn discard_unlocked(owner: &Owner, plan: RelocationWorkspacePlan) -> Works
         Ok(false) => {}
         _ => return Ok(false),
     }
+    // Run in the worktree being removed: Git compares its files, so its filters are listed.
     let removed = git
         .run(
-            &marker.repository_anchor_path,
+            &plan.workspace_path,
             vec![
+                "-C".into(),
+                marker.repository_anchor_path.clone(),
                 "worktree".into(),
                 "remove".into(),
                 plan.workspace_path.clone(),

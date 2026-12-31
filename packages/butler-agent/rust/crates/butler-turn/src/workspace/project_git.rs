@@ -15,7 +15,10 @@
 //! - files are written into a new checkout only when the repository names no
 //!   smudge or process filter; its clean filters are emptied, and the filters
 //!   of the user's own config keep working;
-//! - a filter whose key cannot be overridden on the command line is refused.
+//! - a filter key with `=` or non-ASCII text cannot be overridden reliably on
+//!   the command line and is refused;
+//! - a new checkout is refused when the repository has a conditional include,
+//!   which may match only there.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -158,6 +161,9 @@ fn filter_overrides(listing: &str, files: GitFiles) -> Option<Vec<String>> {
             if !matches!(scope, "local" | "worktree") {
                 continue;
             }
+            if key.starts_with("includeif.") {
+                return None;
+            }
         }
         let Some((name, variable)) = key
             .strip_prefix("filter.")
@@ -168,7 +174,10 @@ fn filter_overrides(listing: &str, files: GitFiles) -> Option<Vec<String>> {
         if !matches!(variable, "clean" | "smudge" | "process") {
             continue;
         }
-        if key.contains('=') || (files == GitFiles::CheckedOut && variable != "clean") {
+        if key.contains('=')
+            || !key.is_ascii()
+            || (files == GitFiles::CheckedOut && variable != "clean")
+        {
             return None;
         }
         overrides.extend([
