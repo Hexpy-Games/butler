@@ -8,7 +8,24 @@ use std::{
     process::Command,
 };
 
+/// Visual Studio component, compiler architecture and Cargo target of the
+/// Agent's own architecture.
+const NATIVE: (&str, &str, &str) = if cfg!(target_arch = "aarch64") {
+    (
+        "Microsoft.VisualStudio.Component.VC.Tools.ARM64",
+        "arm64",
+        "aarch64-pc-windows-msvc",
+    )
+} else {
+    (
+        "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+        "x64",
+        "x86_64-pc-windows-msvc",
+    )
+};
+
 pub(super) fn discover(env: &BTreeMap<String, String>, input: &mut Discovery) -> Result<(), Error> {
+    let (component, architecture, triple) = NATIVE;
     let Some(pf) = environment::get(env, "PROGRAMFILES(X86)") else {
         return Ok(());
     };
@@ -22,7 +39,7 @@ pub(super) fn discover(env: &BTreeMap<String, String>, input: &mut Discovery) ->
             "-products",
             "*",
             "-requires",
-            "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+            component,
             "-property",
             "installationPath",
         ])
@@ -82,8 +99,8 @@ pub(super) fn discover(env: &BTreeMap<String, String>, input: &mut Discovery) ->
     input.msvc = Some(Msvc {
         tools,
         kits_lib,
-        architecture: "x64".into(),
-        triple: "x86_64-pc-windows-msvc".into(),
+        architecture: architecture.into(),
+        triple: triple.into(),
     });
     Ok(())
 }
