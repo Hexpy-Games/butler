@@ -1,7 +1,5 @@
 import { app, session } from "electron";
-import { menuPoint, popupMenu } from "../butler-platform/menu-placement.mjs";
 import { webUrl } from "./policy.mjs";
-import { nativeContextMenuCopy } from "../i18n/native-context-menu.mjs";
 
 /** The icons a document lists, or its origin's default icon when it lists none. */
 const DOCUMENT_ICONS = `(() => { const icons = [...document.querySelectorAll("link[rel~=icon]")].map((link) => link.href);
@@ -31,7 +29,7 @@ export function wireTab(tab, actions) {
   contents.on("page-favicon-updated", (_event, urls) => { tab.favicon = urls.find((url) => webUrl(url)) ?? ""; tab.documentIcon = true; update(); });
   // page-favicon-updated reports only a changed icon list: a page with the same icons (a reload) sends
   // none, and so does an error page. Once a new document loads, the tab keeps its icon only if it lists it.
-  contents.on("did-start-navigation", (_event, _url, inPlace, mainFrame) => { if (mainFrame && !inPlace) tab.documentIcon = false; });
+  contents.on("did-start-navigation", (_event, _url, inPlace, mainFrame) => { if (mainFrame && !inPlace) { tab.documentIcon = false; actions.documentChanging(); } });
   contents.on("did-stop-loading", () => {
     if (tab.documentIcon !== false) return;
     const keep = (icons) => {
@@ -64,18 +62,5 @@ export function wireTab(tab, actions) {
   contents.on("before-input-event", (event, input) => {
     if (actions.suggestKey(input) || actions.shortcut(input)) event.preventDefault();
   });
-  contents.on("context-menu", async (_event, params) => {
-    const win = tab.popupWindow ?? actions.window();
-    const point = menuPoint(contents, params, tab.view.getBounds());
-    const release = actions.nativeCover();
-    await actions.capture(tab);
-    actions.detach(tab);
-    const copy = nativeContextMenuCopy(await actions.language());
-    const template = [...await actions.linkMenu(params.linkURL),
-      { role: "copy", label: copy.copy, enabled: Boolean(params.selectionText) },
-      { role: "selectAll", label: copy.selectAll }];
-    if (params.isEditable) template.unshift({ role: "paste", label: copy.paste });
-    try { await popupMenu(win, template, point, release); }
-    catch { release(); }
-  });
+  contents.on("context-menu", (_event, params) => { void actions.contextMenu(params); });
 }

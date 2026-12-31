@@ -17,17 +17,24 @@ import { useBrowserShellState } from "./browserShellState";
 import { familyAgentTabs } from "./conversationAgentTabs";
 import { useConversationFamily } from "./useConversationAgentTabs";
 
+import { PageMenu } from "./PageMenu";
+import { TabMenu } from "./TabMenu";
+import { tabAt } from "./tabAt";
+
 export function BrowserArea({ sessionId }: { sessionId?: string }) {
   const locale = useAppLocale();
   const reducedMotion = useButlerStore((store) => store.settings.reduce_motion);
-  useEffect(() => { void browserCall("presentation", { locale, reducedMotion }); }, [locale, reducedMotion]);
   const state = useHeldWhilePaneLeaves(useBrowserState());
   const navigation = useButlerStore((store) => store.navigation);
+  const activeChatId = useButlerStore((store) => store.activeChatId);
+  const hasChat = Boolean(publicBrowserOwner(`conversation:${activeChatId}`, navigation));
+  useEffect(() => { void browserCall("presentation", { locale, reducedMotion, hasChat }); }, [locale, reducedMotion, hasChat]);
   // The hub shows conversation tabs by navigation; before it loads they are unknown, not absent.
   const tabsKnown = useButlerStore((store) => Boolean(sessionId) || store.navigationLoaded);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [dialogContainer, setDialogContainer] = useState<HTMLDivElement | null>(null);
   const creating = useRef(false);
+  const [tabMenu, setTabMenu] = useState<{ id: string; x: number; y: number }>();
   const family = useConversationFamily(sessionId ?? "");
   const rolled = sessionId ? familyAgentTabs(family, state.tabs) : [];
   const visibleTabs = state.tabs.filter((item) => item.owner === "mine" || publicBrowserOwner(item.owner, navigation));
@@ -62,7 +69,9 @@ export function BrowserArea({ sessionId }: { sessionId?: string }) {
     group.tabs.push({ id: item.id, title: item.title, faviconSrc: item.favicon,
       state: item.busy ? "working" : item.status === "idle" ? undefined : item.status });
   }
-  const drag = useBrowserTabDragHandler(groups.flatMap((group) => group.collapsed ? [] : group.tabs.map((item) => tabs.find((tab) => tab.id === item.id)!)));
+  const shown = groups.flatMap((group) => group.collapsed ? [] : group.tabs.map((item) => tabs.find((tab) => tab.id === item.id)!));
+  const drag = useBrowserTabDragHandler(shown);
+  const menuTab = shown.find((item) => item.id === tabMenu?.id);
   const call = (op: string, value?: unknown) => browserCall(op, { id: tab?.id, value });
   const empty = !tab || !tab.url;
   const crashed = tab?.status === "crashed";
@@ -73,9 +82,20 @@ export function BrowserArea({ sessionId }: { sessionId?: string }) {
     onBlurCapture={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) void browserCall("scope", { value: false });
     }} tabs={<TabStrip groups={groups} activeTabId={tab?.id ?? null} panelId="browser-page" hideChip={Boolean(sessionId)}
-      onPointerDownCapture={drag} onKeyDownCapture={() => {
+      onPointerDownCapture={drag} onContextMenu={(event) => {
+        const target = tabAt(event.currentTarget, event.target, shown);
+        if (!target) return;
+        event.preventDefault();
+        setTabMenu({ id: target.id, x: event.clientX, y: event.clientY });
+      }} onKeyDownCapture={(event) => {
         // Modifier keys during a pointer drag must retain the outside-drop guard.
         if (!useBrowserTabDrag.getState().tabId) useBrowserTabDrag.setState({ outside: false });
+        if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+        const target = tabAt(event.currentTarget, event.target, shown);
+        if (!target) return;
+        event.preventDefault();
+        const box = (event.target as Element).getBoundingClientRect();
+        setTabMenu({ id: target.id, x: box.left, y: box.bottom });
       }} trailing={sessionId ? <BringTabButton sessionId={sessionId} /> : undefined}
       labels={{ tabs: copy.title, myTabs: copy.myTabs, newTab: copy.newTab, closeTab: copy.closeTab,
         untitled: copy.newTab, loading: copy.loading, working: copy.agentControl, waiting: copy.waiting, crashed: copy.crashed,
@@ -102,5 +122,8 @@ export function BrowserArea({ sessionId }: { sessionId?: string }) {
         action={!disabled ? <Button size="sm" variant="outline" onClick={() => void call("reload")}>{copy.reload}</Button> : undefined}
       />}
     </PageCard>
+    {tabMenu && menuTab && !state.pageMenu && <TabMenu key={tabMenu.id} tab={menuTab} tabs={tabs} closedOwners={state.closedOwners}
+      x={tabMenu.x} y={tabMenu.y} onClose={() => setTabMenu(undefined)} />}
+    {state.pageMenu && state.pageMenu.tab === tab?.id && <PageMenu key={state.pageMenu.id} menu={state.pageMenu} />}
   </BrowserPane>;
 }

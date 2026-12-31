@@ -1,6 +1,7 @@
 import { disposeMarkingHost, startMarkingHost } from "./marking-host.mjs";
 import { BrowserLiveFrames } from "./live.mjs";
-import { linkMenuItems } from "./links.mjs";
+import { closePageMenu, openPageMenu } from "./page-menu.mjs";
+import { closeByUser, rememberClosed, reopenTab } from "./tab-commands.mjs";
 import { configureWebSession } from "./identity.mjs";
 import { wireHistory } from "./history.mjs";
 import { isHistoryShortcut } from "../butler-platform/browser-shortcuts.mjs";
@@ -21,9 +22,9 @@ import { PhoneLive } from "./phone-live.mjs";
 import { addressUrl, browsingEnabled, createLossBreaker, webUrl } from "./policy.mjs";
 import { createTabRestore } from "./restore.mjs";
 import { backgroundTab, controlTab, emulation, hearTab, pageBounds, wireAgentTab, executeBrowser, viewedTab, sizeHeld, viewportChanged } from "./agent.mjs";
-import { wireUserDialogs, publicDialog, prepareUserNavigation } from "./user-dialogs.mjs";
+import { wireUserDialogs, publicDialog, prepareUserNavigation, askPrint } from "./user-dialogs.mjs";
 import { popupHandler, allowPopup, syncPopup, closePopups, publishPopup } from "./popups.mjs";
-import { resolveDialog, requestClose } from "./dialogs.mjs";
+import { resolveDialog } from "./dialogs.mjs";
 import { protectPartition, wireTab } from "./tab-events.mjs";
 import { clearOffer } from "./signin-offer.mjs";
 import { dropTemporaryPartition } from "./signin-promote.mjs";
@@ -34,6 +35,7 @@ import { createViewRecovery, failTab, recoverTab } from "./view-recovery.mjs";
 /** One registry per App; no web view before Browser activation. */
 class UserBrowser {
   tabs = new Map();
+  closedTabs = [];
   uses = new Map();
   holds = new Map();
   profiles = new Set();
@@ -70,8 +72,8 @@ class UserBrowser {
   snapshot() {
     const popups = new Map();
     for (const child of this.tabs.values()) if (child.popup && child.opener && !child.closing) popups.set(child.opener, { id: child.id, url: child.url });
-    return { restored: this.opened, enabled: this.enabled(), blocked: this.breaker.tripped, activeId: this.activeId, nativeCovered: this.nativeCovers > 0, focusRequest: this.focusRequest,
-      tabs: [...this.tabs.values()].filter(tab => !tab.popup).map(tab => ({ id: tab.id, owner: tab.owner, opener: tab.opener, preview: tab.preview, popup: popups.get(tab.id), dialog: publicDialog(tab), blockedPopup: tab.blockedPopup, url: tab.url, title: tab.title, favicon: tab.favicon, status: tab.status, canBack: tab.canBack, canForward: tab.canForward, agent: tab.agent, phoneViewport: tab.phoneViewport ? { width: tab.phoneViewport.width, height: tab.phoneViewport.height } : undefined, driven: tab.driven, profile: tab.profile, epoch: tab.epoch, holder: tab.holder, sticky: tab.sticky, waiting: tab.waiting, busy: tab.busy, inUse: tabInUse(this, tab) || Boolean(tab.stillJobs?.size), paused: Boolean(tab.pausedTurns), agentAt: tab.lastAgentCall ?? undefined, privacyFrozen: this.live.sensitive(tab), picking: tab.picking === true, selectionCount: tab.selections?.length ?? 0, stills: this.stillPreferences.get(tab.owner) !== false,
+    return { restored: this.opened, enabled: this.enabled(), blocked: this.breaker.tripped, activeId: this.activeId, nativeCovered: this.nativeCovers > 0, focusRequest: this.focusRequest, pageMenu: this.pageMenu?.snapshot ?? null, closedOwners: [...new Set(this.closedTabs.map(tab => tab.owner))],
+      tabs: [...this.tabs.values()].filter(tab => !tab.popup).map(tab => ({ id: tab.id, owner: tab.owner, opener: tab.opener, preview: tab.preview, popup: popups.get(tab.id), dialog: publicDialog(tab), blockedPopup: tab.blockedPopup, url: tab.url, title: tab.title, favicon: tab.favicon, status: tab.status, canBack: tab.canBack, canForward: tab.canForward, agent: tab.agent, muted: Boolean(tab.muted || tab.userMuted), phoneViewport: tab.phoneViewport ? { width: tab.phoneViewport.width, height: tab.phoneViewport.height } : undefined, driven: tab.driven, profile: tab.profile, epoch: tab.epoch, holder: tab.holder, sticky: tab.sticky, waiting: tab.waiting, busy: tab.busy, inUse: tabInUse(this, tab) || Boolean(tab.stillJobs?.size), paused: Boolean(tab.pausedTurns), agentAt: tab.lastAgentCall ?? undefined, privacyFrozen: this.live.sensitive(tab), picking: tab.picking === true, selectionCount: tab.selections?.length ?? 0, stills: this.stillPreferences.get(tab.owner) !== false,
         signinStep: tab.signinStep ?? undefined, payStep: tab.payStep ?? undefined, saveOffer: tab.saveOffer ? { username: tab.saveOffer.username, host: new URL(tab.saveOffer.origin).host } : undefined })) };
   }
   publish() {
@@ -93,7 +95,7 @@ class UserBrowser {
   }
   resetUse() { resetUse(this); this.phoneLive.reset(); }
   trip() {
-    this.resetUse();
+    this.resetUse(); closePageMenu(this);
     for (const tab of [...this.tabs.values()]) {
       void resolveDialog(this, tab, { accept: false }, "crashed"); closePopups(this, tab);
       this.detach(tab);
@@ -130,7 +132,8 @@ class UserBrowser {
     return this.inPane(tab) && !tab.covered && !tab.dialog && this.nativeCovers === 0;
   }
   sync(tab) {
-    if (tab?.popupWindow) { syncPopup(this, tab); return; }
+    if (tab?.closing) return;
+    if (tab?.popupWindow) { if (this.pageMenu?.tab !== tab) { syncPopup(this, tab); tab.pageMenuAttached?.(); if (tab.takesFocus && tab.attached === tab.popupWindow) { tab.takesFocus = false; tab.view.webContents.focus(); } } return; }
     const win = this.getWindow();
     const visible = this.shown(tab);
     if (!visible || !tab.view) { this.detach(tab); backgroundTab(this, tab); return; }
@@ -151,6 +154,7 @@ class UserBrowser {
       tab.view.setBorderRadius(Math.max(0, Math.round(tab.bounds.radius ?? 0)));
       emulation(tab); this.pointer.sync(tab); this.signinSuggest.sync(tab);
     }, () => { if (this.tabs.get(tab.id) === tab) this.sync(tab); });
+    tab.pageMenuAttached?.();
     if (tab.takesFocus && tab.attached === win) { tab.takesFocus = false; tab.view.webContents.focus(); }
   }
   async capture(tab) {
@@ -202,7 +206,7 @@ class UserBrowser {
     const supplied = Boolean(tab.view);
     tab.view ??= new WebContentsView({ webPreferences: this.pagePreferences(tab) });
     // A page Butler opens stays silent until the user takes the tab over.
-    if (tab.muted) tab.view.webContents.setAudioMuted(true);
+    if (tab.muted || tab.userMuted) tab.view.webContents.setAudioMuted(true);
     tab.wired = true;
     tab.session = tab.view.webContents.session;
     tab.identityReady = configureWebSession(tab.session);
@@ -213,12 +217,11 @@ class UserBrowser {
     tab.onCaptureSettled = () => recoverTab(this, tab);
     wireTab(tab, { update: (item) => this.update(item), capture: (item) => this.capture(item),
       fail: (item, reason) => failTab(this, item, reason), recover: (item) => recoverTab(this, item),
-      detach: (item) => this.detach(item), publish: () => this.publish(), nativeCover: () => this.nativeCover(),
-      linkMenu: (url) => linkMenuItems(this, url, tab), language: this.getLanguage,
-      suggestKey: (input) => this.signinSuggest.key(tab, input),
-      window: this.getWindow, shortcut: (input) => {
+      contextMenu: (params) => openPageMenu(this, tab, params),
+      documentChanging: () => { if (this.pageMenu?.tab === tab) closePageMenu(this); },
+      suggestKey: (input) => this.signinSuggest.key(tab, input), shortcut: (input) => {
         if (tab.popupWindow && input.type === "keyDown" && (input.meta || input.control) && input.key.toLowerCase() === "w") { tab.popupWindow.close(); return true; }
-        return this.shortcut(input, true);
+        return this.shortcut(input, true, tab);
       },
       popup: (source, details) => popupHandler(this, source, details) });
     wireHistory(this, tab);
@@ -270,6 +273,7 @@ class UserBrowser {
     if (!tab) return;
     if (this.activeId && this.activeId !== id) {
       const previous = this.tabs.get(this.activeId);
+      if (this.pageMenu) closePageMenu(this);
       if (previous?.holder === "user" && !previous.sticky) controlTab(this, previous, "agent");
       this.detach(previous); backgroundTab(this, previous ?? {});
     }
@@ -289,7 +293,8 @@ class UserBrowser {
       return tab.closeDrain;
     }
     tab.flushHistory?.();
-    tab.closing = true;
+    tab.closing = true; rememberClosed(this, tab);
+    if (this.pageMenu?.tab === tab) closePageMenu(this);
     this.live.unsubscribe(id);
     clearOffer(tab);
     this.signinSuggest.close(tab);
@@ -312,12 +317,12 @@ class UserBrowser {
     }
     this.publish();
   }
-  shortcut(input, nativePage = false) {
+  shortcut(input, nativePage = false, source) {
     // Whoever types after navigating keeps the keyboard where they type.
-    const active = this.tabs.get(this.activeId);
+    const active = source ?? this.tabs.get(this.activeId);
     if (active && input.type === "keyDown") active.takesFocus = false;
     if (isHistoryShortcut(input)) { this.getWindow()?.webContents.focus(); this.getWindow()?.webContents.send("butler-browser:history"); return true; }
-    if (!this.areaVisible || input.type !== "keyDown") return false;
+    if ((!this.areaVisible && !source?.popupWindow) || input.type !== "keyDown") return false;
     if (this.selection.shortcut(input)) return true;
     if (!nativePage && !this.keyboardFocused) return false;
     if (input.key === "Escape" && active?.picking) { this.selection.mode(this.activeId, false); return true; }
@@ -329,9 +334,12 @@ class UserBrowser {
     if (command && key === "l") {
       this.getWindow()?.webContents.focus(); this.getWindow()?.webContents.send("butler-browser:address");
     } else if (command && key === "t") {
-      if (this.enabled()) this.create({ owner: this.areaOwner });
-    }
-    else if (command && key === "w") { if (this.activeId) void requestClose(this, this.tabs.get(this.activeId)); }
+      if (this.enabled()) { if (input.shift) reopenTab(this, this.areaOwner); else this.create({ owner: this.areaOwner }); }
+    } else if (command && key === "r") {
+      if (active?.url && !active.busy && !tabInUse(this, active)) this.commandTab("reload", active.id);
+    } else if (command && key === "p") {
+      if (active?.url && !active.dialog && !active.busy && !tabInUse(this, active) && this.pointer.acceptInput(active, true)) askPrint(this, active, active.view.webContents.getURL());
+    } else if (command && key === "w") { if (active) void closeByUser(this, active.id); }
     else if ((input.alt && ["arrowleft", "arrowright"].includes(key)) || (command && ["[", "]"].includes(key))) {
       if (this.enabled() && this.activeId) this.commandTab(key === "arrowleft" || key === "[" ? "back" : "forward", this.activeId);
     } else return false;
@@ -427,7 +435,7 @@ class UserBrowser {
     if (owner === "mine" || /^conversation:[a-zA-Z0-9_-]{1,128}$/u.test(owner ?? "")) this.areaOwner = owner;
   }
   hide() {
-    this.keyboardFocused = false; this.areaVisible = false;
+    this.keyboardFocused = false; this.areaVisible = false; closePageMenu(this);
     for (const tab of this.tabs.values()) {
       if (tab.dialog) tab.waiting = true;
       if (tab.popupWindow) continue;
@@ -462,7 +470,7 @@ class UserBrowser {
     return Promise.all([...this.tabs.values()].map(tab => drainStills(tab, until)));
   }
   async dispose() {
-    this.disposing = true;
+    this.disposing = true; closePageMenu(this);
     this.phoneLive.reset();
     this.viewRecovery.dispose();
     await this.drainStills();

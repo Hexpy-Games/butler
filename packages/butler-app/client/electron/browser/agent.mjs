@@ -48,7 +48,7 @@ export function controlTab(browser, tab, holder, sticky = false) {
 export function hearTab(tab) {
   if (!tab.muted) return;
   tab.muted = false;
-  if (tab.view && !tab.view.webContents.isDestroyed()) tab.view.webContents.setAudioMuted(false);
+  if (tab.view && !tab.view.webContents.isDestroyed()) tab.view.webContents.setAudioMuted(Boolean(tab.userMuted));
 }
 export function wireAgentTab(browser, tab) {
   const contents = tab.view.webContents;
@@ -79,6 +79,7 @@ export function wireAgentTab(browser, tab) {
   // A new top-level page holds no field Butler filled from a saved item.
   contents.on("did-navigate", () => { tab.vaultFilled = false; tab.userTyped = false; emulation(tab); });
   const takeover = input => {
+    if (input.type === "mouseDown" && (input.button === "right" || input.control || input.modifiers?.includes("control"))) return;
     if (!tab.expectedInputs?.some(expected => expected.type === input.type && (expected.x === undefined || expected.x === input.x && expected.y === input.y)) && tab.holder === "agent" && ["mouseDown", "keyDown"].includes(input.type)) controlTab(browser, tab, "user");
   };
   contents.on("input-event", (_event, input) => takeover(input));

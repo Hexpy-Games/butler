@@ -142,7 +142,7 @@ export class BrowserPointer {
       this.browser.selection.clearHover(tab); this.sync(tab); return;
     }
     if (this.browser.selection.mouse(tab, input)) return;
-    if (this.acceptInput(tab, input.type === "mouseDown")) {
+    if (this.acceptInput(tab, input.type === "mouseDown" && input.button !== "right" && !input.modifiers?.includes("control"))) {
       if (input.type === "mouseDown") tab.view.webContents.focus();
       tab.view.webContents.sendInputEvent(input);
     }
