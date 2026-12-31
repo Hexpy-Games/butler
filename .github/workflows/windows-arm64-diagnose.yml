@@ -10,7 +10,6 @@ jobs:
       matrix:
         include:
           - { runner: windows-11-arm, arch: arm64, cmake: windows-arm64 }
-          - { runner: windows-latest, arch: x64, cmake: windows-x86_64 }
     name: ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
@@ -52,32 +51,46 @@ jobs:
         run: |
           cargo build --locked --features butler-agent/e2e-fixtures,butler-platform/test-support -p butler-agent --bin butler-agent -p butler-platform --bin butler-sandbox
           exit $LASTEXITCODE
-      - name: Repeat the unexplained tests alone, then under load
-        env:
-          RUST_TEST_THREADS: 1
+      - name: Time the test's own PowerShell line without Butler
         run: |
-          $env:BUTLER_E2E_BIN = "$PWD\target\debug\butler-agent.exe"
-          $iso = '..\..\..\.github\scripts\isolated.py'
-          cargo test --locked -p butler-e2e --no-run --test 'e2e_*'
-          foreach ($round in 1..4) {
-            foreach ($t in 'command_approval_resumes_the_exact_operation','headless_downloads_land_in_the_workspace_not_outputs','a_preview_reads_only_its_current_document') {
+          $ErrorActionPreference = 'Continue'
+          "PSModulePath=$env:PSModulePath"
+          foreach ($p in $env:PSModulePath -split ';') { if ($p -and (Test-Path $p)) { "$p modules=$(@(Get-ChildItem $p -Directory).Count)" } }
+          function Measure-Line($label, $module) {
+            $root = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid()); $saved = @{}
+            foreach ($v in 'USERPROFILE','LOCALAPPDATA','APPDATA','PSModulePath') { $saved[$v] = [Environment]::GetEnvironmentVariable($v) }
+            foreach ($d in 'home','local','roaming') { New-Item -ItemType Directory "$root/$d" | Out-Null }
+            $env:USERPROFILE = "$root/home"; $env:LOCALAPPDATA = "$root/local"; $env:APPDATA = "$root/roaming"
+            if ($module) { $env:PSModulePath = $module }
+            foreach ($n in 1..3) {
               $w = [Diagnostics.Stopwatch]::StartNew()
-              python $iso cargo test --locked -q -p butler-e2e --no-fail-fast --test 'e2e_*' $t *> "$env:RUNNER_TEMP\one.log"
-              "ROUND $round $t exit=$LASTEXITCODE s=$([int]$w.Elapsed.TotalSeconds)"
-              Select-String -Path "$env:RUNNER_TEMP\one.log" -Pattern 'panicked at|HARNESS_ERROR|download_failed|left:|right:' | ForEach-Object { "  $($_.Line)" }
+              powershell.exe -NoProfile -NonInteractive -Command "Set-Content -LiteralPath '$root\m.txt' -Value x"
+              "TIME $label call=$n ms=$($w.ElapsedMilliseconds) exit=$LASTEXITCODE"
             }
+            foreach ($v in $saved.Keys) { [Environment]::SetEnvironmentVariable($v, $saved[$v]) }
           }
-      - name: Whole groups with the desktop declared
+          foreach ($round in 1..2) {
+            Measure-Line 'fresh-profile runner-modules' $null
+            Measure-Line 'fresh-profile windows-modules-only' "$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules"
+          }
+          exit 0
+      - name: Isolation and approval groups
         if: ${{ !cancelled() }}
         env:
           RUST_TEST_THREADS: 4
         run: |
+          $ErrorActionPreference = 'Continue'
           $env:BUTLER_E2E_BIN = "$PWD\target\debug\butler-agent.exe"
+          $env:BUTLER_E2E_WINDOWS_POLICY_PROBE = "$env:RUNNER_TEMP\windows-policy-probe.exe"
+          Add-Type -TypeDefinition (Get-Content -Raw crates\butler-platform\tests\support\windows-policy-probe.cs) -OutputAssembly $env:BUTLER_E2E_WINDOWS_POLICY_PROBE -OutputType ConsoleApplication
           $failed = 0
-          foreach ($filter in 'windows_commands::', 'windows_sandbox::', 'browser_headless::') {
-            "== $filter"
-            python ..\..\..\.github\scripts\isolated.py cargo test --locked -p butler-e2e --no-fail-fast --test 'e2e_*' $filter
-            if ($LASTEXITCODE) { $failed = 1 }
+          foreach ($modules in 'windows-modules-only', 'runner-modules') {
+            if ($modules -eq 'windows-modules-only') { $full = $env:PSModulePath; $env:PSModulePath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules" } else { $env:PSModulePath = $full }
+            foreach ($filter in 'windows_sandbox::', 'windows_commands::capabilities::approval_resume') {
+              "== $modules $filter"
+              python ..\..\..\.github\scripts\isolated.py cargo test --locked -p butler-e2e --no-fail-fast --test 'e2e_*' $filter
+              if ($LASTEXITCODE) { $failed = 1 }
+            }
           }
           exit $failed
       - uses: actions/upload-artifact@v4
