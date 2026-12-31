@@ -1,0 +1,89 @@
+# Throwaway diagnosis on a research branch; never merged.
+name: Windows ARM64 failure diagnosis
+on: push
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-11-arm, arch: arm64, cmake: windows-arm64 }
+          - { runner: windows-latest, arch: x64, cmake: windows-x86_64 }
+    name: ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: powershell
+        working-directory: packages/butler-agent/rust
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      CMAKE_GENERATOR: Ninja
+      LIBCLANG_PATH: C:\Program Files\LLVM\bin
+      BUTLER_E2E_TIER: stub
+      BUTLER_E2E_SKIP_BUILD: '1'
+      BUTLER_E2E_BROWSER_BACKEND: headless
+      BUTLER_E2E_WINDOWS_SANDBOX_DESKTOP: '1'
+      BUTLER_E2E_FAILURES: ${{ github.workspace }}\failures
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.arch }}
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+      - uses: oven-sh/setup-bun@v2
+      - name: Tools on PATH, as the README says
+        working-directory: .
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $t = "$env:RUNNER_TEMP\tools"; New-Item -ItemType Directory $t | Out-Null
+          curl.exe -fsSL -o "$t\protoc.zip" https://github.com/protocolbuffers/protobuf/releases/download/v33.1/protoc-33.1-win64.zip
+          curl.exe -fsSL -o "$t\cmake.zip" https://github.com/Kitware/CMake/releases/download/v3.31.10/cmake-3.31.10-${{ matrix.cmake }}.zip
+          if ((Get-FileHash "$t\protoc.zip").Hash -ne 'd7a207fb6eec0e4b1b6613be3b7d11905375b6fd1147a071116eb8e9f24ac53b') { throw 'protoc checksum' }
+          Expand-Archive "$t\protoc.zip" "$t\protoc"; Expand-Archive "$t\cmake.zip" "$t\cmake"
+          $paths = "$t\protoc\bin", (Get-ChildItem "$t\cmake\*\bin").FullName, 'C:\Program Files\LLVM\bin'
+          [IO.File]::AppendAllLines($env:GITHUB_PATH, [string[]]$paths)
+      - name: Build
+        run: |
+          cargo build --locked --features butler-agent/e2e-fixtures,butler-platform/test-support -p butler-agent --bin butler-agent -p butler-platform --bin butler-sandbox
+          exit $LASTEXITCODE
+      - name: Repeat the unexplained tests alone, then under load
+        env:
+          RUST_TEST_THREADS: 1
+        run: |
+          $env:BUTLER_E2E_BIN = "$PWD\target\debug\butler-agent.exe"
+          $iso = '..\..\..\.github\scripts\isolated.py'
+          cargo test --locked -p butler-e2e --no-run --test 'e2e_*'
+          foreach ($round in 1..4) {
+            foreach ($t in 'command_approval_resumes_the_exact_operation','headless_downloads_land_in_the_workspace_not_outputs','a_preview_reads_only_its_current_document') {
+              $w = [Diagnostics.Stopwatch]::StartNew()
+              python $iso cargo test --locked -q -p butler-e2e --no-fail-fast --test 'e2e_*' $t *> "$env:RUNNER_TEMP\one.log"
+              "ROUND $round $t exit=$LASTEXITCODE s=$([int]$w.Elapsed.TotalSeconds)"
+              Select-String -Path "$env:RUNNER_TEMP\one.log" -Pattern 'panicked at|HARNESS_ERROR|download_failed|left:|right:' | ForEach-Object { "  $($_.Line)" }
+            }
+          }
+      - name: Whole groups with the desktop declared
+        if: ${{ !cancelled() }}
+        env:
+          RUST_TEST_THREADS: 4
+        run: |
+          $env:BUTLER_E2E_BIN = "$PWD\target\debug\butler-agent.exe"
+          $failed = 0
+          foreach ($filter in 'windows_commands::', 'windows_sandbox::', 'browser_headless::') {
+            "== $filter"
+            python ..\..\..\.github\scripts\isolated.py cargo test --locked -p butler-e2e --no-fail-fast --test 'e2e_*' $filter
+            if ($LASTEXITCODE) { $failed = 1 }
+          }
+          exit $failed
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: failures-${{ matrix.arch }}
+          path: failures
+          if-no-files-found: ignore
+          retention-days: 3
