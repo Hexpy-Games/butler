@@ -13,9 +13,9 @@ type AnswerLinkProps = ComponentProps<typeof MarkdownLink> & {
 
 export function AnswerLink({ attachments, artifacts, node, href, children, ...props }: AnswerLinkProps) {
   const messages = useButlerStore((state) => state.messages);
-  const pageMessages = useMessageNavigation((state) => state.page?.messages);
   const sessionView = useButlerStore((state) => state.sessionView);
   const activeChatId = useButlerStore((state) => state.activeChatId);
+  const pageMessages = useMessageNavigation(({ page }) => page?.sessionId === activeChatId ? page.messages : undefined);
   const target = answerLinkTarget(href, { attachments, artifacts, messages: pageMessages ?? messages, sessionArtifacts: sessionView?.artifacts });
 
   if (target === "external") return <MarkdownLink {...props} node={node} href={href}>{children}</MarkdownLink>;

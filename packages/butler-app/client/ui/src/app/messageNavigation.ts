@@ -44,10 +44,14 @@ export async function openMessage(sessionId: string, messageId: string): Promise
       method: "POST", body: JSON.stringify({ sessionId, messageId }),
     });
     if (useButlerStore.getState().activeChatId !== sessionId) return;
+    const messages = messageListViewFromSessionView(result.view).messages;
+    const answers = (result.view.question_answers ?? []).filter(answer => messages.some(message =>
+      answer.source_turn_id === message.turn_id || answer.followup_message_id === message.id,
+    ));
     useMessageNavigation.setState({
       page: {
         sessionId,
-        messages: withQuestionAnswers(messageListViewFromSessionView(result.view).messages, result.view.question_answers ?? []),
+        messages: withQuestionAnswers(messages, answers),
       },
       target: { sessionId, messageId: result.messageId },
     });
