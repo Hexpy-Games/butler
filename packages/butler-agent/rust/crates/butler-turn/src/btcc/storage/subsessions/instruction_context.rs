@@ -70,6 +70,7 @@ fn context_error(error: serde_json::Error) -> StorageError {
 }
 
 /// Latest attendance, preserving connector provenance from the initial instruction.
+/// Outside text opened in this session or below it also marks the run.
 pub(super) fn current(
     db: &rusqlite::Connection,
     session: &str,
@@ -79,13 +80,19 @@ pub(super) fn current(
         "SELECT c.instruction_run_context_json FROM btcc_subsession_delegations c JOIN btcc_session_relations r USING(relation_id) WHERE r.child_session_id=?1",
         [session], |r| r.get::<_, Option<String>>(0),
     ).optional().map_err(StorageError::sqlite)?.flatten();
-    let Some(raw) = raw else {
-        return Ok(initial);
+    let mut run = if let Some(raw) = raw {
+        let mut run: ScheduleRunContext = serde_json::from_str(&raw).map_err(context_error)?;
+        if let Some(initial) = initial {
+            run.connector_event |= initial.connector_event;
+            run.delivered |= initial.delivered;
+        }
+        Some(run)
+    } else {
+        initial
     };
-    let mut run: ScheduleRunContext = serde_json::from_str(&raw).map_err(context_error)?;
-    if let Some(initial) = initial {
-        run.connector_event |= initial.connector_event;
-        run.delivered |= initial.delivered;
+    if opened_below(db, session)? {
+        run.get_or_insert_with(ScheduleRunContext::attended)
+            .connector_event = true;
     }
-    Ok(Some(run))
+    Ok(run)
 }

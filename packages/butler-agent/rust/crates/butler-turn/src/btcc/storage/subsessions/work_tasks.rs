@@ -136,7 +136,9 @@ pub(super) fn refresh_packet(
         }
     }
     // Input Task summaries can carry outside text into the Worker turn.
-    if !task.inputs.is_empty() && instruction_context::opened_below(db, &stored.parent_session_id)?
+    if !task.inputs.is_empty()
+        && instruction_context::current(db, &stored.parent_session_id, None)?
+            .is_some_and(|run| run.connector_event)
     {
         stored
             .packet
