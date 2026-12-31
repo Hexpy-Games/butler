@@ -3,13 +3,14 @@ import { appCopy } from "@/app/copy";
 import { notifyError } from "@/app/notifications";
 import type { MessageRecord } from "@/app/types";
 
-import { parseAnswerBlocks } from "../../../../../../../butler-protocol/src/answer-blocks-parse";
+import { parseAnswerBlocks, reportBlock } from "../../../../../../../butler-protocol/src/answer-blocks-parse";
 import { toMarkdown } from "../../../../../../../butler-protocol/src/answer-blocks-markdown";
 
 import { gatewayImageSource } from "@/app/messageFileUrls";
 import { mathSelection } from "../../markdown/mathSelection";
 
 function messageMarkdown(message: MessageRecord): string {
+  if (reportBlock(message.answer_blocks)) return message.text;
   const blocks = (message.answer_blocks ?? []).flatMap(set => {
     const spec = parseAnswerBlocks(set.spec);
     return spec ? [toMarkdown(spec, gatewayImageSource)] : [];

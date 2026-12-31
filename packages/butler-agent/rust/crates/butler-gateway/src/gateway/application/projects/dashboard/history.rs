@@ -9,7 +9,8 @@ use sha2::{Digest, Sha256};
 
 use super::super::{AppApplication, AppStorageError, GatewayApplicationError, app_error};
 use super::contracts::{
-    AppProjectDashboardPageQuery, invalid_cursor, invalid_request, source_changed,
+    AppProjectDashboardHistory, AppProjectDashboardPageQuery, invalid_cursor, invalid_request,
+    source_changed,
 };
 use super::cursor::{self, HistoryCursor};
 use super::project::read_project;
@@ -129,27 +130,14 @@ async fn read_ledger_events(
     ledger_id: Option<String>,
 ) -> Result<(String, Vec<Value>), ()> {
     let ledger_id = ledger_id.ok_or(())?;
-    let snapshot = application
+    let AppProjectDashboardHistory {
+        snapshot,
+        ledger: history,
+        works: managed,
+    } = application
         .dependencies
         .project_dashboard_ledger
-        .snapshot(project_id.to_owned(), ledger_id.clone())
-        .await
-        .map_err(|_| ())?;
-    let history = application
-        .dependencies
-        .project_dashboard_ledger
-        .history(ledger_id.clone())
-        .await
-        .map_err(|_| ())?;
-    let managed = application
-        .dependencies
-        .project_dashboard_ledger
-        .work_history(
-            project_id.to_owned(),
-            ledger_id,
-            snapshot.revision.clone(),
-            None,
-        )
+        .history(project_id.to_owned(), ledger_id)
         .await
         .map_err(|_| ())?;
     let record_titles = snapshot

@@ -2,8 +2,8 @@
 
 mod attachment_text;
 pub use attachment_text::{
-    MAX_INLINE_BYTES, NotInlined, decode_text, display_name, is_pdf, is_text, listing_line,
-    message_file_path, not_inlined_block,
+    MAX_INLINE_BYTES, NotInlined, attachment_entry, decode_text, display_name, is_pdf, is_text,
+    listing_line, message_file_path, not_inlined_block,
 };
 mod catalog;
 mod computer_environment;

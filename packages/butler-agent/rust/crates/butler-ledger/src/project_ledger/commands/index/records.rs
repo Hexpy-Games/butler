@@ -3,7 +3,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::super::{CliFailure, io_failure, record};
+use super::super::{CliFailure, display_path, io_failure, ledger_id_from_project, record};
 use crate::project_ledger::committed;
 
 pub(super) struct Records {
@@ -11,6 +11,7 @@ pub(super) struct Records {
     pub issues: Vec<Value>,
     pub max_mtime_ms: f64,
     pub project: Value,
+    pub ledger_id: String,
 }
 
 pub(super) fn read(root: &Path) -> Result<Records, CliFailure> {
@@ -32,6 +33,7 @@ pub(super) fn read(root: &Path) -> Result<Records, CliFailure> {
     let project_json: Value = serde_json::from_str(&project_raw).map_err(|source| {
         CliFailure::new("invalid_json", "Invalid Project Ledger project JSON").with_source(source)
     })?;
+    let ledger_id = ledger_id_from_project(root, &project_json);
     let mut projected = Vec::new();
     let mut issues = Vec::new();
     let mut max_mtime_ms = 0.0_f64;
@@ -41,7 +43,7 @@ pub(super) fn read(root: &Path) -> Result<Records, CliFailure> {
     source_rows.sort_by(|a, b| a.0.cmp(&b.0));
     for (relative, raw) in source_rows {
         let Some(raw) = raw else { continue };
-        match record::from_raw(root, Path::new(&relative), &raw) {
+        match record::from_raw(root, &ledger_id, Path::new(&relative), &raw) {
             Ok(Some(record)) => {
                 max_mtime_ms = max_mtime_ms.max(record.source_mtime_ms);
                 projected.push(record.value);
@@ -51,7 +53,7 @@ pub(super) fn read(root: &Path) -> Result<Records, CliFailure> {
                 "invalid_schema",
                 "error",
                 &format!("Cannot parse record: {}", error.message),
-                &super::super::display_path(root, Path::new(&relative)),
+                &display_path(&ledger_id, Path::new(&relative)),
                 None,
             )),
         }
@@ -85,6 +87,7 @@ pub(super) fn read(root: &Path) -> Result<Records, CliFailure> {
         issues,
         max_mtime_ms,
         project,
+        ledger_id,
     })
 }
 

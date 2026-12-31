@@ -1,11 +1,11 @@
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 
 use crate::btcc::AccessMode;
-use crate::btcc::AuthorityError;
 use crate::btcc::authority::contracts::{
     AuthorityAdmissionInput, AuthorityRecord, AuthorityRepository, AuthorityResult, DecisionWrite,
     OutcomeWrite,
 };
+use crate::btcc::{AuthorityError, ScheduleRunContext, outside_run};
 
 use super::{close, query, write};
 
@@ -111,6 +111,26 @@ impl AuthorityRepository for SqliteAuthorityRepository<'_> {
         now: &str,
     ) -> AuthorityResult<()> {
         write::record_question_followup(self.db, request_ref, response, now)
+    }
+    fn question_origin(&self, request_ref: &str) -> AuthorityResult<Option<ScheduleRunContext>> {
+        let context: Option<String> = self
+            .db
+            .query_row(
+                "SELECT t.context_json FROM btcc_authority_requests a \
+                 JOIN btcc_turns t ON a.source_turn_id=t.turn_id WHERE a.request_ref=?1",
+                [request_ref],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(query::sql)?;
+        let context = context
+            .map(|json| serde_json::from_str(&json))
+            .transpose()
+            .map_err(|error| {
+                AuthorityError::storage("authority_context_json", error.to_string())
+                    .with_source(error)
+            })?;
+        Ok(context.as_ref().and_then(outside_run))
     }
     fn claim_question_apply(&mut self, request_ref: &str) -> AuthorityResult<bool> {
         write::claim_question_apply(self.db, request_ref)

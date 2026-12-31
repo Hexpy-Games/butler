@@ -101,10 +101,10 @@ pub use application::{
     AppPersonalizationPort, AppPersonalizationResult, AppPlanProposalAccept,
     AppProjectActionResult, AppProjectDashboardActionProgress, AppProjectDashboardBriefingPort,
     AppProjectDashboardBriefingPrompt, AppProjectDashboardBriefingRequest,
-    AppProjectDashboardCheckpoint, AppProjectDashboardDisposition, AppProjectDashboardLedgerError,
-    AppProjectDashboardLedgerEvent, AppProjectDashboardLedgerFuture,
-    AppProjectDashboardLedgerHistory, AppProjectDashboardLedgerPort,
-    AppProjectDashboardLedgerRecord, AppProjectDashboardManagedPlan,
+    AppProjectDashboardCheckpoint, AppProjectDashboardDisposition, AppProjectDashboardHistory,
+    AppProjectDashboardLedgerError, AppProjectDashboardLedgerEvent,
+    AppProjectDashboardLedgerFuture, AppProjectDashboardLedgerHistory,
+    AppProjectDashboardLedgerPort, AppProjectDashboardLedgerRecord, AppProjectDashboardManagedPlan,
     AppProjectDashboardManagedWork, AppProjectDashboardPageQuery, AppProjectDashboardPinRef,
     AppProjectDashboardPreferencesUpdate, AppProjectDashboardRecordsQuery,
     AppProjectDashboardReview, AppProjectDashboardSnapshot, AppProjectDashboardSource,
@@ -133,6 +133,7 @@ pub use application::{
     task_graph_model_label, task_graph_response,
 };
 pub use application::{AppBackgroundRun, AppBackgroundRunResult, AppChildRepair, AppLiveWork};
+pub use application::{AppBriefingPort, BriefingSpecialDay};
 pub use application::{AppConversationPurge, AppPurgeKeys, unpurged_deletion};
 pub use application::{
     AppCredentialReplaceInput, AppOauthStartInput, AppProviderKeyInput, AppSetupPort,

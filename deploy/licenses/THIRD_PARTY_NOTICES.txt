@@ -6,6 +6,12 @@ Electron retains its own LICENSE and LICENSES.chromium.html in its runtime.
 
 
 =====
+MET Norway Weather API
+CC-BY-4.0
+License: https://api.met.no/doc/License
+Data from MET Norway.
+
+=====
 Xenova/bge-m3 (BAAI/bge-m3) 4de13258303883538bd53b696b452bf8099f0858
 MIT
 License: https://github.com/FlagOpen/FlagEmbedding/blob/fd1a2bdf69488ffebe0327999d4400d8c8058a0b/LICENSE
@@ -8214,6 +8220,12 @@ MIT
 License: https://github.com/z-galaxy/zbus/blob/0f4db6980bc1566278618a46c9ffa7f5f025c18a/zvariant_utils/LICENSE
 
 =====
+GeoNames cities15000
+CC-BY-4.0
+License: https://download.geonames.org/export/dump/readme.txt
+Data from GeoNames, filtered with localized labels and rounded coordinates.
+
+=====
 IBM Plex Mono 2.5.0
 OFL-1.1
 License: https://github.com/IBM/plex/blob/2f9ba1b25957d958db71a849e85d72e3ecfb845a/LICENSE.txt
@@ -8263,3 +8275,11 @@ Copyright © 1991-2026 Unicode, Inc.
 notify Windows ledger backend 8.2.0
 CC0-1.0
 License: https://github.com/notify-rs/notify/blob/a1d7c2d8f80786679d58ec6d5986a1d4278bc8cf/notify/LICENSE-CC0
+
+=====
+vacanza/holidays 0.111
+MIT
+License: https://raw.githubusercontent.com/vacanza/holidays/v0.111/LICENSE
+Copyright (c) Vacanza Team and individual contributors (see CONTRIBUTORS file)
+Copyright (c) dr-prodigy <dr.prodigy.github@gmail.com>, 2017-2023
+Copyright (c) ryanss <ryanssdev@icloud.com>, 2014-2017

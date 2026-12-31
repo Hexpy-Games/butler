@@ -155,6 +155,13 @@ pub struct AppProjectDashboardLedgerHistory {
 }
 
 #[derive(Clone, Debug)]
+pub struct AppProjectDashboardHistory {
+    pub snapshot: AppProjectDashboardSnapshot,
+    pub ledger: AppProjectDashboardLedgerHistory,
+    pub works: Vec<AppProjectDashboardWorkHistoryEntry>,
+}
+
+#[derive(Clone, Debug)]
 pub struct AppProjectDashboardWorkHistoryEntry {
     pub id: String,
     pub work_id: String,
@@ -184,18 +191,12 @@ pub trait AppProjectDashboardLedgerPort: Send + Sync + 'static {
         expected_revision: String,
     ) -> AppProjectDashboardLedgerFuture<AppProjectDashboardSource>;
 
+    /// The snapshot, record events and managed Work history from one state of the Ledger.
     fn history(
-        &self,
-        ledger_project_id: String,
-    ) -> AppProjectDashboardLedgerFuture<AppProjectDashboardLedgerHistory>;
-
-    fn work_history(
         &self,
         app_project_id: String,
         ledger_project_id: String,
-        expected_snapshot_revision: String,
-        work_id: Option<String>,
-    ) -> AppProjectDashboardLedgerFuture<Vec<AppProjectDashboardWorkHistoryEntry>>;
+    ) -> AppProjectDashboardLedgerFuture<AppProjectDashboardHistory>;
 }
 
 #[derive(Clone, Debug)]
@@ -260,7 +261,7 @@ pub struct AppProjectDashboardBriefingPrompt {
     pub prompt: String,
     pub cache_scope: String,
     pub usage_phase: String,
-    pub requested_output_tokens: u64,
+    pub requested_output_tokens: Option<u64>,
 }
 
 pub trait AppProjectDashboardBriefingPort: Send + Sync + 'static {

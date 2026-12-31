@@ -53,6 +53,7 @@ pub const OUTSIDE_STEP_ORIGIN: &str = "outside_step";
 /// scheduler, not "run now") never wait for an approval (D8).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduleRunContext {
+    /// The schedule, or empty when no schedule started the run.
     #[serde(default)]
     pub automation_id: String,
     #[serde(default)]
@@ -63,6 +64,9 @@ pub struct ScheduleRunContext {
     /// Untrusted event origin inherited by delegated turns.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub connector_event: bool,
+    /// A connector delivery started this run or the turn that handed it on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub delivered: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheduled_at: Option<String>,
 }
@@ -75,6 +79,7 @@ impl ScheduleRunContext {
             run_id: String::new(),
             unattended: false,
             connector_event: false,
+            delivered: false,
             scheduled_at: None,
             browser: None,
         }

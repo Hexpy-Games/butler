@@ -8,6 +8,7 @@ use super::Capabilities;
 pub mod answer_blocks;
 pub mod answer_links;
 mod bridge;
+pub mod report_block;
 pub use bridge::{BridgeCatalogTool, describe_native, search_native};
 pub use butler_turn::btcc::validate_native_arguments;
 

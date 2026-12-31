@@ -49,6 +49,8 @@ export function SheetPanel({ onClose, title, description, children, action, canc
       style={{
         width: "100%",
         maxHeight: height - insets.top - t.length("--space-2xl"),
+        flexShrink: 1,
+        minHeight: 0,
         borderTopLeftRadius: radius,
         borderTopRightRadius: radius,
         borderWidth: liquidGlass ? 0 : t.length("--border-hairline"),
@@ -89,6 +91,7 @@ export function SheetPanel({ onClose, title, description, children, action, canc
 
 export function Sheet({ open, onClose, onClosed, dismissible = true, testID, ...panel }: SheetProps) {
   const t = useTokens();
+  const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const { height } = useWindowDimensions();
   const [mounted, setMounted] = useState(open);
@@ -152,8 +155,9 @@ export function Sheet({ open, onClose, onClosed, dismissible = true, testID, ...
         accessibilityElementsHidden={!dismissible}
         importantForAccessibility={dismissible ? "auto" : "no-hide-descendants"}
       />
-      <KeyboardAvoidingView behavior="padding" pointerEvents="box-none" style={[StyleSheet.absoluteFill, { justifyContent: "flex-end" }]}>
-        <Animated.View style={{ opacity: fade, transform: [{ translateY: travel }] }}>
+      <KeyboardAvoidingView behavior="padding" pointerEvents="box-none"
+        style={[StyleSheet.absoluteFill, { justifyContent: "flex-end", paddingTop: insets.top + t.length("--space-2xl") }]}>
+        <Animated.View style={{ flexShrink: 1, minHeight: 0, opacity: fade, transform: [{ translateY: travel }] }}>
           <SheetPanel {...panel} onClose={onClose} focusTitle={open} drag={dismissible ? drag.panHandlers : undefined} />
         </Animated.View>
       </KeyboardAvoidingView>

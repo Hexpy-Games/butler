@@ -1,5 +1,6 @@
 //! Required composition ports and owned App transport values.
 mod list_page;
+pub use super::initiated::{AppBriefingPort, BriefingSpecialDay};
 pub use list_page::{AppListCursor, AppListPage};
 mod artifacts;
 mod authority;
@@ -278,6 +279,7 @@ pub struct AppApplicationDependencies {
     pub new_chat_briefing: Arc<dyn AppNewChatBriefingPort>,
     pub monitoring: Arc<dyn super::AppMonitoringPort>,
     pub project_dashboard_ledger: Arc<dyn super::AppProjectDashboardLedgerPort>,
+    pub briefing: Arc<dyn super::AppBriefingPort>,
     pub project_dashboard_briefing: Arc<dyn super::AppProjectDashboardBriefingPort>,
     pub relocation_host: Arc<dyn super::AppRelocationHost>,
     pub context_read: Arc<dyn AppContextReadPort>,

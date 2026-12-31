@@ -31,6 +31,7 @@ impl SubsessionService {
         Ok(match (stored, initial) {
             (Some(mut run), Some(initial)) => {
                 run.connector_event |= initial.connector_event;
+                run.delivered |= initial.delivered;
                 Some(run)
             }
             (run, initial) => run.or(initial),

@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 
 const CREATE: &str = "이 프로젝트에서 앞으로 진행할 과제 세 개를 등록해 줘";
 const RESEARCH: &str = "비슷한 제품을 조사해서 필요한 과제를 더 정리해 줘";
+const FOLLOW_UP: &str = "무엇부터 할까?";
 const HELLO: &str = "오늘 일정 알려줘";
 const CREATED: [&str; 3] = ["가입 흐름 정리", "알림 설정 추가", "검색 속도 개선"];
 const PROPOSED: [&str; 2] = ["오프라인 모드", "데이터 내보내기"];
@@ -179,9 +180,21 @@ async fn butler_applies_canon_changes_and_the_steward_hands_them_back() -> Resul
         .iter()
         .find(|request| stub::returning(request))
         .expect("Butler received the Steward's result");
+    let prompt = butler_e2e::e2e::matching::turn_prompt(returning);
     assert!(
-        returning["input"].to_string().contains(stub::REPORT),
+        prompt.contains(&json!({"summary": stub::REPORT}).to_string()),
         "the Steward's proposed changes reach Butler"
+    );
+    assert!(
+        !prompt
+            .lines()
+            .any(|line| line.starts_with("## Current request"))
+    );
+    assert!(
+        prompt
+            .lines()
+            .zip(prompt.lines().skip(1))
+            .any(|(line, next)| { line == "Delegated result" && next.starts_with("result_id: ") })
     );
     assert!(offers(returning, "canon_propose"));
     let applied: Vec<_> = calls(&s)?
@@ -193,6 +206,23 @@ async fn butler_applies_canon_changes_and_the_steward_hands_them_back() -> Resul
     let mut all = CREATED.to_vec();
     all.extend(PROPOSED);
     assert_eq!(backlog(&s, &project).await?, sorted(&all));
+
+    s.turn(&chat, FOLLOW_UP).await?;
+    let requests = script.requests.lock().unwrap().clone();
+    let follow_up = requests
+        .iter()
+        .find(|request| stub::asks(request, FOLLOW_UP))
+        .expect("Butler's round for the project follow-up");
+    let prompt = butler_e2e::e2e::matching::turn_prompt(follow_up);
+    assert_eq!(
+        prompt
+            .lines()
+            .filter(|line| line.starts_with("## Current request"))
+            .count(),
+        1,
+        "{prompt}"
+    );
+    assert!(prompt.contains("{\"summary\":\""), "{prompt}");
 
     let other = data(
         s.gw.post("/sessions", json!({"title":"일상","kind":"chat"}))

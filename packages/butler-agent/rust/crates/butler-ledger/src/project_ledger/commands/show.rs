@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::{CliFailure, CommandContext, io_failure, option_string, record};
+use super::{CliFailure, CommandContext, io_failure, ledger_id, option_string, record};
 use crate::project_ledger::committed;
 
 pub(in crate::project_ledger) struct ResolvedRecord {
@@ -44,8 +44,9 @@ pub(in crate::project_ledger) fn resolve_record(
         paths.push(root.join("project.json"));
     }
     paths.extend(committed::record_files(root).map_err(|source| io_failure().with_source(source))?);
+    let ledger_id = ledger_id(root);
     for path in paths {
-        let Some(record) = read_record_path(root, &path)? else {
+        let Some(record) = read_record_path(root, &ledger_id, &path)? else {
             continue;
         };
         if record.record.get("id").and_then(Value::as_str) == Some(id)
@@ -84,6 +85,7 @@ pub(in crate::project_ledger) fn resolve_record(
 
 pub(in crate::project_ledger) fn read_record_path(
     root: &Path,
+    ledger_id: &str,
     path: &Path,
 ) -> Result<Option<ResolvedRecord>, CliFailure> {
     let relative = path
@@ -94,7 +96,7 @@ pub(in crate::project_ledger) fn read_record_path(
     let raw = committed::read_selected(root, relative_string)
         .map_err(|source| io_failure().with_source(source))?;
     let Some(raw) = raw else { return Ok(None) };
-    let projected = record::from_raw(root, &relative, &raw)?;
+    let projected = record::from_raw(root, ledger_id, &relative, &raw)?;
     let Some(projected) = projected else {
         return Ok(None);
     };

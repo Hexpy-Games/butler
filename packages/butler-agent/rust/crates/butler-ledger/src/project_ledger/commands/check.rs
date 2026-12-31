@@ -9,7 +9,9 @@ use serde_json::{Value, json};
 
 use butler_core::locale::LocaleCollation;
 
-use super::{CliFailure, CommandContext, display_path, index, io_failure, option_string};
+use super::{
+    CliFailure, CommandContext, display_path, index, io_failure, ledger_id, option_string,
+};
 
 #[expect(
     clippy::expect_used,
@@ -39,8 +41,9 @@ pub(super) fn check(
 ) -> Result<Value, CliFailure> {
     let root = &context.root;
     let index = index::build(root)?;
-    let mut issues = index_issues(root, &index);
-    scan_privacy(root, &mut issues)?;
+    let ledger_id = ledger_id(root);
+    let mut issues = index_issues(root, &ledger_id, &index);
+    scan_privacy(root, &ledger_id, &mut issues)?;
     let issue_count = issues.len();
     let error_count = issues
         .iter()
@@ -75,7 +78,7 @@ pub(super) fn check(
 
 /// The index's own issues, led by a missing or stale index and followed by
 /// stale or missing generated views.
-fn index_issues(root: &Path, index: &Value) -> Vec<Value> {
+fn index_issues(root: &Path, ledger_id: &str, index: &Value) -> Vec<Value> {
     let mut issues = index
         .get("issues")
         .and_then(Value::as_array)
@@ -88,7 +91,7 @@ fn index_issues(root: &Path, index: &Value) -> Vec<Value> {
                 "missing_index",
                 "Index has not been written yet",
                 "index/project.json",
-                root,
+                ledger_id,
             ),
         );
     } else if index.pointer("/index/stale").and_then(Value::as_bool) == Some(true) {
@@ -98,7 +101,7 @@ fn index_issues(root: &Path, index: &Value) -> Vec<Value> {
                 "stale_index",
                 "Index is older than source records",
                 "index/project.json",
-                root,
+                ledger_id,
             ),
         );
     }
@@ -121,18 +124,19 @@ fn index_issues(root: &Path, index: &Value) -> Vec<Value> {
     issues
 }
 
-fn issue(code: &str, message: &str, relative: &str, root: &Path) -> Value {
+fn issue(code: &str, message: &str, relative: &str, ledger_id: &str) -> Value {
     json!({"code":code,"severity":"warning","message":message,
-        "path":display_path(root,Path::new(relative)),"record":null})
+        "path":display_path(ledger_id,Path::new(relative)),"record":null})
 }
 
-fn scan_privacy(root: &Path, issues: &mut Vec<Value>) -> Result<(), CliFailure> {
-    scan_directory(root, root, issues)
+fn scan_privacy(root: &Path, ledger_id: &str, issues: &mut Vec<Value>) -> Result<(), CliFailure> {
+    scan_directory(root, root, ledger_id, issues)
 }
 
 fn scan_directory(
     root: &Path,
     directory: &Path,
+    ledger_id: &str,
     issues: &mut Vec<Value>,
 ) -> Result<(), CliFailure> {
     for entry in fs::read_dir(directory).map_err(|source| io_failure().with_source(source))? {
@@ -144,7 +148,7 @@ fn scan_directory(
         let metadata = fs::metadata(&path).map_err(|source| io_failure().with_source(source))?;
         if metadata.is_dir() {
             if name != "index" && name != "views" {
-                scan_directory(root, &path, issues)?;
+                scan_directory(root, &path, ledger_id, issues)?;
             }
         } else if metadata.is_file()
             && name != "ledger.jsonl"
@@ -160,7 +164,7 @@ fn scan_directory(
                 issues.push(json!({
                     "code":"possible_private_content","severity":"error",
                     "message":"Record may contain private content; inspect locally without copying raw text.",
-                    "path":display_path(root,relative),"record":null,
+                    "path":display_path(ledger_id,relative),"record":null,
                 }));
             }
         }

@@ -1,7 +1,7 @@
 //! Delegation starts at the parent's admitted effective tier, with prior ceilings retained.
 use super::{StewardDelegationRequest, SubsessionService};
 use crate::btcc::guided_turn::GuidedExecutionPolicy;
-use crate::btcc::{AccessMode, AttachmentRef, BtccError, ScheduleRunContext};
+use crate::btcc::{AccessMode, AttachmentRef, BtccError, ScheduleRunContext, TurnRecord};
 
 impl SubsessionService {
     pub(super) async fn inherit_steward_access(
@@ -16,13 +16,39 @@ impl SubsessionService {
                 request.previous_relation_id.as_deref(),
             )
             .await?;
-        // Text from outside is not handed on as "the user's own words".
-        let outside = self
-            .repository
-            .parent_turn(request.parent_turn_id.clone())
-            .await?
-            .is_some_and(|turn| turn.text_from_outside());
-        request.user_request = if request.schedule_run.is_none() && !outside {
+        let (outside, followup_text) = {
+            let parent = self
+                .repository
+                .parent_turn(request.parent_turn_id.clone())
+                .await?;
+            // Text from outside is not handed on as "the user's own words".
+            let outside = parent.as_ref().is_some_and(TurnRecord::text_from_outside);
+            // A later answer hands on only what the user typed or the card showed.
+            let followup_text = parent
+                .as_ref()
+                .filter(|turn| {
+                    turn.context
+                        .get("messageOrigin")
+                        .and_then(serde_json::Value::as_str)
+                        == Some("question_followup")
+                })
+                .map(|turn| {
+                    // The parent opened outside text after it started, so omit the card text.
+                    if request
+                        .schedule_run
+                        .as_ref()
+                        .is_some_and(|run| run.connector_event)
+                    {
+                        turn.question_followup_typed_text()
+                    } else {
+                        turn.text_unless_outside()
+                    }
+                });
+            (outside, followup_text)
+        };
+        request.user_request = if let Some(text) = followup_text {
+            (!text.trim().is_empty()).then_some(text)
+        } else if request.schedule_run.is_none() && !outside {
             self.repository
                 .user_request(
                     request.parent_session_id.clone(),

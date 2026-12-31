@@ -66,6 +66,7 @@ pub(super) fn publish(
             subscribers,
             chat,
             turn,
+            label_key: runtime_progress::status_label_key(kind),
             row,
             event_type: "agent.turn_event.progress",
             source_event: Some(&actual_event_id),

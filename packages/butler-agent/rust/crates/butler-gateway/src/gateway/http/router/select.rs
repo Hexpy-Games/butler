@@ -68,6 +68,7 @@ fn commands(request: &Request<Body>) -> Option<Handler> {
         return Some(Handler::PendingAsks);
     }
     let routes = [
+        (path == "/places", Handler::Places),
         (canon(&parts), Handler::Canon),
         (
             matches!(

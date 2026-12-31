@@ -116,6 +116,7 @@ fn append_tool_step(
             subscribers,
             chat,
             turn,
+            label_key: None,
             row,
             event_type: "agent.turn_event.progress",
             source_event: None,

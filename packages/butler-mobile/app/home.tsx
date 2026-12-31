@@ -198,11 +198,12 @@ function SessionRow({ session, locale, computerName, onLongPress }: { session: N
   const copy = useMobileCopy();
   const openChat = useOpenChat();
   const selectedId = useSelectedChatId();
-  const removedComputer = getAppCopy(useAppLocale()).computers.removedComputer;
+  const appLocale = useAppLocale();
+  const removedComputer = getAppCopy(appLocale).computers.removedComputer;
   const title = session.title.trim() ? session.title : copy.conversations.untitled;
   const mark = sessionMark(session);
   return <ListRow icon={session.project_id ? icons.Notebook : icons.MessageSquare}
-    title={title} description={sessionSubtitle(session, computerName, copy.conversations, removedComputer)}
+    title={title} description={sessionSubtitle(session, computerName, copy.conversations, removedComputer, appLocale)}
     descriptionLines={1} meta={timeLabel(session.last_activity_at, locale, new Date())} onLongPress={onLongPress}
     trailing={mark === "attention" ? <Badge tone="warning" label={copy.conversations.needsAttention} />
       : mark === "working" ? <Spinner label={copy.conversations.working} />

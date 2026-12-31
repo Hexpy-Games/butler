@@ -11,8 +11,10 @@ use std::sync::Arc;
 use tokio::sync::{Semaphore, oneshot};
 use tokio_util::task::TaskTracker;
 
-use butler_models::models::{NotInlined, display_name, listing_line, not_inlined_block};
+use butler_core::json::outside_line;
+use butler_models::models::{NotInlined, attachment_entry};
 use butler_turn::btcc::{AttachmentKind, AttachmentRef};
+use serde_json::Value;
 
 use super::{ContextError, ContextResult};
 use crate::context::ContextCode;
@@ -153,17 +155,17 @@ impl AttachmentContext {
 }
 
 fn render_now(attachments: &[AttachmentRef], butler_data: &std::path::Path, title: &str) -> String {
-    let mut lines = vec![format!("## {title}")];
+    let mut entries = Vec::with_capacity(attachments.len());
+    let mut remaining = 60_000usize;
+    let mut has_text = false;
+    let mut has_not_inlined_path = false;
+    let mut has_full_text_path = false;
     for (index, a) in attachments.iter().enumerate() {
         let path = read::attachment_file_path(a, butler_data);
-        lines.push(listing_line(a, index, path.as_deref()));
-    }
-    let mut remaining = 60_000usize;
-    for (index, a) in attachments.iter().enumerate() {
-        if a.kind == AttachmentKind::Image {
-            continue;
-        }
-        let content = if remaining == 0 {
+        let mut entry = attachment_entry(a, index, path.as_deref());
+        let content = if a.kind == AttachmentKind::Image {
+            read::Content::Skip
+        } else if remaining == 0 {
             read::Content::NotInlined(NotInlined::Budget)
         } else {
             read::attachment_content(a, butler_data, 24_000.min(remaining))
@@ -171,24 +173,42 @@ fn render_now(attachments: &[AttachmentRef], butler_data: &std::path::Path, titl
         match content {
             read::Content::Inline(text) => {
                 remaining = remaining.saturating_sub(text.encode_utf16().count());
-                lines.extend([
-                    String::new(),
-                    format!("### Attachment Content: {}", display_name(a, index)),
-                    format!("Attachment ID: {}", a.id),
-                    "````text".into(),
-                    text,
-                    "````".into(),
-                ]);
+                entry.insert("text".into(), text.into());
+                has_text = true;
+            }
+            read::Content::Preview {
+                full_text_path,
+                text,
+            } => {
+                remaining = remaining.saturating_sub(text.encode_utf16().count());
+                entry.insert(
+                    "full_text_path".into(),
+                    full_text_path.display().to_string().into(),
+                );
+                entry.insert("text".into(), text.into());
+                has_full_text_path = true;
             }
             read::Content::NotInlined(reason) => {
-                let path = read::attachment_file_path(a, butler_data);
-                lines.extend([
-                    String::new(),
-                    not_inlined_block(a, index, path.as_deref(), reason),
-                ]);
+                entry.insert("not_inlined".into(), reason.reason().into());
+                has_not_inlined_path |= path.is_some();
             }
             read::Content::Skip => {}
         }
+        entries.push(Value::Object(entry));
     }
-    lines.join("\n")
+    let files = outside_line(
+        "the files attached to this message (names and text)",
+        &Value::Array(entries),
+    );
+    let mut section = format!("## {title}\n{files}");
+    if has_text {
+        section.push_str("\nFor a file without `full_text_path`, `text` is the file's own text, with line breaks written as \\n. Answer from it; read the file again only when `text` is absent or shortened.");
+    }
+    if has_not_inlined_path {
+        section.push_str("\nA file with `not_inlined` has no text here. If the request needs it, read or convert the file at its `path` with your tools.");
+    }
+    if has_full_text_path {
+        section.push_str("\nFor a file with `full_text_path`, `text` may be shortened; the full text is at that path.");
+    }
+    section
 }

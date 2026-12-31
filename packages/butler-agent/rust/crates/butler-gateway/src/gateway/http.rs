@@ -20,6 +20,7 @@ mod in_process;
 mod library;
 mod library_previews;
 mod pending_asks;
+mod places;
 mod publishing;
 mod start;
 mod voice;

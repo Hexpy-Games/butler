@@ -32,6 +32,7 @@ pub(super) async fn dependencies(
         installation.clone(),
         data_root.to_path_buf(),
     ));
+    let briefing = Arc::new(AppDashboardBriefing::new(runtime, data_root));
     Ok(AppApplicationDependencies {
         plugins: Some(Arc::new(crate::host::plugins::Admin(
             runtime.plugins.clone(),
@@ -78,7 +79,8 @@ pub(super) async fn dependencies(
             runtime.project_ledger.clone(),
         )),
         project_dashboard_ledger: Arc::new(AppDashboardLedger::new(runtime.project_ledger.clone())),
-        project_dashboard_briefing: Arc::new(AppDashboardBriefing::new(&runtime.models, data_root)),
+        briefing: briefing.clone(),
+        project_dashboard_briefing: briefing,
         work_streams: runtime.work_streams.clone(),
         subsessions: Arc::new(AppSubsessions::new(runtime, settings, data_root, owners)),
         external_turns: Arc::new(AppExternalTurns(runtime.external_turns.clone())),

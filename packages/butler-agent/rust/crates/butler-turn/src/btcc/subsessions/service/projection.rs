@@ -151,8 +151,9 @@ impl SubsessionService {
                 .or(Some(relation.packet.objective.as_str()))
                 .unwrap_or(&relation.safe_title);
             lines.push(format!(
-                "- {}: {status}; {phase}; {summary}",
-                relation.task_id
+                "- {}: {status}; {phase}; {}",
+                relation.task_id,
+                butler_core::json::one_line(&Value::String(summary.to_owned()))
             ));
         }
         Ok(lines)

@@ -72,13 +72,11 @@ impl AppApplication {
             plan_mode: None,
             subsession_result: None,
             schedule_run: Some(butler_turn::btcc::ScheduleRunContext {
-                automation_id: format!(
-                    "connector:{}",
-                    plan["account"].as_str().unwrap_or_default()
-                ),
+                automation_id: String::new(),
                 run_id: id.clone(),
                 unattended: true,
                 connector_event: true,
+                delivered: true,
                 browser: None,
                 scheduled_at: None,
             }),

@@ -4,7 +4,10 @@ import type { WorkActivityToolIcon, WorkActivityToolItem } from "@/ds";
 
 import { activityDisplayTitle, projectActivities } from "./activityProjection";
 
-export function progressRowLabel(row: ProgressSummaryRow, locale: AppLocale): string {
+export function progressRowLabel(
+  row: Pick<ProgressSummaryRow, "safe_label" | "work_decision_summary" | "interface_content" | "interface_label_key" | "interface_label_parameters">,
+  locale: AppLocale,
+): string {
   const reference = row.interface_content?.summary ?? (!row.work_decision_summary ? row.interface_content?.title : undefined);
   if (reference) return formatInterfaceText(reference, locale);
   return getInterfaceProgressLabel(row.interface_label_key, locale, row.interface_label_parameters) ?? getAppCopy(locale).guided.tools[row.safe_label] ?? row.safe_label;
