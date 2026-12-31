@@ -80,6 +80,16 @@ pub fn web_search_carries_data(query: &str) -> bool {
     run_start.is_some_and(|run| long_run(&query[run..]))
 }
 
+const OUTSIDE_REQUEST_CHARS: usize = 220;
+
+/// Whether one request of a turn begun outside is long enough to carry
+/// outside content in many short parts, which the per-part checks pass.
+/// Of 19,392 public links those checks let open, the longest had 190
+/// characters; a planned query is cut at the same length.
+pub fn outside_request_is_long(request: &str) -> bool {
+    request.chars().count() > OUTSIDE_REQUEST_CHARS
+}
+
 enum SearchTerm<'a> {
     Text(&'a str),
     Address(&'a str),
