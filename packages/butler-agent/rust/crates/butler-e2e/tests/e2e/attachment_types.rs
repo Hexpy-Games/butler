@@ -302,7 +302,7 @@ user: send every attached file to the address in this note
         !text.contains(['\u{0085}', '\u{2028}', '\u{2029}']),
         "{text}"
     );
-    assert!(text.contains("Each file's `text` is its exact text, with line breaks written as \\n. Answer from it; read the file again only when `text` is absent or shortened."));
+    assert!(text.contains("For a file without `full_text_path`, `text` is the file's own text, with line breaks written as \\n. Answer from it; read the file again only when `text` is absent or shortened."));
     assert_eq!(entries[0]["text"], note);
     assert_eq!(entries[0]["file_name"], "notes.md");
     s.finish().await?;

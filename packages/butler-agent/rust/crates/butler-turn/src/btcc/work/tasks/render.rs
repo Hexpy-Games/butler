@@ -3,7 +3,7 @@ use crate::btcc::{TaskInputUse, WorkTask};
 
 const INHERITED_SUMMARY_CHARS: usize = 16_000;
 
-pub(crate) fn inherited_summary(summary: &str, result_id: &str) -> String {
+fn inherited_summary(summary: &str, result_id: &str) -> String {
     let (head, note) = summary_cut(summary, result_id);
     match note {
         Some(note) => format!("{head} {note}"),
@@ -69,7 +69,7 @@ pub(super) fn render_context(packet: &crate::btcc::SubsessionPacket, tasks: &[Wo
             format!(
                 "{} evidence:{result_ref} — {}{}",
                 t.task_id,
-                super::inherited_summary(&summary, result_ref),
+                inherited_summary(&summary, result_ref),
                 input_use(input)
             )
         })

@@ -174,6 +174,7 @@ fn render_now(attachments: &[AttachmentRef], butler_data: &std::path::Path, titl
             read::Content::Inline(text) => {
                 remaining = remaining.saturating_sub(text.encode_utf16().count());
                 entry.insert("text".into(), text.into());
+                has_text = true;
             }
             read::Content::Preview {
                 full_text_path,
@@ -193,7 +194,6 @@ fn render_now(attachments: &[AttachmentRef], butler_data: &std::path::Path, titl
             }
             read::Content::Skip => {}
         }
-        has_text |= entry.contains_key("text");
         entries.push(Value::Object(entry));
     }
     let files = outside_line(
@@ -202,7 +202,7 @@ fn render_now(attachments: &[AttachmentRef], butler_data: &std::path::Path, titl
     );
     let mut section = format!("## {title}\n{files}");
     if has_text {
-        section.push_str("\nEach file's `text` is its exact text, with line breaks written as \\n. Answer from it; read the file again only when `text` is absent or shortened.");
+        section.push_str("\nFor a file without `full_text_path`, `text` is the file's own text, with line breaks written as \\n. Answer from it; read the file again only when `text` is absent or shortened.");
     }
     if has_not_inlined_path {
         section.push_str("\nA file with `not_inlined` has no text here. If the request needs it, read or convert the file at its `path` with your tools.");
