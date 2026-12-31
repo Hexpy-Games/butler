@@ -16,6 +16,9 @@ use crate::btcc::BtccCode;
 /// The request segment a steering message opens when the user adds a new request.
 pub(super) const CURRENT_USER_REQUEST: &str = "current_user_request";
 
+/// The request segment for a new instruction from the delegating chat.
+pub const SUBSESSION_PARENT_DIRECTION: &str = "subsession_parent_direction";
+
 /// What `cut_answer` holds; later tool rounds must not drop a proposal.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum CutKind {
@@ -211,6 +214,11 @@ pub(super) fn append_observations(state: &mut State, observations: Vec<SteeringO
         }
         if observation.request_segment_kind == CURRENT_USER_REQUEST {
             state.phase = LoopPhase::Working;
+        }
+        if matches!(
+            observation.request_segment_kind.as_str(),
+            CURRENT_USER_REQUEST | SUBSESSION_PARENT_DIRECTION
+        ) {
             state.stall.advanced();
         }
         state.messages.push(ModelRoundMessage::user(

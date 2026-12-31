@@ -6,7 +6,7 @@ const MAX_REPEATS: u32 = 5;
 #[derive(Default)]
 pub(super) struct Stall {
     repeats: BTreeMap<String, (u32, u32)>,
-    results: BTreeSet<String>,
+    results: BTreeMap<String, BTreeSet<String>>,
     /// The last answer a review sent back, delivered if the turn ends without a better one.
     pub refused_answer: Option<String>,
 }
@@ -24,10 +24,18 @@ impl Stall {
             .or_insert((iteration, 1));
     }
 
-    pub(super) fn succeeded(&mut self, call: String) {
-        if self.results.insert(call) {
+    /// A new result advances the turn if it succeeds or the call had a result before.
+    pub(super) fn observed(&mut self, call: String, result: String, ok: bool) {
+        let results = self.results.entry(call).or_default();
+        let previously_observed = !results.is_empty();
+        if results.insert(result) && (ok || previously_observed) {
             self.advanced();
         }
+    }
+
+    /// Clears the repeat count for one resolved feedback identity.
+    pub(super) fn resolved(&mut self, identity: &str) {
+        self.repeats.remove(&crate::btcc::digest_identity(identity));
     }
 
     pub(super) fn advanced(&mut self) {

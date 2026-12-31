@@ -98,6 +98,7 @@ pub use operation_result_replay::{
     latest_work_anchor_indices,
 };
 pub(crate) use ports::NoopModelRoundObserver;
+pub use state::SUBSESSION_PARENT_DIRECTION;
 /// The round observer for turns nothing observes.
 pub static NOOP_MODEL_ROUND_OBSERVER: NoopModelRoundObserver = NoopModelRoundObserver;
 pub use ports::{

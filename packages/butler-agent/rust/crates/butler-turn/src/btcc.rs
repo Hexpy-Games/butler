@@ -91,6 +91,7 @@ pub use turn::{
 pub use agent_loop::NOOP_MODEL_ROUND_OBSERVER;
 #[cfg(feature = "test-support")]
 pub use agent_loop::OperationResultReference;
+pub use agent_loop::SUBSESSION_PARENT_DIRECTION;
 pub use agent_loop::{
     ActivityGroup, AnswerBlocksStreamPort, AuthorityDecision, AuthorityLoopContinuation,
     AuthorityPort, BatchDisposition, BoundGuidedTurn, BoundedContinuationEnvelope,

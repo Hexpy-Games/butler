@@ -3,6 +3,7 @@ use crate::btcc::{
     AgentLoopError, AgentLoopResult, ExecutionRoute, SuspensionReason, TerminalOutcome,
     digest_identity,
 };
+use butler_core::json::JsonDocument;
 use butler_core::tool_protocol::ToolName;
 use serde_json::Value;
 
@@ -45,6 +46,20 @@ pub(super) async fn record_result(
     restored_call_id: Option<&str>,
 ) -> Result<Option<ToolOutcome>, AgentLoopError> {
     let timing = super::command_timing::CommandTiming::new("tool_settlement");
+    if !bookkeeping(&call.name) {
+        let call_identity =
+            stable_json(&serde_json::json!([call.name, call.arguments])).map_err(propagated)?;
+        let result_identity = serde_json::json!([
+            result.ok,
+            result.error,
+            result.output.as_ref().map(JsonDocument::as_str)
+        ]);
+        state.stall.observed(
+            digest_identity(&call_identity),
+            digest_identity(&result_identity.to_string()),
+            result.ok,
+        );
+    }
     if let Some(error) = &mut result.error {
         // Records only describe work, so a reworded record refused for the same reason
         // is the same failure.
@@ -66,11 +81,6 @@ pub(super) async fn record_result(
             call.name, error.message
         );
         error.message = state.feedback_for(&identity, &observation);
-    }
-    if result.ok && !bookkeeping(&call.name) {
-        let identity =
-            stable_json(&serde_json::json!([call.name, call.arguments])).map_err(propagated)?;
-        state.stall.succeeded(digest_identity(&identity));
     }
     state.tool_results.push(result.clone());
     let message = timed_result_message(input, call, &result, restored_call_id, &timing).await?;

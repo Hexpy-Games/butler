@@ -163,15 +163,20 @@ impl GuidedWorkAdapter {
                     work_id: bound.work_id.clone(),
                 })
                 .await?;
+            let action_progress = bound
+                .action_progress
+                .iter()
+                .map(|action| format!("{}: {:?}", action.action_key, action.status))
+                .collect::<Vec<_>>()
+                .join(", ");
             return Ok(CandidateDisposition::Continue(format!(
-                "{observation}\nCurrent Work: {}; status: {:?}; execution_mode: {:?}; action progress: {:?}. Call record_work_disposition with work_id, disposition (completed or blocked), summary, action_updates, remaining_actions and followups. A blocked result must name the real blocker in next_condition; otherwise continue execution or wait for pending children.",
+                "{observation}\nCurrent Work: {}; status: {:?}; execution_mode: {:?}; action progress: {action_progress}. Call record_work_disposition with work_id, disposition (completed or blocked), summary, action_updates, remaining_actions and followups. A blocked result must name the real blocker in next_condition; otherwise continue execution or wait for pending children.",
                 bound.work_id,
                 bound.status,
                 bound
                     .current_plan
                     .as_ref()
-                    .and_then(|plan| plan.execution_mode),
-                bound.action_progress
+                    .and_then(|plan| plan.execution_mode)
             )));
         }
         let Some(bound) = bound else {

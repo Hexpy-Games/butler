@@ -99,6 +99,8 @@ pub(in crate::btcc::agent_loop) fn bookkeeping_reason(state: &State) -> Option<&
 pub(in crate::btcc::agent_loop) const EMPTY_ANSWER: &str =
     "Your previous response was empty. Continue and provide the required result.";
 
+const CUT_ANSWER: &str = "Your previous response reached the output token limit and was cut off. Continue it from where it stopped: begin by repeating its last line exactly, then write the rest. Do not restart or summarize what you already wrote.";
+
 /// Nonfinal rounds and cuts continue before a visible final candidate is considered.
 async fn settle_progress(
     input: &Invocation<'_>,
@@ -129,6 +131,7 @@ async fn settle_progress(
 }
 
 /// Only repeated cuts must extend the answer; a Complete round may just close it.
+/// Extending a cut answer clears the repeat count for the cut request.
 async fn advance_cut(
     input: &Invocation<'_>,
     state: &mut State,
@@ -147,7 +150,7 @@ async fn advance_cut(
     state.answer_continuation = true;
     if !no_progress {
         if reply.is_cut() && !added.is_empty() {
-            state.stall.advanced();
+            state.stall.resolved(CUT_ANSWER);
         }
         state.cut_answer = joined;
     }
@@ -192,9 +195,7 @@ async fn continue_cut(
         .await;
         Ok(Step::Continue)
     } else {
-        request_continuation(input, state,
-            "Your previous response reached the output token limit and was cut off. Continue it from where it stopped: begin by repeating its last line exactly, then write the rest. Do not restart or summarize what you already wrote."
-        ).await
+        request_continuation(input, state, CUT_ANSWER).await
     }
 }
 
