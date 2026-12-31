@@ -18,6 +18,12 @@ pub(in crate::btcc::storage) fn opened_below(
 }
 
 impl SqliteSubsessionRepository {
+    pub(crate) async fn opened_outside(&self, session: String) -> StorageResult<bool> {
+        self.storage
+            .read(move |db| opened_below(db, &session))
+            .await
+    }
+
     pub(crate) async fn instruction_run_context(
         &self,
         session: String,

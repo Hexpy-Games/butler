@@ -1,5 +1,6 @@
 use super::*;
 
+use crate::btcc::storage::work::read::viewer_marks;
 use crate::btcc::{CapabilityHandoff, RequestedCapabilityAction};
 
 impl SqliteSubsessionRepository {
@@ -9,11 +10,19 @@ impl SqliteSubsessionRepository {
         child: String,
     ) -> Result<bool, StorageError> {
         self.storage.read(move |db| {
-            use butler_canon::store::{outside_text_below_sql, outside_text_test_sql};
+            use butler_canon::store::{opened_below_sql, outside_text_below_sql, outside_text_test_sql};
             let test = outside_text_test_sql(&outside_text_below_sql("?2"), "viewer");
-            db.query_row(
+            let withheld: bool = db.query_row(
                 &format!("SELECT EXISTS(SELECT 1 FROM btcc_turns viewer WHERE viewer.turn_id=?1 AND {test})"),
                 [&viewer, &child], |row| row.get(0),
+            ).map_err(StorageError::sqlite)?;
+            if withheld || !viewer_marks(db, &viewer)? {
+                return Ok(withheld);
+            }
+            let opened = opened_below_sql("?1", "openedForUser");
+            db.query_row(
+                &format!("SELECT {opened}"),
+                [&child], |row| row.get(0),
             ).map_err(StorageError::sqlite)
         }).await
     }

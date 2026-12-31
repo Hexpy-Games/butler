@@ -69,7 +69,7 @@ pub(super) fn withheld(
     }
     if steps::withheld(db, viewer, &turns)?
         || outside_delegation(db, viewer, &work.work_id)?
-        || opened_for_user(db, &turns, &work.work_id)? && viewer_marks(db, viewer)?
+        || opened_for_user(db, &turns, Some(&work.work_id))? && viewer_marks(db, viewer)?
     {
         return Ok((true, false));
     }
@@ -115,7 +115,11 @@ pub(super) fn withheld(
     ))
 }
 
-fn opened_for_user(db: &Connection, turns: &[String], work_id: &str) -> StorageResult<bool> {
+pub(in crate::btcc::storage) fn opened_for_user(
+    db: &Connection,
+    turns: &[String],
+    work_id: Option<&str>,
+) -> StorageResult<bool> {
     let turns = serde_json::to_string(turns).map_err(|source| {
         StorageError::new(
             StorageCode::DurableWorkSerializationFailed,

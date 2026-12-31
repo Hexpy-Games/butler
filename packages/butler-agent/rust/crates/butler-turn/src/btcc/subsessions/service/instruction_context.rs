@@ -11,6 +11,11 @@ impl SubsessionService {
             .is_some_and(|run| run.connector_event))
     }
 
+    /// Whether outside text was opened in this session or a descendant.
+    pub async fn opened_outside(&self, session: &str) -> Result<bool, BtccError> {
+        Ok(self.repository.opened_outside(session.into()).await?)
+    }
+
     /// Connector origin accumulates; attendance comes from the latest instruction,
     /// falling back to the immutable task packet until the first instruction.
     pub async fn instruction_run_context(

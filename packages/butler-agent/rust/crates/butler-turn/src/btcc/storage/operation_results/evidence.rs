@@ -6,6 +6,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use super::super::{StorageError, StorageResult};
 use super::contracts::*;
 use crate::btcc::StorageCode;
+use crate::btcc::storage::work::read::{opened_for_user, viewer_marks};
 
 /// Tools whose evidence item is a page the child read.
 const PAGE_READS: [&str; 4] = ["web_read", "browser_read", "browser_open", "browse"];
@@ -136,7 +137,9 @@ pub(super) fn outside_field(
     if super::steps::withheld(db, viewer, writers)? {
         Ok(Some("outside_content"))
     } else {
-        Ok(super::steps::text_withheld(db, viewer, writers)?.then_some("read_outside"))
+        let read_outside = super::steps::text_withheld(db, viewer, writers)?
+            || viewer_marks(db, viewer)? && opened_for_user(db, writers, None)?;
+        Ok(read_outside.then_some("read_outside"))
     }
 }
 

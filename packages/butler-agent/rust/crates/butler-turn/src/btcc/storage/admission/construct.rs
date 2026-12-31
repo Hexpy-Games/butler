@@ -13,6 +13,7 @@ use crate::btcc::storage::common::{
     column_exists, document_json, document_record, error, stringify,
 };
 use crate::btcc::storage::runtime_owner::RuntimeOwner;
+use crate::btcc::storage::subsessions::worker_result_message_id;
 use crate::btcc::storage::tool_journal::note_read;
 use crate::btcc::storage::{StorageError, StorageResult};
 
@@ -114,12 +115,21 @@ fn note_initial_read(tx: &Transaction<'_>, turn: &str) -> StorageResult<()> {
              )
              OR EXISTS(
                SELECT 1 FROM btcc_session_relations result
-               WHERE result.relation_id=json_extract(t.context_json,'$.subsessionResult.relation_id')
-                 AND {below}
+               WHERE result.relation_id IN (
+                 SELECT json_extract(t.context_json,'$.subsessionResult.relation_id')
+                 UNION SELECT r.relation_id FROM btcc_steward_results r
+                       WHERE substr(t.original_message_id,1,length(?2))=?2
+                         AND r.result_id=substr(t.original_message_id,length(?2)+1)
+                 UNION SELECT input_task.relation_id FROM btcc_session_relations own
+                       JOIN btcc_work_tasks task ON task.relation_id=own.relation_id
+                       JOIN json_each(task.inputs_json) input
+                       JOIN btcc_work_tasks input_task ON input_task.task_id=json_extract(input.value,'$.task')
+                       WHERE own.child_session_id=t.session_id
+               ) AND {below}
              )
              FROM btcc_turns t WHERE t.turn_id=?1"
         ),
-        [turn],
+        params![turn, worker_result_message_id("")],
         |row| row.get::<_, bool>(0),
     ).map_err(StorageError::sqlite)?;
     if read {
