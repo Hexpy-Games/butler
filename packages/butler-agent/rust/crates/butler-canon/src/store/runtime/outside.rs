@@ -20,3 +20,24 @@ pub fn opened_below_sql(session: &str, note: &str) -> String {
          WHERE COALESCE(json_extract(o.context_json,'$.{note}'),0)=1)"
     )
 }
+
+/// Whether the turn's stored text carries either outside mark.
+pub fn outside_text_sql(alias: &str) -> String {
+    let outside = outside_turn_sql(alias);
+    format!("({outside} OR COALESCE(json_extract({alias}.context_json,'$.readOutside'),0)=1)")
+}
+
+/// Whether the child session or any descendant holds marked text.
+pub fn outside_text_below_sql(session: &str) -> String {
+    let outside = outside_text_sql("o");
+    format!(
+        "EXISTS(WITH RECURSIVE below(id) AS (
+           SELECT {session}
+           UNION
+           SELECT r.child_session_id FROM below
+           JOIN btcc_session_relations r ON r.parent_session_id=below.id
+         )
+         SELECT 1 FROM below JOIN btcc_turns o ON o.session_id=below.id
+         WHERE {outside})"
+    )
+}

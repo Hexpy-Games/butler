@@ -329,7 +329,7 @@ impl SqliteSubsessionRepository {
             let Some(relation)=relation else { return Ok(None) };
             let direction=tx.query_row("SELECT instruction_id,relation_id,revision,instruction,created_at FROM btcc_subsession_directions WHERE relation_id=?1 AND status='pending' AND (immediate=1 OR instruction_id=?2) ORDER BY revision LIMIT 1",params![&relation, queued_instruction(&tx, &relation, &child_turn)?],direction_row).optional().map_err(StorageError::sqlite)?;
             if let Some(value)=&direction {
-                tx.execute("UPDATE btcc_subsession_directions SET status='applied',applied_at=?2,applied_child_turn_id=?3 WHERE instruction_id=?1 AND status='pending'",params![value.instruction_id,now,child_turn]).map_err(StorageError::sqlite)?;
+                directions::apply_direction(&tx, &value.instruction_id, &child_turn, &now)?;
             }
             tx.commit().map_err(StorageError::sqlite)?;
             Ok(direction)

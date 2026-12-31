@@ -36,8 +36,9 @@ pub use queue::note as queue_note;
 pub mod runtime;
 pub use api::{mark_outbox_published, read as read_api, write as write_api};
 pub use runtime::{
-    context as session_epic_context, link as link_work, opened_below_sql, outside_turn_sql,
-    precheck as precheck_epic_link, runtime_context, steward_context,
+    context as session_epic_context, link as link_work, opened_below_sql, outside_text_below_sql,
+    outside_text_sql, outside_turn_sql, precheck as precheck_epic_link, runtime_context,
+    steward_context,
 };
 mod entities;
 mod intents;

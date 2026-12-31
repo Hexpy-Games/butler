@@ -1,6 +1,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rusqlite::{Connection, OptionalExtension, params};
+use butler_canon::store::{outside_text_below_sql, outside_text_sql};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
 
 use crate::btcc::continuation_budget::{
@@ -12,6 +13,7 @@ use crate::btcc::storage::common::{
     column_exists, document_json, document_record, error, stringify,
 };
 use crate::btcc::storage::runtime_owner::RuntimeOwner;
+use crate::btcc::storage::tool_journal::note_read;
 use crate::btcc::storage::{StorageError, StorageResult};
 
 use super::types::{AdmissionClaim, Fresh, Inbox, decode, inbox_row, text};
@@ -74,6 +76,7 @@ pub(super) fn construct_turn(
     }
     if existing.is_none() {
         insert_initial_turn(&transaction, &inbox.inbox_id, &stored.command_json, limits)?;
+        note_initial_read(&transaction, &stored.turn_id)?;
     }
     transaction
         .execute(
@@ -89,6 +92,40 @@ pub(super) fn construct_turn(
         .map_err(StorageError::sqlite)?;
     transaction.commit().map_err(StorageError::sqlite)?;
     Ok(stored.turn_id)
+}
+
+fn note_initial_read(tx: &Transaction<'_>, turn: &str) -> StorageResult<()> {
+    let outside = outside_text_sql("source");
+    let below = outside_text_below_sql("result.child_session_id");
+    let read = tx.query_row(
+        &format!(
+            "SELECT json_extract(t.context_json,'$.messageOrigin') IS 'command_event'
+             OR EXISTS(
+               SELECT 1 FROM btcc_turns source WHERE {outside} AND source.turn_id IN (
+                 SELECT value FROM json_each(t.context_json,'$.startedBy')
+                 UNION SELECT json_extract(t.context_json,'$.acceptedProposal.turn_id')
+                 UNION SELECT r.parent_turn_id FROM btcc_session_relations r
+                       WHERE r.child_session_id=t.session_id
+                 UNION SELECT d.source_parent_turn_id FROM btcc_session_relations r
+                       JOIN btcc_subsession_directions d ON d.relation_id=r.relation_id
+                       WHERE r.child_session_id=t.session_id
+                         AND t.original_message_id='subsession-direction-message:'||d.instruction_id
+               )
+             )
+             OR EXISTS(
+               SELECT 1 FROM btcc_session_relations result
+               WHERE result.relation_id=json_extract(t.context_json,'$.subsessionResult.relation_id')
+                 AND {below}
+             )
+             FROM btcc_turns t WHERE t.turn_id=?1"
+        ),
+        [turn],
+        |row| row.get::<_, bool>(0),
+    ).map_err(StorageError::sqlite)?;
+    if read {
+        note_read(tx, turn)?;
+    }
+    Ok(())
 }
 
 /// Inserts the admitted turn row (and its first checkpoint) from the stored

@@ -8,7 +8,7 @@ pub use earlier_steps::earlier_steps_sql;
 mod read;
 mod read_sources;
 mod requested;
-pub(in crate::btcc::storage) use requested::{AskedBy, asked_by};
+pub(in crate::btcc::storage) use requested::{AskedBy, asked_by, note_read};
 mod write;
 
 use std::sync::Arc;
