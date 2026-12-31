@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 pub(super) const REQUEST: &str = "Calculate the total and report the result.";
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum Mode {
     Progress,
     Empty,
@@ -24,6 +24,11 @@ pub(crate) enum Mode {
     Unfinished,
     AlwaysEmpty,
     SlowProgress,
+    Polling,
+    RewordedRecords,
+    LongUnfinished,
+    SameResult,
+    NewerAnswer,
 }
 pub(crate) struct Script {
     pub requests: Mutex<Vec<Value>>,
@@ -75,11 +80,31 @@ async fn reply(
                 "write_file",
                 &json!({"path":"final-mutation.txt","content":"forbidden"}),
             ),
-            Mode::Unfinished if step > 4 => message("The calculation is still pending."),
-            Mode::SlowProgress => slow_progress(step, &body),
-            Mode::Progress | Mode::FinalTools | Mode::FinalEmptyTools | Mode::Unfinished => {
-                progress(step, &body)
+            Mode::RewordedRecords if step > 4 && step % 4 == 1 => checkpoint(step),
+            Mode::RewordedRecords if step > 4 && step % 4 == 3 => renamed_plan(step),
+            Mode::SameResult if step > 4 && step % 2 == 1 => read(step, "echo same"),
+            Mode::NewerAnswer if step == 5 => message("This first answer is out of date."),
+            Mode::NewerAnswer if step == 6 => message("The newer answer "),
+            Mode::NewerAnswer if step > 6 => {
+                let mut item = message("Still writing.");
+                item["phase"] = json!("commentary");
+                item
             }
+            Mode::LongUnfinished if step > 4 && step % 2 == 1 => message("The calculation is "),
+            Mode::LongUnfinished if step > 4 => message("still pending."),
+            Mode::Unfinished | Mode::RewordedRecords | Mode::SameResult if step > 4 => {
+                message("The calculation is still pending.")
+            }
+            Mode::SlowProgress => slow_progress(step, &body, &format!("echo {step}")),
+            Mode::Polling => slow_progress(step, &body, POLL),
+            Mode::Progress
+            | Mode::FinalTools
+            | Mode::FinalEmptyTools
+            | Mode::Unfinished
+            | Mode::RewordedRecords
+            | Mode::LongUnfinished
+            | Mode::SameResult
+            | Mode::NewerAnswer => progress(step, &body),
             Mode::ParallelFiles if step == 0 => json!(
                 (0..3)
                     .map(|i| call(
@@ -157,13 +182,14 @@ async fn reply(
     } else {
         item
     };
-    let response = if matches!(script.mode, Mode::CutCommentary)
-        && script.requests.lock().unwrap().len() == 1
-    {
-        cut_wire(&item)
-    } else {
-        wire(&item)
+    let asked = script.requests.lock().unwrap().len();
+    let cut = match script.mode {
+        Mode::CutCommentary => asked == 1,
+        Mode::LongUnfinished => asked > 5 && asked % 2 == 0,
+        Mode::NewerAnswer => asked == 7,
+        _ => false,
     };
+    let response = if cut { cut_wire(&item) } else { wire(&item) };
     ([("content-type", "text/event-stream")], response).into_response()
 }
 
@@ -220,15 +246,38 @@ fn progress(step: usize, body: &Value) -> Value {
         _ => message("The total is 42."),
     }
 }
+/// The same check each time: it fails until the work is ready, and says something new.
+const POLL: &str = if butler_platform::command_sandbox::POSIX_SHELL {
+    "od -An -N8 -tx1 /dev/urandom; exit 1"
+} else {
+    "cmd.exe /d /c \"echo %TIME% & exit 1\""
+};
+fn checkpoint(step: usize) -> Value {
+    call(
+        &format!("checkpoint-{step}"),
+        "record_work_checkpoint",
+        &json!({"public_summary":format!("Still calculating, note {step}"),"action_updates":[{"action_key":"calculate","status":"active","note":format!("Looked at part {step}")}]}),
+    )
+}
+fn renamed_plan(step: usize) -> Value {
+    call(
+        &format!("plan-{step}"),
+        "replace_work_plan",
+        &json!({"objective":REQUEST,"execution_mode":"direct","actions":[{"action_key":format!("calculate-{step}"),"description":"Calculate the total"}],"checks":["Correct total reported"]}),
+    )
+}
+fn read(step: usize, command: &str) -> Value {
+    call(
+        &format!("read-{step}"),
+        "run_command",
+        &json!({"command":command,"summary":"Calculate a part","state_effect":"read_only","timeout_ms":30000}),
+    )
+}
 /// Eight rounds of one new result and one premature answer, then the completed Work.
-fn slow_progress(step: usize, body: &Value) -> Value {
+fn slow_progress(step: usize, body: &Value, command: &str) -> Value {
     match step {
         0..5 => progress(step, body),
-        5..21 if step % 2 == 1 => call(
-            &format!("read-{step}"),
-            "run_command",
-            &json!({"command":format!("echo {step}"),"summary":"Calculate a part","state_effect":"read_only","timeout_ms":30000}),
-        ),
+        5..21 if step % 2 == 1 => read(step, command),
         5..21 => message("The calculation is still pending."),
         21 => progress(7, body),
         _ => progress(8, body),
