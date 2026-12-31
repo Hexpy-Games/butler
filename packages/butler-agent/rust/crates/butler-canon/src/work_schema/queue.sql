@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS canon_session_queue (
   result_reported_at INTEGER,
   turn_ended_at INTEGER,
   step_turn_id TEXT,
+  origin_turns_json TEXT,
   admission TEXT,
   PRIMARY KEY(session_id,epic_id)
 );

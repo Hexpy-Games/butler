@@ -1,9 +1,12 @@
-use super::*;
-use serde_json::Map;
+//! Rebuilds the trusted context sent with a claimed App turn.
+use serde_json::{Map, Value, json};
+
+use super::{AccessMode, ClaimedNativeSnapshot, settings};
 
 pub(super) fn rebuilt_context(
     snapshot: &ClaimedNativeSnapshot,
     session_references: Value,
+    quotes: Vec<Value>,
     access: &AccessMode,
     folder: String,
 ) -> Map<String, Value> {
@@ -11,6 +14,9 @@ pub(super) fn rebuilt_context(
     context.insert("version".into(), Value::from(1));
     if let Some(origin) = &snapshot.message_origin {
         context.insert("messageOrigin".into(), origin.clone().into());
+    }
+    if let Some(started_by) = &snapshot.started_by {
+        context.insert("startedBy".into(), started_by.clone());
     }
     if snapshot.app_posted {
         context.insert("appPosted".into(), true.into());
@@ -25,7 +31,11 @@ pub(super) fn rebuilt_context(
     context.insert("projectSources".into(), snapshot.project_sources.clone());
     context.insert("outputStore".into(), snapshot.output_store.clone().into());
     if let Some(parts) = snapshot.content_parts.as_ref() {
-        context.insert("contentParts".into(), json!(parts));
+        let mut content = json!(parts);
+        if content.get("quotes").is_some() {
+            content["quotes"] = Value::Array(quotes);
+        }
+        context.insert("contentParts".into(), content);
     }
     context.insert("sessionReferences".into(), session_references);
     context.insert(

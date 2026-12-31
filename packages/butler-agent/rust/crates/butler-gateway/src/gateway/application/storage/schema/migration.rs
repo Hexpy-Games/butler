@@ -81,6 +81,7 @@ const COLUMNS: &[(&str, &str, &str)] = &[
     ("app_automations", "start_at", "TEXT"),
     ("app_automations", "legacy_record_json", "TEXT"),
     ("turns", "execution_controls_json", "TEXT"),
+    ("turns", "outside_text", "INTEGER"),
     ("turns", "safe_status_label_key", "TEXT"),
     ("turns", "safe_status_label_parameters_json", "TEXT"),
     ("turns", "safe_status_content_json", "TEXT"),

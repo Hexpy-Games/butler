@@ -137,7 +137,7 @@ async function appendTranscription(sessionId: string, text: string, signal: Abor
   if (active) {
     if (parts) composer.setContentParts(parts);
     else composer.setText(current + suffix);
-  } else if (!writeCachedComposerDraft(sessionId, current + suffix, parts, draft?.element_attachments)) {
+  } else if (!writeCachedComposerDraft(sessionId, current + suffix, parts, draft?.element_attachments, draft?.quotes)) {
     throw new Error("voice_draft_write_failed");
   }
 }

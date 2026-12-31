@@ -6,8 +6,7 @@ use unicode_normalization::UnicodeNormalization;
 use crate::context::{ContextError, ContextResult};
 use butler_turn::conversation::{
     AgentConversationStore, AroundDirection, ConversationMessageWithParts, ConversationOriginKind,
-    ConversationProvenance, ReadAroundInput, ToolParts,
-    conversation_session_id_for_durable_session, text_for_message,
+    ReadAroundInput, ToolParts, conversation_session_id_for_durable_session, text_for_message,
 };
 
 use super::parts::{to_context_message, to_context_summary};
@@ -102,12 +101,7 @@ pub(crate) async fn read_conversation_context(
         .map(|v| to_context_message(v, input.include_tools))
         .collect::<Vec<_>>();
     let (mut messages, truncated) = apply_char_budget(rendered, max_chars);
-    // This reader is given the caller's bound session by ConversationTools.
-    let (outside_content, imported) = outside_content(store, &selected[..messages.len()]).await?;
-    for message in &mut messages {
-        let turn = message.turn_id.as_ref();
-        message.imported = turn.is_some_and(|id| imported.contains(id));
-    }
+    let outside_field = mark_imported(store, &selected, &mut messages).await?;
     let requested_anchor = input
         .anchor_message_id
         .as_deref()
@@ -126,40 +120,49 @@ pub(crate) async fn read_conversation_context(
         truncated: truncated || selected.len() > messages.len(),
         messages,
         summaries,
-        outside_content,
+        outside_content: outside_field == Some("outside_content"),
+        read_outside: (outside_field == Some("read_outside")).then_some(true),
     })
 }
 
-async fn outside_content(
+/// Marks messages of the session's own imported turns, and returns the outside field of the others.
+/// The caller's bound session is the one read.
+async fn mark_imported(
     store: &AgentConversationStore,
-    messages: &[ConversationMessageWithParts],
-) -> ContextResult<(bool, HashSet<String>)> {
-    let mut turns = Vec::new();
-    let mut outside = false;
-    for message in messages
+    selected: &[ConversationMessageWithParts],
+    messages: &mut [ConversationContextMessage],
+) -> ContextResult<Option<&'static str>> {
+    let selected = &selected[..messages.len()];
+    let turns = selected
         .iter()
-        .map(|m| &m.message)
-        .filter(|m| m.from_outside())
-    {
-        if let Some(id) = &message.turn_id
-            && message.provenance == ConversationProvenance::Imported
-        {
-            turns.push(id.clone());
-        } else {
-            outside = true;
-        }
+        .filter(|m| m.message.from_outside())
+        .filter_map(|m| m.message.turn_id.clone())
+        .collect::<Vec<_>>();
+    let imported = if turns.is_empty() {
+        HashSet::new()
+    } else {
+        store
+            .read_imported_turns(&turns)
+            .await
+            .map_err(store_error)?
+    };
+    for message in messages {
+        message.imported = message
+            .turn_id
+            .as_ref()
+            .is_some_and(|id| imported.contains(id));
     }
-    if turns.is_empty() {
-        return Ok((outside, HashSet::new()));
-    }
-    let imported = store
-        .read_imported_turns(&turns)
-        .await
-        .map_err(store_error)?;
-    Ok((
-        outside || turns.iter().any(|id| !imported.contains(id)),
-        imported,
-    ))
+    let outside_field = selected
+        .iter()
+        .filter(|m| {
+            m.message
+                .turn_id
+                .as_ref()
+                .is_none_or(|id| !imported.contains(id))
+        })
+        .filter_map(|m| m.message.outside_result_field())
+        .min_by_key(|field| *field == "read_outside");
+    Ok(outside_field)
 }
 
 fn visible(

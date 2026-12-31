@@ -18,6 +18,12 @@ pub(in crate::btcc::storage) fn opened_below(
 }
 
 impl SqliteSubsessionRepository {
+    pub(crate) async fn opened_outside(&self, session: String) -> StorageResult<bool> {
+        self.storage
+            .read(move |db| opened_below(db, &session))
+            .await
+    }
+
     pub(crate) async fn instruction_run_context(
         &self,
         session: String,
@@ -57,6 +63,7 @@ impl SqliteSubsessionRepository {
             if let Some(previous) = previous {
                 run.connector_event |= previous.connector_event;
                 run.delivered |= previous.delivered;
+                run.exact_addresses |= previous.exact_addresses;
             }
             let encoded = serde_json::to_string(&run).map_err(context_error)?;
             let changed = db.execute("UPDATE btcc_subsession_delegations SET instruction_run_context_json=?2 WHERE relation_id=?1",
@@ -89,6 +96,7 @@ pub(super) fn current(
         if let Some(initial) = initial {
             run.connector_event |= initial.connector_event;
             run.delivered |= initial.delivered;
+            run.exact_addresses |= initial.exact_addresses;
         }
         Some(run)
     } else {

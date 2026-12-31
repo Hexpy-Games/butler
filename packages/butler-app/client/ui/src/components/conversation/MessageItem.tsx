@@ -36,6 +36,7 @@ function MessageItemComponent({
       topOffset={topOffset}
       rowVirtualizer={rowVirtualizer}
       entering={entering}
+      live={Boolean(liveActivity)}
       showExternalNotice={showExternalNotice}
       importedThroughProgram={importedThroughProgram}
       onCopyContextMenuText={onCopyContextMenuText}

@@ -41,6 +41,7 @@ pub use remote_socket::{RemoteSocket, SocketActivity};
 mod security_settings;
 pub(crate) use devices::PUSH_KINDS;
 pub use devices::{DeviceKind, DeviceOrigin, GatewayDevices, PairedDevice, PairingInvite};
+mod quotes;
 mod server;
 mod session_references;
 mod shutdown_trace;
@@ -110,25 +111,26 @@ pub use application::{
     AppProjectDashboardReview, AppProjectDashboardSnapshot, AppProjectDashboardSource,
     AppProjectDashboardSourceQuery, AppProjectDashboardStatisticsQuery, AppProjectDashboardWork,
     AppProjectDashboardWorkHistoryEntry, AppProjectGit, AppProjectList, AppProjectSource,
-    AppProjectUpdate, AppQueueOwnerLiveness, AppReferencedChatSnapshot, AppRelocateSessionRequest,
-    AppRelocationBinding, AppRelocationBindingResult, AppRelocationBindingSeed,
-    AppRelocationBindingUpdate, AppRelocationCanonicalUpdate, AppRelocationHost,
-    AppRelocationSnapshot, AppRelocationTransportBinding, AppRelocationWorkspaceMarker,
-    AppRelocationWorkspacePlan, AppRelocationWorkspaceRequest, AppRoutinePreset,
-    AppRuntimeInfoProvider, AppSessionActionResult, AppSessionBranchQuery, AppSessionBranchResult,
-    AppSessionControlUpdate, AppSessionControlsView, AppSessionReadResult, AppSessionSummary,
-    AppSessionTitleGenerator, AppSessionTitleInput, AppSessionUpdate, AppSessionViewPage,
-    AppSessionWorkProgress, AppSessionWorkspaceProvisioner, AppSessionWorkspaceSnapshot,
-    AppSettingsFacts, AppSettingsFactsProvider, AppSettingsMutationPort, AppSourceDocument,
-    AppSourceSnapshotRequest, AppSpaceCommand, AppSpaceMutationResult, AppSpaceOrigin,
-    AppStartTopicConversationRequest, AppSubsessionPort, AppTaskGraphQuery, AppTurn,
-    AppUsageMonitorQuery, AppUsageMonitorView, AppVoiceCommand, AppVoicePort,
-    AppWorkOperationalNoticeFact, AppWorkProgress, AppWorkStatusConversationFact,
-    AppWorkStreamQuery, AppWorkStreamReader, AppWorkStreamTurnOutcome, AppWorkerActivityQuery,
-    AppWorkerActivitySourcePage, AppWorkspaceMode, ArtifactFileCandidate,
-    ArtifactMaterializationRequest, ArtifactMaterializationResult, ClaimedNativeSnapshot,
-    EnqueueReceipt, MaterializedResponderFile, MemoryEventSink, OperationOutputChunk,
-    OperationOutputView, ProjectSnapshot, ResolvedNativeAssets, TranscriptExport, UnavailableCanon,
+    AppProjectUpdate, AppQueueOwnerLiveness, AppQuoteSource, AppReferencedChatSnapshot,
+    AppRelocateSessionRequest, AppRelocationBinding, AppRelocationBindingResult,
+    AppRelocationBindingSeed, AppRelocationBindingUpdate, AppRelocationCanonicalUpdate,
+    AppRelocationHost, AppRelocationSnapshot, AppRelocationTransportBinding,
+    AppRelocationWorkspaceMarker, AppRelocationWorkspacePlan, AppRelocationWorkspaceRequest,
+    AppRoutinePreset, AppRuntimeInfoProvider, AppSessionActionResult, AppSessionBranchQuery,
+    AppSessionBranchResult, AppSessionControlUpdate, AppSessionControlsView, AppSessionReadResult,
+    AppSessionSummary, AppSessionTitleGenerator, AppSessionTitleInput, AppSessionUpdate,
+    AppSessionViewPage, AppSessionWorkProgress, AppSessionWorkspaceProvisioner,
+    AppSessionWorkspaceSnapshot, AppSettingsFacts, AppSettingsFactsProvider,
+    AppSettingsMutationPort, AppSourceDocument, AppSourceQuery, AppSourceSnapshotRequest,
+    AppSpaceCommand, AppSpaceMutationResult, AppSpaceOrigin, AppStartTopicConversationRequest,
+    AppSubsessionPort, AppTaskGraphQuery, AppTurn, AppUsageMonitorQuery, AppUsageMonitorView,
+    AppVoiceCommand, AppVoicePort, AppWorkOperationalNoticeFact, AppWorkProgress,
+    AppWorkStatusConversationFact, AppWorkStreamQuery, AppWorkStreamReader,
+    AppWorkStreamTurnOutcome, AppWorkerActivityQuery, AppWorkerActivitySourcePage,
+    AppWorkspaceMode, ArtifactFileCandidate, ArtifactMaterializationRequest,
+    ArtifactMaterializationResult, ClaimedNativeSnapshot, EnqueueReceipt,
+    MaterializedResponderFile, MemoryEventSink, OperationOutputChunk, OperationOutputView,
+    ProjectSnapshot, ResolvedNativeAssets, TranscriptExport, UnavailableCanon,
     UnavailableExternalTurns, VisualAdmissionRequest, project_task_graphs, task_graph_label,
     task_graph_model_label, task_graph_response,
 };
@@ -171,6 +173,7 @@ pub use security_settings::{
 pub use server::{GatewayConfig, GatewayServer, HeadlessBrowserConfig, serve_gateway};
 mod error;
 pub use error::{ApplicationFuture, GatewayApplicationError};
+pub use quotes::resolve_quotes;
 pub use session_references::resolve_session_references;
 pub use transcript::{TranscriptAppendListener, TranscriptCode, TranscriptWriter};
 mod command_timing;

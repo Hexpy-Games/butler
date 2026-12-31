@@ -73,6 +73,8 @@ pub struct AccessRequest {
 pub enum GrantUse {
     Honor,
     Ignore,
+    /// Only a grant given in this turn, after the outside content, for the identical call.
+    ThisTurn,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DenyReason {
@@ -96,6 +98,7 @@ pub enum AccessDecision {
 /// project-sandboxed commands and Butler's own ledger records run without a
 /// card. Network and connector calls always ask; once the turn read external
 /// content, a standing conversation permission no longer covers them (D5).
+/// An identical call the user allowed after the outside read is not asked again in that turn.
 /// Ask always (모두 확인) skips a card only where the user made a rule: an allowed folder here, a prefix rule in `apply_allow`.
 pub fn decide(mode: &AccessMode, request: AccessRequest) -> AccessDecision {
     use AccessDecision::{Allow, Ask, Deny};
@@ -127,7 +130,7 @@ pub fn decide(mode: &AccessMode, request: AccessRequest) -> AccessDecision {
         } else if *mode == AccessMode::ReadOnly {
             Deny(DenyReason::ReadOnly)
         } else {
-            Ask(GrantUse::Ignore)
+            Ask(GrantUse::ThisTurn)
         };
     }
     if matches!(request.kind, FullOnly(_)) {
@@ -172,7 +175,7 @@ pub fn decide(mode: &AccessMode, request: AccessRequest) -> AccessDecision {
         }
         CapabilityKind::ImageModelCall | ProjectRecord if auto => Allow,
         CapabilityKind::ImageModelCall => Ask(GrantUse::Ignore),
-        Network | Connector if request.taint == TurnTaint::External => Ask(GrantUse::Ignore),
+        Network | Connector if request.taint == TurnTaint::External => Ask(GrantUse::ThisTurn),
         _ => Ask(GrantUse::Honor),
     }
 }

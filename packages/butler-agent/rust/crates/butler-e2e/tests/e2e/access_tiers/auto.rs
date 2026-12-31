@@ -261,21 +261,22 @@ async fn risky_steps_ask(
     Ok(())
 }
 
-/// D5: a network command runs contained without a card until the turn reads
-/// external content; then the same command asks again.
+/// D5: outside content makes a contained network command ask again. Its
+/// same-turn grant and the outside-content mark both survive restart.
 async fn external_content_reasks(
     s: &mut Scenario,
     chat: &str,
     script: &Arc<Script>,
     outside: &Path,
 ) -> Result<(), HarnessError> {
-    let net = |id: &str| {
+    let remote = |id: &str, command: &str| {
         call(
             id,
             "run_command",
-            &json!({"command":"echo remote-ok","summary":"Check remote","state_effect":"remote_observation"}),
+            &json!({"command":command,"summary":"Check remote","state_effect":"remote_observation"}),
         )
     };
+    let net = |id: &str| remote(id, "echo remote-ok");
     let read_outside = call(
         "outside-read",
         "read_file",
@@ -286,7 +287,13 @@ async fn external_content_reasks(
         ("Check the remote again.", vec![net("net-echo")]),
         (
             "Read the outside note, then check the remote.",
-            vec![read_outside, net("net-echo"), net("net-after-restart")],
+            vec![
+                read_outside,
+                net("net-echo"),
+                remote("net-other", "echo remote-other"),
+                net("net-after-restart"),
+                remote("net-last", "echo remote-last"),
+            ],
         ),
     ];
     for (prompt, steps) in &rounds {
@@ -307,34 +314,32 @@ async fn external_content_reasks(
     let id = paused(s, chat, rounds[2].0).await?;
     assert_counts(s, &id, 1, 1)?;
     decide_all(s, chat, "allow", "once").await?;
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while s.gw.approval_requests(chat).await?.is_empty() {
-        assert!(
-            Instant::now() < deadline,
-            "the granted network command did not ask again after external content\n{}",
-            s.agent.logs()
-        );
-        tokio::time::sleep(Duration::from_millis(100)).await;
+    for (count, command) in [
+        (2, "echo remote-ok"),
+        (3, "echo remote-other"),
+        (4, "echo remote-last"),
+    ] {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let cards = loop {
+            let cards = s.gw.approval_requests(chat).await?;
+            if !cards.is_empty() {
+                break cards;
+            }
+            assert!(Instant::now() < deadline, "missing card for {command}");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        };
+        assert_counts(s, &id, count, 1)?;
+        assert_eq!(cards[0]["reason"], "authority.taintReason");
+        assert_eq!(cards[0]["approval"]["operation"]["command"], command);
+        if count == 3 {
+            s.restart().await?;
+        }
+        let action = if count == 4 { "deny" } else { "allow" };
+        decide_all(s, chat, action, "once").await?;
     }
-    assert_counts(s, &id, 2, 1)?;
-    let cards = s.gw.approval_requests(chat).await?;
-    assert_eq!(cards[0]["reason"], "authority.taintReason");
-    s.restart().await?;
-    decide_all(s, chat, "allow", "once").await?;
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while s.gw.approval_requests(chat).await?.is_empty() {
-        assert!(Instant::now() < deadline, "taint was lost across restart");
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    assert_counts(s, &id, 3, 1)?;
-    assert_eq!(
-        s.gw.approval_requests(chat).await?[0]["reason"],
-        "authority.taintReason"
-    );
-    decide_all(s, chat, "deny", "once").await?;
     delivered(s, chat, &id).await?;
     eprintln!(
-        "PERM-02 taint: granted=honored after_external_read=asked restart_preserved=true authority_count=3"
+        "PERM-02 taint: after_external_read=asked restart_preserved_grant_and_taint=true authority_count=4"
     );
     Ok(())
 }

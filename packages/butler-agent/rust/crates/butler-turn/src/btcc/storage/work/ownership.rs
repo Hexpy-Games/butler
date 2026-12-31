@@ -139,10 +139,13 @@ impl BtccStorage {
         &self,
         viewer: String,
         work: String,
-    ) -> Result<bool, BtccError> {
+    ) -> Result<(bool, bool), BtccError> {
         self.read(move |db| {
             if common::work(db, &work)?.is_none() {
-                return Ok(work.starts_with("guided-work-") && read::viewer_marks(db, &viewer)?);
+                return Ok((
+                    work.starts_with("guided-work-") && read::viewer_marks(db, &viewer)?,
+                    false,
+                ));
             }
             read::withheld(db, &viewer, &read::view(db, &work)?)
         })

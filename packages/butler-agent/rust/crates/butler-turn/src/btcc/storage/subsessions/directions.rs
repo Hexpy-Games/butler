@@ -1,6 +1,8 @@
 //! A direction settles with the child turn that was started to continue it.
 
 use super::*;
+use crate::btcc::storage::tool_journal::note_read;
+use butler_canon::store::outside_text_sql;
 
 impl SqliteSubsessionRepository {
     pub(crate) async fn mark_stopped_by_user(&self, relation: String) -> Result<(), StorageError> {
@@ -47,8 +49,37 @@ pub(super) fn settle_continued_direction(
         .collect::<Result<_, _>>()
         .map_err(StorageError::sqlite)?;
     if let Some(id) = pending.iter().find(|id| direction_turn_id(id) == turn) {
-        tx.execute(SETTLE, params![id, now, turn])
-            .map_err(StorageError::sqlite)?;
+        apply_direction(tx, id, turn, now)?;
+    }
+    Ok(())
+}
+
+pub(super) fn apply_direction(
+    tx: &rusqlite::Transaction<'_>,
+    instruction: &str,
+    turn: &str,
+    now: &str,
+) -> Result<(), StorageError> {
+    let changed = tx
+        .execute(SETTLE, params![instruction, now, turn])
+        .map_err(StorageError::sqlite)?;
+    let outside = outside_text_sql("source");
+    if changed != 0
+        && tx
+            .query_row(
+                &format!(
+                    "SELECT EXISTS(
+            SELECT 1 FROM btcc_subsession_directions d
+            JOIN btcc_turns source ON source.turn_id=d.source_parent_turn_id
+            WHERE d.instruction_id=?1 AND {outside}
+        )"
+                ),
+                [instruction],
+                |row| row.get::<_, bool>(0),
+            )
+            .map_err(StorageError::sqlite)?
+    {
+        note_read(tx, turn)?;
     }
     Ok(())
 }

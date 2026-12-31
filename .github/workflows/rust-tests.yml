@@ -222,6 +222,7 @@ jobs:
             ui-work)
               smoke app-ask-user-smoke
               smoke app-branch-actions-smoke
+              smoke app-message-quote-smoke
               smoke app-consent-smoke
               smoke general-clear-chat-smoke
               smoke app-security-bind-error-smoke

@@ -80,6 +80,11 @@ fn apply(
     } else {
         project_visible(&tx, input, &mut apply, ended, current_existing.as_deref())?;
     }
+    tx.execute(
+        "UPDATE turns SET outside_text=?1 WHERE id=?2",
+        params![input.outside_text, input.turn_id],
+    )
+    .map_err(AppStorageError::sqlite)?;
     staging::delete(&tx, &input.action_id)?;
     staging::mark(
         &tx,

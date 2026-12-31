@@ -1272,6 +1272,13 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
       dailyAt: time => `매일 ${time}`, weekdaysAt: time => `평일 ${time}`, unopened: n => `${n}번 연속 안 열어보셨어요`,
       action: (frequency, title, date) => ["예약 작업", frequency, title, ...(date ? [`${date}부터`] : []), "대화로 받아요"].join(" · "),
     },
+    quotes: {
+      quote: "인용",
+      selectedText: "선택한 글",
+      openSource: "원래 메시지로 이동",
+      remove: "인용 빼기",
+      sourceUnavailable: "원래 메시지를 찾지 못했습니다.",
+    },
     messageActions: {
       showMore: "더보기",
       showLess: "접기",

@@ -1,5 +1,6 @@
 //! Stable public message identity and exact immutable admission digest.
 
+use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -111,6 +112,14 @@ pub(super) fn stringify(value: &impl serde::Serialize) -> Result<String, Gateway
     serde_json::to_string(value).map_err(GatewayApplicationError::internal_from)
 }
 
+const STARTED_BY: &str = "SELECT CASE WHEN json_array_length(payload_json,'$.started_by')>0
+                                 THEN payload_json -> '$.started_by' ELSE 'null' END
+                     FROM app_initiated_messages WHERE id=?1 AND chat_id=?2
+                     UNION ALL
+                     SELECT COALESCE(source_json -> '$.startedBy','null')
+                     FROM app_session_branches WHERE request_id=?3 AND target_session_id=?2
+                     AND state='ready' AND json_type(source_json,'$.followUp')='text' LIMIT 1";
+
 /// Generated question replies are still queued messages, but cannot authorize chat settlements.
 pub(super) fn resolve_message(
     db: &rusqlite::Connection,
@@ -140,6 +149,26 @@ pub(super) fn resolve_message(
         resolution.persisted["question_ref"] = reference.into();
     }
     if let Some(id) = request.client_message_id.as_ref().and_then(Value::as_str) {
+        if origin != InputOrigin::User {
+            let started_by = db
+                .query_row(
+                    STARTED_BY,
+                    rusqlite::params![id, chat, id.strip_prefix("branch-followup-")],
+                    |row| row.get::<_, String>(0),
+                )
+                .optional()
+                .map_err(super::storage::AppStorageError::sqlite)?;
+            if let Some(started_by) = started_by {
+                resolution.persisted["started_by"] =
+                    serde_json::from_str(&started_by).map_err(|source| {
+                        super::storage::AppStorageError::new(
+                            super::storage::AppStorageCode::SettingsJsonFailed,
+                            "Settings could not be encoded.",
+                        )
+                        .with_source(source)
+                    })?;
+            }
+        }
         let connected: bool = db
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM app_connector_deliveries WHERE id=?1)",

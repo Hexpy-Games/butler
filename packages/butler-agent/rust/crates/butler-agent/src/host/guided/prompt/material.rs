@@ -38,7 +38,7 @@ pub(super) async fn read(
     let prior_tools = super::prior_tool::render(prior)?;
     let earlier_steps = earlier_steps::read(state, turn).await?;
     let effects = match state.work.context.as_ref() {
-        Some(work) if !work.withheld => state
+        Some(work) if !work.withheld && !work.read_outside => state
             .effects
             .list_for_work(work.work.work_id.clone(), None)
             .await
@@ -75,17 +75,19 @@ async fn work_stream_context(
     let mut work_stream = if state.phase.execution_policy.tracking_mode == "none" {
         String::new()
     } else {
+        let (_, marks_read) = state.journal.stored_text_marks(turn_id.to_owned()).await?;
         let mut projection = state
             .work_streams
             .prompt_context(
                 session_id.to_owned(),
                 state.phase.execution_policy.project_id.clone(),
                 turn_id.to_owned(),
+                marks_read,
             )
             .await?;
         let workers = state
             .subsessions
-            .worker_prompt_lines(session_id.to_owned(), projection.worker_task_ids)
+            .worker_prompt_lines(session_id.to_owned(), projection.worker_task_ids, turn_id)
             .await?;
         if !workers.is_empty() {
             projection.text.push_str("\nLinked Workers:\n");
@@ -95,7 +97,7 @@ async fn work_stream_context(
     };
     let delegation = state
         .subsessions
-        .latest_steward_prompt(session_id.to_owned())
+        .latest_steward_prompt(session_id.to_owned(), turn_id)
         .await?;
     if !delegation.is_empty() {
         work_stream.push('\n');

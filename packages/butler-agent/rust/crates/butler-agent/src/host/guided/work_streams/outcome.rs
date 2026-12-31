@@ -8,6 +8,7 @@ impl Store {
     pub(super) fn reconcile_turn(
         &mut self,
         outcome: &AppWorkStreamTurnOutcome,
+        read_outside: bool,
     ) -> Result<(), BtccError> {
         self.recover_pending()?;
         validate_outcome(&outcome.outcome)?;
@@ -18,12 +19,17 @@ impl Store {
             .filter_map(|record| string(&record, "id"))
             .collect::<Vec<_>>();
         for id in candidates {
-            self.reconcile_one(&id, outcome)?;
+            self.reconcile_one(&id, outcome, read_outside)?;
         }
         Ok(())
     }
 
-    fn reconcile_one(&self, id: &str, outcome: &AppWorkStreamTurnOutcome) -> Result<(), BtccError> {
+    fn reconcile_one(
+        &self,
+        id: &str,
+        outcome: &AppWorkStreamTurnOutcome,
+        read_outside: bool,
+    ) -> Result<(), BtccError> {
         self.with_lock(id, "legacy_outcome", |current| {
             let Some(mut record) = current else {
                 return Ok(());
@@ -43,6 +49,10 @@ impl Store {
                 let path = self.root.join("todos").join(record_name(&list_id));
                 if let Some(mut todo) = read_object(&path)? {
                     update_todo(&mut todo, &outcome.outcome, &now)?;
+                    if read_outside {
+                        todo["read_outside"] = Value::Bool(true);
+                        todo["last_user_turn_id"] = json!(outcome.turn_id);
+                    }
                     write_atomic(&path, &todo)?;
                 }
             }
@@ -53,6 +63,9 @@ impl Store {
                 outcome.outcome.as_str(),
                 "completed" | "failed" | "cancelled"
             );
+            if read_outside {
+                map.insert("read_outside".into(), Value::Bool(true));
+            }
             map.insert("state".into(), json!(outcome_state(&outcome.outcome)));
             if terminal {
                 map.insert("current_phase".into(), Value::Null);

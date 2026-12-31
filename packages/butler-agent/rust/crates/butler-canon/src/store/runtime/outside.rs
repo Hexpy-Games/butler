@@ -23,3 +23,26 @@ pub fn opened_below_sql(session: &str, note: &str) -> String {
         below_sql(session)
     )
 }
+
+/// Whether the turn's stored text carries either outside mark.
+pub fn outside_text_sql(alias: &str) -> String {
+    let outside = outside_turn_sql(alias);
+    format!("({outside} OR COALESCE(json_extract({alias}.context_json,'$.readOutside'),0)=1)")
+}
+
+/// Whether the child session or any descendant holds marked text.
+pub fn outside_text_below_sql(session: &str) -> String {
+    let outside = outside_text_sql("o");
+    format!(
+        "EXISTS({}
+         SELECT 1 FROM below JOIN btcc_turns o ON o.session_id=below.id
+         WHERE {outside})",
+        below_sql(session)
+    )
+}
+
+/// Whether the writer's text is marked and the reader's turn is clear.
+pub fn outside_text_test_sql(writer: &str, reader: &str) -> String {
+    let reader = outside_text_sql(reader);
+    format!("({writer} AND NOT {reader})")
+}

@@ -3,6 +3,7 @@ import { useMessageNavigation } from "@/app/messageNavigation";
 import type { MessageRecord, SessionSummaryView } from "@/app/types";
 import { useMessageVirtualizer } from "./useMessageVirtualizer";
 import { useConversationAutoScroll } from "./useConversationAutoScroll";
+import { useMessagePage } from "./useMessagePage";
 
 export function useMessageListLayout({ visibleMessages, showTurnActivity, itemCount,
   bottomReserve, activeChatId, isSending, queuedKeys, branchSeed, imported }: {
@@ -50,6 +51,7 @@ export function useMessageListLayout({ visibleMessages, showTurnActivity, itemCo
     showTurnActivity,
     scrollRef: parentRef,
   });
+  const { detached, returnToBottom } = useMessagePage(activeChatId, scrollState.scrollToBottom);
   useLayoutEffect(() => {
     if (target?.sessionId !== activeChatId) return;
     const index = visibleMessages.findIndex(message => message.id === target.messageId);
@@ -62,5 +64,5 @@ export function useMessageListLayout({ visibleMessages, showTurnActivity, itemCo
     });
     return () => cancelAnimationFrame(frame);
   }, [target, activeChatId, visibleMessages, rowVirtualizer, scrollState.releaseBottomLock, topOffset]);
-  return { parentRef, seedRef, rowVirtualizer, topOffset, virtualListHeight, scrollState };
+  return { parentRef, seedRef, rowVirtualizer, topOffset, virtualListHeight, scrollState, detached, returnToBottom };
 }

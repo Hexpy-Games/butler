@@ -266,6 +266,7 @@ fn parse_content(value: &Value) -> Result<MessageContent, HttpError> {
         .as_object()
         .ok_or_else(|| invalid_request("Queued message content is invalid."))?;
     if object.get("version").and_then(Value::as_f64) != Some(1.0)
+        || !crate::gateway::message_validation::valid_quotes(object)
         || !object
             .get("parts")
             .and_then(Value::as_array)

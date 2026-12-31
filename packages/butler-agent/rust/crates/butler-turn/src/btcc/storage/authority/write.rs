@@ -24,6 +24,7 @@ pub(super) fn insert(
     db: &mut Connection,
     record: &AuthorityRecord,
     mode: &crate::btcc::AccessMode,
+    turn_grant_key: Option<&str>,
 ) -> AuthorityResult<()> {
     let folder_offer = offer_json(record)?;
     let transaction = db
@@ -39,11 +40,11 @@ pub(super) fn insert(
         category, reason, executable, command_count, decision,
         schedule_client_message_id, schedule_input_text, private_alternative_input, outcome,
         outcome_receipt_json, close_reason, close_scope, closed_at,
-        created_at, updated_at, source_call_id, reusable, folder_offer_json
+        created_at, updated_at, source_call_id, reusable, folder_offer_json, turn_grant_key
       ) VALUES (
         ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,
         ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22,
-        ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34
+        ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35
       ) ON CONFLICT DO NOTHING",
             params![
                 record.request_id,
@@ -80,6 +81,7 @@ pub(super) fn insert(
                 record.source_call_id,
                 record.reusable,
                 folder_offer,
+                turn_grant_key,
             ],
         )
         .map_err(query::sql)?;

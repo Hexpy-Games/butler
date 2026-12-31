@@ -7,6 +7,7 @@
 mod access;
 mod access_tiers;
 mod authority_permissions;
+mod butler_step;
 mod cli_launcher;
 mod cli_project_folder;
 mod cli_remote;

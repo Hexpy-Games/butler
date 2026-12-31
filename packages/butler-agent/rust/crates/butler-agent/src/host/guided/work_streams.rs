@@ -16,7 +16,7 @@ use tokio::sync::{Mutex, mpsc, oneshot};
 use butler_gateway::gateway::{
     AppWorkStreamQuery, AppWorkStreamReader, AppWorkStreamTurnOutcome, ApplicationFuture,
 };
-use butler_turn::btcc::BtccError;
+use butler_turn::btcc::{BtccError, BtccStorage};
 
 const CAPACITY: usize = 32;
 
@@ -28,6 +28,8 @@ pub(crate) struct WorkStreamScope {
     pub turn_id: String,
     /// The turn began outside, or Butler started it and it opened outside text.
     pub outside: bool,
+    pub read_outside: bool,
+    pub marks_read: bool,
 }
 
 pub(crate) struct WorkStreamPrompt {
@@ -41,8 +43,8 @@ enum Job {
     List(WorkStreamScope, Value, Reply),
     Transition(WorkStreamScope, Value, Reply),
     Active(AppWorkStreamQuery, Reply),
-    Reconcile(AppWorkStreamTurnOutcome, Reply),
-    Prompt(String, Option<String>, String, Reply),
+    Reconcile(AppWorkStreamTurnOutcome, bool, Reply),
+    Prompt(String, Option<String>, String, bool, Reply),
     Link(WorkStreamScope, String, &'static str, Reply),
     Purge(BTreeSet<String>, Reply),
 }
@@ -56,10 +58,11 @@ struct State {
 
 pub(crate) struct WorkStreams {
     state: Arc<Mutex<State>>,
+    turns: BtccStorage,
 }
 
 impl WorkStreams {
-    pub(crate) fn open(root: PathBuf) -> Result<Self, BtccError> {
+    pub(crate) fn open(root: PathBuf, turns: BtccStorage) -> Result<Self, BtccError> {
         let (sender, mut receiver) = mpsc::channel(CAPACITY);
         let worker = std::thread::Builder::new()
             .name("butler-work-streams".into())
@@ -78,11 +81,19 @@ impl WorkStreams {
                             (store.transition(&scope, &input), reply)
                         }
                         Job::Active(query, reply) => (store.active(&query), reply),
-                        Job::Reconcile(outcome, reply) => {
-                            (store.reconcile_turn(&outcome).map(|()| Value::Null), reply)
-                        }
-                        Job::Prompt(session, project, turn_id, reply) => (
-                            store.prompt_context(&session, project.as_deref(), &turn_id),
+                        Job::Reconcile(outcome, read_outside, reply) => (
+                            store
+                                .reconcile_turn(&outcome, read_outside)
+                                .map(|()| Value::Null),
+                            reply,
+                        ),
+                        Job::Prompt(session, project, turn_id, marks_read, reply) => (
+                            store.prompt_context(
+                                &session,
+                                project.as_deref(),
+                                &turn_id,
+                                marks_read,
+                            ),
                             reply,
                         ),
                         Job::Link(scope, target_id, field, reply) => {
@@ -97,6 +108,7 @@ impl WorkStreams {
             })
             .map_err(|error| failure("work_stream_owner_open_failed", error))?;
         Ok(Self {
+            turns,
             state: Arc::new(Mutex::new(State {
                 sender: Some(sender),
                 worker: Some(worker),
@@ -198,8 +210,9 @@ impl WorkStreams {
         session_id: String,
         project_id: Option<String>,
         turn_id: String,
+        marks_read: bool,
     ) -> Result<WorkStreamPrompt, BtccError> {
-        self.submit(|reply| Job::Prompt(session_id, project_id, turn_id, reply))
+        self.submit(|reply| Job::Prompt(session_id, project_id, turn_id, marks_read, reply))
             .await
             .and_then(|value| {
                 let text = value.get("text").and_then(Value::as_str).ok_or_else(|| {
@@ -233,8 +246,17 @@ impl AppWorkStreamReader for WorkStreams {
 
     fn reconcile_turn(&self, outcome: AppWorkStreamTurnOutcome) -> ApplicationFuture<()> {
         let state = self.state.clone();
+        let turns = self.turns.clone();
         Box::pin(async move {
-            Self::submit_state(state, |reply| Job::Reconcile(outcome, reply))
+            let (read_outside, _) = turns
+                .stored_text_marks(outcome.turn_id.clone())
+                .await
+                .map_err(|error| {
+                    butler_gateway::gateway::GatewayApplicationError::internal_from(
+                        BtccError::from(error),
+                    )
+                })?;
+            Self::submit_state(state, |reply| Job::Reconcile(outcome, read_outside, reply))
                 .await
                 .map(|_| ())
                 .map_err(butler_gateway::gateway::GatewayApplicationError::internal_from)

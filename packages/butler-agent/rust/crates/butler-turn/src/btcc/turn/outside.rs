@@ -18,6 +18,7 @@ pub fn outside_run(context: &Value) -> Option<ScheduleRunContext> {
         browser: None,
         connector_event: true,
         delivered,
+        exact_addresses: false,
         scheduled_at: None,
     })
 }

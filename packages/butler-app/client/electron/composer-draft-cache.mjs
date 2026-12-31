@@ -70,6 +70,9 @@ function normalizeSnapshot(value, expectedSessionId, maxBytes = defaultMaxDraftB
     !Number.isFinite(Date.parse(value.updated_at)) ||
     (value.content_parts !== undefined && !validContent(value.content_parts)) ||
     (value.element_attachments !== undefined && !validElements(value.element_attachments)) ||
+    (value.quotes !== undefined && (!Array.isArray(value.quotes) || !value.quotes.every(quote =>
+      quote && typeof quote.text === "string" && quote.source?.kind === "message" &&
+      typeof quote.source.message_id === "string" && (quote.code === undefined || typeof quote.code === "boolean")))) ||
     !draftTextWithinBudget(JSON.stringify(value), maxBytes)
   ) return null;
   return {
@@ -78,6 +81,7 @@ function normalizeSnapshot(value, expectedSessionId, maxBytes = defaultMaxDraftB
     text: value.text,
     ...(value.content_parts ? { content_parts: value.content_parts } : {}),
     ...(Array.isArray(value.element_attachments) ? { element_attachments: value.element_attachments } : {}),
+    ...(Array.isArray(value.quotes) ? { quotes: value.quotes } : {}),
     updated_at: value.updated_at,
   };
 }

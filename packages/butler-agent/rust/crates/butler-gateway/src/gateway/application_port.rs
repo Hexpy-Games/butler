@@ -107,7 +107,7 @@ pub trait GatewayApplication:
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }
     /// Where a branch conversation's source answer is shown now.
-    fn branch_source(&self, _session_id: String) -> ApplicationFuture<AppBranchSourceLocation> {
+    fn branch_source(&self, _query: AppSourceQuery) -> ApplicationFuture<AppBranchSourceLocation> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }
     fn list_chats(&self, page: Option<AppListPage>) -> ApplicationFuture<Vec<AppChatSummary>>;

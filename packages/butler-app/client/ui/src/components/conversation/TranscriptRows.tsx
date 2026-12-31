@@ -26,7 +26,7 @@ interface TranscriptRowsProps {
 /** Presentation rows share the transcript's virtual layout, without entering message history. */
 export function TranscriptRows({ list, layout, queue, request, anchored, enteringIds, liveActivity, activeChatId, requestIndex, imported }: TranscriptRowsProps) {
   const { visibleMessages, firstExternalUserMessageId, progressRows, turnState, turnStartedAt, turnId, liveMessageId, showTurnActivity, delegatedProgress,
-    itemCount: messageItemCount, copiedMessageId, copyAssistantMessage, copyContextMenuText, assistantFooterMetaById, anchoredStewardProgress } = list;
+    itemCount: messageItemCount, copiedMessageId, copyAssistantMessage, copyMessage, assistantFooterMetaById, anchoredStewardProgress } = list;
   const { rowVirtualizer, topOffset } = layout;
   return rowVirtualizer.getVirtualItems().map((virtualRow) => {
     if (request?.active && !anchored && virtualRow.index === requestIndex) return <MessageRow key="pending-request" role="assistant"
@@ -64,7 +64,7 @@ export function TranscriptRows({ list, layout, queue, request, anchored, enterin
         entering={enteringIds.has(message.id) && (queue.wasQueued(message.id) ? "delivered" : true)}
         footerMeta={assistantFooterMetaById.get(message.id) ?? null}
         onCopyAssistantMessage={copyAssistantMessage}
-        onCopyContextMenuText={copyContextMenuText}
+        onCopyContextMenuText={copyMessage}
         rowVirtualizer={rowVirtualizer}
         stewardProgress={anchoredStewardProgress.get(message.id)}
         liveActivity={message.id === liveMessageId ? liveActivity : undefined}

@@ -1,6 +1,7 @@
 //! Synchronous authority fragments used inside other BTCC transactions.
 use crate::btcc::authority::contracts::{AuthorityRecord, AuthorityResult};
-use rusqlite::Connection;
+use butler_canon::store::{outside_text_sql, outside_text_test_sql};
+use rusqlite::{Connection, params};
 
 use super::{StorageError, operation_results::steps::outside_turn_sql};
 
@@ -29,16 +30,18 @@ impl super::BtccStorage {
                 Err(error) => return Ok(Err(error)),
             };
             let outside = outside_turn_sql("t");
+            let text = outside_text_test_sql(&outside_text_sql("t"), "viewer");
             let mut statement = db
                 .prepare_cached(&format!(
-                    "SELECT EXISTS(SELECT 1 FROM btcc_turns t WHERE t.turn_id=?1 AND {outside})"
+                    "SELECT EXISTS(SELECT 1 FROM btcc_turns t WHERE t.turn_id=?1 AND t.turn_id!=?2
+                        AND ({outside} OR EXISTS(SELECT 1 FROM btcc_turns viewer WHERE viewer.turn_id=?2 AND {text})))"
                 ))
                 .map_err(StorageError::sqlite)?;
             let records = records
                 .into_iter()
                 .map(|record| {
                     let outside = statement
-                        .query_row([&record.source_turn_id], |row| row.get(0))
+                        .query_row(params![record.source_turn_id, turn], |row| row.get(0))
                         .map_err(StorageError::sqlite)?;
                     Ok((record, outside))
                 })
