@@ -4,10 +4,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::btcc::{AgentLoopProgress, BtccError};
+use crate::btcc::BtccError;
 
 use super::shared::{
-    StreamAccumulator, is_butler_tool, printable_tool_name, sanitize_session_segment,
+    ExternalContext, is_butler_tool, printable_tool_name, sanitize_session_segment,
 };
 
 /// What agy puts before the name of a tool on Butler's MCP server.
@@ -105,19 +105,24 @@ pub(super) fn tool_report(params: &Value, tool_names: &[String]) -> ToolReport {
     }
 }
 
-/// Streams the answer text of a `session/update`.
-pub(super) async fn observe_acp_update(
-    stream: &mut StreamAccumulator,
-    params: &Value,
-    progress: &dyn AgentLoopProgress,
-) {
-    let Some(update) = params.get("update") else {
+pub(super) async fn observe_acp_update<H>(params: &Value, context: &mut ExternalContext<'_, H>) {
+    let update = &params["update"];
+    let Some(delta) = update
+        .pointer("/content/text")
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty())
+    else {
         return;
     };
-    if update["sessionUpdate"].as_str() != Some("agent_message_chunk") {
-        return;
-    }
-    if let Some(delta) = update.pointer("/content/text").and_then(Value::as_str) {
-        stream.push_delta(delta, progress).await;
+    match update["sessionUpdate"].as_str() {
+        Some("agent_message_chunk") => {
+            context
+                .stream
+                .save_thinking(context.progress, context.model_ref)
+                .await;
+            context.stream.text(delta);
+        }
+        Some("agent_thought_chunk") => context.stream.thinking(delta),
+        _ => {}
     }
 }

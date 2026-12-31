@@ -13,6 +13,7 @@ mod dialect;
 mod handler;
 mod one_shot;
 mod registry;
+mod reply_stream;
 mod resume;
 mod shared;
 
@@ -44,17 +45,19 @@ use crate::workspace::SessionBindingStore;
 use super::{
     completion::{Ending, finish},
     contracts::{BatchDisposition, LoopPhase, ModelRoundTool},
-    driver::Invocation,
+    driver::{Invocation, answer::finish_stopped},
     guided_policy::GuidedPolicy,
     guided_ports::GuidedInvocation,
-    ports::{ModelRoundPort, propagated},
+    ports::{ModelRoundPort, ProviderStreamObserver, propagated},
     state::{State, cancelled},
+    stream_relay::{StreamRelay, run_with_relay},
     turn_binding::{GuidedTurnFactory, GuidedTurnStart},
 };
 use claude_exit::ClaudeExits;
 use dialect::Dialect;
 use handler::TurnToolHandler;
 use registry::{RegistrationGuard, ToolRequest};
+use reply_stream::ReplyStream;
 use resume::ResolvedPrompt;
 use shared::{ExternalContext, ExternalLaunchConfig, PromptOutcome, SessionRefStore};
 
@@ -66,6 +69,7 @@ struct RunContext {
     resolved: ResolvedPrompt,
     instructions: Option<String>,
     token: String,
+    stream: ReplyStream,
 }
 
 /// Runs turns whose model provider is external (`agy` or `claude-subscription`).
@@ -112,6 +116,7 @@ impl ExternalAgentLoop {
     async fn run_bound(
         &self,
         mut input: Invocation<'_>,
+        observer: Option<Arc<dyn ProviderStreamObserver>>,
     ) -> Result<AgentLoopResult, AgentLoopError> {
         let dialect =
             Dialect::from_provider(&input.turn.model_selection.provider).map_err(propagated)?;
@@ -143,6 +148,7 @@ impl ExternalAgentLoop {
             resolved,
             instructions: prepared.instructions.clone(),
             token,
+            stream: ReplyStream::new(observer),
         };
         self.dispatch_dialect(&input, &mut state, &tools, run, &mut tool_rx)
             .await
@@ -203,7 +209,14 @@ impl ExternalAgentLoop {
             disposition: None,
         };
         let outcome = self
-            .run_program(run.dialect, launch, &mut handler, tool_rx, session_refs)
+            .run_program(
+                run.dialect,
+                launch,
+                &mut handler,
+                tool_rx,
+                session_refs,
+                run.stream,
+            )
             .await?;
         let Some(outcome) = outcome else {
             return finish_external_failure(
@@ -224,18 +237,31 @@ impl ExternalAgentLoop {
         handler: &mut TurnToolHandler<'_, '_>,
         tool_rx: &mut mpsc::UnboundedReceiver<ToolRequest>,
         session_refs: SessionRefStore<'_>,
+        stream: ReplyStream,
     ) -> Result<Option<PromptOutcome>, AgentLoopError> {
         let input = handler.input;
+        let model_ref = input.model_execution.active_model_ref();
         let mut context = ExternalContext {
             tool_rx,
             handler: &mut *handler,
             progress: input.progress,
+            model_ref: &model_ref,
+            stream,
             cancellation: &input.cancellation,
             session_refs,
         };
-        let outcome = dialect
-            .run(launch, &mut context, &self.claude_exits)
-            .await?;
+        let outcome = dialect.run(launch, &mut context, &self.claude_exits).await;
+        context
+            .stream
+            .save_thinking(context.progress, context.model_ref)
+            .await;
+        match &outcome {
+            Ok(Some(PromptOutcome::Answer(_))) => context.stream.delivered(),
+            Ok(Some(PromptOutcome::Stopped(_))) => {}
+            Err(_) if context.cancellation.is_cancelled() => {}
+            _ => context.stream.discard(),
+        }
+        let outcome = outcome?;
         if matches!(
             outcome,
             Some(PromptOutcome::Answer(_) | PromptOutcome::Waiting)
@@ -258,6 +284,7 @@ async fn finish_prompt_outcome(
 ) -> Result<AgentLoopResult, AgentLoopError> {
     match outcome {
         PromptOutcome::Answer(text) => finish(input, state, Ending::Answer(text.trim())).await,
+        PromptOutcome::Stopped(code) => finish_stopped(input, state, code).await,
         PromptOutcome::Suspend(continuation) => {
             finish(input, state, Ending::AwaitAuthority(continuation)).await
         }
@@ -365,7 +392,14 @@ impl AgentLoop for ExternalAgentLoop {
                 budget: inputs.budget,
                 observer: None,
             };
-            self.run_bound(input).await
+            let relay = inputs.stream_relay;
+            let observer = relay.as_ref().map(StreamRelay::observer);
+            Box::pin(run_with_relay(
+                relay,
+                owner.progress(),
+                self.run_bound(input, observer),
+            ))
+            .await
         })
     }
 }

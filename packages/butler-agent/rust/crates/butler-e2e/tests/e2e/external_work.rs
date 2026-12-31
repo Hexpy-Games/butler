@@ -18,6 +18,8 @@ macro_rules! both {
     )* };
 }
 
+pub(crate) use both;
+
 mod checking;
 pub(crate) mod support;
 pub(crate) mod waiting;

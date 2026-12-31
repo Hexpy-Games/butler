@@ -32,6 +32,9 @@ pub(super) struct BuiltinStep {
 #[derive(Clone, Deserialize)]
 #[serde(untagged)]
 pub(super) enum Step {
+    Stream {
+        stream: super::stream::StreamStep,
+    },
     Call {
         call: CallStep,
     },

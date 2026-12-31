@@ -1,0 +1,227 @@
+//! ED-01 to ED-05: live external replies use the turn stream and timeline.
+#![allow(clippy::unwrap_used, reason = "E2E assertions")]
+
+use std::{path::PathBuf, time::Duration};
+
+use butler_e2e::e2e::{
+    HarnessError,
+    events::{LiveEvents, event_turn_id, turn_event_kind},
+    scenario::Access,
+};
+use serde_json::{Value, json};
+
+use crate::external_work::{
+    both,
+    support::{Cli, External, setup, start},
+};
+
+const WAIT: Duration = Duration::from_secs(30);
+
+async fn start_held(cli: Cli, name: &str) -> Result<(External, PathBuf), HarnessError> {
+    let setup = setup(cli, name, Access::FullAccess)?;
+    std::fs::write(
+        setup.sandbox.chat_folder("general")?.join("seed.txt"),
+        "Seed",
+    )?;
+    let release = setup.sandbox.home.join("release");
+    let run = start(
+        cli,
+        setup,
+        json!([[
+            {"stream":{"thinking":["**Checking the file**\n"],"text":["I will look. "],"calls":[
+                {"name":"read_file","arguments":{"requests":[{"path":"seed.txt"}]}}
+            ]}},
+            {"stream":{"text":["The ","answer."],"hold":release}}
+        ]]),
+    )
+    .await?;
+    Ok((run, release))
+}
+
+async fn show_thinking(run: &External) -> Result<(), HarnessError> {
+    let settings = run
+        .s
+        .gw
+        .patch("/settings", json!({"show_thinking":true}))
+        .await?;
+    assert_eq!(settings.status, 200, "{}", settings.text);
+    assert_eq!(settings.data()["show_thinking"], true);
+    Ok(())
+}
+
+fn delta<'a>(event: &'a Value, turn: &str) -> Option<&'a Value> {
+    (event_turn_id(event) == Some(turn)
+        && turn_event_kind(event) == Some("model.stream.text_delta"))
+    .then_some(&event["payload"]["event"]["payload"])
+}
+
+async fn assistant(run: &External, turn: &str) -> Result<Value, HarnessError> {
+    Ok(run
+        .s
+        .gw
+        .messages("general")
+        .await?
+        .into_iter()
+        .find(|m| m["role"] == "assistant" && m["turn_id"] == turn)
+        .unwrap())
+}
+
+async fn live_reply(cli: Cli) -> Result<(), HarnessError> {
+    let (run, release) = start_held(cli, "ED-01-02-03").await?;
+    show_thinking(&run).await?;
+    let live = LiveEvents::subscribe(&run.s.gw, 0).await?;
+    let turn = run
+        .s
+        .gw
+        .say_turn("general", "Read the file and answer.")
+        .await?;
+    let first = live
+        .wait_for(WAIT, |event| {
+            delta(event, &turn).is_some_and(|payload| payload["textDelta"] == "The ")
+        })
+        .await?;
+    live.wait_for(WAIT, |event| {
+        event["type"] == "turn.thinking"
+            && event_turn_id(event) == Some(&turn)
+            && event["payload"]["line"] == "Checking the file"
+    })
+    .await?;
+    std::fs::write(release, "")?;
+    live.wait_turn(&run.s.gw, "general", &turn, &["delivered"], WAIT)
+        .await?;
+    assert_eq!(assistant(&run, &turn).await?["text"], "The answer.");
+    let stream_id = &delta(&first, &turn).unwrap()["streamId"];
+    let events = live.snapshot();
+    let last = events
+        .iter()
+        .filter_map(|event| delta(event, &turn))
+        .next_back()
+        .unwrap();
+    assert_eq!(&last["streamId"], stream_id);
+    let deltas: String = events
+        .iter()
+        .filter_map(|event| delta(event, &turn))
+        .filter(|payload| payload["streamId"] == *stream_id)
+        .filter_map(|payload| payload["textDelta"].as_str())
+        .collect();
+    assert_eq!(deltas, "The answer.");
+    let messages = run.s.gw.messages("general").await?;
+    let rows: Vec<_> = messages
+        .iter()
+        .flat_map(|m| m["turn_activity_rows"].as_array().into_iter().flatten())
+        .collect();
+    let thinking: Vec<_> = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| row["thinking_title"].is_string())
+        .collect();
+    assert_eq!(thinking.len(), 1, "{rows:?}");
+    assert_eq!(thinking[0].1["thinking_title"], "Checking the file");
+    let tool = rows
+        .iter()
+        .position(|row| row["safe_tool_name"] == "read_file")
+        .unwrap();
+    assert!(thinking[0].0 < tool, "{rows:?}");
+    run.s.finish().await
+}
+
+async fn empty_thinking(cli: Cli) -> Result<(), HarnessError> {
+    let run = start(
+        cli,
+        setup(cli, "ED-02", Access::FullAccess)?,
+        json!([[{"stream":{"thinking":[""],"text":["Done."]}}]]),
+    )
+    .await?;
+    show_thinking(&run).await?;
+    let live = LiveEvents::subscribe(&run.s.gw, 0).await?;
+    let turn = run.s.gw.say_turn("general", "Answer.").await?;
+    live.wait_turn(&run.s.gw, "general", &turn, &["delivered"], WAIT)
+        .await?;
+    assert!(
+        !live
+            .snapshot()
+            .iter()
+            .any(|event| event["type"] == "turn.thinking")
+    );
+    let messages = run.s.gw.messages("general").await?;
+    assert!(
+        !messages
+            .iter()
+            .flat_map(|m| m["turn_activity_rows"].as_array().into_iter().flatten())
+            .any(|row| row["thinking_title"].is_string()),
+        "{messages:?}"
+    );
+    run.s.finish().await
+}
+
+async fn kept_text(cli: Cli) -> Result<(), HarnessError> {
+    let run = start(cli, setup(cli, "ED-03", Access::FullAccess)?, json!([[
+        {"stream":{"text":["Pick one."],"calls":[{"name":"ask_user","arguments":{
+            "wait":false,"questions":[{"id":"format","eyebrow":"Output","title":"Which format?",
+                "kind":"single","options":[{"id":"brief","label":"Brief"},{"id":"full","label":"Full"}]}]
+        }}]}},
+        {"stream":{"text":["Done."]}}
+    ]])).await?;
+    let turn = run
+        .s
+        .gw
+        .say_turn("general", "Ask which format to use.")
+        .await?;
+    let ended = run.s.gw.wait_terminal("general", &turn, WAIT).await?;
+    assert_eq!(ended["state"], "delivered", "{ended}");
+    assert_eq!(assistant(&run, &turn).await?["text"], "Pick one.\n\nDone.");
+    run.s.finish().await
+}
+
+async fn cancelled_reply(cli: Cli) -> Result<(), HarnessError> {
+    let (run, _) = start_held(cli, "ED-04").await?;
+    let live = LiveEvents::subscribe(&run.s.gw, 0).await?;
+    let turn = run
+        .s
+        .gw
+        .say_turn("general", "Read the file and answer.")
+        .await?;
+    live.wait_for(WAIT, |event| {
+        delta(event, &turn).is_some_and(|payload| payload["textDelta"] == "The ")
+    })
+    .await?;
+    let stopped = run
+        .s
+        .gw
+        .post(&format!("/turns/{turn}/cancel"), json!({}))
+        .await?;
+    assert_eq!(stopped.status, 202, "{}", stopped.text);
+    live.wait_turn(&run.s.gw, "general", &turn, &["cancelled"], WAIT)
+        .await?;
+    let message = assistant(&run, &turn).await?;
+    let text = message["text"].as_str().unwrap();
+    assert!(
+        text.contains("The ") && !text.contains("I will look. "),
+        "{message}"
+    );
+    run.s.finish().await
+}
+
+async fn refused_reply(cli: Cli) -> Result<(), HarnessError> {
+    let run = start(
+        cli,
+        setup(cli, "ED-05", Access::FullAccess)?,
+        json!([[{"stream":{"text":["Partial."],"stop_reason":"refusal"}}]]),
+    )
+    .await?;
+    let (_, turn) = run.s.turn("general", "Answer.").await?;
+    assert_eq!(turn["state"], "failed", "{turn}");
+    assert_eq!(
+        turn["safe_error_code"], "provider_response_refused",
+        "{turn}"
+    );
+    run.s.finish().await
+}
+
+both! {
+    live_reply: ed_01_02_03_claude_live_reply, ed_01_02_03_agy_live_reply;
+    empty_thinking: ed_02_claude_empty_thinking, ed_02_agy_empty_thinking;
+    kept_text: ed_03_claude_kept_text, ed_03_agy_kept_text;
+    cancelled_reply: ed_04_claude_cancelled_reply, ed_04_agy_cancelled_reply;
+    refused_reply: ed_05_claude_refused_reply, ed_05_agy_refused_reply;
+}

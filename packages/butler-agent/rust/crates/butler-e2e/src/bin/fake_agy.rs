@@ -17,6 +17,9 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines, Stdin};
 #[derive(Clone, Deserialize)]
 #[serde(untagged)]
 enum Step {
+    Stream {
+        stream: StreamStep,
+    },
     Call {
         call: Value,
     },
@@ -52,6 +55,16 @@ enum Step {
     ToolCall {
         tool_call: Option<String>,
     },
+}
+
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+struct StreamStep {
+    thinking: Vec<String>,
+    text: Vec<String>,
+    hold: Option<PathBuf>,
+    calls: Vec<Value>,
+    stop_reason: Option<String>,
 }
 
 struct FakeAgy {
@@ -150,8 +163,8 @@ impl FakeAgy {
                     self.work_id = work_id;
                 }
                 match self.run_prompt(&session_id, index).await? {
-                    None => self.reply(id, json!({ "stopReason": "end_turn" })).await,
-                    Some(message) => {
+                    Ok(reason) => self.reply(id, json!({ "stopReason": reason })).await,
+                    Err(message) => {
                         let error = json!({ "code": -32000, "message": message });
                         self.write_json(&json!({ "jsonrpc": "2.0", "id": id, "error": error }))
                             .await
@@ -170,16 +183,22 @@ impl FakeAgy {
         }
     }
 
-    /// Returns the error the prompt ends in, if it does.
+    /// Returns the prompt’s stop reason or RPC error.
     async fn run_prompt(
         &mut self,
         session_id: &str,
         index: usize,
-    ) -> Result<Option<String>, AnyErr> {
+    ) -> Result<Result<String, String>, AnyErr> {
         let steps = self.script.get(index).cloned().unwrap_or_default();
         let mut last_result = String::new();
         for step in steps {
             match step {
+                Step::Stream { stream } => {
+                    last_result = self.run_stream(session_id, &stream).await?;
+                    if let Some(reason) = stream.stop_reason {
+                        return Ok(Ok(reason));
+                    }
+                }
                 Step::Call { call } => {
                     last_result = self.run_reply(session_id, &[call]).await?;
                 }
@@ -218,7 +237,7 @@ impl FakeAgy {
                     });
                     self.notify_update(session_id, update).await?;
                 }
-                Step::Fail { fail } => return Ok(Some(fail)),
+                Step::Fail { fail } => return Ok(Err(fail)),
                 Step::Wait { wait_for } => wait_for_file(&wait_for).await,
                 Step::ToolCall { tool_call } => {
                     let mut update = json!({
@@ -233,7 +252,34 @@ impl FakeAgy {
                 }
             }
         }
-        Ok(None)
+        Ok(Ok("end_turn".to_owned()))
+    }
+
+    async fn run_stream(&mut self, session_id: &str, step: &StreamStep) -> Result<String, AnyErr> {
+        for text in &step.thinking {
+            self.notify_update(
+                session_id,
+                json!({
+                    "sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":text}
+                }),
+            )
+            .await?;
+        }
+        for (index, text) in step.text.iter().enumerate() {
+            self.notify_update(
+                session_id,
+                json!({
+                    "sessionUpdate":"agent_message_chunk","content":{"type":"text","text":text}
+                }),
+            )
+            .await?;
+            if index == 0
+                && let Some(hold) = &step.hold
+            {
+                wait_for_file(hold).await;
+            }
+        }
+        self.run_reply(session_id, &step.calls).await
     }
 
     /// Runs the calls of one reply; returns the last result.
