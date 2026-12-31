@@ -55,6 +55,11 @@ export function useComposerPresentation({
       ) {
         return;
       }
+      // Folding moves the conversation, so a press that may select message text leaves the composer as it is.
+      if (event.target instanceof Element && event.target.closest("[data-quote-source]")) {
+        internalPointerActive.current = true;
+        return;
+      }
       if (container?.contains(document.activeElement)) {
         (document.activeElement as HTMLElement).blur();
       }

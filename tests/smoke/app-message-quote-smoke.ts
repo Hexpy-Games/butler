@@ -15,11 +15,12 @@ const server = await createNativeAppServer({
   config: { user: { name: "Smoke", language: "en" } },
   stubReply: async (call) => {
     const input = JSON.stringify(call.messages.at(-1));
-    if (input.includes("Compare these soils.")) return "Loam and clay retain different amounts of water.";
     if (input.includes("Hold this turn.")) {
       started.resolve();
       await held.promise;
+      return "Done.";
     }
+    if (input.includes("Compare these soils.")) return "Loam and clay retain different amounts of water.";
     return paragraph + "\n\n| First | Second |\n| --- | --- |\n| Loam | Clay |";
   },
 });
@@ -94,7 +95,7 @@ try {
   await draftQuotes.first().getByRole("button", { name: copy.quotes.remove }).click();
 
   await page.locator('[data-test-class="library-entry"]').click();
-  await page.locator(`[data-library-item="${reference.id}"]`).getByRole("button", { name: appCopy.browser.more }).click();
+  await page.locator("[data-library-item]").filter({ hasText: reference.title }).getByRole("button", { name: appCopy.browser.more }).click();
   await page.getByRole("menuitem", { name: appCopy.browser.attach, exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: appCopy.space.general, exact: true }).click();
   const attachment = draft.locator('[data-slot="attachment-item"]').filter({ hasText: reference.title });
@@ -115,15 +116,19 @@ try {
   await newest.waitFor();
 
   await page.addInitScript(() => localStorage.removeItem("butler:message-cache:v1:general"));
-  await page.route("**/session-view?session_id=general", async route => {
-    const response = await route.fetch();
+  await page.route("**/session-view?**", async route => {
+    const response = await route.fetch({ headers: { ...route.request().headers(), origin: new URL(server.url).origin } });
     const json = await response.json();
-    json.data.messages = json.data.messages.slice(2);
+    json.data.messages = json.data.messages.filter((message: { id: string }) => message.id !== source);
     await route.fulfill({ response, json });
-  }, { times: 1 });
+  });
+  await page.route("**/events/live**", route => route.abort());
   await page.reload();
   await newest.waitFor();
   assert.equal(await introduction.count(), 0);
+  const live = page.waitForResponse(response => new URL(response.url()).pathname === "/events/live" && response.ok());
+  await page.unrouteAll();
+  await live;
   const sourcePage = page.waitForResponse(response => new URL(response.url()).pathname === "/space/branch-source" && response.ok());
   await bubble.locator('[data-slot="quoted-passage"]').getByRole("button", { name: tableText.replace("\t", " "), exact: true }).click();
   await sourcePage;
