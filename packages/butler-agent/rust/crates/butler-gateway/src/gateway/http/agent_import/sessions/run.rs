@@ -193,7 +193,7 @@ async fn write_conversation(
     let stop_reading = run.stop.child_token();
     let reader = tokio::task::spawn_blocking({
         let stop = stop_reading.clone();
-        move || read::batches(file, len, stop, sender)
+        move || read::batches(file, len, &stop, &sender)
     });
     let written = write_batches(app, run, chat, &mut receiver).await;
     stop_reading.cancel();

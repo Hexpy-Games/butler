@@ -124,7 +124,7 @@ pub(super) fn append(
 
 pub(super) fn finish(
     db: &mut Connection,
-    input: FinishSessionImport,
+    input: &FinishSessionImport,
     clock: &dyn AppIdentityClock,
     subscribers: &EventSubscribers,
 ) -> Result<bool, AppStorageError> {

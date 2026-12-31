@@ -126,7 +126,7 @@ impl AppApplication {
         let subscribers = self.subscribers.clone();
         let finished = self
             .storage
-            .execute(move |db| store::finish(db, input, clock.as_ref(), &subscribers))
+            .execute(move |db| store::finish(db, &input, clock.as_ref(), &subscribers))
             .await
             .map_err(app_error)?;
         Ok((finished, started.elapsed()))

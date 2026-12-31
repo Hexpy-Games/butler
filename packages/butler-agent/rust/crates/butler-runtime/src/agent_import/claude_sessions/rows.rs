@@ -41,6 +41,10 @@ pub(super) struct DescribeRow {
 
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "mirrors the independent flags of a session file row"
+)]
 pub(super) struct Row<'a> {
     #[serde(rename = "type", deserialize_with = "tolerant")]
     pub(super) kind: Option<String>,

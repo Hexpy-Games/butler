@@ -92,8 +92,8 @@ pub(super) fn describe(file: &SessionFile) -> Option<(File, u64, Description)> {
 pub(super) fn batches(
     file: File,
     len: u64,
-    stop: CancellationToken,
-    sender: mpsc::Sender<Vec<OutsideTurn>>,
+    stop: &CancellationToken,
+    sender: &mpsc::Sender<Vec<OutsideTurn>>,
 ) -> io::Result<Record> {
     let mut batch = Vec::new();
     let mut bytes = 0;

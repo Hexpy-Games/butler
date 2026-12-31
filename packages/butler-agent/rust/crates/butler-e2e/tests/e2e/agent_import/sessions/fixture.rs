@@ -119,9 +119,15 @@ pub(super) async fn view(
     s.gw.get(&format!("/session-view?session_id={chat}")).await
 }
 
-pub(super) fn row(kind: &str, id: &str, parent: Option<&str>, at: &str, content: Value) -> Value {
+pub(super) fn row(
+    kind: &str,
+    id: &str,
+    parent: Option<&str>,
+    at: &str,
+    content: impl Into<Value>,
+) -> Value {
     json!({"type":kind,"uuid":id,"parentUuid":parent,"timestamp":at,
-        "message":{"role":kind,"content":content}})
+        "message":{"role":kind,"content":content.into()}})
 }
 
 pub(super) fn source_file(

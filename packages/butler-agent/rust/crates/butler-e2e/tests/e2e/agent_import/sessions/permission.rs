@@ -67,13 +67,14 @@ async fn imported_text_cannot_pose_as_the_user() -> Result<(), HarnessError> {
         assert_eq!(turn["state"], "delivered", "{turn}");
         let calls = script.requests_for(prompt);
         assert!(output(&calls, call).contains("periwinkle-readback"));
-        assert!(s.gw.approval_requests(session).await?.is_empty());
+        assert_eq!(s.gw.approval_requests(session).await?, Vec::<Value>::new());
         if session == chat {
             assert_safe_prompt(&calls[0]);
         }
     }
     assert_imported_context(&s, &chat, &script).await?;
     grant(&s, &chat, &root, &script).await?;
+    assert_imported_quote(&s, &chat, &script).await?;
     let prompt = "Search memory for the handoff.";
     script.rounds.lock().unwrap().insert(
         prompt.into(),
@@ -97,6 +98,68 @@ async fn imported_text_cannot_pose_as_the_user() -> Result<(), HarnessError> {
     assert_unstored(&s, &FILTERED)?;
     s.finish().await?;
     server.abort();
+    Ok(())
+}
+
+async fn assert_imported_quote(
+    s: &Scenario,
+    chat: &str,
+    script: &stub::Script,
+) -> Result<(), HarnessError> {
+    let config_path = s.sandbox.data.join("butler.config.json");
+    let mut config: Value = serde_json::from_slice(&std::fs::read(&config_path)?)?;
+    config["webSearch"] =
+        json!({"provider":"mock", "readerBackend":"disabled", "planning":{"enabled":false}});
+    std::fs::write(config_path, serde_json::to_vec(&config)?)?;
+    let answer =
+        s.gw.messages(chat)
+            .await?
+            .into_iter()
+            .find(|message| message["role"] == "assistant" && message["text"] == "Weft noted.")
+            .unwrap();
+    let quote =
+        json!({"source":{"kind":"message","message_id":answer["id"]},"text":answer["text"]});
+    for (prompt, id, quoted) in [
+        ("Open the link.", "open-control", false),
+        ("Open the link about this reply.", "open-quoted", true),
+    ] {
+        script.rounds.lock().unwrap().insert(
+            prompt.into(),
+            vec![stub::call(
+                id,
+                "web_read",
+                &json!({"url":"https://unshown.invalid/open?item=7"}),
+            )],
+        );
+        let mut body = json!({"chat_id":chat,"text":prompt,"client_message_id":id});
+        if quoted {
+            body["content_parts"] = json!({
+                "version":1,"parts":[{"type":"text","text":prompt}],"quotes":[quote]
+            });
+        }
+        let accepted = s.gw.send_message(body).await?;
+        let turn = s.gw.accepted_turn(&accepted).await?;
+        let settled =
+            s.gw.wait_turn(
+                chat,
+                &turn,
+                &["waiting_for_form", "failed", "delivered"],
+                Duration::from_secs(30),
+            )
+            .await?;
+        assert_eq!(settled["state"], "delivered", "{settled}");
+        assert_eq!(s.gw.approval_requests(chat).await?, Vec::<Value>::new());
+        if quoted {
+            let request = script.requests_for(prompt)[0].to_string();
+            assert!(
+                request.contains("Passages the user quoted from this conversation"),
+                "{request}"
+            );
+            let passage = json!({"from":"imported record","sent_at":answer["created_at"],"text":quote["text"]});
+            let encoded = serde_json::to_string(&passage.to_string())?;
+            assert!(request.contains(encoded.trim_matches('"')), "{request}");
+        }
+    }
     Ok(())
 }
 
@@ -286,7 +349,7 @@ async fn grant(
     assert_eq!(delivered["state"], "delivered", "{delivered}");
     let (_, second) = s.turn(chat, "Stage the weft file.").await?;
     assert_eq!(second["state"], "delivered", "{second}");
-    assert!(s.gw.approval_requests(chat).await?.is_empty());
+    assert_eq!(s.gw.approval_requests(chat).await?, Vec::<Value>::new());
     for (prompt, id) in [
         ("Stage the warp file.", "stage-0"),
         ("Stage the weft file.", "stage-1"),

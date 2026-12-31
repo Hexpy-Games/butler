@@ -316,7 +316,7 @@ async fn check_continuation(s: &Scenario, chat: &str, id: &str) -> Result<(), Ha
     for marker in EXCLUDED {
         assert!(!prompt.contains(marker), "{marker} reached the model");
     }
-    assert!(s.gw.approval_requests(chat).await?.is_empty());
+    assert_eq!(s.gw.approval_requests(chat).await?, Vec::<Value>::new());
 
     let before = s.provider()?.request_count();
     let (_, turn) = s.turn("general", &format!("{READ_PREFIX}{id}")).await?;
