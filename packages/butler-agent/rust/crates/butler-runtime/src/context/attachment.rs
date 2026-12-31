@@ -203,7 +203,7 @@ fn render_now(attachments: &[AttachmentRef], butler_data: &std::path::Path, titl
         section.push_str("\nA file with `not_inlined` has no text here. If the request needs it, read or convert the file at its `path` with your tools.");
     }
     if has_full_text_path {
-        section.push_str("\nA file with `full_text_path` shows only the start of its text. Use a file-reading command on that path for the rest.");
+        section.push_str("\nFor a file with `full_text_path`, `text` may be shortened; the full text is at that path.");
     }
     section
 }

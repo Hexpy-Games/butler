@@ -54,7 +54,10 @@ impl Sections {
             .and_then(Value::as_str)
             .unwrap_or_default();
         let old = format!("summary: {summary}\n{evidence}");
-        let new = format!("{}\n{evidence}", serde_json::json!({"summary": summary}));
+        let new = format!(
+            "{}\n{evidence}",
+            butler_core::json::one_line(&serde_json::json!({"summary": summary}))
+        );
         let current = self
             .current_result
             .as_deref()
