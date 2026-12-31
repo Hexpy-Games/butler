@@ -1,6 +1,7 @@
 //! One bind attempt: target resolution, worktree creation and probing.
 
 use super::*;
+use crate::workspace::GitFiles;
 
 /// A bind step's result: a value, or the failure the bind reports.
 pub(super) type BindStep<T> = WorkspaceResult<Result<T, BindSessionWorktreeResult>>;
@@ -125,7 +126,10 @@ impl BindAttempt<'_> {
                 start_point.unwrap_or_else(|| "HEAD".into()),
             ]
         };
-        let created = self.git.run(anchor, args, self.abort.clone()).await?;
+        let created = self
+            .git
+            .run(anchor, args, GitFiles::CheckedOut, self.abort.clone())
+            .await?;
         if let Some(code) = git::command_failure(&created, WorkspaceCode::GitOperationFailed) {
             return self
                 .cancel_or_fail(Some(&target), anchor, code.as_str())

@@ -207,15 +207,11 @@ fn category(call: &ModelRoundToolCall) -> &'static str {
 
 /// What an observation reads, for an unattended run's report.
 fn observed(call: &ModelRoundToolCall, args: &Value) -> String {
-    let paths: Vec<&str> = if matches!(call.name.as_str(), "web_read" | "web_search") {
-        args[if call.name == "web_read" {
-            "url"
-        } else {
-            "query"
-        }]
-        .as_str()
-        .into_iter()
-        .collect()
+    if call.name == "web_search" {
+        return super::web::search_text(args);
+    }
+    let paths: Vec<&str> = if call.name == "web_read" {
+        args["url"].as_str().into_iter().collect()
     } else if call.name == "run_command" {
         args["command"]
             .as_str()

@@ -43,6 +43,11 @@ impl WebSession {
         self.state.lock().original_request.clone()
     }
 
+    /// Plan this turn's searches from the query alone, not from its message.
+    pub fn plan_from_query(&self) {
+        self.state.lock().original_request.clear();
+    }
+
     pub(in crate::web_access) fn mark_planner_ran(&self) {
         self.state.lock().first_search_consumed = true;
     }

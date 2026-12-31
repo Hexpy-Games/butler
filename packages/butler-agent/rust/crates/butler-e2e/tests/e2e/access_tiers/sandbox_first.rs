@@ -372,3 +372,44 @@ async fn ask_except_reads_asks_for_mutations_only() -> Result<(), HarnessError> 
     assert!(p.root.join("made.txt").is_file());
     p.finish().await
 }
+
+/// Asks the kernel whether the command may record; it never opens the microphone.
+const MICROPHONE_PROBE: &str = r#"osascript -l JavaScript -e 'ObjC.import("unistd"); ObjC.bindFunction("sandbox_check", ["int", ["int", "char *", "int"]]); $.sandbox_check($.getpid(), "device-microphone", 0) ? "mic blocked" : "mic open"'"#;
+
+#[tokio::test]
+async fn recording_needs_an_approved_uncontained_command() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    butler_e2e::skip_unless!(
+        command_sandbox::secret_reads_deniable(),
+        "the macOS command sandbox"
+    );
+    let p = Project::start("SANDBOX-FIRST-MICROPHONE", Access::Auto, &[]).await?;
+    for (prompt, effect) in [
+        ("Check recording while reading.", "read_only"),
+        ("Check recording while changing.", "mutation"),
+    ] {
+        p.command(prompt, &args(MICROPHONE_PROBE, effect));
+        let body = p.no_card(prompt).await?;
+        assert_eq!(
+            body["stdout"].as_str().map(str::trim),
+            Some("mic blocked"),
+            "{prompt}: {body}"
+        );
+    }
+    let prompt = "Check recording outside the sandbox.";
+    let mut uncontained = args(MICROPHONE_PROBE, "mutation");
+    uncontained["sandbox"] = json!("none");
+    p.command(prompt, &uncontained);
+    let turn = paused(&p.s, &p.chat, prompt).await?;
+    let cards = p.s.gw.approval_requests(&p.chat).await?;
+    assert_eq!(cards.len(), 1, "{cards:?}");
+    approve(&p.s, &p.chat, "allow", Some("once")).await?;
+    delivered(&p.s, &p.chat, &turn).await?;
+    let body = p.result(&turn, prompt).await?;
+    assert_eq!(
+        body["stdout"].as_str().map(str::trim),
+        Some("mic open"),
+        "{body}"
+    );
+    p.finish().await
+}

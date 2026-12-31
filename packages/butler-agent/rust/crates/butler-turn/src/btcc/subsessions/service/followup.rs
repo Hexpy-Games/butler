@@ -38,18 +38,37 @@ impl SubsessionService {
             },"next_action":next,
                 "prior_context":prior})
         };
-        if self.began_outside(&relation.child_session_id).await? {
-            if let Some(object) = result.as_object_mut() {
+        let has_result = result
+            .pointer("/prior_context/result")
+            .is_some_and(|result| !result.is_null());
+        self.mark_child_result(&mut result, viewer, &relation.child_session_id, has_result)
+            .await?;
+        Ok(result)
+    }
+
+    pub(super) async fn mark_child_result(
+        &self,
+        output: &mut Value,
+        viewer: &str,
+        child: &str,
+        has_result: bool,
+    ) -> Result<(), BtccError> {
+        let outside_content = self.began_outside(child).await?;
+        let read_outside = !outside_content && self.child_text_withheld(viewer, child).await?;
+        let external_content =
+            !outside_content && has_result && self.result_read_outside(child).await?;
+        if let Some(object) = output.as_object_mut() {
+            if outside_content {
                 object.insert("outside_content".into(), Value::Bool(true));
             }
-        } else if self
-            .child_text_withheld(viewer, &relation.child_session_id)
-            .await?
-            && let Some(object) = result.as_object_mut()
-        {
-            object.insert("read_outside".into(), Value::Bool(true));
+            if read_outside {
+                object.insert("read_outside".into(), Value::Bool(true));
+            }
+            if external_content {
+                object.insert("external_content".into(), Value::Bool(true));
+            }
         }
-        Ok(result)
+        Ok(())
     }
 
     async fn prior_context(

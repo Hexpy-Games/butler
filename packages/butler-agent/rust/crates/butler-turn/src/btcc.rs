@@ -53,8 +53,8 @@ pub use access::rules::{
 pub use access::{
     AccessDecision, AccessRequest, ApprovalExemptAction, CapabilityKind, CommandSandbox,
     DenyReason, FullOnlyAction, GrantUse, PLAN_MODE_REFUSAL, TargetScope, TurnTaint, decide,
-    needs_scope, same_origin, stored_binding_access_mode, types_text, web_read_carries_data,
-    web_search_carries_data,
+    needs_scope, outside_request_is_long, same_origin, stored_binding_access_mode, types_text,
+    web_read_carries_data, web_search_carries_data,
 };
 pub use contracts::{
     AcceptedWorkResult, AcceptedWorkStatus, AccessMode, AdmissionKind, AlreadyDeliveredOutcome,
@@ -194,10 +194,10 @@ pub use storage::{
 #[cfg(feature = "test-support")]
 pub use storage::{ContextDocumentInput, TestStorageFixture, test_prepared_turn};
 pub use subsessions::{
-    ChildLiveWork, ChildRepair, InterruptedSubsessionEvent, OpenSubtask, StewardDelegationRequest,
-    SubsessionCancelRequest, SubsessionChildQueue, SubsessionDirectionRequest, SubsessionEnqueue,
-    SubsessionResumeRequest, SubsessionService, SubtaskState, WorkerDelegationRequest,
-    WorkerProfile, WorkerProfileReader,
+    ChildLiveWork, ChildRepair, InheritedReading, InterruptedSubsessionEvent, OpenSubtask,
+    StewardDelegationRequest, SubsessionCancelRequest, SubsessionChildQueue,
+    SubsessionDirectionRequest, SubsessionEnqueue, SubsessionResumeRequest, SubsessionService,
+    SubtaskState, WorkerDelegationRequest, WorkerProfile, WorkerProfileReader,
 };
 pub use work::WorkStatus as DurableWorkStatus;
 pub use work::policy::{

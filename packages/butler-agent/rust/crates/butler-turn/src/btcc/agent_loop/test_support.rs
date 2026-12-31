@@ -355,6 +355,10 @@ impl GuidedPolicyPort for Fixture {
         })
     }
 
+    fn awaits_children<'a>(&'a self, _: GuidedInvocation<'a>) -> PortFuture<'a, bool> {
+        Box::pin(async { Ok(false) })
+    }
+
     fn outcome_from_tool_result<'a>(
         &'a self,
         _invocation: GuidedInvocation<'a>,

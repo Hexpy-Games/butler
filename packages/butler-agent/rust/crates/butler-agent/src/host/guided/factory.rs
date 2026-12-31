@@ -4,14 +4,16 @@ mod authority;
 mod hooks;
 mod prompt_state;
 pub(super) mod surface;
+mod tool_binding;
 mod workspace;
 
+use self::authority::BoundAuthority;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use butler_memory::cognition::{ExactMemoryQuery, MemoryRecall};
 use butler_runtime::capabilities::Capabilities;
-use butler_runtime::context::{ContextPortAdapter, ConversationSessionReference};
+use butler_runtime::context::ConversationSessionReference;
 use butler_turn::btcc::{
     AgentLoopProgress, BoundGuidedTurn, BtccError, BtccRepositories, ContextCompactionRepository,
     EffectJournal, GuidedPolicyDependencies, GuidedTurnFactory, GuidedTurnInputs, GuidedTurnStart,
@@ -20,9 +22,8 @@ use butler_turn::btcc::{
 use butler_turn::conversation::CanonicalMemoryReadBinding;
 
 use crate::host::{
-    GuidedActivity, GuidedJournal, GuidedPreparation, GuidedPrompt, GuidedSteering,
-    GuidedToolBinding, GuidedTools, GuidedWorkAdapter, GuidedWorkTools, PreparedNativeGuidedTurn,
-    resolve_guided_response_language,
+    GuidedActivity, GuidedJournal, GuidedPreparation, GuidedTools, GuidedWorkAdapter,
+    GuidedWorkTools, PreparedNativeGuidedTurn, resolve_guided_response_language,
 };
 
 /// All fields are process services or immutable host configuration, never Turn state.
@@ -115,27 +116,6 @@ impl GuidedTurnFactoryAdapter {
         }
     }
 
-    async fn trusted_user_message(
-        &self,
-        turn: &butler_turn::btcc::TurnRecord,
-        role: &butler_turn::btcc::PolicyRole,
-    ) -> Result<String, BtccError> {
-        // A Steward's or Worker's input is a packet with model-written briefs and upstream
-        // summaries; only the user's own words in it lend site trust.
-        if matches!(
-            role,
-            butler_turn::btcc::PolicyRole::Steward | butler_turn::btcc::PolicyRole::Worker
-        ) {
-            Ok(self
-                .subsessions
-                .user_request(&turn.session_id)
-                .await?
-                .unwrap_or_default())
-        } else {
-            Ok(turn.text_unless_outside())
-        }
-    }
-
     async fn skill_catalog(&self, project_id: Option<String>) -> Result<String, BtccError> {
         self.capabilities
             .compact_skill_catalog(project_id)
@@ -188,137 +168,58 @@ impl GuidedTurnFactory for GuidedTurnFactoryAdapter {
         start: GuidedTurnStart<'a>,
     ) -> PortFuture<'a, Box<dyn BoundGuidedTurn + 'a>> {
         Box::pin(async move {
-            let PreparedNativeGuidedTurn {
-                semantic,
-                mut phase,
-                workspace,
-                initial_work,
-                work_scope,
-                authority_decision,
-                authority_owner,
-                operation_results,
-                budget,
-                source_revision,
-            } = self.prepare(&start).await?;
+            let mut prepared = self.prepare(&start).await?;
+            let phase = &mut prepared.phase;
             let (workspace_path, root_pins, inventory) =
-                self.resolved_workspace(&workspace, &mut phase).await?;
-            let workspace = workspace::recovered(&workspace, &workspace_path, inventory);
-            let (surface, open_asks) = prompt_state::surface(self, start.turn, &mut phase).await?;
+                self.resolved_workspace(&prepared.workspace, phase).await?;
+            let workspace = workspace::recovered(&prepared.workspace, &workspace_path, inventory);
+            let (surface, open_asks) = prompt_state::surface(self, start.turn, phase).await?;
+            let phase = &prepared.phase;
             let policy = &phase.execution_policy;
             let language = resolve_guided_response_language(start.turn, &self.documents).await;
             let (work, work_tools) =
-                self.work_adapters(start.turn, &phase, &work_scope, language.clone())?;
-            let activity = restore_activity(
-                start.turn.turn_id.clone(),
-                source_revision.clone(),
-                &initial_work,
-                semantic.authority.as_ref(),
-            )?;
-            let hooks = self.hook_binding(start.turn, &phase).await?.map(Arc::new);
-            let trusted_user_message = self.trusted_user_message(start.turn, &policy.role).await?;
-            let tools = Arc::new(GuidedTools::new(
-                self.capabilities.clone(),
-                self.command.clone(),
-                self.tool_artifacts.clone(),
-                self.effect_service(),
-                self.effects.clone(),
-                self.preparation.authority.clone(),
-                self.file_effects(&workspace, &phase),
-                self.memory_query.clone(),
-                self.memory_recall.clone(),
-                self.memory_writes.clone(),
-                self.conversation_reference.clone(),
-                self.conversation_tools.clone(),
-                self.project_tools.clone(),
-                work_tools,
-                activity.clone(),
-                self.preparation.journal.clone(),
-                self.preparation.catalog.clone(),
-                self.subsessions.clone(),
-                self.work_streams.clone(),
-                self.mcp_client.clone(),
-                self.verified_image_payload.clone(),
-                self.profile.clone(),
-                self.monitoring.clone(),
-                self.attachment_context.clone(),
-                self.session_worktrees.clone(),
-                web_session(&self.web_access, start.turn, &phase),
-                self.app_endpoint.clone(),
-                semantic.authority.as_ref(),
-                GuidedToolBinding {
-                    response_language: language.clone(),
-                    permission_config: self.permission_config().await,
-                    turn_id: start.turn.turn_id.clone(),
-                    open_asks: open_asks.clone(),
-                    app_session_id: app_session_id(&start.turn.context),
-                    access_mode: policy.access_mode.clone(),
-                    ledger_tracking: policy.tracking_mode == "ledger"
-                        && policy.project_id.is_some(),
-                    plan_mode: plan_mode(start.turn, &policy.role),
-                    owner_session_id: authority_owner,
-                    source_session_id: start.turn.session_id.clone(),
-                    model_ref: format!("{}/{}", semantic.model.provider, semantic.model.model),
-                    reasoning_effort: reasoning_text(&semantic.model.reasoning_effort)?,
-                    authority_request_ref: semantic.context.authority_request_ref.clone(),
-                    authority_source_call_id: semantic
-                        .authority
-                        .as_ref()
-                        .map(|cursor| cursor.call_id.clone()),
-                    turn_guard: self.guard(start.turn, &semantic, &policy.role).await?,
-                    hooks: hooks.clone(),
-                    current_user_message: start.turn.original_message.clone(),
-                    trusted_user_message,
-                    memory: memory_binding(start.turn, &phase),
-                    project_id: policy.project_id.clone(),
-                    project_folder: project_folder(&workspace, &phase),
-                    project_sources: project_sources(&start.turn.context),
-                    attachment_ids: super::attachment_files::turn_ids(&start.turn.context),
-                    visible_names: surface.iter().map(|t| t.name.clone()).collect(),
-                    authorized_names: phase.authorized_names.iter().cloned().collect(),
-                    required_names: policy.required_tools.iter().cloned().collect(),
-                    surface,
-                    workspace_reference: Some(workspace),
+                self.work_adapters(start.turn, phase, &prepared.work_scope, language.clone())?;
+            let activity = restore_activity(start.turn, &prepared)?;
+            let hooks = self.hook_binding(start.turn, phase).await?.map(Arc::new);
+            let (turn_guard, trusted_user_message) = self
+                .guarded(start.turn, &prepared.semantic, &policy.role)
+                .await?;
+            let tools = self
+                .bind_tools(tool_binding::Input {
+                    turn: start.turn,
+                    semantic: &prepared.semantic,
+                    phase,
+                    workspace,
                     workspace_path,
-                    butler_data: self.butler_data.clone(),
-                    protected_ledger_roots: self.protected_ledger_roots.clone(),
-                    allowed_tools_and_effects: None,
-                    mutation_scope: policy.worker_mutation_scope().map(<[String]>::to_vec),
-                    installation_root: Some(self.installation_root.clone()),
-                },
-            )?);
+                    authority_owner: prepared.authority_owner,
+                    open_asks: open_asks.clone(),
+                    surface,
+                    work_tools,
+                    activity: activity.clone(),
+                    hooks: hooks.clone(),
+                    language: language.clone(),
+                    turn_guard,
+                    trusted_user_message,
+                })
+                .await?;
             let journal = self.journal(start.turn, &activity, &tools).await?;
-            let text = Arc::new(
-                prompt_state::state(
-                    self,
-                    prompt_state::Inputs {
-                        open_asks,
-                        phase,
-                        work: initial_work,
-                        work_scope,
-                        response_language: language,
-                        continuation_budget_enabled: budget.is_some(),
-                    },
-                )
-                .await?,
-            );
-            let prompt = Arc::new(GuidedPrompt::new(text.clone()));
-            let steering = Arc::new(GuidedSteering::new(
-                text,
-                self.subsessions.clone(),
-                start.turn.session_id.clone(),
-                start.turn.turn_id.clone(),
-            ));
-            let context = Arc::new(ContextPortAdapter::new(
-                steering,
-                Some(self.compactions.clone()),
-            ));
-            let authority = Arc::new(authority::BoundAuthority::new(
-                start.turn.turn_id.clone(),
-                activity,
-            ));
+            let (prompt, context) = prompt_state::ports(
+                self,
+                start.turn,
+                prompt_state::Inputs {
+                    open_asks,
+                    phase: prepared.phase,
+                    work: prepared.initial_work,
+                    work_scope: prepared.work_scope,
+                    response_language: language,
+                    continuation_budget_enabled: prepared.budget.is_some(),
+                },
+            )
+            .await?;
+            let authority = Arc::new(BoundAuthority::new(start.turn.turn_id.clone(), activity));
             let stream_relay = super::tools::AnswerBlocksStream::relay(tools.clone());
             let inputs = GuidedTurnInputs {
-                semantic,
+                semantic: prepared.semantic,
                 dependencies: GuidedPolicyDependencies {
                     hooks,
                     prompt,
@@ -331,10 +232,10 @@ impl GuidedTurnFactory for GuidedTurnFactoryAdapter {
                     stream_observer: Some(stream_relay.observer()),
                     identity_observer: None,
                 },
-                authority_decision,
-                operation_results,
-                budget,
-                source_revision,
+                authority_decision: prepared.authority_decision,
+                operation_results: prepared.operation_results,
+                budget: prepared.budget,
+                source_revision: prepared.source_revision,
                 stream_relay: Some(stream_relay),
             };
             Ok(bound_turn(inputs, &start, root_pins, &self.butler_data))
@@ -374,6 +275,7 @@ impl GuidedTurnFactoryAdapter {
         language: String,
     ) -> Result<(Arc<GuidedWorkAdapter>, GuidedWorkTools), BtccError> {
         let policy = &phase.execution_policy;
+        let delegated = policy.role.as_str() != "butler";
         let work = GuidedWorkAdapter::new(
             self.preparation.work.clone(),
             scope.clone(),
@@ -381,6 +283,7 @@ impl GuidedTurnFactoryAdapter {
             self.preparation.subsessions.repository(),
             language,
             turn.original_message.clone(),
+            delegated,
         )?
         .with_outside_request(turn.text_from_outside())
         .with_capability_recovery(phase, self.preparation.journal.clone());
@@ -389,9 +292,7 @@ impl GuidedTurnFactoryAdapter {
             scope.clone(),
             self.documents.canon_storage(),
         )
-        .with_child_tools(
-            (policy.role.as_str() != "butler").then(|| phase.authorized_names.clone()),
-        );
+        .with_child_tools(delegated.then(|| phase.authorized_names.clone()));
         Ok((Arc::new(work), tools))
     }
 }
@@ -479,20 +380,24 @@ fn memory_binding(
 
 /// Creates the activity, restoring what a suspended execution had shown.
 fn restore_activity(
-    turn_id: String,
-    source_revision: butler_turn::btcc::GuidedSourceRevision,
-    work: &butler_turn::btcc::GuidedWork,
-    saved: Option<&butler_turn::btcc::AuthorityLoopContinuation>,
+    turn: &butler_turn::btcc::TurnRecord,
+    prepared: &PreparedNativeGuidedTurn,
 ) -> Result<Arc<GuidedActivity>, BtccError> {
+    let work = &prepared.initial_work;
     let activity = Arc::new(GuidedActivity::new(
-        turn_id,
-        source_revision,
+        turn.turn_id.clone(),
+        prepared.source_revision.clone(),
         work.context
             .as_ref()
             .filter(|_| work.bound)
             .map(|context| &context.work),
     ));
-    if let Some(saved) = saved.and_then(|value| value.presentation.as_ref()) {
+    if let Some(saved) = prepared
+        .semantic
+        .authority
+        .as_ref()
+        .and_then(|value| value.presentation.as_ref())
+    {
         activity.restore(&saved.activity)?;
     }
     Ok(activity)

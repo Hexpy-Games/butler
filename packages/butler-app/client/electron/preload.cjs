@@ -751,6 +751,28 @@ const butlerApp = Object.freeze({
   addCustomImageModel: (body) => requestBridgeResult("/settings/image-model/custom", { method: "POST", body: JSON.stringify(body) }),
   registerImageModel: (body) => requestBridgeResult("/settings/image-model/registered", { method: "POST", body: JSON.stringify(body) }),
   unregisterImageModel: (ref) => requestBridgeResult(`/settings/image-model/registered/${encodeURIComponent(ref)}`, { method: "DELETE" }),
+  voiceSettings: ({ method = "GET", body } = {}) => {
+    if (!["GET", "PUT"].includes(method)) throw new Error("invalid_voice_settings_method");
+    return requestBridgeResult("/settings/voice", { method, ...(method === "PUT" ? { body: JSON.stringify(body) } : {}) });
+  },
+  registerVoiceModel: (body) => requestBridgeResult("/settings/voice/registered", { method: "POST", body: JSON.stringify(body) }),
+  unregisterVoiceModel: (ref) => requestBridgeResult(`/settings/voice/registered/${encodeURIComponent(ref)}`, { method: "DELETE" }),
+  addCustomVoiceModel: (body) => requestBridgeResult("/settings/voice/custom", { method: "POST", body: JSON.stringify(body) }),
+  voiceDownload: ({ ref, method }) => {
+    if (typeof ref !== "string" || !["POST", "DELETE"].includes(method)) throw new Error("invalid_voice_download");
+    return requestBridgeResult(`/settings/voice/downloads/${encodeURIComponent(ref)}`, { method });
+  },
+  transcribeVoice: async ({ bytes, onAbort }) => {
+    if (!(bytes instanceof Uint8Array) || bytes.length > 10 * 1024 * 1024) throw new Error("invalid_voice_audio");
+    const controller = new AbortController();
+    const unsubscribe = onAbort?.(() => controller.abort());
+    try {
+      return await requestBridgeResult("/voice/transcriptions", {
+        method: "POST", headers: { "content-type": "audio/wav" }, body: Buffer.from(bytes), signal: controller.signal,
+      });
+    } finally { unsubscribe?.(); }
+  },
+  microphoneAccess: ({ prompt = false } = {}) => ipcRenderer.invoke("butler:microphone-access", { prompt }),
   imageAssetInfo: ({ path }) => {
     if (!/^\/message-assets\/img_[a-z0-9]{10}(?:[a-z0-9]{2})?\/(meta|versions)$/u.test(path)) throw new Error("invalid_image_asset_route");
     return requestBridgeResult(path);

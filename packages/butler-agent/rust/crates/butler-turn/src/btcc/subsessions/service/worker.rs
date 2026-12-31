@@ -440,17 +440,13 @@ impl SubsessionService {
         };
         let mut output = json!({"ok":false,"relation_id":stored.relation_id,"result":result,
             "error":{"code":"delegation_already_finished","message":"This child has already returned its outcome. Resolve the reported blocker or revise the Plan/action and implementation approach before starting a new attempt. Do not wait for a terminal child."}});
-        if self.began_outside(&stored.child_session_id).await? {
-            if let Some(object) = output.as_object_mut() {
-                object.insert("outside_content".into(), Value::Bool(true));
-            }
-        } else if self
-            .child_text_withheld(&stored.parent_turn_id, &stored.child_session_id)
-            .await?
-            && let Some(object) = output.as_object_mut()
-        {
-            object.insert("read_outside".into(), Value::Bool(true));
-        }
+        self.mark_child_result(
+            &mut output,
+            &stored.parent_turn_id,
+            &stored.child_session_id,
+            true,
+        )
+        .await?;
         Ok(Some(output))
     }
 }

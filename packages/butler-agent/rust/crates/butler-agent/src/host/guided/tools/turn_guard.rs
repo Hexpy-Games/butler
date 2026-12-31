@@ -5,8 +5,8 @@
 use butler_core::json::JsonDocument;
 use butler_turn::btcc::{
     AccessDecision, AccessMode, AuthorityLoopContinuation, BtccError, CapabilityKind, GrantUse,
-    PolicyRole, ScheduleRunContext, ToolExecutionError, TurnTaint, outside_run, user_schedule,
-    user_typed,
+    InheritedReading, PolicyRole, ScheduleRunContext, ToolExecutionError, TurnTaint, outside_run,
+    user_schedule, user_typed,
 };
 use parking_lot::Mutex;
 use serde_json::{Map, Value, json};
@@ -26,6 +26,8 @@ pub(crate) struct TurnGuard {
     pub(super) schedule_run: Option<butler_turn::btcc::ScheduleRunContext>,
     pub(super) initial_taint: TurnTaint,
     pub(super) sites: MessageSites,
+    pub(super) inherited: Option<Vec<String>>,
+    ordered_by: Option<String>,
     /// The user wrote this turn's message: the App did not compose it (no
     /// `appPosted`, no `messageOrigin`) and no schedule posted it.
     pub(super) user_started: bool,
@@ -92,9 +94,28 @@ impl TurnGuard {
             } else {
                 MessageSites::Message
             },
+            inherited: None,
+            ordered_by: None,
             user_started,
             requested,
         }
+    }
+
+    /// The turn is handed text that came from outside reading: it starts as if it had read it,
+    /// and addresses in that text are not found.
+    pub(crate) fn inherit(&mut self, reading: InheritedReading) {
+        if self.initial_taint == TurnTaint::Clean {
+            self.initial_taint = TurnTaint::External;
+        }
+        if self.sites == MessageSites::Message {
+            self.sites = MessageSites::UserWords;
+        }
+        self.inherited = Some(reading.sources);
+        self.ordered_by = reading.ordered_by;
+    }
+
+    pub(crate) fn ordered_by(&self) -> Option<&str> {
+        self.ordered_by.as_deref()
     }
 }
 
@@ -189,6 +210,10 @@ pub(super) fn reads_external(name: &str, args: &Value) -> bool {
 /// Butler's own store says the result holds text from a turn that began outside.
 pub(super) fn holds_outside(result: &JsonDocument) -> bool {
     result.field("outside_content").ok().flatten() == Some("true")
+}
+
+pub(super) fn holds_external(result: &JsonDocument) -> bool {
+    result.field("external_content").ok().flatten() == Some("true")
 }
 
 impl GuidedTools {

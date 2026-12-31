@@ -62,14 +62,20 @@ pub(in crate::host::guided::tools) fn discover(
     if !name.starts_with("browser_") {
         return;
     }
+    for url in urls(output) {
+        owner.web_session.discover(&url);
+    }
+}
+
+pub(in crate::host::guided::tools) fn urls(output: &JsonDocument) -> Vec<String> {
     let Ok(reached) = output.read::<Reached>() else {
-        return;
+        return Vec::new();
     };
     let mut found = Vec::new();
     reached.urls(&mut found);
-    for url in found {
-        if url.starts_with("http://") || url.starts_with("https://") {
-            owner.web_session.discover(url);
-        }
-    }
+    found
+        .into_iter()
+        .filter(|url| url.starts_with("http://") || url.starts_with("https://"))
+        .map(str::to_owned)
+        .collect()
 }

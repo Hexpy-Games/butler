@@ -62,7 +62,7 @@ pub(crate) fn page_key(url: &str) -> String {
 
 /// A URL as provenance compares it: normalized with its fragment kept, since
 /// a page script can read the fragment.
-fn exact_key(url: &str) -> String {
+pub fn address_key(url: &str) -> String {
     url::Url::parse(url.trim()).map_or_else(|_| url.trim().to_owned(), |parsed| parsed.to_string())
 }
 
@@ -136,7 +136,7 @@ impl WebSession {
     /// Records `url` as found by this turn (in the user's message, or a page
     /// it read or opened): requesting it again sends nothing new.
     pub fn discover(&self, url: &str) {
-        let key = exact_key(url);
+        let key = address_key(url);
         let mut state = self.state.lock();
         let registry = &mut state.registry;
         if registry.discovered.len() < MAX_DISCOVERED && !registry.is_result(&key) {
@@ -150,7 +150,7 @@ impl WebSession {
         let mut state = self.state.lock();
         let registry = &mut state.registry;
         if registry.user.len() < MAX_DISCOVERED {
-            registry.user.insert(exact_key(url));
+            registry.user.insert(address_key(url));
         }
     }
 
@@ -170,7 +170,7 @@ impl WebSession {
     /// message, or a page it read or opened), or an eligible origin matches:
     /// a user-message origin, or a result origin when exact results are off.
     pub fn discovered(&self, url: &str) -> bool {
-        let key = exact_key(url);
+        let key = address_key(url);
         let state = self.state.lock();
         let registry = &state.registry;
         registry.discovered.contains(&key)
@@ -287,6 +287,6 @@ impl Registry {
     fn is_result(&self, key: &str) -> bool {
         self.by_url
             .get(&page_key(key))
-            .is_some_and(|index| exact_key(&self.results[*index].url) == key)
+            .is_some_and(|index| address_key(&self.results[*index].url) == key)
     }
 }

@@ -176,6 +176,11 @@ fn counter(text: &str, name: &str) -> io::Result<u64> {
 
 /// Private embedding children of this parent; unsupported platforms return None.
 pub fn embedding_children(parent: u32) -> io::Result<Option<Vec<u32>>> {
+    private_children(parent, "--private-embedding-worker")
+}
+
+/// Private children matching an argument; unsupported platforms return None.
+pub fn private_children(parent: u32, argument: &str) -> io::Result<Option<Vec<u32>>> {
     #[cfg(target_os = "linux")]
     {
         // Linux attributes children to the spawning thread, which may be a Tokio worker.
@@ -193,7 +198,7 @@ pub fn embedding_children(parent: u32) -> io::Result<Option<Vec<u32>>> {
         for pid in children {
             if std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|args| {
                 args.split(|byte| *byte == 0)
-                    .any(|arg| arg == b"--private-embedding-worker")
+                    .any(|arg| arg == argument.as_bytes())
             }) {
                 workers.push(pid);
             }
@@ -214,10 +219,7 @@ pub fn embedding_children(parent: u32) -> io::Result<Option<Vec<u32>>> {
             .iter()
             .filter_map(|(pid, process)| {
                 (process.parent() == Some(Pid::from_u32(parent))
-                    && process
-                        .cmd()
-                        .iter()
-                        .any(|arg| arg == "--private-embedding-worker"))
+                    && process.cmd().iter().any(|arg| arg == argument))
                 .then_some(pid.as_u32())
             })
             .collect();
@@ -225,7 +227,7 @@ pub fn embedding_children(parent: u32) -> io::Result<Option<Vec<u32>>> {
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
     {
-        let _ = parent;
+        let _ = (parent, argument);
         Ok(None)
     }
 }

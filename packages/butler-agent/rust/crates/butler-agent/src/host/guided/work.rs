@@ -23,6 +23,7 @@ pub(crate) struct GuidedWorkAdapter {
     tracking_mode: String,
     response_language: String,
     original_request: String,
+    delegated: bool,
     /// The request came from outside, so it does not choose the reply's language.
     outside_request: bool,
     capability_recovery: Option<capability_recovery::CapabilityRecovery>,
@@ -36,6 +37,7 @@ impl GuidedWorkAdapter {
         subsessions: butler_turn::btcc::SqliteSubsessionRepository,
         response_language: String,
         original_request: String,
+        delegated: bool,
     ) -> Result<Self, BtccError> {
         Ok(Self {
             service,
@@ -44,6 +46,7 @@ impl GuidedWorkAdapter {
             tracking_mode,
             response_language,
             original_request,
+            delegated,
             outside_request: false,
             capability_recovery: None,
         })
@@ -95,9 +98,13 @@ impl GuidedWorkAdapter {
         if !requested {
             return Ok(false);
         }
+        self.awaits_result().await
+    }
+
+    async fn awaits_result(&self) -> Result<bool, BtccError> {
         let unfinished = self
             .subsessions
-            .has_active_child(self.scope.session_id.clone())
+            .awaits_result(self.scope.session_id.clone())
             .await?;
         // Results commit with a durable outbox entry. The session's active queue
         // claim keeps their continuation queued until this execution settles,
@@ -272,6 +279,16 @@ impl WorkPort for GuidedWorkAdapter {
                     BatchDisposition::Continue
                 },
             )
+        })
+    }
+
+    fn awaits_children<'a>(&'a self, invocation: GuidedInvocation<'a>) -> PortFuture<'a, bool> {
+        Box::pin(async move {
+            self.check_turn(invocation)?;
+            if !self.delegated {
+                return Ok(false);
+            }
+            self.awaits_result().await
         })
     }
 

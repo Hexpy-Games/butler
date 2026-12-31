@@ -82,7 +82,7 @@ async fn page_failure_resumes_only_uncommitted_equal_timestamp_events() -> Resul
         )?;
         for n in 8..205 {
             let id = format!("pattern-event-{n:04}");
-            db.execute("INSERT INTO conversation_messages(id,session_id,seq,role,status,visibility,provenance,created_at,origin_kind) VALUES(?1,'pattern-source',?2,'user','complete','user','imported','2026-10-24T07:48:00.000Z','user_input')", rusqlite::params![id,n])?;
+            db.execute("INSERT INTO conversation_messages(id,session_id,seq,role,status,visibility,provenance,created_at,origin_kind) VALUES(?1,'pattern-source',?2,'user','complete','user','trusted','2026-10-24T07:48:00.000Z','user_input')", rusqlite::params![id,n])?;
             db.execute("INSERT INTO conversation_parts(id,message_id,part_index,kind,content_json,status) VALUES(?1,?2,0,'text',?3,'complete')", rusqlite::params![format!("{id}-text"),id,json!({"text":"한".repeat(700)}).to_string()])?;
         }
     }

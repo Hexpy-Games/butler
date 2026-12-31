@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
 use butler_core::public_text::trim_js_whitespace;
-use butler_turn::workspace::{CommandStep, Commands, StructuredCommandInput};
+use butler_turn::workspace::{Commands, GitFiles, ProjectGitInput, run_project_git};
 
 const INSTALL_URL: &str = "https://git-scm.com/downloads";
 
@@ -144,31 +144,20 @@ async fn git_text(
         .map(|value| trim_js_whitespace(value))
         .filter(|value| !value.is_empty())
         .unwrap_or("git");
-    let receiver = commands
-        .submit_structured(StructuredCommandInput {
-            steps: vec![CommandStep {
-                executable: executable.into(),
-                arguments: args.iter().map(|arg| (*arg).into()).collect(),
-            }],
-            cwd: Some(cwd.to_path_buf()),
-            environment: HashMap::new(),
-            host_environment: environment.clone(),
-            inherit_environment: true,
-            stdin: String::new(),
-            timeout_ms: Some(5_000.0),
-            abort: cancel.clone(),
-            legacy: None,
-        })
-        .map_err(|error| {
-            failure(
-                "git_evidence_failed",
-                &format!("Unable to collect Git commit evidence: {}", error.message()),
-            )
-        })?;
-    let result = receiver.await.map_err(|_| {
+    let input = ProjectGitInput {
+        executable: executable.into(),
+        arguments: args.iter().map(|arg| (*arg).into()).collect(),
+        files: GitFiles::Untouched,
+        cwd: cwd.to_path_buf(),
+        config_from: None,
+        host_environment: environment.clone(),
+        timeout_ms: 5_000.0,
+        abort: cancel.clone(),
+    };
+    let result = run_project_git(commands, input).await.map_err(|error| {
         failure(
             "git_evidence_failed",
-            "Unable to collect Git commit evidence: Git result lost",
+            &format!("Unable to collect Git commit evidence: {}", error.message()),
         )
     })?;
     if result.exit_code != Some(0) {

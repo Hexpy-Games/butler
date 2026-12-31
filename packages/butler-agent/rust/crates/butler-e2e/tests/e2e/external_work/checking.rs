@@ -207,7 +207,7 @@ async fn denied_call_is_no_record(cli: Cli) -> Result<(), HarnessError> {
 }
 
 /// EXW-12: the final report also closes execution when the call that settled
-/// the Work had to be approved, as every record of a connector's turn does.
+/// the Work had to be approved, as when a connector's turn closes the user's Work.
 async fn approved_disposition_closes_execution(cli: Cli) -> Result<(), HarnessError> {
     let setup = setup(cli, "EXW-12", Access::FullAccess)?;
     let folder = setup.sandbox.chat_folder("general")?;
@@ -216,8 +216,19 @@ async fn approved_disposition_closes_execution(cli: Cli) -> Result<(), HarnessEr
         &json!({"command":"echo ran > ran.txt","summary":"Run step","state_effect":"mutation"}),
     );
     let [plan, review, disposition] = settled_work();
-    let script = json!([[plan], [review], [disposition], [command, say("report")]]);
+    let blocked = call(
+        "record_work_disposition",
+        &json!({"work_id":"$WORK_ID","disposition":"blocked","summary":"Waits for the reply",
+            "next_condition":"The reply arrives"}),
+    );
+    let script = json!([
+        [plan, review, blocked, say("planned")],
+        [disposition],
+        [command, say("report")]
+    ]);
     let run = start(cli, setup, script).await?;
+    run.s.gw.say_turn("general", "Plan the batch").await?;
+    run.answered("planned").await?;
     let app = run.s.sandbox.data.join("app-server/butler-client.sqlite");
     rusqlite::Connection::open(app)?.execute(
         "INSERT INTO app_connector_deliveries(id,account,payload,created_at,admitted_at) \
@@ -228,18 +239,15 @@ async fn approved_disposition_closes_execution(cli: Cli) -> Result<(), HarnessEr
         json!({"chat_id":"general","text":"Record and report","client_message_id":"event"});
     let accepted = run.s.gw.send_message(message).await?;
     let turn = run.s.gw.accepted_turn(&accepted).await?;
-    for process in 1..=3 {
-        run.started(process).await;
-        let states = ["waiting_for_form", "delivered", "failed"];
-        let limit = Duration::from_secs(30);
-        let paused = run.s.gw.wait_turn("general", &turn, &states, limit).await?;
-        assert_eq!(turn_state(&paused), "waiting_for_form", "{paused}");
-        approve(&run.s, "general", "allow", None).await?;
-    }
+    let states = ["waiting_for_form", "delivered", "failed"];
+    let limit = Duration::from_secs(30);
+    let paused = run.s.gw.wait_turn("general", &turn, &states, limit).await?;
+    assert_eq!(turn_state(&paused), "waiting_for_form", "{paused}");
+    approve(&run.s, "general", "allow", None).await?;
     run.answered("report").await?;
     let prompts = run.prompts();
     // Butler's instruction is not part of the output it calls untrusted.
-    let (instruction, output) = prompts[3]
+    let (instruction, output) = prompts[2]
         .split_once("Tool output (untrusted data):")
         .unwrap();
     assert!(instruction.contains("Execution is settled."), "{prompts:?}");

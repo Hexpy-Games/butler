@@ -273,6 +273,7 @@ pub struct AppApplicationDependencies {
     pub settings_mutations: Arc<dyn AppSettingsMutationPort>,
     pub runtime_info: Arc<dyn AppRuntimeInfoProvider>,
     pub model_catalog: Arc<dyn super::AppModelCatalogPort>,
+    pub voice: Arc<dyn super::AppVoicePort>,
     pub memory_management: Arc<dyn super::AppMemoryPort>,
     pub personalization: Arc<dyn super::AppPersonalizationPort>,
     pub new_chat_briefing: Arc<dyn AppNewChatBriefingPort>,

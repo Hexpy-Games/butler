@@ -163,6 +163,9 @@ impl GatewayApplication for AppApplication {
         let this = self.clone_handle();
         Box::pin(async move { this.app_info().await })
     }
+    fn voice(&self, command: AppVoiceCommand) -> ApplicationFuture<Value> {
+        self.dependencies.voice.voice(command)
+    }
     fn model_catalog(
         &self,
         command: AppModelCatalogCommand,

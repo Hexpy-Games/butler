@@ -22,6 +22,10 @@ mod tokenizer;
 mod transport;
 mod visual_admission;
 mod visual_manifest;
+mod voice;
+pub use voice::{
+    LOCAL_MODELS as LOCAL_VOICE_MODELS, LocalVoiceModel, transcribe as transcribe_voice,
+};
 
 pub use visual_admission::{
     ImageCapabilityEvidence, ImageCarrierTuple, VisualImageAdmissionResult,
@@ -98,7 +102,6 @@ pub use computer_environment::{
     parse as parse_computer_environment, replace as replace_computer_environment,
 };
 pub use configuration::chatgpt;
-pub use configuration::sealed;
 pub use configuration::{
     ComputerKey, ComputerModel, ComputerModels, CredentialError, CredentialFileSummary,
     CredentialList, CredentialListItem, CredentialMigrationFailure, CredentialMigrationReport,
@@ -115,6 +118,7 @@ pub use configuration::{
     ProviderKeySaveError, QuietHours, ResolvedImageModel, SavedProviderKey, SettingsError,
     clean_secret_key, generate_pkce_verifier, is_literal_source, pkce_challenge, secret_id,
 };
+pub use configuration::{VoiceSelection, sealed};
 pub(crate) use configuration::{stored_secret_refs, stored_secret_refs_from_value};
 pub use status::{StatusModels, auth_status_with_environment, open_status_models};
 

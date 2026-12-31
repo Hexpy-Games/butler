@@ -11,6 +11,7 @@ mod handoff_hold;
 mod helpers;
 mod instruction_context;
 mod one_call;
+mod outside_reading;
 mod project_handoff;
 mod project_settlement;
 mod projection;
@@ -25,6 +26,7 @@ mod worker;
 mod worker_continuation;
 
 pub use control::{SubsessionCancelRequest, SubsessionDirectionRequest, SubsessionResumeRequest};
+pub use outside_reading::InheritedReading;
 pub use repair::{ChildLiveWork, ChildRepair};
 pub use subtasks::{OpenSubtask, SubtaskState};
 

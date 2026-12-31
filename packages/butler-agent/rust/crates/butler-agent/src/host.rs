@@ -60,6 +60,7 @@ mod guided;
 mod memory_jobs;
 mod service;
 mod time;
+mod voice;
 pub(crate) use crate::host::time::date_parser::DateParser;
 
 pub(crate) use crate::host::app::gateway_lifecycle::ActiveAppEndpoint;

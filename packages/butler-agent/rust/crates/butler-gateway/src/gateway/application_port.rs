@@ -137,6 +137,7 @@ pub trait GatewayApplication:
     ) -> ApplicationFuture<AppWorkStatusConversationFact>;
     fn list_system_events(&self, page: AppMonitorPage) -> ApplicationFuture<serde_json::Value>;
     fn read_app_info(&self) -> ApplicationFuture<serde_json::Value>;
+    fn voice(&self, command: AppVoiceCommand) -> ApplicationFuture<serde_json::Value>;
     fn model_catalog(
         &self,
         command: AppModelCatalogCommand,

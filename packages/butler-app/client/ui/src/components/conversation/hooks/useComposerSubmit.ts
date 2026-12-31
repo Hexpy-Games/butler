@@ -14,6 +14,7 @@ import type { MessageContent } from "@/app/messageContent";
 import { composerControlsForSubmit } from "./composerSubmitControls";
 import type { ComposerAttachment } from "./useFileAttachments";
 import { useComposerStore } from "../composerStore";
+import { useVoiceStore } from "../../voice/voiceStore";
 import { useButlerStore } from "@/app/store.ts";
 import { activeComputerUnreachable } from "./useActiveComputerUnreachable";
 import { recordSendOrigin } from "@/butler-ds";
@@ -64,6 +65,7 @@ export function useComposerSubmit({
   return useCallback(
     (event: FormEvent<HTMLFormElement> | KeyboardEventLike) => {
       event.preventDefault();
+      if (useVoiceStore.getState().jobs.has(useComposerStore.getState().draftSessionId)) return;
       if (useButlerStore.getState().liveConnectionLost) return;
       if (computerSendDisabled || activeComputerUnreachable()) return;
       const draftText = readText?.() ?? text;
