@@ -52,6 +52,11 @@ pub(super) async fn route(
     {
         return sessions::route(state, request).await;
     }
+    let include_sessions = method == Method::GET
+        && path == "/security/agent-import/sources"
+        && super::query(request.uri())
+            .get("include_sessions")
+            .is_some_and(|value| value == "true");
     let body = if method == Method::POST {
         let bytes = read_body_with_limit(request.into_body(), MAX_BODY_BYTES).await?;
         serde_json::from_slice::<Value>(&bytes).map_err(|_| HttpError::invalid_json())?
@@ -59,7 +64,7 @@ pub(super) async fn route(
         Value::Null
     };
     let data = match (&method, path.as_str()) {
-        (&Method::GET, "/security/agent-import/sources") => sources().await?,
+        (&Method::GET, "/security/agent-import/sources") => sources(include_sessions).await?,
         (&Method::POST, "/security/agent-import/start") => start(&state, &body).await?,
         (&Method::POST, "/security/agent-import/undo") => undo(&state, &body).await?,
         _ => return Err(HttpError::public(404, "not_found", "Route not found.")),
@@ -117,12 +122,14 @@ fn read(setup: AgentSetup) -> Found {
     }
 }
 
-async fn sources() -> Result<Value, HttpError> {
-    let found = blocking(|| {
-        agent_homes::detect()
-            .into_iter()
-            .map(read)
-            .collect::<Vec<_>>()
+async fn sources(include_sessions: bool) -> Result<Value, HttpError> {
+    let found = blocking(move || {
+        let setups = if include_sessions {
+            agent_homes::detect_with_sessions()
+        } else {
+            agent_homes::detect()
+        };
+        setups.into_iter().map(read).collect::<Vec<_>>()
     })
     .await?;
     let rows: Vec<Value> = found

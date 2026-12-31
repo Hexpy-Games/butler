@@ -99,9 +99,14 @@ const SECURITY_ROUTES = Object.freeze({
   chooseBrowserPasswordExport: { method: "POST", path: "/security/browser-import/export/file", payload: true },
   deleteBrowserPasswordExport: { method: "POST", path: "/security/browser-import/export/delete", payload: true },
   cancelBrowserPasswordExport: { method: "POST", path: "/security/browser-import/export/cancel", payload: true },
-  listAgentImportSources: { method: "GET", path: "/security/agent-import/sources" },
+  listAgentImportSources: { method: "GET", path: "/security/agent-import/sources", query: ["include_sessions"] },
   startAgentImport: { method: "POST", path: "/security/agent-import/start", payload: true },
   undoAgentImport: { method: "POST", path: "/security/agent-import/undo", payload: true },
+  listSessionImports: { method: "GET", path: "/security/agent-import/sessions", query: ["source", "days"] },
+  readSessionImportRun: { method: "GET", path: "/security/agent-import/sessions/run", query: ["source"] },
+  startSessionImport: { method: "POST", path: "/security/agent-import/sessions/start", payload: true },
+  stopSessionImport: { method: "POST", path: "/security/agent-import/sessions/stop" },
+  undoSessionImport: { method: "POST", path: "/security/agent-import/sessions/undo", payload: true },
   // Payment methods and autofill details: card and identity numbers pass through main to the Agent's keychain store only.
   listVault: { method: "GET", path: "/security/vault" },
   addCard: { method: "POST", path: "/security/vault/cards", payload: true },
@@ -197,6 +202,10 @@ export async function requestSecurityRoute(
     await ensureReady();
     const bearer = await authHeaders();
     const url = new URL(path, serverUrl);
+    for (const key of route.query ?? []) {
+      const value = input.body?.[key];
+      if (typeof value === "string") url.searchParams.set(key, value);
+    }
     if (input?.route === "deleteComputer" && input.body.force === true) url.searchParams.set("force", "true");
     const response = await fetch(url, {
       method: route.method,

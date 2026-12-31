@@ -41,6 +41,7 @@ export interface AgentImportCounts {
 const action = <T>(op: string, body: unknown) =>
   api<T>(`/security/agent-import/${op}`, { method: "POST", body: JSON.stringify(body) });
 
-export const listAgentImportSources = () => api<{ sources: AgentImportSource[] }>("/security/agent-import/sources");
+export const listAgentImportSources = (includeSessions = false) =>
+  api<{ sources: AgentImportSource[] }>(`/security/agent-import/sources${includeSessions ? "?include_sessions=true" : ""}`);
 export const startAgentImport = (source: string, selection?: Omit<AgentImportRequest, "source">) =>
   action<AgentImportCounts>("start", { ...selection, source });

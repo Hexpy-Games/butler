@@ -97,7 +97,7 @@ export function Conversation() {
     summary?.steward_children?.some((child) => child.active_turn) ||
     summary?.latest_progress?.safe_progress_rows?.length,
   );
-  const showMessageList = hasTranscript || Boolean(pendingQuestions?.length || approvals.length) || hasDurableActivity || Boolean(summary?.branch_seed);
+  const showMessageList = hasTranscript || Boolean(pendingQuestions?.length || approvals.length) || hasDurableActivity || Boolean(summary?.branch_seed || summary?.imported);
   const showEmptyState = !showMessageList && !messageLoadPending;
   const wallpaper = useConversationWallpaper(showEmptyState, isActiveChatSending);
   const composerLarge = true;

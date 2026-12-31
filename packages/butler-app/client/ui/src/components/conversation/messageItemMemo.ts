@@ -18,6 +18,7 @@ export function areMessageItemPropsEqual(
     previous.rowVirtualizer === next.rowVirtualizer &&
     stewardProgressEqual(previous.stewardProgress, next.stewardProgress) &&
     previous.showExternalNotice === next.showExternalNotice &&
+    previous.importedThroughProgram === next.importedThroughProgram &&
     previous.virtualRow.index === next.virtualRow.index &&
     previous.virtualRow.start === next.virtualRow.start &&
     previous.virtualRow.size === next.virtualRow.size;

@@ -141,6 +141,9 @@ impl AppApplication {
         let mut view = Map::new();
         view.insert("session_id".into(), json!(session.id));
         insert_some(&mut view, "branch_seed", session.branch_seed);
+        if let Some(imported) = &session.imported {
+            view.insert("imported".into(), json!(imported));
+        }
         view.insert("latest_progress".into(), progress);
         if let Some(turn) = latest {
             view.insert(

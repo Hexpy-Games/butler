@@ -692,7 +692,7 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
   }
   const connectors = connectorBridgeCall(method, `${url.pathname}${url.search}`, options.body);
   if (connectors) return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, connectors.action, connectors.input));
-  const signIns = signInBridgeCall(method, url.pathname, options.body);
+  const signIns = signInBridgeCall(method, url, options.body);
   if (signIns) return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, signIns.action, signIns.input));
   const computers = computerBridgeCall(method, url.pathname, options.body, url.searchParams);
   if (computers) return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, computers.action, computers.input));
@@ -1326,7 +1326,8 @@ function connectorBridgeCall(method: string, path: string, body: ApiOptions["bod
 }
 
 /** Settings → Browser → Sign-ins and browser import: main adds the admin credential. */
-function signInBridgeCall(method: string, path: string, body: ApiOptions["body"]): { action: string; input?: unknown } | null {
+function signInBridgeCall(method: string, url: URL, body: ApiOptions["body"]): { action: string; input?: unknown } | null {
+  const path = url.pathname;
   const payload = () => parseBody(body);
   if (path === "/security/oauth" && method === "GET") return { action: "listOauthCredentials" };
   const credential = path.match(/^\/security\/oauth\/([^/]+)$/u)?.[1];
@@ -1348,9 +1349,20 @@ function signInBridgeCall(method: string, path: string, body: ApiOptions["body"]
   if (path === "/security/browser-import/export/file" && method === "POST") return { action: "chooseBrowserPasswordExport", input: payload() };
   if (path === "/security/browser-import/export/delete" && method === "POST") return { action: "deleteBrowserPasswordExport", input: payload() };
   if (path === "/security/browser-import/export/cancel" && method === "POST") return { action: "cancelBrowserPasswordExport", input: payload() };
-  if (path === "/security/agent-import/sources" && method === "GET") return { action: "listAgentImportSources" };
+  if (path === "/security/agent-import/sources" && method === "GET") {
+    return { action: "listAgentImportSources", input: { include_sessions: url.searchParams.get("include_sessions") } };
+  }
   if (path === "/security/agent-import/start" && method === "POST") return { action: "startAgentImport", input: payload() };
   if (path === "/security/agent-import/undo" && method === "POST") return { action: "undoAgentImport", input: payload() };
+  if (path === "/security/agent-import/sessions" && method === "GET") {
+    return { action: "listSessionImports", input: { source: url.searchParams.get("source"), days: url.searchParams.get("days") } };
+  }
+  if (path === "/security/agent-import/sessions/run" && method === "GET") {
+    return { action: "readSessionImportRun", input: { source: url.searchParams.get("source") } };
+  }
+  if (path === "/security/agent-import/sessions/start" && method === "POST") return { action: "startSessionImport", input: payload() };
+  if (path === "/security/agent-import/sessions/stop" && method === "POST") return { action: "stopSessionImport" };
+  if (path === "/security/agent-import/sessions/undo" && method === "POST") return { action: "undoSessionImport", input: payload() };
   return vaultBridgeCall(method, path, payload);
 }
 

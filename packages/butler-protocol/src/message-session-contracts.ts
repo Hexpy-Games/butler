@@ -46,6 +46,13 @@ export interface SessionBranchSeed {
   excerptTruncated: boolean;
 }
 
+export interface ImportedConversation {
+  program: string;
+  turns: number;
+  summary?: string;
+  through_message_id?: string;
+}
+
 export interface SessionBranchResult {
   session: SessionSummary;
   seed: SessionBranchSeed;
@@ -162,6 +169,7 @@ export interface SessionSummary {
   epic_ids?: string[];
   work_progress?: { completed: number; total: number };
   branch_seed?: SessionBranchSeed;
+  imported?: ImportedConversation;
   id: string;
   kind: ChatKind;
   title: string;

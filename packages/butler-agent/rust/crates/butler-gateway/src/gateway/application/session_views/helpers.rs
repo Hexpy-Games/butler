@@ -166,6 +166,9 @@ pub(super) fn insert_session_identity(
         session.project_id.clone().map(Value::String),
     );
     insert_some(view, "branch_seed", session.branch_seed.clone());
+    if let Some(imported) = &session.imported {
+        view.insert("imported".into(), json!(imported));
+    }
     view.insert("status".into(), json!(status));
 }
 pub(super) fn insert_message_window(

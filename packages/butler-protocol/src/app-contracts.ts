@@ -10,6 +10,7 @@ export type {
   AppEventEnvelope,
   ChatKind,
   ChatSummary,
+  ImportedConversation,
   MessageContent,
   MessageContentPart,
   ProgressDetailRow,

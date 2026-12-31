@@ -147,6 +147,29 @@ pub(in crate::gateway::application) fn session(
     summary.branch_seed = seed
         .map(|raw| serde_json::from_str(&raw).map_err(json_error))
         .transpose()?;
+    summary.imported = db
+        .query_row_cached(
+            "SELECT i.agent,i.turns,i.summary,m.id
+             FROM app_agent_session_imports i
+             LEFT JOIN messages m ON m.rowid=i.through_rowid AND m.chat_id=i.chat_id
+             WHERE i.chat_id=?1 AND i.state='ready'",
+            [id],
+            |row| {
+                let agent: String = row.get(0)?;
+                let program = butler_platform::agent_homes::Agent::ALL
+                    .into_iter()
+                    .find(|source| source.key() == agent)
+                    .map_or(agent.as_str(), |source| source.name());
+                Ok(AppImportedConversation {
+                    program: program.to_owned(),
+                    turns: row.get(1)?,
+                    summary: row.get(2)?,
+                    through_message_id: row.get(3)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(AppStorageError::sqlite)?;
     Ok(summary)
 }
 
@@ -312,6 +335,7 @@ fn project(row: SessionRow) -> Result<AppSessionSummary, AppStorageError> {
         skills_used: Vec::new(),
         work_progress: None,
         branch_seed: None,
+        imported: None,
         id: row.id.clone(),
         kind: chat_kind(&row.kind)?,
         title: row.title,

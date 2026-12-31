@@ -97,6 +97,24 @@ pub fn detect() -> Vec<AgentSetup> {
         .unwrap_or_default()
 }
 
+/// Settings also offers conversation import for an agent with only a projects folder.
+pub fn detect_with_sessions() -> Vec<AgentSetup> {
+    let Some(dirs) = import_account_dirs() else {
+        return Vec::new();
+    };
+    let mut setups = detect_in(&dirs);
+    if !setups.iter().any(|setup| setup.agent == Agent::ClaudeCode)
+        && dirs.home.join(".claude/projects").is_dir()
+    {
+        setups.push(AgentSetup {
+            agent: Agent::ClaudeCode,
+            instructions: None,
+            configs: Vec::new(),
+        });
+    }
+    setups
+}
+
 /// Account folders used when reading agent imports.
 pub fn import_account_dirs() -> Option<AccountDirs> {
     #[cfg(feature = "test-support")]

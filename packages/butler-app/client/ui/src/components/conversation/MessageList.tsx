@@ -3,6 +3,7 @@ import { memo, useMemo, type MouseEvent } from "react";
 import { useAnswerDrafts, draftTurns, withDraftMessages } from "@/app/answerDrafts";
 import { TranscriptRows } from "./TranscriptRows";
 import { SessionBranchSeed } from "./SessionBranchSeed";
+import { ImportedConversationCard } from "./ImportedConversationCard";
 import type { MessageRecord, TurnProgressSnapshot } from "@/app/types.ts";
 import { useButlerStore } from "@/app/store.ts";
 import { ScrollToBottomButton } from "./ScrollToBottomButton";
@@ -40,7 +41,7 @@ function MessageListComponent({ messages, turnProgress, bottomReserve, isSending
   const itemCount = requestIndex + (request?.active && !anchored ? 1 : 0);
   const layout = useMessageListLayout({
     visibleMessages, showTurnActivity, itemCount, bottomReserve, activeChatId, isSending,
-    queuedKeys: queue.keys, branchSeed: summary?.branch_seed,
+    queuedKeys: queue.keys, branchSeed: summary?.branch_seed, imported: summary?.imported,
   });
 
   const { parentRef, seedRef, topOffset, virtualListHeight, scrollState } = layout;
@@ -60,11 +61,14 @@ function MessageListComponent({ messages, turnProgress, bottomReserve, isSending
       <ConversationScroll virtualized scrollRef={parentRef}>
         <Box data-butler-link-session={activeChatId} onClick={onTranscriptLinkClick}>
           <MessageListSurface height={virtualListHeight} onColumnRect={onColumnRect}>
-            {/* The seed fills the virtualizer's paddingStart: it takes the same top offset as every row below it. */}
-            {summary?.branch_seed && <MessageRow role="assistant" rowRef={seedRef} offsetY={topOffset}><SessionBranchSeed /></MessageRow>}
+            {/* The header fills the virtualizer's paddingStart and takes the same top offset as the transcript rows. */}
+            {(summary?.branch_seed || summary?.imported) && <MessageRow role="assistant" rowRef={seedRef} offsetY={topOffset}>
+              {summary.branch_seed && <SessionBranchSeed />}
+              {summary.imported && <ImportedConversationCard key={activeChatId} imported={summary.imported} />}
+            </MessageRow>}
             <TranscriptRows list={list} layout={layout} queue={queue} request={request} anchored={anchored}
               enteringIds={enteringIds} liveActivity={liveActivity} activeChatId={activeChatId}
-              requestIndex={requestIndex} />
+              requestIndex={requestIndex} imported={summary?.imported} />
           </MessageListSurface>
         </Box>
       </ConversationScroll>

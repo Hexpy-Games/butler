@@ -195,6 +195,16 @@ pub struct AppChatSummary {
     pub updated_at: String,
 }
 
+#[derive(Clone, Debug, Serialize)]
+pub struct AppImportedConversation {
+    pub program: String,
+    pub turns: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub through_message_id: Option<String>,
+}
+
 #[expect(
     clippy::struct_excessive_bools,
     reason = "independent navigation facts, not mutually exclusive states"
@@ -209,6 +219,8 @@ pub struct AppSessionSummary {
     pub work_progress: Option<AppWorkProgress>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub branch_seed: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub imported: Option<AppImportedConversation>,
     pub id: String,
     pub kind: AppChatKind,
     pub title: String,

@@ -5,7 +5,7 @@ import { useMessageVirtualizer } from "./useMessageVirtualizer";
 import { useConversationAutoScroll } from "./useConversationAutoScroll";
 
 export function useMessageListLayout({ visibleMessages, showTurnActivity, itemCount,
-  bottomReserve, activeChatId, isSending, queuedKeys, branchSeed }: {
+  bottomReserve, activeChatId, isSending, queuedKeys, branchSeed, imported }: {
   visibleMessages: MessageRecord[];
   showTurnActivity: boolean;
   itemCount: number;
@@ -14,6 +14,7 @@ export function useMessageListLayout({ visibleMessages, showTurnActivity, itemCo
   isSending: boolean;
   queuedKeys: readonly string[];
   branchSeed: SessionSummaryView["branch_seed"];
+  imported: SessionSummaryView["imported"];
 }) {
   const parentRef = useRef<HTMLDivElement | null>(null);
   const seedRef = useRef<HTMLElement | null>(null);
@@ -27,7 +28,7 @@ export function useMessageListLayout({ visibleMessages, showTurnActivity, itemCo
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [branchSeed]);
+  }, [branchSeed, imported]);
 
   const { rowVirtualizer, topOffset, virtualListHeight, latestMessageVersion } =
     useMessageVirtualizer({

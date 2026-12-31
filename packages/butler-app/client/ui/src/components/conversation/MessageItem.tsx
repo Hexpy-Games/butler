@@ -21,6 +21,7 @@ function MessageItemComponent({
   liveActivity,
   turnLiveBelow,
   showExternalNotice,
+  importedThroughProgram,
 }: MessageItemProps) {
   useAppLocale();
   const question = message.question_answer;
@@ -36,6 +37,7 @@ function MessageItemComponent({
       rowVirtualizer={rowVirtualizer}
       entering={entering}
       showExternalNotice={showExternalNotice}
+      importedThroughProgram={importedThroughProgram}
       onCopyContextMenuText={onCopyContextMenuText}
     >
       <MessageContent
