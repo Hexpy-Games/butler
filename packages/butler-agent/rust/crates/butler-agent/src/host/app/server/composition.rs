@@ -26,12 +26,7 @@ pub(super) async fn dependencies(
     let session_workspaces = Arc::new(AppSessionWorkspaces::for_runtime(runtime));
     let (monitoring, context_read) = usage_ports(runtime, data_root).await?;
     let readiness = AppReadiness::new(owners.receipt.clone(), listener_ready);
-    let model_catalog = Arc::new(AppModelCatalog::new(
-        runtime.models.configuration.clone(),
-        settings.clone(),
-        installation.clone(),
-        data_root.to_path_buf(),
-    ));
+    let model_catalog = model_catalog(&context, settings.clone());
     let briefing = Arc::new(AppDashboardBriefing::new(runtime, data_root));
     Ok(AppApplicationDependencies {
         plugins: Some(Arc::new(crate::host::plugins::Admin(
@@ -117,6 +112,18 @@ fn admission(runtime: &AgentRuntime, artifacts: Arc<AppMessageFiles>) -> Arc<App
         runtime.models.configuration.clone(),
         runtime.mcp_client.clone(),
         artifacts,
+    ))
+}
+
+fn model_catalog(
+    context: &Context<'_>,
+    settings: Arc<AppSettingsFactsAdapter>,
+) -> Arc<AppModelCatalog> {
+    Arc::new(AppModelCatalog::new(
+        context.runtime.models.configuration.clone(),
+        settings,
+        context.installation.clone(),
+        context.data_root.to_path_buf(),
     ))
 }
 
