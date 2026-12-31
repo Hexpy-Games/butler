@@ -51,22 +51,49 @@ jobs:
         run: |
           cargo build --locked --features butler-agent/e2e-fixtures,butler-platform/test-support -p butler-agent --bin butler-agent -p butler-platform --bin butler-sandbox
           exit $LASTEXITCODE
-      - name: Nested shells in the container
+      - name: Is the unreadable module the cause
         run: |
           $ErrorActionPreference = 'Continue'
-          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\diag-out" | Out-Null
-          $env:BUTLER_DIAG_OUT = "$env:RUNNER_TEMP\diag-out"
+          $m = "$env:ProgramFiles\WindowsPowerShell\Modules"
+          foreach ($d in Get-ChildItem $m -Directory) {
+            $a = (icacls $d.FullName) -join ' '
+            "ACL $($d.Name) allPackages=$($a -match 'ALL APPLICATION PACKAGES')"
+          }
+          icacls "$m\ImageHelpers"; icacls "$m\DockerMsftProvider"
           $env:BUTLER_DIAG_DIR = "$env:GITHUB_WORKSPACE\.github\arm64-diag"
           $env:BUTLER_E2E_BIN = "$PWD\target\debug\butler-agent.exe"
+          '== image as shipped'
           python ..\..\..\.github\scripts\isolated.py cargo test --locked -p butler-e2e --test e2e_os nested_shell_diagnosis -- --nocapture
-          exit $LASTEXITCODE
+          '== ImageHelpers permissions inherited from the module folder, nothing else changed'
+          icacls "$m\ImageHelpers" /reset /T /C /Q
+          icacls "$m\ImageHelpers"
+          python ..\..\..\.github\scripts\isolated.py cargo test --locked -p butler-e2e --test e2e_os nested_shell_diagnosis -- --nocapture
+          exit 0
+      - name: Module set of an ordinary PC, then the isolation tests
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $m = "$env:ProgramFiles\WindowsPowerShell\Modules"
+          $keep = 'Microsoft.PowerShell.Operation.Validation', 'PackageManagement', 'Pester', 'PowerShellGet', 'PSReadLine'
+          Get-ChildItem $m -Directory | Where-Object { $keep -notcontains $_.Name } | Remove-Item -Recurse -Force
+          Get-ChildItem $m -Name
+          [Environment]::SetEnvironmentVariable('PSModulePath', '%ProgramFiles%\WindowsPowerShell\Modules;%SystemRoot%\system32\WindowsPowerShell\v1.0\Modules'.Replace('%ProgramFiles%', $env:ProgramFiles).Replace('%SystemRoot%', $env:SystemRoot), 'Machine')
+          $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+          $env:BUTLER_DIAG_DIR = "$env:GITHUB_WORKSPACE\.github\arm64-diag"
+          $env:BUTLER_E2E_BIN = "$PWD\target\debug\butler-agent.exe"
+          $env:BUTLER_E2E_WINDOWS_POLICY_PROBE = "$env:RUNNER_TEMP\windows-policy-probe.exe"
+          Add-Type -TypeDefinition (Get-Content -Raw crates\butler-platform\tests\support\windows-policy-probe.cs) -OutputAssembly $env:BUTLER_E2E_WINDOWS_POLICY_PROBE -OutputType ConsoleApplication
+          '== ordinary modules'
+          python ..\..\..\.github\scripts\isolated.py cargo test --locked -p butler-e2e --test e2e_os nested_shell_diagnosis -- --nocapture
+          '== isolation'
+          python ..\..\..\.github\scripts\isolated.py cargo test --locked -p butler-e2e --test e2e_os windows_sandbox:: -- --test-threads=1 --skip nested_shell_diagnosis
+          $a = $LASTEXITCODE
+          '== approval resume'
+          python ..\..\..\.github\scripts\isolated.py cargo test --locked -p butler-e2e --test e2e_os windows_commands::capabilities::approval_resume -- --test-threads=1
+          exit ($a -bor $LASTEXITCODE)
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: nested-shell-diag
-          path: |
-            ${{ runner.temp }}/diag-out
-            packages/butler-agent/rust/target/debug/butler-agent.exe
-            packages/butler-agent/rust/target/debug/butler-sandbox.exe
-            packages/butler-agent/rust/target/debug/deps/e2e_os-*.exe
+          name: failures
+          path: failures
+          if-no-files-found: ignore
           retention-days: 3
