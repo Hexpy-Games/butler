@@ -75,12 +75,14 @@ async fn work_stream_context(
     let mut work_stream = if state.phase.execution_policy.tracking_mode == "none" {
         String::new()
     } else {
+        let (_, marks_read) = state.journal.stored_text_marks(turn_id.to_owned()).await?;
         let mut projection = state
             .work_streams
             .prompt_context(
                 session_id.to_owned(),
                 state.phase.execution_policy.project_id.clone(),
                 turn_id.to_owned(),
+                marks_read,
             )
             .await?;
         let workers = state

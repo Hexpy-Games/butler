@@ -132,6 +132,14 @@ async fn state_tool(
                 | ToolName::UpdateWorkStreamState
         )
     ) {
+        let (read_outside, marks_read) = match owner
+            .journal
+            .stored_text_marks(owner.binding.turn_id.clone())
+            .await
+        {
+            Ok(marks) => marks,
+            Err(error) => return Some(Err(ToolExecutionError::Integrity(BtccError::from(error)))),
+        };
         let result = owner
             .work_streams
             .execute(
@@ -141,6 +149,8 @@ async fn state_tool(
                     origin_chat_id: None,
                     project_id: owner.binding.memory.project_id.clone(),
                     turn_id: owner.binding.turn_id.clone(),
+                    read_outside,
+                    marks_read,
                     outside: owner.taint() == butler_turn::btcc::TurnTaint::ConnectorEvent,
                 },
                 Value::Object(call.arguments.clone()),

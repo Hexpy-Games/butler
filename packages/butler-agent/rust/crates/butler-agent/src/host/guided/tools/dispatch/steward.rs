@@ -112,6 +112,11 @@ fn input(call: &ModelRoundToolCall) -> Result<HandoffInput, ToolExecutionError> 
 
 async fn link_orchestration(owner: &GuidedTools, result: &Value) -> Result<(), ToolExecutionError> {
     if let Some(relation_id) = result.get("relation_id").and_then(Value::as_str) {
+        let (read_outside, marks_read) = owner
+            .journal
+            .stored_text_marks(owner.binding.turn_id.clone())
+            .await
+            .map_err(|error| ToolExecutionError::Integrity(BtccError::from(error)))?;
         owner
             .work_streams
             .link_orchestration(
@@ -120,6 +125,8 @@ async fn link_orchestration(owner: &GuidedTools, result: &Value) -> Result<(), T
                     origin_chat_id: None,
                     project_id: owner.binding.memory.project_id.clone(),
                     turn_id: owner.binding.turn_id.clone(),
+                    read_outside,
+                    marks_read,
                     outside: owner.taint() == butler_turn::btcc::TurnTaint::ConnectorEvent,
                 },
                 relation_id.to_owned(),
