@@ -74,6 +74,7 @@ async fn deployed_authority_scope_upgrades_without_losing_pending_cards() -> Res
     );
     for name in [
         "idx_btcc_questions_owner_turn",
+        "idx_btcc_authority_typed",
         "idx_btcc_questions_deferred",
         "idx_btcc_permission_sources",
     ] {

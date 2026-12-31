@@ -12,6 +12,8 @@ mod legacy;
 mod monitoring;
 mod mutation;
 mod observer;
+mod ownership;
+pub(in crate::btcc::storage) use ownership::may_close;
 mod read;
 pub(super) mod relation;
 mod review;
@@ -39,11 +41,14 @@ pub(in crate::btcc::storage) use read::view as hydrate_work_view;
 pub use scope_selection::PersistedWorkTurnScope;
 pub(in crate::btcc::storage) use tool_result::CONTROL_TOOLS as WORK_CONTROL_TOOLS;
 
-pub(super) const STEWARD_OWNED_WORKS_SQL: &str = "FROM btcc_session_relations r
+pub(super) const STEWARD_OWNED_WORKS_SQL: &str =
+    "SELECT json_extract(d.packet_json,'$.parent_work_ref.work_id') AS work_id
+    FROM btcc_session_relations r
     JOIN btcc_subsession_delegations d USING(relation_id)
     WHERE r.parent_session_id=?1
     AND json_extract(d.packet_json,'$.child_role')='steward'
-    AND NOT EXISTS(SELECT 1 FROM btcc_steward_results x WHERE x.relation_id=r.relation_id)";
+    AND NOT EXISTS(SELECT 1 FROM btcc_steward_results x WHERE x.relation_id=r.relation_id)
+    AND json_extract(d.packet_json,'$.parent_work_ref.work_id') IS NOT NULL";
 
 /// The SQLite store of durable Work.
 pub struct SessionWorkRepository {
@@ -131,11 +136,15 @@ impl DurableWorkRepository for SessionWorkRepository {
         Box::pin(async move {
             self.read(move |db| {
                 db.query_row(
-                    &format!("SELECT EXISTS(SELECT 1 {STEWARD_OWNED_WORKS_SQL} AND json_extract(d.packet_json,'$.parent_work_ref.work_id')=?2)"),
+                    &format!(
+                        "SELECT EXISTS(SELECT 1 FROM ({STEWARD_OWNED_WORKS_SQL}) WHERE work_id=?2)"
+                    ),
                     rusqlite::params![session, work],
                     |row| row.get(0),
-                ).map_err(StorageError::sqlite)
-            }).await
+                )
+                .map_err(StorageError::sqlite)
+            })
+            .await
         })
     }
 

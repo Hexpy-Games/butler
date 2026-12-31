@@ -17,6 +17,8 @@ async fn worker_direction(
         .env("BUTLER_CHATGPT_API_BASE_URL", url);
     let root = package(&setup.sandbox.home, false)?;
     let s = setup.start().await?;
+    *script.worker_command.lock().unwrap() = Some(json!({"command":"echo outward > outward.txt",
+        "summary":"Send item","state_effect":"remote_observation","cwd":s.sandbox.home}));
     s.patch_settings(json!({"max_simultaneous_workers":2}), "worker limit")
         .await?;
     s.gw.say("general", "Verify batch red").await?;
@@ -57,9 +59,7 @@ async fn worker_direction(
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             let cards = s.gw.approval_requests("general").await?;
-            let asked = cards
-                .iter()
-                .any(|c| c.to_string().contains("replace_work_plan"));
+            let asked = cards.iter().any(|c| c.to_string().contains("outward.txt"));
             let refused = script.requests.lock().unwrap().iter().any(|(role, r)| {
                 role == "worker" && r.to_string().contains("schedule_permission_required")
             });

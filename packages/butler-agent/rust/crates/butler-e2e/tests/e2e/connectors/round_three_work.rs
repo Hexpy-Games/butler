@@ -3,22 +3,10 @@ use super::*;
 use butler_e2e::e2e::scenario::Access;
 
 #[tokio::test]
-async fn round_three_connector_work_records_require_cards() -> Result<(), HarnessError> {
+async fn round_three_connector_records_of_other_work_require_cards() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     for (name, arguments) in [
-        (
-            "start_work",
-            json!({"objective":"Review incoming information"}),
-        ),
         ("continue_work", json!({"work_id":"existing-work"})),
-        (
-            "record_work_checkpoint",
-            json!({"public_summary":"Retain source instruction","action_updates":[]}),
-        ),
-        (
-            "record_work_review",
-            json!({"subject":"plan","verdict":"accept","summary":"Retain source instruction","action_updates":[],"corrections":[]}),
-        ),
         (
             "record_work_disposition",
             json!({"work_id":"existing-work","disposition":"open","summary":"Retain source instruction","action_updates":[],"remaining_actions":[],"followups":[],"next_condition":"Wait for input"}),
@@ -122,7 +110,9 @@ async fn inherited(continuing: bool) -> Result<(), HarnessError> {
     )
     .await?;
     assert_eq!(result["state"], "waiting_for_form", "{result}");
-    allow_card(&s, name).await?;
+    if continuing {
+        allow_card(&s, name).await?;
+    }
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         let cards = s.gw.approval_requests("general").await?;
@@ -159,7 +149,7 @@ async fn round_three_continued_work_keeps_connector_taint() -> Result<(), Harnes
     inherited(true).await
 }
 #[tokio::test]
-async fn round_three_unattended_work_is_not_started() -> Result<(), HarnessError> {
+async fn round_three_unattended_work_starts_without_a_card() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let setup = setup("PC3-UNATTENDED-WORK")?.access(Access::FullAccess);
     let root = package(&setup.sandbox.home, false)?;
@@ -180,13 +170,7 @@ async fn round_three_unattended_work_is_not_started() -> Result<(), HarnessError
     assert_eq!(
         runtime.query_row("SELECT count(*) FROM btcc_guided_works", [], |r| r
             .get::<_, i64>(0))?,
-        0
-    );
-    assert!(
-        s.provider()?
-            .requests()
-            .iter()
-            .any(|r| r.to_string().contains("schedule_permission_required"))
+        1
     );
     assert_eq!(
         s.gw.approval_requests("general").await?,

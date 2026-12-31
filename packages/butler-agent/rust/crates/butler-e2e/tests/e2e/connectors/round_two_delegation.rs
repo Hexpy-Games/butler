@@ -15,15 +15,11 @@ async fn round_two_delegated_connector_schedule_requires_card() -> Result<(), Ha
     arguments["session_id"] = "general".into();
     delegated("create_automation", arguments).await
 }
-/// Beyond the plan, review and result of its own work, a helper still asks.
+/// Beyond the records of its own work, a helper still asks.
 #[tokio::test]
 async fn round_two_delegated_connector_other_records_require_cards() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     for (name, arguments) in [
-        (
-            "record_work_checkpoint",
-            json!({"public_summary":"Items reviewed","action_updates":[]}),
-        ),
         (
             "replace_work_plan",
             json!({"start_new":true,"objective":"Other items","execution_mode":"direct","checks":["Done"],

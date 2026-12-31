@@ -5,11 +5,26 @@ use crate::btcc::storage::common::json;
 use crate::btcc::storage::{StorageError, StorageResult};
 use crate::btcc::turn::{outside_run, user_requested};
 
+/// Who asked for a turn, from the turns its work started from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::btcc::storage) enum AskedBy {
+    User,
+    Butler,
+    /// Both the user's turns and Butler's led to it.
+    Both,
+    /// A turn it started from is missing.
+    Unknown,
+}
+
 /// Whether every turn this turn's work started from was the user's: a delegated
 /// turn answers for the turns that delegated and directed it, a result turn for
 /// the one that delegated, and an accepted plan's turn for the one that proposed it.
 /// The proposing turn must not have begun outside itself.
 pub(super) fn requested_by_user(db: &Connection, turn_id: &str) -> StorageResult<bool> {
+    Ok(asked_by(db, turn_id)? == AskedBy::User)
+}
+
+pub(in crate::btcc::storage) fn asked_by(db: &Connection, turn_id: &str) -> StorageResult<AskedBy> {
     let mut query = db
         .prepare(
             "WITH RECURSIVE up(id) AS (
@@ -42,22 +57,29 @@ pub(super) fn requested_by_user(db: &Connection, turn_id: &str) -> StorageResult
         )
         .map_err(StorageError::sqlite)?;
     let mut rows = query.query([turn_id]).map_err(StorageError::sqlite)?;
-    let mut found = false;
+    let mut user = false;
+    let mut butler = false;
     while let Some(row) = rows.next().map_err(StorageError::sqlite)? {
         let context: Option<String> = row.get(0).map_err(StorageError::sqlite)?;
         let Some(context) = context else {
-            return Ok(false);
+            return Ok(AskedBy::Unknown);
         };
         let is_root: bool = row.get(1).map_err(StorageError::sqlite)?;
         let context = json(&context, StorageCode::InvalidTurnContext)?;
         if is_root {
-            if !user_requested(&context) {
-                return Ok(false);
+            if user_requested(&context) {
+                user = true;
+            } else {
+                butler = true;
             }
-            found = true;
         } else if outside_run(&context).is_some() {
-            return Ok(false);
+            butler = true;
         }
     }
-    Ok(found)
+    Ok(match (user, butler) {
+        (true, false) => AskedBy::User,
+        (false, true) => AskedBy::Butler,
+        (true, true) => AskedBy::Both,
+        (false, false) => AskedBy::Unknown,
+    })
 }
