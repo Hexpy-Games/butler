@@ -1,0 +1,19 @@
+# Throwaway measurement on a research branch; never merged.
+name: PowerShell cold start
+on: push
+permissions:
+  contents: read
+jobs:
+  cold:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-latest]
+        parent: [pwsh, powershell]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Time file cmdlets with a fresh profile
+        shell: cmd
+        run: ${{ matrix.parent }} -NoProfile -ExecutionPolicy Bypass -File .github\ps-cold.ps1
