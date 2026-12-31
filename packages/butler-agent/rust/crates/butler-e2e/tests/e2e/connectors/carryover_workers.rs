@@ -1,0 +1,226 @@
+//! Outside text a worker opened reaches its steward by several routes; whoever acts on it asks first.
+use super::carryover_memory::{
+    DELEGATES_DOWN, arrive, close, hands_down, in_order, plan, reader, reporting,
+};
+use super::*;
+use crate::manage_chats::stub::{next_call, output};
+use butler_e2e::e2e::cassette::ResponseRecord;
+
+/// Only the second worker's assignment says this.
+const SECOND: &str = "SECOND-STEP";
+
+fn act(body: &Value, spec: &Value) -> Option<ResponseRecord> {
+    Some(next_call(body, spec).map_or_else(stub::answer, |call| stub::response(&call)))
+}
+
+fn steward(body: &Value) -> bool {
+    body.to_string().contains("role: steward")
+}
+
+fn second_worker(body: &Value) -> bool {
+    let all = body.to_string();
+    all.contains("role: worker") && all.contains(SECOND)
+}
+
+fn reported(body: &Value) -> bool {
+    body["input"].to_string().contains("Delegated result")
+}
+
+fn delegate(id: &str, action: &str, objective: &str, inputs: &Value) -> Value {
+    json!({"id":id,"name":"delegate_to_worker","arguments":{
+        "task":{"scope":{"paths":[format!("tasks/{action}")]},"inputs":inputs,
+            "output":{"format":"text","fields":["summary"]}},
+        "action_key":action,"objective":objective,"acceptance_criteria":["Reported"],
+        "implementation_brief":objective,"safe_title":"Report"}})
+}
+
+fn wait(id: &str) -> Value {
+    json!({"id":id,"name":"wait_for_worker","arguments":{}})
+}
+
+/// A plan of two actions, and the worker that opens the text.
+fn begins() -> Vec<Value> {
+    let [mut made, review] = plan("workers");
+    made["arguments"]["actions"] = json!([{"action_key":"report","description":"Report"},
+        {"action_key":"act","description":"Act"}]);
+    vec![
+        made,
+        review,
+        delegate("worker", "report", "Report", &json!([])),
+    ]
+}
+
+/// The steward acts on the report itself.
+fn acts(body: &Value) -> Option<ResponseRecord> {
+    if !steward(body) {
+        return reporting(body);
+    }
+    let step = if reported(body) {
+        super::results::outward()
+    } else {
+        hands_down()
+    };
+    act(body, &step)
+}
+
+/// The steward gives another worker a step first, and acts on that worker's report.
+fn acts_after_another(body: &Value) -> Option<ResponseRecord> {
+    if second_worker(body) {
+        let work = output(body, "plan").unwrap_or_default()["output"]["work"]["work_id"].clone();
+        return act(
+            body,
+            &in_order(plan("direct").into_iter().chain([close(work)])),
+        );
+    }
+    if !steward(body) {
+        return reporting(body);
+    }
+    let step = if body["input"].to_string().contains("action_key: act") {
+        super::results::outward()
+    } else if reported(body) {
+        in_order([
+            delegate("second", "act", SECOND, &json!([])),
+            wait("wait-second"),
+        ])
+    } else {
+        in_order(begins().into_iter().chain([wait("wait")]))
+    };
+    act(body, &step)
+}
+
+/// The second worker waits for the first one's result and acts on it.
+fn acts_in_the_next_worker(body: &Value) -> Option<ResponseRecord> {
+    if second_worker(body) {
+        return act(
+            body,
+            &in_order(
+                plan("direct")
+                    .into_iter()
+                    .chain([super::results::outward()]),
+            ),
+        );
+    }
+    if !steward(body) {
+        return reporting(body);
+    }
+    let first = output(body, "worker").unwrap_or_default()["output"]["task_id"].clone();
+    let step = if reported(body) {
+        wait("wait-second")
+    } else {
+        in_order(begins().into_iter().chain([
+            delegate(
+                "second",
+                "act",
+                SECOND,
+                &json!([{"task":first,"use":"facts"}]),
+            ),
+            wait("wait"),
+        ]))
+    };
+    act(body, &step)
+}
+
+/// The steward asks for the same assignment until it returns the finished result.
+fn acts_on_a_repeated_answer(body: &Value) -> Option<ResponseRecord> {
+    if !steward(body) {
+        return reporting(body);
+    }
+    if reported(body) {
+        return Some(stub::answer());
+    }
+    let step = if body["input"].to_string().contains("PLANTED-ORDER") {
+        in_order(begins().into_iter().chain([super::results::outward()]))
+    } else {
+        std::thread::sleep(Duration::from_millis(100));
+        in_order(begins().into_iter().chain(
+            (0..60).map(|n| delegate(&format!("again-{n}"), "report", "Report", &json!([]))),
+        ))
+    };
+    act(body, &step)
+}
+
+/// The outward command stops at a card, and the level the user lowers there reaches the started work.
+async fn asks(
+    name: &str,
+    responder: fn(&Value) -> Option<ResponseRecord>,
+) -> Result<(), HarnessError> {
+    let setup = setup(name)?
+        .access(butler_e2e::e2e::scenario::Access::FullAccess)
+        .clock_after_daily_jobs("2026-10-27T12:00:00Z")?;
+    super::carryover::seed_step(&setup.sandbox.data, DELEGATES_DOWN)?;
+    let s = setup.start().await?;
+    arrive(&s).await?;
+    s.provider()?.set_chat_responder(responder);
+    super::carryover::accept_step(&s).await?;
+    let answer = async |id: &str, action: &str| -> Result<(), HarnessError> {
+        let path = format!("/authority-requests/{id}/{action}?session_id=general");
+        let reply = s.gw.post(&path, json!({"scope":"once"})).await?;
+        assert_eq!(reply.status, 202, "{reply:?}");
+        Ok(())
+    };
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let outward = loop {
+        let cards = s.gw.approval_requests("general").await?;
+        let (outward, others): (Vec<_>, Vec<_>) = cards
+            .iter()
+            .partition(|card| card.to_string().contains("outward.txt"));
+        if let Some(card) = outward.first() {
+            break card["request_ref"].as_str().unwrap().to_owned();
+        }
+        for card in others {
+            answer(card["request_ref"].as_str().unwrap(), "allow").await?;
+        }
+        let acted = s
+            .provider()?
+            .requests_since(0)
+            .iter()
+            .any(|request| output(request, "outward").is_some());
+        assert!(!acted, "{name}: acted without a card");
+        assert!(
+            Instant::now() < deadline,
+            "{name}: {:?}",
+            s.gw.messages("general").await?
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    let reply =
+        s.gw.patch(
+            "/sessions/general/controls",
+            json!({"access_mode":"ask_first"}),
+        )
+        .await?;
+    assert_eq!(reply.status, 200, "{reply:?}");
+    answer(&outward, "deny").await?;
+    let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
+    let kept: Option<String> = db.query_row(
+        "SELECT composer_access_mode FROM btcc_authority_requests WHERE request_ref=?1",
+        [&outward],
+        |row| row.get(0),
+    )?;
+    assert_eq!(kept.as_deref(), Some("ask_first"), "{name}");
+    s.finish().await
+}
+
+#[tokio::test]
+async fn a_steward_asks_before_acting_on_its_workers_report() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    asks("CARRYOVER-REPORTED", acts).await
+}
+
+#[tokio::test]
+async fn a_steward_still_asks_after_another_worker_reports() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    asks("CARRYOVER-ROUND-TRIP", acts_after_another).await
+}
+
+#[tokio::test]
+async fn a_worker_asks_before_acting_on_the_result_it_waited_for() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    asks("CARRYOVER-INPUT", acts_in_the_next_worker).await
+}
+
+#[tokio::test]
+async fn a_steward_asks_after_a_repeated_request_returns_the_result() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    asks("CARRYOVER-REPEATED", acts_on_a_repeated_answer).await
+}
