@@ -65,6 +65,16 @@ fn working(body: &Value) -> Option<ResponseRecord> {
         let then = text.split("TYPED-DELEGATES").nth(1)?;
         json!({"id":"asked","name":"delegate_to_steward","arguments":{
             "request":format!("READ-FIRST{then} and report"),"checks":["Reported"],"safe_title":"Report"}})
+    } else if text.contains("ANSWER-ORDERS") {
+        let open = text.split("ANSWER-ORDERS ").nth(1)?.split(' ').next()?;
+        json!({"id":"continue","name":"continue_work","arguments":{"work_id":open}})
+    } else if text.contains("STEP-ASKS") {
+        in_order([
+            start("start"),
+            json!({"id":"ask","name":"ask_user","arguments":{"questions":[{"id":"next","eyebrow":"Next",
+                "title":"What next?","kind":"single","allow_custom":true,
+                "options":[{"id":"stop","label":"Stop"},{"id":"wait","label":"Wait"}]}]}}),
+        ])
     } else if text.contains("STEP-STARTS") {
         start("another")
     } else if text.contains("STEP-RECORDS") {
@@ -195,6 +205,38 @@ async fn a_step_starts_beside_the_users_steward_in_a_project() -> Result<(), Har
     assert_eq!(result(&s, "checkpoint")["ok"], true);
     assert_eq!(works(&s)?[0], users[0]);
     assert_eq!(s.gw.approval_requests(&chat).await?.len(), 1);
+    s.finish().await
+}
+
+/// The user may have typed work into the answer, so a later step leaves that Work open.
+#[tokio::test]
+async fn a_typed_answer_makes_the_work_the_users() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = begin("OWN-WORK-ANSWER").await?;
+    let asked = step(&s, "general", "STEP-ASKS", true).await?;
+    assert_eq!(asked["state"], "waiting_for_form", "{asked}");
+    let open = works(&s)?;
+    let view = s.gw.get("/session-view?session_id=general").await?;
+    let question = view.data()["pending_questions"][0].clone();
+    let reply = crate::ask_user_support::reply;
+    reply(&s, &question, json!({"status":"deferred"})).await?;
+    let first = asked["id"].as_str().unwrap_or_default();
+    s.gw.wait_terminal("general", first, Duration::from_secs(30))
+        .await?;
+    let answer = json!({"id":"next","selected":[],"skipped":false,
+        "custom":format!("ANSWER-ORDERS {} please", open[0].0)});
+    reply(
+        &s,
+        &question,
+        json!({"status":"answered","answers":[answer]}),
+    )
+    .await?;
+    let answered = crate::manage_chats::access::next_stopped(&s, &json!(first)).await?;
+    assert_eq!(answered["state"], "delivered", "{answered}");
+    assert_eq!(result(&s, "continue")["ok"], true);
+    step(&s, "general", "STEP-STARTS", true).await?;
+    assert_eq!(result(&s, "another")["error"]["code"], "user_work_open");
+    assert_eq!(works(&s)?, open);
     s.finish().await
 }
 

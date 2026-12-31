@@ -38,7 +38,8 @@ fn users(db: &Connection, work_id: &str) -> StorageResult<bool> {
         };
         let origin = context.get("messageOrigin").and_then(Value::as_str);
         // The runtime cannot tell whether typed words order work.
-        if origin == Some("question_followup") && !question_followup_text(&message, false).is_empty()
+        if origin == Some("question_followup")
+            && !question_followup_text(&message, false).is_empty()
         {
             return Ok(true);
         }
