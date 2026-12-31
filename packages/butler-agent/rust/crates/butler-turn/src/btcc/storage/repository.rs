@@ -7,6 +7,7 @@ use crate::btcc::turn::{
     TurnStore, TurnTransition,
 };
 use crate::btcc::{BtccError, ProgressDestination, TurnCommand};
+use butler_canon::store::{outside_text_sql, outside_text_test_sql};
 use rusqlite::{OptionalExtension, params};
 use tokio_util::sync::CancellationToken;
 
@@ -327,8 +328,8 @@ impl BtccRepositories {
         }
     }
 
-    /// The immediately preceding turn in the same session, in admission order.
-    pub async fn previous_turn_id(
+    /// The immediately preceding turn in the same session if its text is visible to this turn.
+    pub async fn visible_previous_turn_id(
         &self,
         session_id: &str,
         turn_id: &str,
@@ -337,9 +338,16 @@ impl BtccRepositories {
         let turn_id = turn_id.to_owned();
         self.storage
             .execute(move |db| {
+                let withheld = outside_text_test_sql(&outside_text_sql("previous"), "current");
                 db.query_row(
-                    "SELECT turn_id FROM btcc_turns WHERE session_id=?1 AND rowid < \
-                     (SELECT rowid FROM btcc_turns WHERE turn_id=?2) ORDER BY rowid DESC LIMIT 1",
+                    &format!(
+                        "SELECT previous.turn_id FROM btcc_turns current
+                         JOIN btcc_turns previous ON previous.rowid = (
+                             SELECT rowid FROM btcc_turns WHERE session_id=?1 AND rowid < current.rowid
+                             ORDER BY rowid DESC LIMIT 1
+                         )
+                         WHERE current.turn_id=?2 AND NOT {withheld}"
+                    ),
                     params![session_id, turn_id],
                     |row| row.get(0),
                 )

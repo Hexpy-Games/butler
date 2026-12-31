@@ -66,6 +66,9 @@ pub(super) enum PromptOutcome {
 struct SessionRef {
     session: String,
     turn: String,
+    /// Every turn in the program session was resumed under the visibility rule.
+    #[serde(default)]
+    checked: bool,
     /// The Butler session whose Claude session `session` still is.
     /// The first run copies it instead of continuing it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -106,7 +109,7 @@ pub(in crate::btcc) fn copied_session_ref(
         return None;
     }
     let entry = parse_session_refs(stored).remove(provider)?;
-    if entry.turn != last_turn {
+    if !entry.checked || entry.turn != last_turn {
         return None;
     }
     serialize_session_refs(&BTreeMap::from([(
@@ -114,6 +117,7 @@ pub(in crate::btcc) fn copied_session_ref(
         SessionRef {
             session: entry.session,
             turn: turn.to_owned(),
+            checked: true,
             copy_of: Some(entry.copy_of.unwrap_or_else(|| from_session.to_owned())),
         },
     )]))
@@ -157,12 +161,13 @@ impl<'a> SessionRefStore<'a> {
             return Ok(None);
         };
         let current = entry.turn == self.turn_id
-            || repositories
-                .previous_turn_id(self.butler_session_id, self.turn_id)
-                .await
-                .map_err(propagated)?
-                .as_deref()
-                == Some(entry.turn.as_str());
+            || entry.checked
+                && repositories
+                    .visible_previous_turn_id(self.butler_session_id, self.turn_id)
+                    .await
+                    .map_err(propagated)?
+                    .as_deref()
+                    == Some(entry.turn.as_str());
         Ok(current.then(|| StoredSession {
             id: entry.session.clone(),
             copy_of: entry.copy_of.clone(),
@@ -179,11 +184,16 @@ impl<'a> SessionRefStore<'a> {
         {
             return Ok(());
         }
+        let checked = !self
+            .refs
+            .get(self.provider)
+            .is_some_and(|entry| entry.turn == self.turn_id && !entry.checked);
         self.refs.insert(
             self.provider.to_owned(),
             SessionRef {
                 session: trimmed.to_owned(),
                 turn: self.turn_id.to_owned(),
+                checked,
                 copy_of: None,
             },
         );
