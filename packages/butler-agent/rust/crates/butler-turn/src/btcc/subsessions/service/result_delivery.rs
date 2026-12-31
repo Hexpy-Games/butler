@@ -64,10 +64,11 @@ impl SubsessionService {
         };
         let timestamp = &input.timestamp;
         let mut text = input.text.clone();
-        if let Some(worker) = self
+        let worker = self
             .repository
             .relation_for_result(pending.result_id.clone())
-            .await?
+            .await?;
+        if let Some(worker) = &worker
             && let Some(new) = &worker.packet.superseded_by
         {
             let action = worker
@@ -90,9 +91,21 @@ impl SubsessionService {
         let turn_id = crate::btcc::storage::worker_result_turn_id(&pending.result_id);
         let mut envelope = json!({"eventId":format!("worker-result:{}",pending.result_id),"transport":"app","accountId":"local","peer":{"kind":"dm","id":pending.parent_session_id},"sender":{"id":"butler-worker-result","displayName":"Worker"},"message":{"id":crate::btcc::storage::worker_result_message_id(&pending.result_id),"text":text,"timestamp":timestamp},"routingHints":{"sessionId":pending.parent_session_id,"turnId":turn_id},"nativeStewardContext":{"version":1,"role":"steward","projectName":parent.project_id.unwrap_or_default(),"workspacePath":parent.workspace_path,"modelRef":parent.model_ref,"reasoningEffort":reasoning_effort},"raw":{"source":"btcc-worker-result","resultId":pending.result_id,"parentRelationId":delegation.relation_id}});
         // The steward of an unattended schedule run stays unattended (D8).
+        let mut run = self
+            .instruction_run_context(&pending.parent_session_id)
+            .await?;
+        // A report holding outside text marks the turn it starts.
+        if let Some(worker) = worker
+            && self
+                .repository
+                .opened_below(worker.child_session_id.clone())
+                .await?
+        {
+            run.get_or_insert_with(crate::btcc::ScheduleRunContext::attended)
+                .connector_event = true;
+        }
         if let (Some(run), Some(context)) = (
-            self.instruction_run_context(&pending.parent_session_id)
-                .await?,
+            run,
             envelope
                 .get_mut("nativeStewardContext")
                 .and_then(Value::as_object_mut),
