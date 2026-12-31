@@ -251,21 +251,22 @@ impl SubsessionService {
         let identity = packets::steward_identity(&request, reviewed, accepted);
         let delegation_id = delegation::delegation_id(&delegation::STEWARD, &identity)?;
         if let Some(existing) = self.replay_existing(&delegation_id).await? {
-            if self
+            let result = self
                 .repository
                 .result_for_relation(existing.relation_id.clone())
-                .await
-                .map_err(BtccError::from)?
-                .is_some()
-            {
-                return self.closed_feedback(&existing).await;
+                .await?;
+            if result.is_none() {
+                return Ok(helpers::existing_delegation_output(&existing));
             }
-            return Ok(helpers::existing_delegation_output(&existing));
+            return self
+                .closed_feedback(&existing, &request.parent_turn_id)
+                .await;
         }
         let ids = delegation::DelegationIds::derive(&delegation::STEWARD, delegation_id);
         let now = (self.now)();
         let mut packet = packets::steward(&ids, &request, parent_chat_id, reviewed, accepted);
-        packet.prior_context = self.followup_context(&request).await?;
+        let withhold_prior;
+        (packet.prior_context, withhold_prior) = self.followup_context(&request).await?;
         let envelope = child_envelope(ChildEnvelopeInput {
             role: "steward",
             delegation: &ids.delegation_id,
@@ -275,31 +276,29 @@ impl SubsessionService {
             parent: &parent,
             model: &request.model_ref,
             reasoning: &request.reasoning_effort,
-            text: render_steward_input(&packet),
+            text: render_steward_input(&packet, withhold_prior),
             attachments: packet.attachments.clone(),
             now: &now,
             schedule_run: packet.schedule_run.clone(),
         });
-        let title = helpers::delegation_title(request.safe_title.as_deref(), &request.request);
         let intent = DispatchIntent {
             envelope,
             metadata: DispatchMetadata {
                 source: "btcc-subsession-delegation".into(),
             },
         };
-        let previous = request.previous_relation_id.clone();
         let mut create = ids.create(
             delegation::Parent {
                 session_id: request.parent_session_id,
                 turn_id: request.parent_turn_id,
                 anchor_message_id: request.anchor_message_id,
             },
-            title,
+            helpers::delegation_title(request.safe_title.as_deref(), &request.request),
             packet,
             intent,
             now,
         );
-        create.previous_relation_id = previous;
+        create.previous_relation_id = request.previous_relation_id;
         let stored = Box::pin(self.create_and_dispatch(create)).await?;
         Ok(delegation_output(&stored))
     }

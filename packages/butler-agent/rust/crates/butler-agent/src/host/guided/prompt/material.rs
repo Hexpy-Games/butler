@@ -85,7 +85,7 @@ async fn work_stream_context(
             .await?;
         let workers = state
             .subsessions
-            .worker_prompt_lines(session_id.to_owned(), projection.worker_task_ids)
+            .worker_prompt_lines(session_id.to_owned(), projection.worker_task_ids, turn_id)
             .await?;
         if !workers.is_empty() {
             projection.text.push_str("\nLinked Workers:\n");
@@ -95,7 +95,7 @@ async fn work_stream_context(
     };
     let delegation = state
         .subsessions
-        .latest_steward_prompt(session_id.to_owned())
+        .latest_steward_prompt(session_id.to_owned(), turn_id)
         .await?;
     if !delegation.is_empty() {
         work_stream.push('\n');

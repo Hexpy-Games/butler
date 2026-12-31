@@ -116,6 +116,7 @@ pub(crate) struct SessionRelations {
 /// A direction sent to a subsession.
 #[derive(Clone, Debug)]
 pub struct StoredSubsessionDirection {
+    pub source_parent_turn_id: String,
     pub instruction_id: String,
     pub relation_id: String,
     pub revision: i64,
@@ -294,7 +295,7 @@ impl SqliteSubsessionRepository {
             tx.execute("UPDATE btcc_work_tasks SET status='pending',updated_at=?2 WHERE relation_id=?1 AND status IN ('done','cancelled')",params![relation,now]).map_err(StorageError::sqlite)?;
             tx.execute(worker_admission::RESET_DIRECTION_DISPATCH_SQL, params![relation,already_pending]).map_err(StorageError::sqlite)?;
             }
-            let stored=tx.query_row("SELECT instruction_id,relation_id,revision,instruction,created_at FROM btcc_subsession_directions WHERE relation_id=?1 AND source_message_id=?2",params![relation,source_message],direction_row).map_err(StorageError::sqlite)?;
+            let stored=tx.query_row("SELECT instruction_id,relation_id,revision,instruction,created_at,source_parent_turn_id FROM btcc_subsession_directions WHERE relation_id=?1 AND source_message_id=?2",params![relation,source_message],direction_row).map_err(StorageError::sqlite)?;
             tx.commit().map_err(StorageError::sqlite)?;
             Ok(Some(stored))
         }).await
@@ -304,14 +305,14 @@ impl SqliteSubsessionRepository {
         &self,
         relation: String,
     ) -> Result<Option<StoredSubsessionDirection>, StorageError> {
-        self.storage.execute(move |db| db.query_row("SELECT instruction_id,relation_id,revision,instruction,created_at FROM btcc_subsession_directions WHERE relation_id=?1 AND status='pending' ORDER BY revision LIMIT 1",[relation],direction_row).optional().map_err(StorageError::sqlite)).await
+        self.storage.execute(move |db| db.query_row("SELECT instruction_id,relation_id,revision,instruction,created_at,source_parent_turn_id FROM btcc_subsession_directions WHERE relation_id=?1 AND status='pending' ORDER BY revision LIMIT 1",[relation],direction_row).optional().map_err(StorageError::sqlite)).await
     }
 
     pub(crate) async fn pending_directions(
         &self,
     ) -> Result<Vec<StoredSubsessionDirection>, StorageError> {
         self.storage.execute(move |db| {
-            let mut statement=db.prepare("SELECT instruction_id,relation_id,revision,instruction,created_at FROM btcc_subsession_directions WHERE status='pending' ORDER BY relation_id,revision").map_err(StorageError::sqlite)?;
+            let mut statement=db.prepare("SELECT instruction_id,relation_id,revision,instruction,created_at,source_parent_turn_id FROM btcc_subsession_directions WHERE status='pending' ORDER BY relation_id,revision").map_err(StorageError::sqlite)?;
             let rows=statement.query_map([],direction_row).map_err(StorageError::sqlite)?;
             rows.collect::<Result<Vec<_>,_>>().map_err(StorageError::sqlite)
         }).await
@@ -327,7 +328,7 @@ impl SqliteSubsessionRepository {
             let tx=db.transaction().map_err(StorageError::sqlite)?;
             let relation:Option<String>=tx.query_row("SELECT relation_id FROM btcc_session_relations WHERE child_session_id=?1",[child],|r|r.get(0)).optional().map_err(StorageError::sqlite)?;
             let Some(relation)=relation else { return Ok(None) };
-            let direction=tx.query_row("SELECT instruction_id,relation_id,revision,instruction,created_at FROM btcc_subsession_directions WHERE relation_id=?1 AND status='pending' AND (immediate=1 OR instruction_id=?2) ORDER BY revision LIMIT 1",params![&relation, queued_instruction(&tx, &relation, &child_turn)?],direction_row).optional().map_err(StorageError::sqlite)?;
+            let direction=tx.query_row("SELECT instruction_id,relation_id,revision,instruction,created_at,source_parent_turn_id FROM btcc_subsession_directions WHERE relation_id=?1 AND status='pending' AND (immediate=1 OR instruction_id=?2) ORDER BY revision LIMIT 1",params![&relation, queued_instruction(&tx, &relation, &child_turn)?],direction_row).optional().map_err(StorageError::sqlite)?;
             if let Some(value)=&direction {
                 directions::apply_direction(&tx, &value.instruction_id, &child_turn, &now)?;
             }
