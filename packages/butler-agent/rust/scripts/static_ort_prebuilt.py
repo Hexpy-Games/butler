@@ -30,8 +30,8 @@ def key(script, lock, target):
         recipe[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
     inputs = {'lock': lock, 'target': target, 'recipe': recipe}
     inputs['namespace'] = 2
-    if target == 'windows-x64':
-        inputs['msvc'] = host.visual_studio_identity()
+    if target.startswith('windows-'):
+        inputs['msvc'] = host.visual_studio_identity(target)
     return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
 
 

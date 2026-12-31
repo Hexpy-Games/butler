@@ -8,6 +8,8 @@ import re
 import shutil
 import sys
 
+from static_ort_targets import TARGETS
+
 RUST_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
@@ -83,7 +85,7 @@ def toolset_version(tools):
          "or _MSVC_STL_UPDATE/_MSVC_STL_VERSION in yvals_core.h is required")
 
 
-def visual_studio_identity():
+def visual_studio_identity(target):
     """Fingerprint the selected developer environment, never a newer installation."""
     required = ("VCToolsInstallDir", "UCRTVersion", "UniversalCRTSdkDir")
     if any(not os.environ.get(name) for name in required):
@@ -96,17 +98,18 @@ def visual_studio_identity():
     vc_version = toolset_version(tools)
     ucrt = pathlib.Path(os.environ["UniversalCRTSdkDir"])
     version = os.environ["UCRTVersion"]
+    msvc_lib = TARGETS[target]["msvc_lib"]
     files = {
         "stl_header": tools / "include/yvals_core.h",
         "crt_header": tools / "include/vcruntime.h",
-        "stl_static": tools / "lib/x64/libcpmt.lib",
-        "stl_import": tools / "lib/x64/msvcprt.lib",
-        "crt_static": tools / "lib/x64/libcmt.lib",
-        "vcruntime_static": tools / "lib/x64/libvcruntime.lib",
-        "crt_import": tools / "lib/x64/vcruntime.lib",
+        "stl_static": tools / f"lib/{msvc_lib}/libcpmt.lib",
+        "stl_import": tools / f"lib/{msvc_lib}/msvcprt.lib",
+        "crt_static": tools / f"lib/{msvc_lib}/libcmt.lib",
+        "vcruntime_static": tools / f"lib/{msvc_lib}/libvcruntime.lib",
+        "crt_import": tools / f"lib/{msvc_lib}/vcruntime.lib",
         "ucrt_header": ucrt / f"Include/{version}/ucrt/corecrt.h",
-        "ucrt_static": ucrt / f"Lib/{version}/ucrt/x64/libucrt.lib",
-        "ucrt_import": ucrt / f"Lib/{version}/ucrt/x64/ucrt.lib",
+        "ucrt_static": ucrt / f"Lib/{version}/ucrt/{msvc_lib}/libucrt.lib",
+        "ucrt_import": ucrt / f"Lib/{version}/ucrt/{msvc_lib}/ucrt.lib",
     }
     identity = {
         "vc_tools_version": vc_version,
@@ -151,6 +154,6 @@ def host_identity(target, rust_target):
     else:
         identity.update({
             "system": platform.version(),
-            "msvc": visual_studio_identity(),
+            "msvc": visual_studio_identity(target),
         })
     return identity

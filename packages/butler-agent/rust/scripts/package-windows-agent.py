@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package a Windows x64 executable and renderer using the shared manifests."""
+"""Package a Windows executable and renderer using the shared manifests."""
 import argparse
 import gzip
 import importlib.util
@@ -17,13 +17,18 @@ packager = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(packager)
 
 
-def verify_pe(binary):
+def pe_architecture(binary):
     data = binary.read_bytes()
     if data[:2] != b'MZ':
         raise SystemExit('Not a Windows executable')
     offset = struct.unpack_from('<I', data, 60)[0]
-    if data[offset:offset + 4] != b'PE\0\0' or struct.unpack_from('<H', data, offset + 4)[0] != 0x8664:
-        raise SystemExit('Not a Windows x64 executable')
+    if data[offset:offset + 4] != b'PE\0\0':
+        raise SystemExit('Not a Windows x64 or ARM64 executable')
+    machine = struct.unpack_from('<H', data, offset + 4)[0]
+    architecture = {0x8664: 'x64', 0xAA64: 'arm64'}.get(machine)
+    if architecture is None:
+        raise SystemExit('Not a Windows x64 or ARM64 executable')
+    return architecture
 
 
 def binary_version(binary):
@@ -42,12 +47,13 @@ def main():
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--artifact-base-url', required=True)
     args = parser.parse_args()
-    verify_pe(args.binary)
+    architecture = pe_architecture(args.binary)
     helper = args.binary.with_name("butler-sandbox.exe")
-    verify_pe(helper)
+    if pe_architecture(helper) != architecture:
+        raise SystemExit('Agent and sandbox helper architectures differ')
     version = binary_version(args.binary)
     args.output.mkdir(parents=True, exist_ok=True)
-    archive = args.output / f'butler-agent-{version}-windows-x64.zip'
+    archive = args.output / f'butler-agent-{version}-windows-{architecture}.zip'
     with tempfile.TemporaryDirectory() as temp:
         stage = Path(temp)
         shutil.copyfile(args.binary, stage / 'butler-agent.exe')
@@ -67,7 +73,7 @@ def main():
             b'@echo off\r\nREM butler-native-launcher v1\r\n'
             b'"%~dp0butler-agent.exe" --installation-root "%~dp0." --resource-root "%~dp0resources" %*\r\n')
         manifest = dict(schema=packager.SCHEMA, version=version, appVersion=None,
-                        platform='win32', architecture='x64', binary='butler-agent.exe',
+                        platform='win32', architecture=architecture, binary='butler-agent.exe',
                         resources='resources', launcher='butler.cmd',
                         binarySha256=packager.sha256_file(stage / 'butler-agent.exe'),
                         sandboxSha256=packager.sha256_file(stage / 'butler-sandbox.exe'),
@@ -81,7 +87,7 @@ def main():
                     target.writestr(info, path.read_bytes())
     # Same rule as the App packages: a prerelease version is a preview.
     packager.write_agent_manifests(archive, version=version, app_version=None,
-                                  target='windows-x64', channel='preview' if '-' in version else 'stable',
+                                  target=f'windows-{architecture}', channel='preview' if '-' in version else 'stable',
                                   artifact_url=args.artifact_base_url.rstrip('/') + '/' + archive.name)
     digest = packager.sha256_file(archive)
     (args.output / (archive.name + '.sha256')).write_text(f'{digest}  {archive.name}\n', encoding='utf-8')

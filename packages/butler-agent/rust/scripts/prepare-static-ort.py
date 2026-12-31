@@ -50,7 +50,7 @@ def host_target():
         if sys.platform == system and platform.machine() in machines:
             return name
     fail("Static ONNX Runtime preparation supports only macOS arm64, Linux x64/arm64 "
-         "and Windows x64 hosts.")
+         "and Windows x64/arm64 hosts.")
 
 
 def target_lock(lock, target):
@@ -471,7 +471,7 @@ def main():
         return
     fingerprint = prebuilt.key(SCRIPT, lock, target)
     require_prebuilt = args.require_prebuilt or (
-        target != "windows-x64" and os.environ.get("GITHUB_ACTIONS") == "true" and not args.build_only)
+        not target.startswith("windows-") and os.environ.get("GITHUB_ACTIONS") == "true" and not args.build_only)
     complete = prepare_cache(cache_root, fingerprint, lock, target, args.build_only, require_prebuilt)
     print(json.dumps({
         "ort_lib_path": str(complete / "build/Release"),

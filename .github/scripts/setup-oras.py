@@ -45,7 +45,9 @@ def download(url):
 
 def install():
     system = {'Windows': 'windows', 'Darwin': 'darwin', 'Linux': 'linux'}[platform.system()]
-    arch = {'AMD64': 'amd64', 'x86_64': 'amd64', 'arm64': 'arm64', 'aarch64': 'arm64'}[platform.machine()]
+    # ORAS 1.2.3 publishes no Windows ARM64 executable; the amd64 one runs under emulation.
+    arch = {'AMD64': 'amd64', 'ARM64': 'amd64', 'x86_64': 'amd64',
+            'arm64': 'arm64', 'aarch64': 'arm64'}[platform.machine()]
     extension = 'zip' if system == 'windows' else 'tar.gz'
     asset = f'oras_{VERSION}_{system}_{arch}.{extension}'
     binary = 'oras.exe' if system == 'windows' else 'oras'

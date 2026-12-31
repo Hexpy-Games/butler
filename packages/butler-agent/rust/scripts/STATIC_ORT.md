@@ -8,8 +8,9 @@
 | `linux-x64` | `x86_64-unknown-linux-gnu` | `/usr/bin/curl`, a C/C++ compiler (`CC`/`CXX`, default `cc`/`c++`) | official prebuilt ORT for CI; custom static build for packages |
 | `linux-arm64` | `aarch64-unknown-linux-gnu` | as `linux-x64` | official prebuilt ORT for nightly CI; custom static build for packages |
 | `windows-x64` | `x86_64-pc-windows-msvc` | `%SystemRoot%\System32\curl.exe`, Visual Studio with the x64 C++ tools; the full build runs in an x64 developer environment (`cl.exe` on `PATH`) with symlink rights and a short `CARGO_TARGET_DIR` | official prebuilt ORT for the compile check; pinned static SDK for releases |
+| `windows-arm64` | `aarch64-pc-windows-msvc` | as `windows-x64` with the ARM64 C++ tools. Protoc and CI ORAS run under emulation | none yet. The SDK builds from source because no SDK is published |
 
-The custom static recipe needs Python 3.9+, Rust 1.99.0 and more than 8 GiB free. CMake, Ninja and protoc come from pinned archives; they do not need a global installation. The script rejects other hosts and caps downloads, archive expansion, build time, parallel jobs and disk use. The `ort` crate's official prebuilt binaries cover all four CI targets; its Windows archive includes DirectML, and that job only type-checks without linking or running the agent.
+The custom static recipe needs Python 3.9+, Rust 1.99.0 and more than 8 GiB free. CMake, Ninja and protoc come from pinned archives; they do not need a global installation. The script rejects other hosts and caps downloads, archive expansion, build time, parallel jobs and disk use. The `ort` crate's official prebuilt binaries cover the four CI targets; its Windows archive includes DirectML, and that job only type-checks without linking or running the agent.
 
 `packages/butler-app/client/electron/scripts/prepare-native-agent.mjs` is the native payload producer for macOS arm64 and Linux x64/arm64. It invokes the recipe with the matching `--target` (`macos-arm64`, `linux-x64`, `linux-arm64`), then passes the returned `ORT_LIB_PATH`, `PROTOC` and `CMAKE` to a release build that selects `--no-default-features --features static-ort`. Linux package builds use that mode on release tags and use prebuilt ORT for PR smoke checks. CI/dev builds select the default `prebuilt-ort` feature; downloaded artifacts are cached through `ORT_CACHE_DIR` in the Rust cache. Setup still uses `--protoc-only` where the Lance and Whisper build scripts need their tools and never compiles ORT from source.
 
@@ -78,6 +79,6 @@ helpers with parentheses in their names. Only system/relative Mach-O loads,
 loader/executable-relative LC_RPATH and `$ORIGIN`-relative ELF search paths
 pass. Existing ELF library and Windows DLL allowlists still apply.
 
-The isolation changes `static_ort_build.py`, so all four SDK fingerprints
+The isolation changes `static_ort_build.py`, so all SDK fingerprints
 change. No compatibility mapping is added; publish the new SDKs before
 release consumers request them with `--require-prebuilt`.

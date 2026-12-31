@@ -63,7 +63,7 @@ runs:
     - uses: ilammy/msvc-dev-cmd@v1
       if: runner.os == 'Windows'
       with:
-        arch: x64
+        arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
     - uses: ./.github/actions/setup-oras
     - name: Install Rust toolchain
       uses: dtolnay/rust-toolchain@master
@@ -154,6 +154,14 @@ runs:
       shell: bash
       run: echo 'CMAKE_GENERATOR=Ninja' >> "$GITHUB_ENV"
 
+    # whisper.cpp needs clang-cl on ARM64 (see .cargo/config.toml).
+    - name: Use the installed LLVM on Windows ARM64
+      if: runner.os == 'Windows' && runner.arch == 'ARM64'
+      shell: bash
+      run: |
+        printf '%s\n' 'C:\Program Files\LLVM\bin' >> "$GITHUB_PATH"
+        printf '%s\n' 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+
     # taiki-e/install-action does not support mold. Upstream provides x64/arm64 prebuilts.
     - name: Install pinned mold on Linux
       if: runner.os == 'Linux'
@@ -213,7 +221,7 @@ runs:
     - name: Select Cargo target snapshot lane
       shell: bash
       env:
-        SNAPSHOT_PLATFORM: ${{ inputs.artifact-cache-platform || (runner.os == 'Windows' && 'windows-x64' || runner.os == 'macOS' && 'darwin-arm64' || runner.arch == 'ARM64' && 'linux-arm64' || 'linux-x64') }}
+        SNAPSHOT_PLATFORM: ${{ inputs.artifact-cache-platform || (runner.os == 'Windows' && (runner.arch == 'ARM64' && 'windows-arm64' || 'windows-x64') || runner.os == 'macOS' && 'darwin-arm64' || runner.arch == 'ARM64' && 'linux-arm64' || 'linux-x64') }}
         SNAPSHOT_PROFILE: ${{ inputs.snapshot-profile || (inputs.artifact-cache-kind == 'dev' && 'debug' || 'release') }}
         SNAPSHOT_FEATURES: ${{ inputs.snapshot-features || (inputs.artifact-cache-kind == 'perf' && 'butler-e2e/defaults' || inputs.artifact-cache-kind == 'dev' && (inputs.native-deps == 'static-ort' && 'workspace-no-defaults,butler-agent/static-ort' || 'workspace-defaults') || format('butler-agent/{0}', inputs.native-deps)) }}
         SNAPSHOT_TARGET: ${{ inputs.snapshot-target }}

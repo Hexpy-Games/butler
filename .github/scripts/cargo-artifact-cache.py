@@ -45,6 +45,9 @@ def native_identity(platform, target):
     path = Path('scripts/static_ort_host.py')
     if not path.is_file():
         return {}
+    directory = str(path.resolve().parent)
+    if directory not in sys.path:
+        sys.path.insert(0, directory)
     spec = importlib.util.spec_from_file_location('native_host', path)
     host = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(host)

@@ -59,7 +59,7 @@ def build_environment(stage, cmake, ninja, target, inherited):
            and (key.upper() == "DEVELOPER_DIR" or not key.upper().endswith(("_ROOT", "_DIR")))
            and not key.upper().startswith("DYLD_")}
     tools = [str(ninja.parent), str(cmake.parent)]
-    if target == "windows-x64":
+    if target.startswith("windows-"):
         tools.append(inherited.get("PATH", ""))
     else:
         tools.extend([str(pathlib.Path(sys.executable).parent), "/usr/bin", "/bin", "/usr/sbin", "/sbin"])
@@ -77,8 +77,8 @@ def build_environment(stage, cmake, ninja, target, inherited):
 
 def run_build(stage, source, cmake, ninja, eigen, target, lock):
     spec = TARGETS[target]
-    if target == "windows-x64" and not shutil.which("cl"):
-        fail("The windows-x64 static ORT build must run in a Visual Studio x64 developer environment")
+    if target.startswith("windows-") and not shutil.which("cl"):
+        fail(f"The {target} static ORT build must run in a Visual Studio developer environment for its architecture")
     parallel = str(lock["build"]["parallel_jobs"])
     build_root = stage / "build"
     log = stage / "static-ort-build.log"
@@ -88,7 +88,7 @@ def run_build(stage, source, cmake, ninja, eigen, target, lock):
         f"Python_EXECUTABLE={sys.executable}", f"Python3_EXECUTABLE={sys.executable}",
         f"FETCHCONTENT_SOURCE_DIR_EIGEN={eigen}",
     ]
-    if target == "windows-x64":
+    if target.startswith("windows-"):
         patch = source / "cmake/external/git.Win32.2.41.03.patch/patch.exe"
         if not patch.is_file():
             fail(f"Pinned build tool missing: {patch}")
