@@ -410,10 +410,12 @@ pub(crate) fn queue_outcome(
         .first()
         .map(|work| {
             let closeout = closeout::read(db, work, views)?;
+            let latest = disposition(db, work, views)?;
+            let closing_turn = latest.get("originTurnId").or_else(|| latest.get("origin_turn_id"));
             let failed = matches!(work["status"].as_str(), Some("blocked" | "abandoned"))
-                || disposition(db, work, views)?["disposition"] == "blocked"
+                || latest["disposition"] == "blocked"
                 || closeout == Closeout::Refused;
-            Ok(json!({"work_id":work["work_id"],"reported":closeout == Closeout::Reported,"failed":failed}))
+            Ok(json!({"work_id":work["work_id"],"reported":closeout == Closeout::Reported,"failed":failed,"closing_turn_id":closing_turn}))
         })
         .transpose()
 }

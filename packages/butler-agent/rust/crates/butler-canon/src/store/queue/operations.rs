@@ -2,6 +2,7 @@ use super::*;
 
 pub fn request(tx: &Transaction<'_>, ctx: &Context, session: &str, input: &Value) -> Result<Value> {
     let op = text(input, "op")?;
+    let turn = input["turn_id"].as_str();
     edits::check_revision(tx, session, &input["run_revision"], op == "set_order")?;
     if op == "remove" {
         return remove_request(tx, ctx, session, input);
@@ -11,7 +12,7 @@ pub fn request(tx: &Transaction<'_>, ctx: &Context, session: &str, input: &Value
             tx,
             ctx,
             session,
-            &json!({"op":"set_order","steps":input["steps"],"expected_graph_revision":input["run_revision"]}),
+            &json!({"op":"set_order","steps":input["steps"],"expected_graph_revision":input["run_revision"],"turn_id":turn}),
         );
     }
     let epics = if op == "plan_run" {
@@ -39,9 +40,10 @@ pub fn request(tx: &Transaction<'_>, ctx: &Context, session: &str, input: &Value
     }) {
         return Err(Error::Invalid("running epics are pinned"));
     }
+    let origin_turns = turn.map(|turn| json!([turn]).to_string());
     for (index, epic) in epics.iter().enumerate() {
         if existing.iter().any(|i| i["epic_id"] == *epic) {
-            remove(tx, session, epic, true)?;
+            remove(tx, session, epic, true, turn)?;
         }
         insert(
             tx,
@@ -57,6 +59,7 @@ pub fn request(tx: &Transaction<'_>, ctx: &Context, session: &str, input: &Value
                     "user_message"
                 },
                 input["origin_message_id"].as_str(),
+                origin_turns.as_deref(),
             ),
         )?;
     }
@@ -68,6 +71,7 @@ pub fn request(tx: &Transaction<'_>, ctx: &Context, session: &str, input: &Value
             epic,
             text(input, "target_epic_id")?,
             op == "together",
+            turn,
         )?;
     } else if !matches!(op, "plan_run" | "start_now") {
         return Err(Error::Invalid("queue operation"));
@@ -101,6 +105,7 @@ fn attach(
     epic: &str,
     target: &str,
     together: bool,
+    turn: Option<&str>,
 ) -> Result<()> {
     let items = items(tx, session)?;
     let item = items
@@ -129,13 +134,14 @@ fn attach(
     } else {
         chain
     };
-    save(tx, session, chain_id, &chain)
+    save(tx, session, chain_id, &chain, turn)
 }
 pub(super) fn remove(
     tx: &Transaction<'_>,
     session: &str,
     epic: &str,
     pin_running: bool,
+    turn: Option<&str>,
 ) -> Result<()> {
     let items = items(tx, session)?;
     let item = items
@@ -151,7 +157,7 @@ pub(super) fn remove(
         .collect::<Result<BTreeSet<_>>>()?;
     let next = chain.delete(&EpicId(epic.to_owned()), &running)?;
     tx.execute(sql::DELETE_ITEM, params![session, epic])?;
-    save(tx, session, id, &next)
+    save(tx, session, id, &next, turn)
 }
 pub fn decide_hold(
     tx: &Transaction<'_>,
@@ -178,7 +184,7 @@ pub fn decide_hold(
             .remove(chain_id)
             .ok_or(Error::NotFound)?;
         let next = chain.delete(&EpicId(epic.to_owned()), &BTreeSet::new())?;
-        save(tx, session, chain_id, &next)?;
+        save(tx, session, chain_id, &next, None)?;
     }
     tx.execute(
         sql::DECIDE,
@@ -249,12 +255,20 @@ pub fn take_here(
             &json!({"session_id":owner,"epic_id":epic,"epic_title":other["title"],"source_key":source,"state":"deleted"}),
         )?;
     }
-    remove(tx, owner, epic, false)?;
+    remove(tx, owner, epic, false, None)?;
     tx.execute(sql::UNHOLD, params![owner, epic])?;
     changed(tx, ctx, owner)?;
     engine::ready(tx, ctx, owner)?;
     let head = format!("head:{session}:{}", revision(tx, session)? + 1);
-    insert(tx, ctx, session, epic, &head, 0, ("detach", None))?;
+    insert(
+        tx,
+        ctx,
+        session,
+        epic,
+        &head,
+        0,
+        ("detach", None, other["origin_turns_json"].as_str()),
+    )?;
     changed(tx, ctx, session)?;
     engine::ready(tx, ctx, session)?;
     taken(tx, ctx, session, epic)?;
