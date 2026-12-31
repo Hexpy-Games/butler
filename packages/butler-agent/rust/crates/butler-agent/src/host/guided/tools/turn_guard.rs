@@ -8,6 +8,7 @@ use butler_turn::btcc::{
     InheritedReading, PolicyRole, ScheduleRunContext, ToolExecutionError, TurnTaint, outside_run,
     user_schedule, user_typed,
 };
+use futures_util::FutureExt;
 use parking_lot::Mutex;
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
@@ -26,6 +27,7 @@ pub(crate) struct TurnGuard {
     pub(super) schedule_run: Option<butler_turn::btcc::ScheduleRunContext>,
     pub(super) initial_taint: TurnTaint,
     pub(super) sites: MessageSites,
+    delivered: bool,
     pub(super) inherited: Option<Vec<String>>,
     ordered_by: Option<String>,
     /// The user wrote this turn's message: the App did not compose it (no
@@ -43,7 +45,7 @@ pub(super) enum MessageSites {
     Message,
     /// Only the follow-up's extracted words count.
     UserWords,
-    /// A connector delivery or its delegated work uses extracted words and exact search results.
+    /// Use extracted user words and exact search results.
     Delivery,
 }
 
@@ -80,20 +82,24 @@ impl TurnGuard {
             });
         let user_started = user_typed(context);
         let requested = (user_started && *role == PolicyRole::Butler) || user_schedule(context);
+        let delivered = outside_run(context).is_some_and(|run| run.delivered);
+        let schedule_run = context
+            .get("scheduleRun")
+            .cloned()
+            .and_then(|run| serde_json::from_value::<ScheduleRunContext>(run).ok());
+        let exact_addresses = schedule_run.as_ref().is_some_and(|run| run.exact_addresses);
         Self {
             owning_schedule,
-            schedule_run: context
-                .get("scheduleRun")
-                .cloned()
-                .and_then(|run| serde_json::from_value(run).ok()),
+            schedule_run,
             initial_taint: initial_taint(context, restored),
-            sites: if outside_run(context).is_some_and(|run| run.delivered) {
+            sites: if delivered || exact_addresses {
                 MessageSites::Delivery
             } else if context["messageOrigin"] == "question_followup" {
                 MessageSites::UserWords
             } else {
                 MessageSites::Message
             },
+            delivered,
             inherited: None,
             ordered_by: None,
             user_started,
@@ -231,12 +237,35 @@ impl GuidedTools {
 
     /// The turn opened text an outside turn left. Only a turn the user
     /// asked for keeps its permission; any other counts as begun outside.
-    pub(super) fn mark_opened(&self) {
+    pub(super) async fn mark_opened(&self) {
         if self.binding.turn_guard.requested {
             self.mark_external();
         } else {
             *self.turn_taint.lock() = TurnTaint::ConnectorEvent;
+            self.restrict_addresses_after_connector_mark().await;
         }
+    }
+
+    /// Apply the address rule after raising the connector mark. Keep the query
+    /// for the binding even if a caller is cancelled while waiting for it.
+    async fn restrict_addresses_after_connector_mark(&self) {
+        self.exact_addresses
+            .get_or_init(|| {
+                let journal = self.journal.clone();
+                let turn_id = self.binding.turn_id.clone();
+                let web_session = self.web_session.clone();
+                async move {
+                    let exact = !journal.requested_by_user(turn_id).await.unwrap_or(false);
+                    if exact {
+                        web_session.exact_results();
+                    }
+                    exact
+                }
+                .boxed()
+                .shared()
+            })
+            .clone()
+            .await;
     }
 
     /// An approved read or command of `call_id` reached beyond the project: it
@@ -270,7 +299,7 @@ impl GuidedTools {
                 self.state.lock().has_other_tool_result = true;
             }
             if opened {
-                self.mark_opened();
+                self.mark_opened().await;
             } else if external {
                 self.mark_external();
             }
@@ -309,9 +338,10 @@ impl GuidedTools {
             .map_err(ToolExecutionError::Integrity)?
         {
             *self.turn_taint.lock() = TurnTaint::ConnectorEvent;
+            self.restrict_addresses_after_connector_mark().await;
         }
         if let Some(run) = run {
-            if run.delivered {
+            if run.delivered || run.exact_addresses {
                 self.web_session.exact_results();
             }
             *self.instruction_run.lock() = Some(run);
@@ -349,12 +379,21 @@ impl GuidedTools {
 
     /// The run's attendance, browser options and connector provenance pass to the turns it causes. Its due time does not: only the turn the scheduler started can be late.
     pub(super) fn inherited_run(&self) -> Option<butler_turn::btcc::ScheduleRunContext> {
+        let exact_addresses =
+            self.exact_addresses.get().and_then(|query| query.peek()) == Some(&true);
         let connector_event = self.taint() == TurnTaint::ConnectorEvent;
         let mut result = self
             .current_run()
             .or_else(|| connector_event.then(ScheduleRunContext::attended))?;
         result.connector_event |= connector_event;
-        result.delivered |= self.binding.turn_guard.sites == MessageSites::Delivery;
+        result.delivered |= self.binding.turn_guard.delivered;
+        result.exact_addresses |= exact_addresses
+            || self
+                .binding
+                .turn_guard
+                .schedule_run
+                .as_ref()
+                .is_some_and(|run| run.exact_addresses);
         result.scheduled_at = None;
         Some(result)
     }

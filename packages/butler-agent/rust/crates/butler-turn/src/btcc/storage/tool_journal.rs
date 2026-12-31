@@ -79,6 +79,13 @@ impl ToolJournalRepository {
     pub async fn stored_text_marks(&self, turn: String) -> StorageResult<(bool, bool)> {
         self.storage.stored_text_marks(turn).await
     }
+
+    /// Whether the turn's work was asked for by the user.
+    pub async fn requested_by_user(&self, turn: String) -> StorageResult<bool> {
+        self.storage
+            .read(move |db| requested::requested_by_user(db, &turn))
+            .await
+    }
 }
 
 impl BtccStorage {

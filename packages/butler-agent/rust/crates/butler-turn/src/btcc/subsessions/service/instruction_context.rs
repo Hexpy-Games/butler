@@ -32,6 +32,7 @@ impl SubsessionService {
             (Some(mut run), Some(initial)) => {
                 run.connector_event |= initial.connector_event;
                 run.delivered |= initial.delivered;
+                run.exact_addresses |= initial.exact_addresses;
                 Some(run)
             }
             (run, initial) => run.or(initial),
