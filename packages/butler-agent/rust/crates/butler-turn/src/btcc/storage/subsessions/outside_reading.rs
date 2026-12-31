@@ -7,7 +7,7 @@ impl SqliteSubsessionRepository {
     pub(crate) async fn read_outside(&self, session: String) -> Result<bool, StorageError> {
         self.storage.read(move |db| {
             db.query_row(&format!(
-                "{} SELECT EXISTS(SELECT 1 FROM below JOIN btcc_turns o ON o.session_id=below.id
+                "{} SELECT EXISTS(SELECT 1 FROM below CROSS JOIN btcc_turns o ON o.session_id=below.id
                  WHERE EXISTS(SELECT 1 FROM btcc_guided_tool_calls c WHERE c.turn_id=o.turn_id AND c.external_content=1)
                  OR json_array_length(o.context_json,'$.attachments')>0
                  OR json_extract(o.context_json,'$.messageOrigin')='command_event')", below_sql("?1")),
@@ -23,8 +23,8 @@ impl SqliteSubsessionRepository {
     ) -> Result<Vec<(String, String, String)>, StorageError> {
         self.storage.read(move |db| {
             let sql = format!(
-                r"{} SELECT c.tool_name,c.arguments_json,c.result_json FROM below JOIN btcc_turns o ON o.session_id=below.id
-                 JOIN btcc_guided_tool_calls c ON c.turn_id=o.turn_id
+                r"{} SELECT c.tool_name,c.arguments_json,c.result_json FROM below CROSS JOIN btcc_turns o ON o.session_id=below.id
+                 CROSS JOIN btcc_guided_tool_calls c ON c.turn_id=o.turn_id
                  WHERE c.external_content=1 AND c.result_json IS NOT NULL
                  AND (c.tool_name IN ('web_search','web_read','browser_read') OR c.tool_name LIKE 'browser\_%' ESCAPE '\')",
                 below_sql("?1")

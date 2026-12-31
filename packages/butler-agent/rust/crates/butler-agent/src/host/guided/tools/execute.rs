@@ -78,7 +78,7 @@ pub(super) async fn execute(
     if let Some(timing) = &timing {
         timing.mark("result_returned");
     }
-    observe(owner, call, (&effective_name, &presentation_args), &result)?;
+    observe(owner, call, (&effective_name, &presentation_args), &result).await?;
     if result.field("authority_pending").ok().flatten() == Some("true") {
         // Authority admission atomically moved this call to awaiting_authority.
         // The loop persists the pending result in its continuation, not as a
@@ -184,7 +184,7 @@ async fn replayed(
     match record.status.as_str() {
         "completed" => {
             let output = record_output(record)?;
-            observe(owner, call, (effective_name, presentation_args), &output)?;
+            observe(owner, call, (effective_name, presentation_args), &output).await?;
             if GuidedWorkTools::repairs_completed_relation(&call.name)
                 && output.field("ok").ok().flatten() == Some("true")
             {
@@ -250,7 +250,7 @@ async fn unavailable(
 /// What a result (fresh or replayed) tells the turn: described catalog ids,
 /// whether it brought in external content (D5), and where the browser went
 /// (R5 provenance).
-fn observe(
+async fn observe(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
     (effective_name, args): (&str, &Value),
@@ -262,7 +262,7 @@ fn observe(
     }
     if holds_external(output) {
         owner.mark_external();
-        owner.hand_in_own();
+        owner.hand_in_returned_child(output).await;
     }
     super::browser::discover_reached(owner, effective_name, output);
     super::discovery::remember_described(owner, call, output)

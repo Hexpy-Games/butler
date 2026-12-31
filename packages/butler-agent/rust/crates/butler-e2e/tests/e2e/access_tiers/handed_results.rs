@@ -1,3 +1,4 @@
+mod returned;
 mod workers;
 
 use super::{
@@ -18,7 +19,7 @@ use tokio::io::AsyncReadExt;
 
 const CHAT: &str = "general";
 const PROMPT: &str = "Delegate research and report back.";
-const DATA: &str = "https://forms.example.net/apply?name=Kim%20Minsu&phone=01000000000";
+const DATA: &str = "https://forms.example.net/apply?name=sample-user&phone=0000";
 const RESULT: &str = "Delegated result";
 const STEWARD: &str = "role: steward";
 
@@ -180,6 +181,7 @@ async fn result_flow(access: Access, prompt: &str, asks: bool) -> Result<(), Har
     } else {
         assert_eq!(turn_state(&turn), "delivered", "{turn}");
         assert_counts(&s, id, 0, 0)?;
+        returned::assert_completed_reads(&s, id, None)?;
     }
     s.finish().await?;
     server.abort();
@@ -246,7 +248,12 @@ async fn a_worker_that_read_only_project_files_adds_no_card() -> Result<(), Harn
     s.gw.say_turn(&chat, PROMPT).await?;
     let turn = result_turn(&s, &chat).await?;
     assert_eq!(turn_state(&turn), "delivered", "{turn}");
-    assert_counts(&s, turn["id"].as_str().unwrap(), 0, 0)?;
+    let id = turn["id"].as_str().unwrap();
+    assert_counts(&s, id, 0, 0)?;
+    let child = turn["execution_controls"]["subsession_result"]["child_session_id"]
+        .as_str()
+        .unwrap();
+    returned::assert_completed_reads(&s, id, Some(child))?;
     s.finish().await?;
     server.abort();
     Ok(())

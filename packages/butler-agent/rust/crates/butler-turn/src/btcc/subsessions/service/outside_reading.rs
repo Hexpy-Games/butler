@@ -83,6 +83,14 @@ impl SubsessionService {
         Ok(self.repository.outside_calls(session).await?)
     }
 
+    pub async fn relation_child(&self, relation: String) -> Result<Option<String>, BtccError> {
+        Ok(self
+            .repository
+            .relation_by_id(relation)
+            .await?
+            .map(|stored| stored.child_session_id))
+    }
+
     async fn handed_in_sessions(&self, session: &str) -> Result<Vec<String>, BtccError> {
         let Some(relation) = self.repository.by_child(session.into()).await? else {
             return Ok(Vec::new());

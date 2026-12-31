@@ -23,14 +23,28 @@ impl HandedIn {
 }
 
 impl GuidedTools {
-    /// A delegation tool returned a finished result that came from outside reading:
-    /// the calls of this turn's own session and below become address sources.
-    pub(in crate::host::guided::tools) fn hand_in_own(&self) {
+    /// Use the child whose finished result was returned as an address source.
+    pub(in crate::host::guided::tools) async fn hand_in_returned_child(
+        &self,
+        output: &JsonDocument,
+    ) {
+        let Ok(result) = output.read::<Value>() else {
+            return;
+        };
+        let Some(relation) = result["relation_id"]
+            .as_str()
+            .or_else(|| result["prior_context"]["relation_id"].as_str())
+        else {
+            return;
+        };
+        let Ok(Some(session)) = self.subsessions.relation_child(relation.to_owned()).await else {
+            return;
+        };
         let mut handed = self.handed.lock();
-        if !handed.sessions.contains(&self.binding.source_session_id) {
-            handed.sessions.push(self.binding.source_session_id.clone());
+        if !handed.sessions.contains(&session) {
+            handed.sessions.push(session);
+            handed.found = None;
         }
-        handed.found = None;
     }
 
     /// Reopening an address that a source requested or found sends nothing new.
