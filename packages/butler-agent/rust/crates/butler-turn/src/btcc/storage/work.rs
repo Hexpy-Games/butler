@@ -12,6 +12,8 @@ mod legacy;
 mod monitoring;
 mod mutation;
 mod observer;
+mod ownership;
+pub(in crate::btcc::storage) use ownership::may_close;
 mod read;
 pub(super) mod relation;
 mod review;
