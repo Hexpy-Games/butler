@@ -48,7 +48,7 @@ const Block = memo(function Block({ block, path, streaming, incoming }: { block:
 });
 
 /** Domain records are parsed once per changed block snapshot; all presentation belongs to DS blocks. */
-export const AnswerBlocks = memo(function AnswerBlocks({ sets, sessionId, turnId, messageId, replyText, saved, preview, proposals }: { proposals?: readonly ReplyProposal[]; sets?: (Omit<AnswerBlockSet, "spec"> & { spec: AnswerBlocksView })[]; sessionId?: string; turnId?: string; messageId?: string; replyText?: string; saved?: boolean; preview?: boolean }) {
+export const AnswerBlocks = memo(function AnswerBlocks({ sets, sessionId, turnId, messageId, replyText, saved, preview, proposals, quoteSource }: { quoteSource?: string; proposals?: readonly ReplyProposal[]; sets?: (Omit<AnswerBlockSet, "spec"> & { spec: AnswerBlocksView })[]; sessionId?: string; turnId?: string; messageId?: string; replyText?: string; saved?: boolean; preview?: boolean }) {
   const parsed = useMemo(() => sets?.flatMap(set => {
     const spec = parseAnswerBlocks(set?.spec);
     return spec ? spec.blocks : [];
@@ -65,7 +65,7 @@ export const AnswerBlocks = memo(function AnswerBlocks({ sets, sessionId, turnId
   const rendered = final ? parsed : entries.map(entry => entry.view ?? entry.raw);
   if (!rendered.length) return null;
   // A draft is not stored yet, so its icons are asked for again with the turn once the reply is final.
-  return <ReplyTurnContext.Provider value={final ? turnId : undefined}><AnswerBlockOriginContext.Provider value={origin}><AnswerSessionContext.Provider value={sessionId}><Presence present={present} motion="fade"><div ref={presence.ref} data-test-class="answer-blocks" data-motion={reducedMotion ? "reduced" : undefined}><Stack gap="md">
+  return <ReplyTurnContext.Provider value={final ? turnId : undefined}><AnswerBlockOriginContext.Provider value={origin}><AnswerSessionContext.Provider value={sessionId}><Presence present={present} motion="fade"><div ref={presence.ref} data-test-class="answer-blocks" data-quote-source={final ? quoteSource : undefined} data-motion={reducedMotion ? "reduced" : undefined}><Stack gap="md">
     {rendered.map((raw, index) => {
       const block = raw as AnswerBlockView;
       const entry = final ? undefined : entries[index];

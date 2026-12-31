@@ -1268,6 +1268,13 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       dailyAt: time => `Daily at ${time}`, weekdaysAt: time => `Weekdays at ${time}`, unopened: n => `Unopened ${n} times in a row`,
       action: (frequency, title, date) => ["Schedule", frequency, title, ...(date ? [`From ${date}`] : []), "In Chats"].join(" · "),
     },
+    quotes: {
+      quote: "Quote",
+      selectedText: "Selected text",
+      openSource: "Go to the original message",
+      remove: "Remove quote",
+      sourceUnavailable: "Couldn't find the original message.",
+    },
     messageActions: {
       showMore: "Show more",
       showLess: "Show less",

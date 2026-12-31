@@ -215,3 +215,5 @@ export * from "./blocks/StartPage";
 export { DEFAULT_OVERLAY_PRESENTATION, type OverlayPresentation } from "./lib/presentation";
 
 export * from "./blocks/LiveTabList";
+
+export * from "./blocks/QuotedPassage";

@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use butler_gateway::gateway::{
     AppImageFiles, AppNativeAssetResolver, ApplicationFuture, ClaimedNativeSnapshot,
-    GatewayApplicationError, ResolvedNativeAssets, resolve_session_references,
+    GatewayApplicationError, ResolvedNativeAssets, resolve_quotes, resolve_session_references,
 };
 use butler_models::models::{ModelConfiguration, VisualImageAdmissionResult};
 use butler_turn::conversation::AgentConversationStore;
@@ -129,7 +129,14 @@ impl AppNativeAssetResolver for AppAssets {
                     Ok(attachment)
                 })
                 .collect::<Result<Vec<_>, GatewayApplicationError>>()?;
+            let quotes = resolve_quotes(
+                snapshot.content_parts.as_ref(),
+                &snapshot.quote_sources,
+                &conversations,
+            )
+            .await?;
             Ok(ResolvedNativeAssets {
+                quotes,
                 attachments: Value::Array(attachments),
                 image_admission: visual,
                 session_references: references,

@@ -21,7 +21,7 @@ use crate::gateway::{
 use butler_turn::btcc::ReasoningEffort;
 use bytes::Bytes;
 use serde_json::Value;
-use std::{path::PathBuf, sync::Arc};
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AppTurn {
@@ -447,6 +447,14 @@ pub struct ClaimedNativeSnapshot {
     pub reference_chats: Vec<AppReferencedChatSnapshot>,
     /// The projects the message references (`project_ref` parts), resolved when claimed.
     pub project_references: Value,
+    pub quote_sources: HashMap<String, AppQuoteSource>,
+}
+
+#[derive(Clone, Debug)]
+pub struct AppQuoteSource {
+    pub role: String,
+    pub turn_id: Option<String>,
+    pub created_at: String,
 }
 
 #[derive(Clone, Debug)]
@@ -461,6 +469,7 @@ pub struct ResolvedNativeAssets {
     pub attachments: Value,
     pub image_admission: Option<Value>,
     pub session_references: Value,
+    pub quotes: Vec<Value>,
 }
 pub struct AppApplicationConfig {
     pub database_path: PathBuf,

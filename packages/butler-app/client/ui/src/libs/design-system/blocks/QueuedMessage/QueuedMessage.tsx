@@ -16,6 +16,7 @@ export type QueuedMessageTone = "queued" | "sending" | "failed";
 export interface QueuedMessageProps {
   /** The queued text, optionally with an attachment summary line. */
   children: ReactNode;
+  quotes?: ReactNode;
   /** Status label above the bubble, e.g. "Queued · 2 of 3". */
   status: ReactNode;
   /** queued: waiting; sending: send now requested (controls disabled); failed: send failed. */
@@ -49,6 +50,7 @@ function assignRef(ref: Ref<HTMLElement> | undefined, node: HTMLElement | null) 
 
 export function QueuedMessage({
   children,
+  quotes,
   status,
   tone = "queued",
   editLabel,
@@ -92,6 +94,7 @@ export function QueuedMessage({
         <span>{status}</span>
       </Typo.Caption>
       <div className={styles.bubble} data-selectable data-test-class="queued-message-bubble" ref={bubbleRef}>
+        {quotes}
         <ClampedText showMoreLabel={showMoreLabel} showLessLabel={showLessLabel}>{children}</ClampedText>
       </div>
       <div className={styles.controls}>

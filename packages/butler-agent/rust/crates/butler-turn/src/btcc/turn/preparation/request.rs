@@ -269,11 +269,23 @@ pub(super) fn conversation_binding(binding: &StoredSessionBinding) -> DurableSes
 }
 
 pub(super) fn conversation_envelope(request: &TurnRequest) -> ConversationEnvelope {
+    let mut content_parts = message_content(request).cloned();
+    if let Some(quotes) = content_parts
+        .as_mut()
+        .and_then(|content| content.get_mut("quotes"))
+        .and_then(Value::as_array_mut)
+    {
+        for quote in quotes.iter_mut().filter_map(Value::as_object_mut) {
+            if quote.get("outside").and_then(Value::as_bool) == Some(true) {
+                quote.remove("text");
+            }
+        }
+    }
     ConversationEnvelope {
         transport: request.transport.clone(),
         event_id: request.event_id.clone(),
         message_text: request.message.content.clone(),
-        content_parts: message_content(request).cloned(),
+        content_parts,
         hook_context: request
             .app_turn_context
             .as_ref()
@@ -289,50 +301,51 @@ fn apply_request_context(request: &TurnRequest, context: &mut Value) -> Result<(
     let fields = context
         .as_object_mut()
         .ok_or_else(|| BtccError::detected(BtccCode::ContextInvalid, "BTCC context is invalid"))?;
-    let app = request.app_turn_context.as_ref().and_then(Value::as_object);
-    if let Some(app) = app {
-        if let Some(id) = app
-            .get("session")
-            .and_then(Value::as_object)
-            .and_then(|v| v.get("id"))
-        {
+    if let Some(app) = request.app_turn_context.as_ref().and_then(Value::as_object) {
+        if let Some(id) = app.get("session").and_then(|v| v.get("id")) {
             fields.insert("appSessionId".into(), id.clone());
         }
-        for (source, target) in [
-            ("branchSeed", "branchSeed"),
-            ("initiatedOrigin", "initiatedOrigin"),
-            ("language", "language"),
-            ("defaultProjectFolder", "defaultProjectFolder"),
-            ("contentParts", "messageContent"),
-            ("documentEdits", "documentEdits"),
-            ("hookContext", "hookContext"),
-            ("outputStore", "outputStore"),
+        for key in [
+            "branchSeed",
+            "initiatedOrigin",
+            "language",
+            "defaultProjectFolder",
+            "documentEdits",
+            "hookContext",
+            "outputStore",
         ] {
-            if let Some(value) = app.get(source).filter(|value| js_truthy(value)) {
-                fields.insert(target.into(), value.clone());
+            if let Some(value) = app.get(key).filter(|value| js_truthy(value)) {
+                fields.insert(key.into(), value.clone());
             }
         }
-        for (source, target, tool) in [
-            ("projectSources", "projectSources", "read_project_source"),
-            (
-                "sessionReferences",
-                "sessionReferences",
-                "read_conversation_session",
-            ),
+        if let Some(content) = app.get("contentParts").filter(|value| js_truthy(value)) {
+            if content
+                .get("quotes")
+                .and_then(Value::as_array)
+                .is_some_and(|quotes| {
+                    quotes
+                        .iter()
+                        .any(|quote| quote.get("outside") == Some(&Value::Bool(true)))
+                })
+            {
+                fields.insert("openedForUser".into(), true.into());
+            }
+            fields.insert("messageContent".into(), content.clone());
+        }
+        for (key, tool) in [
+            ("projectSources", Some("read_project_source")),
+            ("sessionReferences", Some("read_conversation_session")),
+            ("projectReferences", None),
         ] {
             if let Some(Value::Array(values)) = app
-                .get(source)
+                .get(key)
                 .filter(|value| value.as_array().is_some_and(|v| !v.is_empty()))
             {
-                fields.insert(target.into(), Value::Array(values.clone()));
-                append_required_tool(fields, tool);
+                fields.insert(key.into(), Value::Array(values.clone()));
+                if let Some(tool) = tool {
+                    append_required_tool(fields, tool);
+                }
             }
-        }
-        if let Some(Value::Array(values)) = app
-            .get("projectReferences")
-            .filter(|value| value.as_array().is_some_and(|v| !v.is_empty()))
-        {
-            fields.insert("projectReferences".into(), Value::Array(values.clone()));
         }
     }
     if let Some(policy) = request

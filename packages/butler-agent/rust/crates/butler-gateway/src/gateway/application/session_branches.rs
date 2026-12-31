@@ -34,9 +34,10 @@ impl AppApplication {
     pub(crate) async fn branch_source_owned(
         &self,
         session_id: String,
+        message_id: Option<String>,
     ) -> Result<AppBranchSourceLocation, GatewayApplicationError> {
         self.storage
-            .read(move |db| store::source_location(db, &session_id))
+            .read(move |db| store::source_location(db, &session_id, message_id.as_deref()))
             .await
             .map_err(super::app_error)?
             .ok_or_else(|| GatewayApplicationError::Public {

@@ -85,16 +85,26 @@ export function useComposerSubmit({
       const revision = submitted.draftRevision;
       const sessionId = submitted.draftSessionId;
       const contentParts = captureContent(submitted.contentParts, draftText, elements);
-      let messageContent: MessageContent | undefined = contentParts;
+      let messageContent: MessageContent | undefined;
+      if (contentParts) {
+        const { quotes: _quotes, ...parts } = contentParts;
+        messageContent = parts;
+      }
       if (rightSlot === "browser" && slotSessionId === sessionId) {
         const { activeId, tabs } = useBrowserState.getState();
         const tab = tabs.find((tab) => tab.id === activeId && tab.owner === `conversation:${sessionId}`);
         if (tab?.url) {
           messageContent = {
-            ...(contentParts ?? { version: 1, parts: [{ type: "text", text: draftText }] }),
+            ...(messageContent ?? { version: 1, parts: [{ type: "text", text: draftText }] }),
             browser_view: { tab: tab.id, url: tab.url, title: tab.title },
           };
         }
+      }
+      if (submitted.quotes.length) {
+        messageContent = {
+          ...(messageContent ?? { version: 1, parts: [{ type: "text", text: draftText }] }),
+          quotes: submitted.quotes,
+        };
       }
       setModelMenuOpen(false);
       setAccessMenuOpen(false);
@@ -115,9 +125,10 @@ export function useComposerSubmit({
       }), contentParts: messageContent, workspaceMode: submitted.workspaceMode, computerId: submitted.computerId, onRejected: (targetSessionId) => {
         release();
         const current = useComposerStore.getState();
-        if (targetSessionId === sessionId || current.draftSessionId !== targetSessionId || current.text) return;
+        if (targetSessionId === sessionId || current.draftSessionId !== targetSessionId || current.text || current.quotes.length) return;
         if (contentParts) current.setContentParts(contentParts);
         else current.setText(draftText);
+        current.setQuotes(submitted.quotes);
         if (!current.attachments.length) current.setAttachments(attachments);
       }, onAccepted: () => {
         void clearElementDraft(sessionId, elements);
@@ -126,13 +137,16 @@ export function useComposerSubmit({
           current.setWorkspaceMode("local");
           current.setComputerId("");
           setText("");
+          current.setQuotes([]);
           if (current.attachments === attachments) setAttachments([]);
         } else if (current.draftSessionId !== sessionId) {
           // Session creation changes the active ID before the send is acknowledged.
           // Only clear the submitted cache, never the newly active editor.
           const cached = readLocalComposerDraft(sessionId);
-          if (cached?.text === draftText && JSON.stringify(cached.content_parts) === JSON.stringify(contentParts)) {
-            writeCachedComposerDraft(sessionId, "");
+          if (cached?.text === draftText &&
+              JSON.stringify(cached.content_parts) === JSON.stringify(submitted.contentParts) &&
+              JSON.stringify(cached.quotes ?? []) === JSON.stringify(submitted.quotes)) {
+            writeCachedComposerDraft(sessionId, "", undefined, undefined, []);
           }
         }
         release();

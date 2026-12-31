@@ -1,5 +1,6 @@
 import type { VirtualItem, Virtualizer } from "@tanstack/react-virtual";
 import { appCopy, useAppLocale } from "@/app/copy.ts";
+import { MessageQuotes } from "./MessageQuotes";
 import { QueuedMessage } from "@/butler-ds";
 import type { QueuedConversationItem } from "./queuedConversationItems";
 import type { QueuedConversation } from "./hooks/useQueuedConversation";
@@ -26,6 +27,7 @@ export function QueuedMessageItem({
   return (
     <QueuedMessage
       status={queuedStatus(item)}
+      quotes={<MessageQuotes quotes={item.record.content_parts?.quotes} sessionId={item.record.chat_id} lines={3} />}
       tone={item.tone}
       entering={queue.entering.has(item.key)}
       ariaLabel={copy.queuedMessage}

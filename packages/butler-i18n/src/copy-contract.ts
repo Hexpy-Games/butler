@@ -281,6 +281,13 @@ interface ConversationCopy {
     unopened: (count: number) => string;
     action: (frequency: string, title: string, date?: string) => string;
   };
+  quotes: {
+    quote: string;
+    selectedText: string;
+    openSource: string;
+    remove: string;
+    sourceUnavailable: string;
+  };
   messageActions: {
     showMore: string;
     showLess: string;

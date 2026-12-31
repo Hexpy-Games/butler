@@ -496,5 +496,5 @@ fn skill_error(error: butler_runtime::skills::SkillError) -> GatewayApplicationE
         _ => GatewayApplicationError::internal(),
     }
 }
-
 mod snapshot_input;
+mod snapshot_references;

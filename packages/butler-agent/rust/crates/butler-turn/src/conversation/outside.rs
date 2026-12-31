@@ -80,6 +80,21 @@ pub(super) fn in_session(db: &Connection, session: &str) -> ConversationResult<b
 }
 
 impl AgentConversationStore {
+    pub async fn turn_outside(&self, turn: &str) -> ConversationResult<Option<bool>> {
+        let turn = turn.to_owned();
+        self.execute(move |db| {
+            db.query_row(
+                &format!(
+                    "SELECT MAX({OUTSIDE_SQL}) FROM conversation_messages m WHERE m.turn_id=?1"
+                ),
+                [turn],
+                |row| row.get(0),
+            )
+            .map_err(ConversationError::sqlite)
+        })
+        .await
+    }
+
     /// Every reader of the turn's messages then treats them like a delivery's.
     pub async fn mark_outside_turn(&self, turn: &str) -> ConversationResult<()> {
         let turn = turn.to_owned();

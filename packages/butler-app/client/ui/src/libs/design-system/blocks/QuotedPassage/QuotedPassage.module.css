@@ -1,0 +1,55 @@
+.list {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.list:not(:last-child) {
+  margin-bottom: var(--space-2);
+}
+
+.quote {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.body {
+  flex: 1 1 auto;
+  display: grid;
+  min-width: 0;
+  border-left: 2px solid var(--line-strong);
+  padding-left: var(--space-3);
+}
+
+/* The text clips inside the button so its focus ring can extend past it. */
+.body[data-single-line] span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+}
+
+.source {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.source:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.remove {
+  --icon-button-size: var(--control-height-xs);
+  flex: 0 0 auto;
+}

@@ -1,6 +1,7 @@
 import { useConversationRequest } from "./ConversationRequestContext.tsx";
 import { memo, useMemo, type MouseEvent } from "react";
 import { useAnswerDrafts, draftTurns, withDraftMessages } from "@/app/answerDrafts";
+import { ConversationSelectionBar } from "./ConversationSelectionBar";
 import { TranscriptRows } from "./TranscriptRows";
 import { SessionBranchSeed } from "./SessionBranchSeed";
 import type { MessageRecord, TurnProgressSnapshot } from "@/app/types.ts";
@@ -68,6 +69,7 @@ function MessageListComponent({ messages, turnProgress, bottomReserve, isSending
           </MessageListSurface>
         </Box>
       </ConversationScroll>
+      <ConversationSelectionBar />
       {scrollState.isAwayFromBottom ? (
         <ScrollToBottomButton
           hasUnreadMessages={scrollState.hasUnreadMessages}

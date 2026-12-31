@@ -138,6 +138,23 @@ fn message_content_references(value: &Value) -> Option<String> {
             ));
         }
     }
+    if let Some(quotes) = object
+        .get("quotes")
+        .and_then(Value::as_array)
+        .filter(|quotes| !quotes.is_empty())
+    {
+        let quotes = quotes.iter().map(|quote| {
+            if quote["outside"] == true {
+                serde_json::json!({"from":quote["from"],"outside":true,"message_id":quote.pointer("/source/message_id")})
+            } else {
+                serde_json::json!({"from":quote["from"],"text":quote["text"]})
+            }
+        }).collect::<Vec<_>>();
+        projected.push(format!(
+            "[user quotes: {}]",
+            stringify(&Value::Array(quotes)).ok()?
+        ));
+    }
     (!projected.is_empty()).then(|| projected.join(" "))
 }
 

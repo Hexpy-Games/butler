@@ -19,6 +19,7 @@ import { AssistantFailureNotice } from "./FailureNoticeContainer";
 import { MessageLiveGroup, MessageTurnActivity, useKeptLiveActivity } from "./MessageTurnActivity";
 import type { LiveTurnActivity } from "./TurnActivityPanel";
 import { CompletedWorkBlocks } from "./CompletedWorkBlocks";
+import { useQuoteSource } from "./quotes";
 import { AnswerBlocks } from "./AnswerBlocks";
 import { ReplyTurnContext } from "./answerBlockActions";
 import { AssistantReply, AssistantReplyText } from "./AssistantReply";
@@ -47,6 +48,7 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
   const hasPhaseActivity = projectTurnActivity(message.turn_activity_rows ?? [], message.turn_id).phaseActivities.length > 0;
   const bubble = isGeneralChat(message.chat_id);
   const proposal = visibleProposal(message);
+  const quoteSource = useQuoteSource(message);
   const replyMessage = useMemo(() => {
     const report = reportBlock(message.answer_blocks);
     return report ? { ...message, text: escapeMarkdown(report.summary, true) } : message;
@@ -73,7 +75,7 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
           ) : null}
           <MessageBubbleAttachments>
             {stewardProgress && <ErrorBoundary fallback={null}><StewardParentProgress progress={stewardProgress} /></ErrorBoundary>}
-            {!failureNotice && <AnswerBlocks sets={message.answer_blocks} proposals={proposals} messageId={message.id} replyText={message.text}
+            {!failureNotice && <AnswerBlocks quoteSource={quoteSource} sets={message.answer_blocks} proposals={proposals} messageId={message.id} replyText={message.text}
               sessionId={message.chat_id} turnId={message.turn_id} />}
             {attachments}
           </MessageBubbleAttachments>
