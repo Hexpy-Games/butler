@@ -49,6 +49,21 @@ pub fn last_work_id(text: &str) -> Option<String> {
     (!id.is_empty()).then_some(id)
 }
 
+/// The last relation id a prompt names.
+pub fn last_relation_id(text: &str) -> Option<String> {
+    text.rsplit_once("relation_id: ")?
+        .1
+        .split_whitespace()
+        .next()
+        .map(str::to_owned)
+}
+
+/// A call's arguments with `$RELATION_ID` filled in.
+pub fn with_relation_id(arguments: &Value, relation_id: &str) -> Value {
+    serde_json::from_str(&arguments.to_string().replace("$RELATION_ID", relation_id))
+        .unwrap_or_else(|_| arguments.clone())
+}
+
 /// A call's arguments with `$WORK_ID` filled in.
 pub fn with_work_id(arguments: &Value, work_id: &str) -> Value {
     serde_json::from_str(&arguments.to_string().replace("$WORK_ID", work_id))

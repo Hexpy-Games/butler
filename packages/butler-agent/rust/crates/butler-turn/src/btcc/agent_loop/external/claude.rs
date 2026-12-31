@@ -1,6 +1,7 @@
 //! Claude CLI (`claude -p --input-format stream-json --output-format stream-json`) external runner.
 
 use std::collections::HashMap;
+use std::io;
 use std::process::Stdio;
 
 use serde_json::{Value, json};
@@ -8,13 +9,16 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout};
 use tokio_util::sync::CancellationToken;
 
-use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccCode, BtccError};
+use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccError};
 
 use super::super::ports::propagated;
 use super::claude_exit::ClaudeExits;
-use super::claude_launch::{ClaudeSessionFiles, TURN_ENV, build_args, write_instructions};
+use super::claude_launch::{
+    CONTINUED_NOTE, ClaudeSessionFiles, TURN_ENV, build_args, proves_min_version, turn_cancelled,
+    version_required, write_instructions,
+};
 use super::cli_path::CliProgram;
-use super::cli_status::{CLAUDE_MIN_VERSION, CommandRun, meets_min_version, run_probe_command};
+use super::cli_status::{CLAUDE_MIN_VERSION, meets_min_version};
 use super::shared::{
     AnswerCheck, ExternalContext, ExternalLaunchConfig, ExternalToolHandler, LoopStep,
     PromptOutcome, SessionRefStore, StreamAccumulator, check_unless_stopped, claude_may_run,
@@ -29,6 +33,7 @@ enum ClaudeTerminal {
 
 pub(super) struct ClaudeClient {
     child: Child,
+    opened: bool,
     stdin: Option<ChildStdin>,
     lines: Lines<BufReader<ChildStdout>>,
     /// Names of the Butler tools offered this turn.
@@ -39,7 +44,7 @@ pub(super) struct ClaudeClient {
 
 impl ClaudeClient {
     pub(super) async fn run<H: ExternalToolHandler>(
-        launch: ExternalLaunchConfig,
+        mut launch: ExternalLaunchConfig,
         context: &mut ExternalContext<'_, H>,
         exits: &ClaudeExits,
     ) -> Result<Option<PromptOutcome>, AgentLoopError> {
@@ -47,7 +52,12 @@ impl ClaudeClient {
         tokio::select! {
             biased;
             () = context.cancellation.cancelled() => return Err(turn_cancelled()),
-            () = exits.gone(&launch.session_id) => {}
+            () = async {
+                exits.gone(&launch.session_id).await;
+                if let Some(source) = launch.stored_session.as_ref().and_then(|s| s.copy_of.as_deref()) {
+                    exits.gone(source).await;
+                }
+            } => {}
         }
         let files = write_instructions(
             &launch.data_root,
@@ -59,45 +69,53 @@ impl ClaudeClient {
         let Some(program) = super::cli_path::cli_program("claude-subscription").await else {
             return Ok(None);
         };
-        // Judged before the turn process exists: an older CLI ignores
-        // `CLAUDE_CODE_DISABLE_FILE_MENTIONS` and reads an `@/path` of the prompt.
-        let probe = tokio::select! {
-            biased;
-            () = context.cancellation.cancelled() => {
-                return Err(turn_cancelled());
-            }
-            probe = run_probe_command(&program, &["--version"], Some(&launch.workspace_dir)) => probe,
-        };
-        if matches!(probe, CommandRun::SpawnFailed) {
-            return Ok(None);
+        match proves_min_version(&program, &launch.workspace_dir, context.cancellation).await? {
+            None => return Ok(None),
+            Some(false) => return Ok(Some(PromptOutcome::RuntimeFailure(version_required()))),
+            Some(true) => {}
         }
-        if !proves_min_version(&probe) {
-            return Ok(Some(PromptOutcome::RuntimeFailure(version_required())));
-        }
-        let Some(mut client) = Self::spawn(&program, &launch, &files, context.cancellation).await?
-        else {
-            return Ok(None);
-        };
-        let prompt = if launch.stored_session_id.is_some() {
-            launch.resume_prompt.as_deref().unwrap_or(&launch.prompt)
-        } else {
-            &launch.prompt
-        };
         let following = [&launch.tool_output, &launch.earlier_output];
         let following: Vec<&str> = following
             .into_iter()
             .flatten()
             .map(String::as_str)
             .collect();
-        match client.drive(prompt, &following, context).await {
-            Ok(outcome) => {
-                drop(client.stdin.take());
-                exits.reap(&launch.session_id, client.child, client.lines);
-                Ok(Some(outcome))
-            }
-            Err(error) => {
-                client.kill().await;
-                Err(error)
+        loop {
+            let Some(mut client) =
+                Self::spawn(&program, &launch, &files, context.cancellation).await?
+            else {
+                return Ok(None);
+            };
+            let prompt = if launch.stored_session.is_some() {
+                launch.resume_prompt.as_deref().unwrap_or(&launch.prompt)
+            } else {
+                &launch.prompt
+            };
+            let continued = launch
+                .stored_session
+                .as_ref()
+                .filter(|session| session.copy_of.is_some())
+                .map(|_| format!("{CONTINUED_NOTE}\n\n{prompt}"));
+            match client
+                .drive(continued.as_deref().unwrap_or(prompt), &following, context)
+                .await
+            {
+                Ok(PromptOutcome::RuntimeFailure(_))
+                    if !client.opened
+                        && launch.resume_prompt.is_some()
+                        && launch.stored_session.take().is_some() =>
+                {
+                    client.kill().await;
+                }
+                Ok(outcome) => {
+                    drop(client.stdin.take());
+                    exits.reap(&launch.session_id, client.child, client.lines);
+                    return Ok(Some(outcome));
+                }
+                Err(error) => {
+                    client.kill().await;
+                    return Err(error);
+                }
             }
         }
     }
@@ -140,6 +158,7 @@ impl ClaudeClient {
         };
         Ok(Some(Self {
             child,
+            opened: false,
             stdin: Some(stdin),
             lines: BufReader::new(stdout).lines(),
             tool_names: launch.tool_names.clone(),
@@ -171,7 +190,19 @@ impl ClaudeClient {
         context: &mut ExternalContext<'_, H>,
     ) -> Result<PromptOutcome, AgentLoopError> {
         let message = user_message(prompt, following);
-        self.send_prompt(&message, context.cancellation).await?;
+        match self.send_prompt(&message, context.cancellation).await {
+            Err(AgentLoopError::Propagate(BtccError::Relayed {
+                source: Some(source),
+                ..
+            })) if !context.cancellation.is_cancelled()
+                && source
+                    .downcast_ref::<io::Error>()
+                    .is_some_and(|error| error.kind() == io::ErrorKind::BrokenPipe) =>
+            {
+                // Claude can report why it quit before it reads the first prompt.
+            }
+            written => written?,
+        }
         loop {
             match next_child_event(&mut self.lines, context).await? {
                 LoopStep::Cancelled => {
@@ -299,6 +330,7 @@ impl ClaudeClient {
                 if let Some(session_id) = non_empty_str(message.get("session_id")) {
                     session_refs.persist(&session_id).await?;
                 }
+                self.opened = true;
                 Ok(None)
             }
             "assistant" => {
@@ -307,7 +339,9 @@ impl ClaudeClient {
             }
             "user" => Ok(self.observe_user(message).map(ClaudeTerminal::ForeignTool)),
             "result" => {
-                if let Some(session_id) = non_empty_str(message.get("session_id")) {
+                if self.opened
+                    && let Some(session_id) = non_empty_str(message.get("session_id"))
+                {
                     session_refs.persist(&session_id).await?;
                 }
                 let text = message
@@ -410,20 +444,6 @@ impl ClaudeClient {
     }
 }
 
-/// Whether a `--version` run shows a CLI new enough. A failed or timed-out run
-/// shows nothing.
-fn proves_min_version(probe: &CommandRun) -> bool {
-    matches!(probe, CommandRun::Exited { success: true, stdout }
-        if String::from_utf8_lossy(stdout)
-            .split_whitespace()
-            .next()
-            .is_some_and(|version| meets_min_version(version, CLAUDE_MIN_VERSION)))
-}
-
-fn version_required() -> String {
-    format!("Claude CLI must be {CLAUDE_MIN_VERSION} or newer.")
-}
-
 /// The stdin line of one user message: the prompt, then the blocks after it.
 fn user_message(prompt: &str, following: &[&str]) -> Value {
     let content = if following.is_empty() {
@@ -443,10 +463,6 @@ fn reply_id(message: &Value) -> Option<&str> {
     (message["type"] == "assistant")
         .then(|| message.pointer("/message/id")?.as_str())
         .flatten()
-}
-
-fn turn_cancelled() -> AgentLoopError {
-    propagated(super::super::invalid_contract(BtccCode::TurnCancelled))
 }
 
 fn content_blocks(message: &Value) -> Option<&[Value]> {

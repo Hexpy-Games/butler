@@ -12,9 +12,9 @@ export function menuPoint(contents, point, offset = { x: 0, y: 0 }, fromDom = fa
 /** Reserve native menu chrome as well as text when flipping inside the host.
  * Measurements are independent of App zoom and only run on a menu request.
  */
-export async function popupMenu(win, items, point, callback) {
+export async function popupMenu(win, items, point, callback, beforePopup = () => true) {
   const menu = Menu.buildFromTemplate(items);
-  if (!point) { menu.popup({ window: win, callback }); return; }
+  if (!point) { if (beforePopup(menu)) menu.popup({ window: win, callback }); return; }
   const mac = process.platform === "darwin";
   const labels = menu.items.filter(item => item.visible).map(item => item.label);
   const width = await win.webContents.executeJavaScript(`(()=>{
@@ -25,6 +25,7 @@ export async function popupMenu(win, items, point, callback) {
   const accelerator = menu.items.some(item => item.role || item.accelerator) ? 48 : 0;
   const size = { width: Math.ceil(width) + 34 + accelerator,
     height: 10 + menu.items.filter(item => item.visible).reduce((height, item) => height + (item.type === "separator" ? 12 : mac ? 24 : 32), 0) };
+  if (!beforePopup(menu)) return;
   const bounds = win.getContentBounds();
   const margin = 8;
   const place = (value, extent, limit) => Math.round(Math.max(margin,

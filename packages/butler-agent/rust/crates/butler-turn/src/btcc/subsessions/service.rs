@@ -2,6 +2,7 @@
 
 mod access;
 mod child_state;
+mod continued_session;
 mod control;
 mod delegation;
 mod followup;
@@ -411,6 +412,8 @@ impl SubsessionService {
                     .ledger_project_id
                     .clone()
                     .map_or(OwnOptional::Null, OwnOptional::Value),
+                provider_thread_ref: Box::pin(self.continued_session(stored, &workspace_path))
+                    .await?,
                 workspace_path,
                 runtime_adapter_id: "btcc-turn-runtime".into(),
                 model_provider_id: stored
@@ -422,7 +425,6 @@ impl SubsessionService {
                     .into(),
                 model_ref: stored.packet.model_ref.clone(),
                 runtime_session_ref: None,
-                provider_thread_ref: None,
                 transport_bindings: Vec::new(),
                 lifecycle_state: None,
                 created_at: None,

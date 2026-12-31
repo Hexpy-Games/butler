@@ -3,6 +3,7 @@ import { useNavDropAutoScroll } from "@/butler-ds";
 import { create } from "zustand";
 import { appCopy } from "@/app/copy";
 import { useButlerStore } from "@/app/store";
+import { activeChatFromNavigation } from "@/app/utils";
 import { projectSpace } from "@/app/space/projection";
 import { notifyStatus } from "@/app/notifications";
 import { browserCall } from "./browserBridge";
@@ -74,7 +75,12 @@ export function connectElementDrag() {
       if (event.op === "copy-text") { notifyStatus(appCopy.conversation.messageActions.copied); return; }
       if (event.op === "save-image") { notifyStatus(appCopy.browser.imagesSaved(event.elements.length)); return; }
       if (event.op === "scrap") afterScrap(await scrapElements(event.elements));
-      else await attachElements(useButlerStore.getState().activeChatId, event.elements);
+      else {
+        const { activeChatId, navigation } = useButlerStore.getState();
+        await attachElements(activeChatId, event.elements);
+        const store = useButlerStore.getState();
+        if (store.view.kind !== "session") notifyStatus(appCopy.browser.attachedTo(activeChatFromNavigation(navigation, activeChatId).shortTitle));
+      }
     } catch { notifyStatus(appCopy.browser.failed, { tone: "error" }); }
   });
 }

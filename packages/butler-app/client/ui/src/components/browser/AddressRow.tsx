@@ -4,8 +4,8 @@ import { appCopy } from "@/app/copy";
 import { AddressField, ArrowLeft, ArrowRight, BrowserToolbar, ButtonContainer, IconButton, Pick, RefreshCcw, Square, Tag } from "@/butler-ds";
 import { BookmarksMenu } from "./Bookmarks";
 import { DownloadsMenu } from "./Downloads";
-import { saveLibrary, deleteLibrary, useBookmark } from "./libraryStore";
-import { notifyStatus } from "@/app/notifications";
+import { useBookmark } from "./libraryStore";
+import { toggleBookmark } from "./toggleBookmark";
 import { BrowserOptions } from "./BrowserOptions";
 import { browserCall, type BrowserTab } from "./browserBridge";
 
@@ -27,10 +27,7 @@ export function AddressRow({ tab, enabled }: { tab?: BrowserTab; enabled: boolea
         onClick={() => call(tab?.status === "loading" ? "stop" : "reload")}>{tab?.status === "loading" ? <Square size="md" /> : <RefreshCcw size="md" />}</IconButton>
     </ButtonContainer>}
     address={<AddressSuggestions editing={editing} onChoose={url => { call("navigate", url); setEditing(false); }} field={suggest => <AddressField {...suggest} url={tab?.url} disabled={locked || !enabled || !tab} editing={editing}
-      bookmarked={Boolean(bookmark)} onToggleBookmark={tab?.url ? () => {
-        const save = bookmark ? deleteLibrary(bookmark.id) : saveLibrary({ id: crypto.randomUUID(), kind: "bookmark", title: tab.title || tab.url, url: tab.url, capturedAt: new Date().toISOString() });
-        void save.catch(() => notifyStatus(copy.failed, { tone: "error" }));
-      } : undefined}
+      bookmarked={Boolean(bookmark)} onToggleBookmark={tab?.url ? () => toggleBookmark(tab, bookmark) : undefined}
       onEditingChange={setEditing} onSubmit={(address) => call("navigate", address)}
       security={!tab?.url ? "internal" : tab.url.startsWith("https:") ? "secure" : "insecure"}
       labels={{ field: copy.address, placeholder: copy.addressPlaceholder, secure: copy.secure,
