@@ -307,6 +307,19 @@ pub(super) async fn finish_stalled(
     input: &Invocation<'_>,
     state: &mut State,
 ) -> Result<AgentLoopResult, AgentLoopError> {
+    if input
+        .policy
+        .awaits_children(GuidedInvocation::from(input))
+        .await
+        .map_err(propagated)?
+    {
+        return finish(
+            input,
+            state,
+            Ending::Suspend(SuspensionReason::WaitingForWorker),
+        )
+        .await;
+    }
     let reason = "turn_without_progress";
     record_continuation(input, state, "turn.continuation.limit_reached", reason).await;
     let text = state.stall.refused_answer.take();

@@ -126,12 +126,18 @@ async fn a_finished_workers_continuation_still_needs_a_result() -> Result<(), Ha
     Ok(())
 }
 
-#[tokio::test]
-async fn child_completion_between_wait_check_and_suspend_is_queued() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
+/// Holds a Steward once its turn has found a child to wait for.
+async fn hold_wait_check() -> Result<
+    (
+        String,
+        tokio::sync::mpsc::UnboundedReceiver<tokio::net::TcpStream>,
+        tokio::task::JoinHandle<()>,
+    ),
+    HarnessError,
+> {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?.to_string();
-    let (tx, mut held) = tokio::sync::mpsc::unbounded_channel();
+    let (tx, held) = tokio::sync::mpsc::unbounded_channel();
     let barrier = tokio::spawn(async move {
         let mut sent = false;
         loop {
@@ -148,6 +154,13 @@ async fn child_completion_between_wait_check_and_suspend_is_queued() -> Result<(
             }
         }
     });
+    Ok((address, held, barrier))
+}
+
+#[tokio::test]
+async fn child_completion_between_wait_check_and_suspend_is_queued() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (address, mut held, barrier) = hold_wait_check().await?;
     let (s, script, server) = start(1, Some(&address)).await?;
     s.gw.say("general", "Verify batch red").await?;
     let (steward, rows) = workers(&s, "general", 1).await?;
@@ -166,6 +179,90 @@ async fn child_completion_between_wait_check_and_suspend_is_queued() -> Result<(
     s.finish().await?;
     server.abort();
     barrier.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_repeating_steward_gets_the_result_that_lands_as_its_turn_ends()
+-> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (address, mut held, barrier) = hold_wait_check().await?;
+    let (s, script, server) = start(1, Some(&address)).await?;
+    *script.repeats.lock().unwrap() = Some(stub::Repeat::Request);
+    s.gw.say("general", "Verify batch red").await?;
+    let (steward, rows) = workers(&s, "general", 1).await?;
+    started(&script, 1).await;
+    let mut pause = tokio::time::timeout(Duration::from_secs(30), held.recv())
+        .await
+        .unwrap_or_else(|_| panic!("the Steward did not wait: {}", s.agent.logs()))
+        .unwrap();
+    script.release("red-0");
+    closed(&s, rows[0]["session_id"].as_str().unwrap()).await?;
+    pause.write_all(b"1").await?;
+    assert_final(&s, &script, &steward, 1).await?;
+    assert_ended_once(&s, &steward, "success")?;
+    s.finish().await?;
+    server.abort();
+    barrier.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_repeating_steward_gets_the_result_that_came_first_and_then_ends_once()
+-> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    for (repeat, status) in [
+        (stub::Repeat::Answer, "success"),
+        (stub::Repeat::Always, "failed"),
+    ] {
+        let (s, script, server) = start(1, None).await?;
+        *script.repeats.lock().unwrap() = Some(repeat);
+        s.gw.say("general", "Verify batch red").await?;
+        let (steward, rows) = workers(&s, "general", 1).await?;
+        started(&script, 1).await;
+        tokio::time::timeout(Duration::from_secs(30), script.steward_closing.wait())
+            .await
+            .expect("the Steward answers while its Worker runs");
+        script.release("red-0");
+        closed(&s, rows[0]["session_id"].as_str().unwrap()).await?;
+        script.steward_close_release.add_permits(1);
+        wait_until(&s, "SELECT EXISTS(SELECT 1 FROM btcc_subsession_outbox o JOIN btcc_steward_results x USING(result_id) WHERE x.child_session_id=?1 AND o.status='delivered')", &steward).await?;
+        assert_ended_once(&s, &steward, status)?;
+        let asked = script
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(role, _)| role == "steward")
+            .count();
+        assert!(
+            asked <= 25,
+            "{repeat:?}: the Steward was asked {asked} times"
+        );
+        s.finish().await?;
+        server.abort();
+    }
+    Ok(())
+}
+
+/// The Worker's result started one Steward turn, and the Steward ended once.
+fn assert_ended_once(s: &Scenario, steward: &str, status: &str) -> Result<(), HarnessError> {
+    let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
+    let turns: usize = db.query_row(
+        "SELECT count(*) FROM btcc_turns WHERE session_id=?1 AND turn_id LIKE 'worker-result-turn-%'",
+        [steward],
+        |r| r.get(0),
+    )?;
+    let ends: Vec<String> = db
+        .prepare("SELECT status FROM btcc_steward_results WHERE child_session_id=?1")?
+        .query_map([steward], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    assert_eq!(
+        (turns, ends),
+        (1, vec![status.to_owned()]),
+        "{}",
+        s.agent.logs()
+    );
     Ok(())
 }
 
