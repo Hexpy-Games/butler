@@ -19,6 +19,13 @@ pub fn timestamped(message: &str) -> String {
         .join("\n")
 }
 
+/// One write for the whole line, so another writer's line never joins it.
+pub fn line(message: &str) -> String {
+    let mut line = timestamped(message);
+    line.push('\n');
+    line
+}
+
 /// Sends diagnostics through the installed registry without changing call sites.
 pub fn event(message: &str) {
     tracing::info!(target: "butler.diagnostic", category="lifecycle", event="diagnostic", message);
@@ -30,6 +37,6 @@ macro_rules! diagnostic {
     ($($arg:tt)*) => {{
         let message = format!($($arg)*);
         $crate::diagnostics::event(&message);
-        eprintln!("{}", $crate::diagnostics::timestamped(&message));
+        eprint!("{}", $crate::diagnostics::line(&message));
     }};
 }
