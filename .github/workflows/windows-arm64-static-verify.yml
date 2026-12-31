@@ -71,6 +71,7 @@ jobs:
             if (($case[3] -eq 0) -ne ($code -eq 0) -or ($case[3] -ne 0 -and $left.Count)) { $bad = 1 }
           }
           exit $bad
+      - uses: oven-sh/setup-bun@v2
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: arm64
@@ -87,6 +88,8 @@ jobs:
           BUTLER_E2E_SKIP_BUILD: '1'
           BUTLER_E2E_WITHOUT_FIXTURES: '1'
           BUTLER_E2E_BROWSER_BACKEND: headless
+          BUTLER_E2E_WINDOWS_SANDBOX_DESKTOP: '1'
+          BUTLER_E2E_FAILURES: ${{ github.workspace }}\failures
           CARGO_PROFILE_DEV_DEBUG: '0'
           CARGO_INCREMENTAL: '0'
           RUST_TEST_THREADS: 4
@@ -102,3 +105,10 @@ jobs:
             if ($LASTEXITCODE) { $failed = 1 }
           }
           exit $failed
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: failures-release-arm64
+          path: failures
+          if-no-files-found: ignore
+          retention-days: 3
