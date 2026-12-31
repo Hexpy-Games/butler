@@ -256,16 +256,18 @@ fn claimed_snapshot(
         )
         .optional()
         .map_err(AppStorageError::sqlite)?
-        .ok_or_else(|| {
-            AppStorageError::new(
-                AppStorageCode::QueuedMessageClaimLost,
-                "Queued message claim was lost.",
-            )
-        })?;
+        .ok_or_else(claim_lost)?;
     snapshot.output_store = super::outputs::output_store(db, &snapshot.chat_id)?;
     snapshot.accepted_proposal = super::plan_proposals::accepted_proposal(db, queued_id)?;
     populate_snapshot_assets(db, &mut snapshot)?;
     Ok(snapshot)
+}
+
+fn claim_lost() -> AppStorageError {
+    AppStorageError::new(
+        AppStorageCode::QueuedMessageClaimLost,
+        "Queued message claim was lost.",
+    )
 }
 
 /// The App turn of a claimed snapshot. Its context names the conversation's

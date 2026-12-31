@@ -113,7 +113,6 @@ pub(super) fn migrate(
     run_backfills_once(connection)?;
     migration::settle_ended_turn_messages(connection)?;
     migrate_app_features(connection, butler_data)?;
-    session_imports::create(connection)?;
     // Ordering indexes depend on the final chat columns, after all migrations.
     connection.execute_batch(
         "CREATE INDEX IF NOT EXISTS chats_order_idx ON chats(archived,updated_at DESC,created_at DESC,id DESC);
@@ -231,5 +230,6 @@ fn migrate_app_features(
     browsing_agent_auto::migrate(connection)?;
     library::recover(connection, butler_data)?;
     deferred_actions::create(connection)?;
+    session_imports::create(connection)?;
     Ok(())
 }

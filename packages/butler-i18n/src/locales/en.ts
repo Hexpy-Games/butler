@@ -3089,7 +3089,7 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
         alreadyImported: "Already imported",
         more: "Show more",
         newProjects: count => `${count} new project${count === 1 ? "" : "s"}`,
-        newProjectsDescription: "After import, Butler can work here too.",
+        newProjectsDescription: "After import, Butler can work in these folders too.",
         includesSecrets: "Keys or passwords pasted into messages are imported too.",
         start: "Import conversations",
         startCount: count => `Import ${count}`,

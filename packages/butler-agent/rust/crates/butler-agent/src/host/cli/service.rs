@@ -404,7 +404,7 @@ fn report_error(command: &str, json_output: bool, message: &str) -> ExitCode {
             json!({"ok":false,"command":command,"error":{"code":"native_service_cli_failed","message":message}})
         );
     } else {
-        eprintln!("{}", butler_core::diagnostics::timestamped(message));
+        eprint!("{}", butler_core::diagnostics::line(message));
     }
     ExitCode::from(1)
 }

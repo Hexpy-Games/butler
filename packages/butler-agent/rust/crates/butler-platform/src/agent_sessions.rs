@@ -45,11 +45,6 @@ pub fn list() -> Vec<SessionFile> {
     sessions.into_values().collect()
 }
 
-/// Resolves a session identifier against the discovered files.
-pub fn find(id: &str) -> Option<SessionFile> {
-    list().into_iter().find(|file| file.id == id)
-}
-
 fn session_file(entry: &DirEntry) -> Option<SessionFile> {
     if !entry.file_type().ok()?.is_file() {
         return None;

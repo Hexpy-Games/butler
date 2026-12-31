@@ -297,17 +297,7 @@ fn project(row: SessionRow) -> Result<AppSessionSummary, AppStorageError> {
         .map(trim_js_whitespace)
         .filter(|text| !text.is_empty())
         .filter(|_| !hide_label)
-        .filter(|_| {
-            !matches!(
-                row.safe_error.as_deref(),
-                Some(
-                    "internal_recovery_required"
-                        | "goal_completion_incomplete"
-                        | "app_turn_queue_failed"
-                        | "completion_review_incomplete"
-                )
-            )
-        });
+        .filter(|_| !internal_error(row.safe_error.as_deref()));
     let state_key = state_label_key(row.state.as_deref());
     let label_key = label.and_then(|_| state_key.map(str::to_owned).or(row.label_key));
     let stored_label = label.filter(|_| state_key.is_none());
@@ -366,6 +356,18 @@ fn project(row: SessionRow) -> Result<AppSessionSummary, AppStorageError> {
         computer_id: row.computer_id,
         computer_name: None,
     })
+}
+
+fn internal_error(code: Option<&str>) -> bool {
+    matches!(
+        code,
+        Some(
+            "internal_recovery_required"
+                | "goal_completion_incomplete"
+                | "app_turn_queue_failed"
+                | "completion_review_incomplete"
+        )
+    )
 }
 
 fn state_label_key(state: Option<&str>) -> Option<&'static str> {

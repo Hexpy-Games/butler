@@ -117,7 +117,7 @@ pub(crate) async fn with_moved_credentials(models: ProcessModels) -> ProcessMode
     match models.configuration.migrate_provider_credentials().await {
         Ok(report) => {
             if let Some(line) = report.log_line() {
-                eprintln!("{}", butler_core::diagnostics::timestamped(&line));
+                eprint!("{}", butler_core::diagnostics::line(&line));
             }
         }
         Err(error) => butler_core::diagnostic!("[native-credentials] migration failed: {error}"),
