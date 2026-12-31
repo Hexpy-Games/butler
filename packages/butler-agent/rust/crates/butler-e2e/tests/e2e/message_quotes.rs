@@ -187,7 +187,7 @@ async fn page_quote_asks_and_stays_out_of_later_history() -> Result<(), HarnessE
         .unwrap()
         .to_string();
     let expected =
-        json!({"from":"page","outside":true,"text":PASSAGE,"title":TITLE,"url":PAGE_URL});
+        json!({"from":"page","outside":true,"text":PASSAGE,"url":PAGE_URL,"title":TITLE});
     let encoded = serde_json::to_string(&expected.to_string())?;
     assert!(request.contains(encoded.trim_matches('"')), "{request}");
 

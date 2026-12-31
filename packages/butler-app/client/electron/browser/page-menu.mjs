@@ -22,7 +22,7 @@ export async function openPageMenu(browser, tab, params) {
   closePageMenu(browser);
   const id = randomUUID(), owner = tab.owner;
   const release = browser.nativeCover();
-  const menu = { id, tab, win, owner, contents, params, release, url: tab.url, title: (tab.title ?? "").slice(0, 300).toWellFormed() };
+  const menu = { id, tab, win, owner, contents, params, release, url: params.pageURL, title: (tab.title ?? "").slice(0, 300).toWellFormed() };
   browser.pageMenu = menu;
   try {
     const [language] = await Promise.all([browser.getLanguage(), browser.capture(tab)]);

@@ -82,6 +82,7 @@ export function connectElementDrag() {
           if (!event.quote) return;
           const { url, title, text } = event.quote;
           if (!await quoteIntoConversation(activeChatId, { source: { kind: "page", url, title }, text })) return;
+          if (useButlerStore.getState().view.kind === "session") void browserCall("focus-app");
         } else await attachElements(activeChatId, event.elements);
         const store = useButlerStore.getState();
         if (store.view.kind !== "session") notifyStatus(appCopy.browser.attachedTo(activeChatFromNavigation(navigation, activeChatId).shortTitle));

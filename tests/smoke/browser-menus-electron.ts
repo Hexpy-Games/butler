@@ -173,6 +173,7 @@ try {
   await select("Quote in chat");
   const composerQuotes = `Array.from(document.querySelectorAll('[data-test-class="composer-card"] [data-slot="quoted-passage"]'), node => node.textContent)`;
   await waitBrowser(async () => (await app.page.expression<string[]>(composerQuotes)).includes("https://example.test/selected"), "page passage in composer");
+  await waitBrowser(async () => await app.page.expression<boolean>(`Boolean(document.querySelector('[data-test-class="composer-card"]')?.contains(document.activeElement))`) && await app.main<boolean>(`${app.win}.webContents.isFocused()`), "composer takes focus");
   const cachedDraft = 'window.butlerApp.readCachedComposerDraft({sessionId:"general"})';
   const quotedDraft = await app.page.expression<{ quotes: unknown[] }>(cachedDraft);
   assert.deepEqual(quotedDraft.quotes, [{
