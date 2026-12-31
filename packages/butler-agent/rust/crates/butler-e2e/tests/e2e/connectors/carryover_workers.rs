@@ -309,7 +309,7 @@ async fn what_the_user_types_after_that_work_runs_without_a_card() -> Result<(),
     let s = setup.start().await?;
     arrive(&s).await?;
     super::carryover::accept_step(&s).await?;
-    super::carryover_memory::reported(&s, false).await?;
+    super::carryover_memory::reported(&s).await?;
     invoke(
         &s,
         "run_command",
@@ -336,7 +336,7 @@ async fn a_steward_butler_started_records_what_it_opened() -> Result<(), Harness
     let s = setup.start().await?;
     arrive(&s).await?;
     super::carryover::accept_step(&s).await?;
-    super::carryover_memory::reported(&s, false).await?;
+    super::carryover_memory::reported(&s).await?;
     assert_eq!(
         s.gw.approval_requests("general").await?,
         Vec::<Value>::new()

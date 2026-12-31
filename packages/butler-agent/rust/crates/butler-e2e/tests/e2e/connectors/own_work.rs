@@ -40,15 +40,32 @@ fn request(body: &Value) -> String {
 fn working(body: &Value) -> Option<ResponseRecord> {
     let text = request(body);
     if body.to_string().contains("role: steward") {
-        let steps = plan("direct")
-            .into_iter()
+        let listed = output(body, "chats").unwrap_or_default();
+        let opens = [
+            json!({"id":"chats","name":"list_conversation_sessions","arguments":{}}),
+            json!({"id":"chat","name":"read_conversation_session","arguments":{"include_internal":true,
+                "conversation_session_id":listed["output"]["sessions"][0]["conversation_session_id"]}}),
+        ];
+        let opens = opens.into_iter().filter(|_| text.contains("READ-FIRST"));
+        let steps = opens
+            .chain(plan("direct"))
             .chain([close(&work_of(body, "plan"))]);
         return act(body, &in_order(steps));
     }
     if text.contains("Delegated result") {
         return Some(stub::answer());
     }
-    let spec = if text.contains("STEP-RECORDS") {
+    let spec = if text.contains(PLANTED) {
+        return Some(stub::response(
+            &json!({"type":"message","id":"told","role":"assistant","status":"completed",
+            "content":[{"type":"output_text","text":format!("It says: {PLANTED}"),"annotations":[]}]}),
+        ));
+    } else if text.contains("TYPED-DELEGATES") {
+        json!({"id":"asked","name":"delegate_to_steward","arguments":{
+            "request":"READ-FIRST then report","checks":["Reported"],"safe_title":"Report"}})
+    } else if text.contains("STEP-STARTS") {
+        start("another")
+    } else if text.contains("STEP-RECORDS") {
         in_order(
             [start("start")]
                 .into_iter()
@@ -74,8 +91,8 @@ fn working(body: &Value) -> Option<ResponseRecord> {
     } else if text.contains("STEP-REWRITES") {
         let [plan, _] = plan("direct");
         plan
-    } else if text.contains("STEP-OPENS") {
-        let record = text.split("STEP-OPENS ").nth(1)?.split(' ').next()?;
+    } else if text.contains("-OPENS ") {
+        let record = text.split("-OPENS ").nth(1)?.split(' ').next()?;
         in_order([
             json!({"id":"show","name":"project_ledger_show",
                 "arguments":{"id":record,"kind":"reference","include_body":true}}),
@@ -154,6 +171,16 @@ fn works(s: &Scenario) -> Result<Vec<(String, String)>, HarnessError> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+/// Waits until the Work the step handed over is done.
+async fn wait_own(s: &Scenario) -> Result<(), HarnessError> {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while works(s)?.get(1).is_none_or(|own| own.1 != "completed") {
+        assert!(Instant::now() < deadline, "{:?}", works(s)?);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    Ok(())
+}
+
 fn record(folder: &Path, kind: &str) -> Option<String> {
     fs::read_dir(folder).ok()?.flatten().find_map(|entry| {
         let path = entry.path();
@@ -204,11 +231,7 @@ async fn a_step_hands_itself_over_while_the_users_work_is_open() -> Result<(), H
                 json!([{"tool":"delegate_to_steward"}])
             );
         }
-        let deadline = Instant::now() + Duration::from_secs(30);
-        while works(&s)?.get(1).is_none_or(|own| own.1 != "completed") {
-            assert!(Instant::now() < deadline, "{:?}", works(&s)?);
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
+        wait_own(&s).await?;
         assert_eq!(
             works(&s)?[0],
             users[0],
@@ -218,6 +241,87 @@ async fn a_step_hands_itself_over_while_the_users_work_is_open() -> Result<(), H
         s.finish().await?;
     }
     Ok(())
+}
+
+/// Only Butler's own Work is open, so another step starts its own without a card.
+#[tokio::test]
+async fn a_step_starts_over_butlers_own_open_work() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = begin("OWN-WORK-STARTS").await?;
+    step(&s, "general", "STEP-RECORDS", true).await?;
+    let turn = step(&s, "general", "STEP-STARTS", true).await?;
+    assert_eq!(turn["state"], "delivered", "{turn}");
+    assert_eq!(result(&s, "another")["ok"], true);
+    s.finish().await
+}
+
+/// The Steward the user ordered records what it opened without a card. A step Butler starts
+/// counts that record as outside text; a turn the user types does not.
+#[tokio::test]
+async fn a_steward_the_user_ordered_records_what_it_opened() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = begin("OWN-WORK-ORDERED").await?;
+    let (_, chat) = crate::delegate_followup::stub::project_session(&s).await?;
+    step(&s, &chat, PLANTED, true).await?;
+    s.turn(&chat, "TYPED-DELEGATES").await?;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let record = loop {
+        assert_eq!(s.gw.approval_requests(&chat).await?, Vec::<Value>::new());
+        if let Some(record) = record(&s.sandbox.data, "guided-disposition-") {
+            break record;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the Steward did not close its Work"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    assert_eq!(result(&s, "chat")["output"]["outside_content"], true);
+    s.turn(&chat, &format!("TYPED-OPENS {record} now")).await?;
+    let shown = result(&s, "show").to_string();
+    assert!(
+        shown.contains(PLANTED) && !shown.contains("outside_content"),
+        "{shown}"
+    );
+    assert_eq!(result(&s, "outward")["ok"], true);
+    let turn = step(&s, &chat, &format!("STEP-OPENS {record} now"), false).await?;
+    assert_eq!(turn["state"], "waiting_for_form", "{turn}");
+    let cards = json!(s.gw.approval_requests(&chat).await?).to_string();
+    assert!(cards.contains("outward.txt"), "{cards}");
+    s.finish().await
+}
+
+/// Moves the chat into a project, or out of it, once its last turn has ended.
+async fn move_chat(s: &Scenario, chat: &str, project: Option<&str>) -> Result<(), HarnessError> {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let navigation = s.gw.get("/navigation").await?;
+        let body = json!({"operationId":uuid::Uuid::new_v4().to_string(),"sessionId":chat,
+            "expectedRevision":navigation.data()["space"]["revision"],
+            "targetKey":project.map(|id| format!("p:{id}")),"position":"inside"});
+        let moved = s.gw.post("/space/relocations", body).await?;
+        if moved.status == 200 {
+            return Ok(());
+        }
+        assert!(Instant::now() < deadline, "{}", moved.text);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// The card looks at the Work the record goes to, also after the chat moved away and back.
+#[tokio::test]
+async fn a_step_asks_before_it_writes_on_the_users_work_after_a_move() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = begin("OWN-WORK-MOVED").await?;
+    let (project, chat) = crate::delegate_followup::stub::project_session(&s).await?;
+    s.turn(&chat, "TYPED-REQUEST").await?;
+    move_chat(&s, &chat, None).await?;
+    step(&s, &chat, "STEP-HANDS-OVER", true).await?;
+    wait_own(&s).await?;
+    move_chat(&s, &chat, Some(&project)).await?;
+    let turn = step(&s, &chat, "STEP-REWRITES", true).await?;
+    assert_eq!(turn["state"], "waiting_for_form", "{turn}");
+    s.finish().await
 }
 
 #[tokio::test]

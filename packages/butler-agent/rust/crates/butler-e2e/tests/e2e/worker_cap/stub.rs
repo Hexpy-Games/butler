@@ -42,6 +42,8 @@ pub(crate) struct Script {
     pub(crate) direction: Gate,
     pub(crate) continued: Gate,
     pub(crate) steered: AtomicBool,
+    /// What each Worker runs once its plan is accepted.
+    pub(crate) worker_command: Mutex<Option<Value>>,
     releases: HashMap<String, Gate>,
     pub(crate) started: Mutex<Vec<String>>,
     pub(crate) fourth: Gate,
@@ -83,6 +85,7 @@ pub(crate) async fn start(
         direction: Gate::new(),
         continued: Gate::new(),
         steered: AtomicBool::new(false),
+        worker_command: Default::default(),
         releases: ["red", "blue"]
             .into_iter()
             .flat_map(|group| (0..4).map(move |i| (format!("{group}-{i}"), Gate::new())))
@@ -196,7 +199,10 @@ async fn reply(
         }
         return (
             [("content-type", "text/event-stream")],
-            wire(&worker(step, &body), &format!("continuation-{step}")),
+            wire(
+                &commanded(&script, step, &body),
+                &format!("continuation-{step}"),
+            ),
         )
             .into_response();
     }
@@ -309,7 +315,7 @@ async fn reply(
                 script.count,
                 &body,
             ),
-            _ => worker(step, &body),
+            _ => commanded(&script, step, &body),
         }
     };
     if role == "steward"
@@ -363,6 +369,13 @@ pub(super) fn steward(step: usize, group: &str, count: usize, body: &Value) -> V
             json!({"work_id":work_id(body),"disposition":"completed","summary":"Evidence verified","action_updates":(0..count).map(|i| json!({"action_key":format!("check-{i}"),"status":"done"})).collect::<Vec<_>>(),"remaining_actions":[],"followups":[]}),
         ),
         _ => message("Evidence verified."),
+    }
+}
+fn commanded(script: &Script, step: usize, body: &Value) -> Value {
+    match script.worker_command.lock().unwrap().clone() {
+        Some(command) if step == 2 => call("run_command", command),
+        Some(_) if step > 2 => worker(step - 1, body),
+        _ => worker(step, body),
     }
 }
 pub(super) fn worker(step: usize, body: &Value) -> Value {
