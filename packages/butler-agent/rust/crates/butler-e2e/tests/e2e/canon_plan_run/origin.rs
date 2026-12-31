@@ -57,15 +57,19 @@ async fn told(run: &Run, epics: &[String], kept: bool) -> Result<(), HarnessErro
     Ok(())
 }
 
+/// The second step's first request: once it reads outside text itself, it may see what others read.
+fn second_step(run: &Run) -> String {
+    let begins = format!("This Turn processes canon:epic/{}", run.epics[1]);
+    requests(&run.script)
+        .into_iter()
+        .find(|body| body.contains(&begins))
+        .expect("the second step")
+}
+
 /// The run ends; `kept` says whether the second step got the first one's text, too.
 async fn ends(run: Run, kept: bool) -> Result<(), HarnessError> {
     wait_done(&run.s, &run.chat, 3).await?;
-    // Its first request: once the step reads outside text itself, it may see what others read.
-    let begins = format!("This Turn processes canon:epic/{}", run.epics[1]);
-    let second = requests(&run.script)
-        .into_iter()
-        .find(|body| body.contains(&begins))
-        .expect("the second step");
+    let second = second_step(&run);
     let first = format!("PLANTED-{}", run.epics[0]);
     assert_eq!(second.contains(&first), kept, "{second}");
     told(&run, &run.epics, kept).await?;
@@ -90,6 +94,30 @@ async fn a_plan_butler_started_leaves_its_results_out() -> Result<(), HarnessErr
     run.script.release();
     step(&run.s, &run.chat, RUN, false).await?;
     ends(run, false).await
+}
+
+/// The step's Steward closes with what its Worker read.
+#[tokio::test]
+async fn a_delegated_steps_result_reaches_the_next_step_only_in_the_users_run()
+-> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    for user in [false, true] {
+        let run = begin(&format!("CB-ORIGIN-DELEGATED-{user}")).await?;
+        run.script.delegate.store(true, Ordering::SeqCst);
+        run.script.release();
+        if user {
+            run.s.turn(&run.chat, RUN).await?;
+        } else {
+            step(&run.s, &run.chat, RUN, false).await?;
+        }
+        wait_done(&run.s, &run.chat, 3).await?;
+        let second = second_step(&run);
+        let first = format!("PLANTED-{}", run.epics[0]);
+        assert_eq!(second.contains(&first), user, "{second}");
+        run.s.finish().await?;
+        run.server.abort();
+    }
+    Ok(())
 }
 
 /// The user's first step was left open; Butler's own turn finishes it, and the run goes on.

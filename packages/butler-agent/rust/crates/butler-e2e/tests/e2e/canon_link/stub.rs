@@ -250,8 +250,13 @@ async fn reply(State(script): State<Arc<Script>>, Json(body): Json<Value>) -> im
     } else {
         "Release checks: verified the evidence and completed the report."
     };
+    let epic = script.epics.lock().unwrap().first().cloned();
     let read = !outputs.is_empty() && script.reads_outside.load(Ordering::SeqCst);
+    let steward = delegated::returning_steward(&body);
     let read = read.then(|| {
+        if steward {
+            return epic.as_deref();
+        }
         key.user_request
             .split("canon:epic/")
             .nth(1)?

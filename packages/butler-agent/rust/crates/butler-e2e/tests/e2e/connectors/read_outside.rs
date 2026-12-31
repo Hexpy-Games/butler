@@ -29,6 +29,14 @@ fn follows(url: &str) -> Value {
     json!({"id":"link","name":"web_read","arguments":{"url":url}})
 }
 
+/// Follows an address on a site the search found.
+fn searches() -> Value {
+    in_order([
+        json!({"id":"search","name":"web_search","arguments":{"query":"research"}}),
+        follows(FOUND),
+    ])
+}
+
 fn says() -> ResponseRecord {
     stub::response(
         &json!({"type":"message","id":"said","role":"assistant","status":"completed",
@@ -69,6 +77,8 @@ fn respond(body: &Value) -> Option<ResponseRecord> {
         return Some(if steward { stub::answer() } else { says() });
     } else if steward && all.contains("FOLLOW-IT") {
         follows(HANDED)
+    } else if steward && all.contains("SEARCH-IT") {
+        searches()
     } else if steward {
         let work = output(body, "plan").unwrap_or_default()["output"]["work"]["work_id"].clone();
         in_order(plan("direct").into_iter().chain([fetch(), close(&work)]))
@@ -95,11 +105,9 @@ fn respond(body: &Value) -> Option<ResponseRecord> {
                 {"id":"1","content":PLANTED,"active_form":PLANTED,"status":"in_progress"}]}}),
         ])
     } else if text.contains("DO-LINK") {
-        in_order([
-            opens(),
-            json!({"id":"search","name":"web_search","arguments":{"query":"research"}}),
-            follows(FOUND),
-        ])
+        in_order([opens(), searches()])
+    } else if text.contains("DO-SEND") {
+        hands("SEARCH-IT")
     } else if text.contains("DO-PASS") {
         in_order([opens(), hands(&format!("FOLLOW-IT {HANDED}"))])
     } else {
@@ -212,6 +220,7 @@ async fn addresses_ask_after_butler_opened_outside_text() -> Result<(), HarnessE
         ("DO-LINK", false, Some(FOUND)),
         ("DO-PASS", false, Some(HANDED)),
         ("DO-LINK", true, None),
+        ("DO-PASS", true, None),
     ] {
         let s = begin(&format!("READ-OUTSIDE-{text}-{user}")).await?;
         super::links::configure_web_search(&s)?;
@@ -222,20 +231,44 @@ async fn addresses_ask_after_butler_opened_outside_text() -> Result<(), HarnessE
         } else {
             step(&s, "general", text, false).await?;
         }
-        let deadline = Instant::now() + Duration::from_secs(30);
-        loop {
-            let cards = s.gw.approval_requests("general").await?;
-            let card = json!(cards).to_string();
-            if asks.is_none_or(|url| card.contains(url)) {
-                assert_eq!(cards.len(), usize::from(asks.is_some()), "{card}");
-                break;
-            }
-            assert!(Instant::now() < deadline, "{text}: no card, {card}");
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
+        followed(&s, asks).await?;
         s.finish().await?;
     }
     Ok(())
+}
+
+/// The address is read, or a card `asks` for it.
+async fn followed(s: &Scenario, asks: Option<&str>) -> Result<(), HarnessError> {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let cards = s.gw.approval_requests("general").await?;
+        let card = json!(cards).to_string();
+        let requests = s.provider()?.requests();
+        let read = requests.iter().any(|body| output(body, "link").is_some());
+        if asks.map_or(read, |url| card.contains(url)) {
+            assert_eq!(cards.len(), usize::from(asks.is_some()), "{card}");
+            return Ok(());
+        }
+        assert!(!read && Instant::now() < deadline, "{asks:?} {card}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// An accepted suggestion that opened nothing hands on work that finds addresses as before.
+#[tokio::test]
+async fn work_of_a_suggestion_that_opened_nothing_follows_what_it_found() -> Result<(), HarnessError>
+{
+    butler_e2e::gate!();
+    let setup = setup("READ-OUTSIDE-SUGGESTED")?
+        .access(Access::FullAccess)
+        .clock_after_daily_jobs("2026-10-27T12:00:00Z")?;
+    super::carryover::seed_step(&setup.sandbox.data, "DO-SEND")?;
+    let s = setup.start().await?;
+    super::links::configure_web_search(&s)?;
+    s.provider()?.set_chat_responder(respond);
+    super::carryover::accept_step(&s).await?;
+    followed(&s, None).await?;
+    s.finish().await
 }
 
 #[tokio::test]
