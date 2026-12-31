@@ -158,7 +158,7 @@ impl<'a> SessionRefStore<'a> {
         };
         let current = entry.turn == self.turn_id
             || repositories
-                .previous_turn_id(self.butler_session_id, self.turn_id)
+                .visible_previous_turn_id(self.butler_session_id, self.turn_id)
                 .await
                 .map_err(propagated)?
                 .as_deref()
