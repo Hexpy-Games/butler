@@ -263,6 +263,10 @@ async fn authorize(
     open_tab: bool,
     executor: bool,
 ) -> Result<super::file_observation::Gate, ToolExecutionError> {
+    if call.name != ToolName::WebSearch && !open_tab {
+        let url = arguments["url"].as_str().unwrap_or("");
+        owner.find_handed_in(url).await?;
+    }
     let carries_data = carries_data(owner, call, arguments, open_tab);
     let decision = super::super::access::for_kind(
         owner,

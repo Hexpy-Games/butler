@@ -1,6 +1,8 @@
 //! Per-turn prompt composition shares its mutable reminder projection with tools.
 use super::GuidedTurnFactoryAdapter;
 use crate::host::guided::prompt::{GuidedTextState, open_asks::Reminders};
+use crate::host::{GuidedPrompt, GuidedSteering};
+use butler_runtime::context::ContextPortAdapter;
 use butler_turn::btcc::{
     BtccError, GuidedPhaseSelection, GuidedWork, PolicyRole, TurnRecord, WorkTurnScope,
 };
@@ -58,7 +60,27 @@ async fn reminders(
     entries.extend(canon);
     Ok(Arc::new(Mutex::new(Reminders::new(entries))))
 }
-pub(super) async fn state(
+pub(super) async fn ports(
+    factory: &GuidedTurnFactoryAdapter,
+    turn: &TurnRecord,
+    input: Inputs,
+) -> Result<(Arc<GuidedPrompt>, Arc<ContextPortAdapter>), BtccError> {
+    let text = Arc::new(state(factory, input).await?);
+    let prompt = Arc::new(GuidedPrompt::new(text.clone()));
+    let steering = Arc::new(GuidedSteering::new(
+        text,
+        factory.subsessions.clone(),
+        turn.session_id.clone(),
+        turn.turn_id.clone(),
+    ));
+    let context = Arc::new(ContextPortAdapter::new(
+        steering,
+        Some(factory.compactions.clone()),
+    ));
+    Ok((prompt, context))
+}
+
+async fn state(
     factory: &GuidedTurnFactoryAdapter,
     input: Inputs,
 ) -> Result<GuidedTextState, BtccError> {

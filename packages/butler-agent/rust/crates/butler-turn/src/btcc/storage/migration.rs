@@ -216,7 +216,8 @@ fn ensure_guided_tool_result_delivery_columns(db: &Connection) -> rusqlite::Resu
     ] {
         ensure_column(db, "btcc_guided_tool_calls", name, declaration)?;
     }
-    db.execute_batch("CREATE INDEX IF NOT EXISTS idx_btcc_read_sources ON btcc_guided_tool_calls(read_source_session,read_source) WHERE status='completed' AND read_source IS NOT NULL")?;
+    db.execute_batch("CREATE INDEX IF NOT EXISTS idx_btcc_read_sources ON btcc_guided_tool_calls(read_source_session,read_source) WHERE status='completed' AND read_source IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS idx_btcc_external_calls ON btcc_guided_tool_calls(turn_id) WHERE external_content=1")?;
     Ok(())
 }
 
