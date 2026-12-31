@@ -1,0 +1,24 @@
+# Throwaway verification on a research branch; never merged.
+name: Windows x64 check
+on: push
+permissions:
+  contents: read
+jobs:
+  x64:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+          components: clippy
+      - name: Clippy and sandbox helper
+        shell: powershell
+        working-directory: packages/butler-agent/rust
+        run: |
+          cargo clippy --locked -p butler-platform --all-targets --features test-support -- -D warnings
+          exit $LASTEXITCODE
