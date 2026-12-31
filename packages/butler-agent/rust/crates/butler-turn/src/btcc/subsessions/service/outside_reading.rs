@@ -3,6 +3,11 @@ use crate::btcc::{BtccError, PolicyRole, TurnRecord, user_schedule};
 use serde_json::Value;
 use std::collections::HashSet;
 
+pub(super) fn prior_relation_id(prior: Option<&str>) -> Option<String> {
+    let prior: Value = serde_json::from_str(prior?).ok()?;
+    prior.get("relation_id")?.as_str().map(str::to_owned)
+}
+
 /// What a turn inherits from the sessions whose text it is handed.
 #[derive(Debug)]
 pub struct InheritedReading {
@@ -100,12 +105,8 @@ impl SubsessionService {
             let ids = task.inputs.into_iter().map(|input| input.task).collect();
             sessions = self.repository.task_children(ids).await?;
         }
-        if let Some(prior) = relation
-            .packet
-            .prior_context
-            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
-            && let Some(id) = prior.get("relation_id").and_then(Value::as_str)
-            && let Some(relation) = self.repository.relation_by_id(id.into()).await?
+        if let Some(id) = prior_relation_id(relation.packet.prior_context.as_deref())
+            && let Some(relation) = self.repository.relation_by_id(id).await?
         {
             sessions.push(relation.child_session_id);
         }

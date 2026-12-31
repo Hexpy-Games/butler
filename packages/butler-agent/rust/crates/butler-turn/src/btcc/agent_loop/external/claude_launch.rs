@@ -3,9 +3,13 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
 
-use crate::btcc::{BtccError, ReasoningEffort};
+use crate::btcc::{AgentLoopError, BtccCode, BtccError, ReasoningEffort};
 
+use super::super::ports::propagated;
+use super::cli_path::CliProgram;
+use super::cli_status::{CLAUDE_MIN_VERSION, CommandRun, meets_min_version, run_probe_command};
 use super::shared::{ExternalLaunchConfig, sanitize_session_segment};
 
 /// claude cuts an HTTP MCP call after 60 s unless the server entry says
@@ -33,6 +37,9 @@ pub(super) fn settings_env(variables: &[(&str, &str)]) -> Value {
         .map(|(name, value)| ((*name).to_owned(), Value::from(*value)));
     Value::Object(object.collect())
 }
+
+/// Introduces a new assignment in a copy of a finished session.
+pub(super) const CONTINUED_NOTE: &str = "You did the earlier assignment in this conversation. It is finished and its Work is closed. What follows is a new assignment with its own Work. Use what you read and ran then instead of repeating it, but files may have changed since: check a detail again before your result depends on it. The instructions, access and tools you have now are the ones that count.";
 
 /// Guidance for claude alone: it sends one call per reply unless told otherwise.
 const TOOL_BATCHING: &str = "## Tool calls in one reply
@@ -112,11 +119,44 @@ pub(super) fn build_args(launch: &ExternalLaunchConfig, instructions_path: &Path
     if launch.reasoning_effort != ReasoningEffort::None {
         args.extend(["--effort".into(), launch.reasoning_effort.as_str().into()]);
     }
-    if let Some(resume_id) = &launch.stored_session_id {
-        args.push("--resume".into());
-        args.push(resume_id.clone());
+    if let Some(stored) = &launch.stored_session {
+        args.extend(["--resume".into(), stored.id.clone()]);
+        if stored.copy_of.is_some() {
+            args.push("--fork-session".into());
+        }
     }
     args
+}
+
+/// An older CLI ignores the setting that blocks file mentions in the prompt.
+pub(super) async fn proves_min_version(
+    program: &CliProgram,
+    workspace: &Path,
+    cancellation: &CancellationToken,
+) -> Result<Option<bool>, AgentLoopError> {
+    let probe = tokio::select! {
+        biased;
+        () = cancellation.cancelled() => return Err(turn_cancelled()),
+        probe = run_probe_command(program, &["--version"], Some(workspace)) => probe,
+    };
+    if matches!(probe, CommandRun::SpawnFailed) {
+        return Ok(None);
+    }
+    Ok(Some(
+        matches!(probe, CommandRun::Exited { success: true, stdout }
+        if String::from_utf8_lossy(&stdout)
+            .split_whitespace()
+            .next()
+            .is_some_and(|version| meets_min_version(version, CLAUDE_MIN_VERSION))),
+    ))
+}
+
+pub(super) fn turn_cancelled() -> AgentLoopError {
+    propagated(super::super::invalid_contract(BtccCode::TurnCancelled))
+}
+
+pub(super) fn version_required() -> String {
+    format!("Claude CLI must be {CLAUDE_MIN_VERSION} or newer.")
 }
 
 pub(super) async fn write_instructions(

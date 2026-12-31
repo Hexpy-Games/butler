@@ -11,7 +11,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use args::{CliArgs, parse_args};
-use butler_e2e::e2e::fake_env::{last_work_id, sensitive_env_names, wait_for_file, with_work_id};
+use butler_e2e::e2e::fake_env::{
+    last_relation_id, last_work_id, sensitive_env_names, wait_for_file, with_relation_id,
+    with_work_id,
+};
 use env::{kept_names, turn_values};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -33,6 +36,7 @@ struct FakeClaude {
     stdout: tokio::io::Stdout,
     linger_until: Option<PathBuf>,
     work_id: String,
+    relation_id: String,
 }
 
 #[tokio::main]
@@ -68,25 +72,45 @@ async fn main() -> Result<(), FakeClaudeError> {
         stdout: tokio::io::stdout(),
         linger_until: None,
         work_id: String::new(),
+        relation_id: String::new(),
     };
     runner.append_line("launch")?;
-    let resume_tag = runner.args.resume.as_deref().unwrap_or("none");
-    runner.append_line(&format!("argv_resume={resume_tag}"))?;
+    let resumed = runner.args.resume.as_deref();
+    let fresh = || {
+        let earlier = std::fs::read_to_string(&runner.log_path).map_or(0, |log| {
+            log.lines()
+                .filter(|line| *line == "argv_resume=none")
+                .count()
+        });
+        format!("fake-session-{}", earlier + 1)
+    };
+    let session_id = match resumed {
+        Some(id) if runner.args.fork => format!("{id}-copy"),
+        Some(id) => id.to_owned(),
+        None => fresh(),
+    };
+    runner.append_line(&format!("argv_resume={}", resumed.unwrap_or("none")))?;
+    runner.append_line(&format!("argv_fork={}", runner.args.fork))?;
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     let first = lines.next_line().await?;
+    if let Some(id) = resumed
+        && let Some(path) = std::env::var_os("FAKE_CLAUDE_GONE")
+        && std::fs::read_to_string(path).is_ok_and(|gone| gone.lines().any(|line| line == id))
+    {
+        let id = uuid::Uuid::new_v4().to_string();
+        runner.write_json(&json!({
+            "type": "result", "subtype": "error_during_execution", "is_error": true, "session_id": id,
+        })).await?;
+        std::process::exit(1);
+    }
     runner.log_launch_surface(first.as_deref().unwrap_or_default())?;
-    let session_id = runner
-        .args
-        .resume
-        .clone()
-        .unwrap_or_else(|| "fake-session-1".to_owned());
     runner
         .write_json(&json!({
             "type": "system", "subtype": "init", "session_id": session_id,
             "claude_code_version": version()
         }))
         .await?;
-    runner.note_work_id(first.as_deref().unwrap_or_default());
+    runner.note_ids(first.as_deref().unwrap_or_default());
     let mut index = prompt_index;
     loop {
         let (said, failed) = runner
@@ -105,7 +129,7 @@ async fn main() -> Result<(), FakeClaudeError> {
         index = count_prompts(&runner.log_path);
         let message: Value = serde_json::from_str(&line)?;
         runner.append_line(&format!("followup={}", json!(texts_of(&message))))?;
-        runner.note_work_id(&line);
+        runner.note_ids(&line);
     }
     if let Some(release) = &runner.linger_until {
         wait_for_file(release).await;
@@ -198,11 +222,20 @@ impl FakeClaude {
     }
 
     /// `line` is a stdin message or a tool result.
-    fn note_work_id(&mut self, line: &str) {
+    fn note_ids(&mut self, line: &str) {
         let text = serde_json::from_str::<Value>(line)
             .ok()
             .filter(|message| message["type"] == "user")
-            .map_or_else(|| line.to_owned(), |message| texts_of(&message).join("\n"));
+            .map_or_else(
+                || line.to_owned(),
+                |message| {
+                    let text = texts_of(&message).join("\n");
+                    if let Some(relation_id) = last_relation_id(&text) {
+                        self.relation_id = relation_id;
+                    }
+                    text
+                },
+            );
         if let Some(work_id) = last_work_id(&text) {
             self.work_id = work_id;
         }
@@ -257,7 +290,10 @@ impl FakeClaude {
     ) -> Result<String, FakeClaudeError> {
         let hook = HookStep {
             tool_name: format!("mcp__butler__{}", call.name),
-            tool_input: with_work_id(&call.arguments, &self.work_id),
+            tool_input: with_relation_id(
+                &with_work_id(&call.arguments, &self.work_id),
+                &self.relation_id,
+            ),
         };
         let id = self.write_tool_use(message, &hook).await?;
         let (text, is_error) = if self.call_hook(&hook).await? == "allow" {
@@ -265,7 +301,7 @@ impl FakeClaude {
         } else {
             ("Denied by the hook.".to_owned(), true)
         };
-        self.note_work_id(&text);
+        self.note_ids(&text);
         self.write_tool_result(&id, &text, is_error).await?;
         self.append_line(&format!("tool_result={}", text.replace('\n', " ")))?;
         Ok(text)
@@ -443,7 +479,7 @@ fn mentioned_files(texts: &[&str]) -> Vec<String> {
 fn count_prompts(log_path: &Path) -> usize {
     std::fs::read_to_string(log_path).map_or(0, |text| {
         text.lines()
-            .filter(|line| line.trim() == "launch" || line.starts_with("followup="))
+            .filter(|line| line.starts_with("prompt_blocks=") || line.starts_with("followup="))
             .count()
     })
 }

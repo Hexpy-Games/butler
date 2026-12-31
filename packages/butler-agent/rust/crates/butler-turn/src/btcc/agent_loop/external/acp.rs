@@ -66,7 +66,7 @@ impl AcpClient {
             token: launch.token,
             gateway_base_url: launch.gateway_base_url,
             model_id,
-            stored_session_id: launch.stored_session_id,
+            stored_session_id: launch.stored_session.map(|session| session.id),
         };
         let result = client
             .drive(
