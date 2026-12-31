@@ -25,7 +25,7 @@ pub(in crate::btcc::subsessions::service) fn excerpt(prior: Option<&str>) -> Str
         "status": result.get("status"),
         "summary": shown.as_deref().unwrap_or(summary),
     });
-    format!("{excerpt} {READ_FULL}")
+    format!("{} {READ_FULL}", butler_core::json::one_line(&excerpt))
 }
 
 /// The leading `SUMMARY_CHARS` characters, ending at a line or sentence end

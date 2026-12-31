@@ -11,10 +11,6 @@ use butler_turn::btcc::{AttachmentKind, AttachmentRef};
 
 use super::clip;
 
-const PDF_MISSING: &str = "[PDF attachment is unavailable; its contents have not been read.]";
-const PDF_TEXT_MISSING: &str =
-    "[PDF text extraction is unavailable; its contents have not been read.]";
-
 fn lexical_absolute(path: &Path) -> Option<PathBuf> {
     let mut resolved = PathBuf::new();
     let absolute = if path.is_absolute() {
@@ -95,7 +91,7 @@ pub(super) fn attachment_content(
     }
     if is_pdf(attachment) {
         let Some(original) = attachment_file_path(attachment, butler_data) else {
-            return Content::Inline(PDF_MISSING.into());
+            return Content::NotInlined(NotInlined::Unreadable);
         };
         let sidecar = PathBuf::from(format!("{}.txt", original.display()));
         return match File::open(&sidecar).and_then(|file| clip::from_reader(file, max_chars)) {
@@ -103,7 +99,7 @@ pub(super) fn attachment_content(
                 full_text_path: sidecar,
                 text: preview.unwrap_or_default(),
             },
-            Err(_) => Content::Inline(PDF_TEXT_MISSING.into()),
+            Err(_) => Content::NotInlined(NotInlined::Format),
         };
     }
     if !is_text(attachment) {
