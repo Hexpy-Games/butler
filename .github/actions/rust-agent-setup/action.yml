@@ -147,6 +147,13 @@ runs:
       shell: bash
       run: echo 'WHISPER_DONT_GENERATE_BINDINGS=1' >> "$GITHUB_ENV"
 
+    # The pinned CMake knows no generator for Visual Studio releases newer than itself;
+    # Ninja drives whichever MSVC the image has.
+    - name: Build native code with Ninja on Windows
+      if: runner.os == 'Windows'
+      shell: bash
+      run: echo 'CMAKE_GENERATOR=Ninja' >> "$GITHUB_ENV"
+
     # taiki-e/install-action does not support mold. Upstream provides x64/arm64 prebuilts.
     - name: Install pinned mold on Linux
       if: runner.os == 'Linux'
