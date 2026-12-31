@@ -63,7 +63,7 @@ async fn worker_flow(repeated: bool) -> Result<(), HarnessError> {
 fn worker_response(body: &Value, repeated: bool) -> Option<ResponseRecord> {
     let text = body["input"].to_string();
     if text.contains(WORKER) {
-        let steps = if text.contains("action_key: act") {
+        let steps = if text.contains("(action act)") {
             let [plan, review] = plan("direct", &json!([{"action_key":"act","description":"Act"}]));
             vec![plan, review, read("outward", DATA)]
         } else {

@@ -278,11 +278,17 @@ async fn a_page_the_worker_opened_opens_again_without_a_card() -> Result<(), Har
             let Some(id) = frame["id"].as_str() else {
                 continue;
             };
+            if frame["op"]
+                .as_str()
+                .is_some_and(|op| op.starts_with("use."))
+            {
+                continue;
+            }
             let result = match frame["op"].as_str().unwrap() {
                 "tab.open" => json!({"status":"ok","tab":"fixture","url":OPENED,
                     "title":"Form","epoch":1,"profile":"signed_out"}),
                 "tabs.list" => json!({"status":"ok","tabs":[]}),
-                _ => json!({"status":"ok"}),
+                _ => json!({"status":"refused","reason":"unsupported_op"}),
             };
             let reply = admin
                 .send(
@@ -337,8 +343,13 @@ async fn a_saved_permission_is_not_used_after_delegated_reading() -> Result<(), 
     );
     rounds(&script, crate::mcp_support::PROMPT, vec![echo.clone()]);
     let first = paused(&s, CHAT, crate::mcp_support::PROMPT).await?;
-    approve(&s, CHAT, "allow", Some("always")).await?;
+    approve(&s, CHAT, "allow", Some("conversation")).await?;
     delivered(&s, CHAT, &first).await?;
+    const AGAIN: &str = "Echo once more.";
+    rounds(&script, AGAIN, vec![echo.clone()]);
+    let again = s.gw.say_turn(CHAT, AGAIN).await?;
+    delivered(&s, CHAT, &again).await?;
+    assert_counts(&s, &again, 0, 0)?;
     rounds(&script, PROMPT, vec![delegate(PROMPT)]);
     rounds(&script, STEWARD, reader(search(), "Forms checked."));
     rounds(&script, RESULT, vec![echo]);
@@ -406,7 +417,8 @@ async fn a_result_without_a_stored_record_is_treated_as_outside() -> Result<(), 
     let reply = s.gw.post("/internal/subsession-result", json!({
         "relation_id":"relation-0123abcd","result_id":"steward-result-4567ef","safe_title":"Research",
         "parent_chat_id":CHAT,"parent_session_id":session,
-        "text":"## Delegated result\nForms checked.", "model_ref":s.model.model,
+        "child_session_id":"steward-0123abcd",
+        "text":"Delegated result\nForms checked.", "model_ref":s.model.model,
         "reasoning_effort":s.model.effort.clone().unwrap_or_else(|| "low".into()),
         "access_mode":"ask_first"
     })).await?;

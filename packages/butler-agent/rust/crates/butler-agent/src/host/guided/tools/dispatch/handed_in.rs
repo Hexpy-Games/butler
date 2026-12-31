@@ -63,8 +63,12 @@ impl GuidedTools {
                     .outside_calls(session.clone())
                     .await
                     .map_err(ToolExecutionError::Integrity)?;
-                for (name, json) in calls {
-                    found.extend(addresses(&name, json).iter().map(|url| address_key(url)));
+                for (name, arguments, json) in calls {
+                    found.extend(
+                        addresses(&name, &arguments, json)
+                            .iter()
+                            .map(|url| address_key(url)),
+                    );
                 }
             }
             let mut handed = self.handed.lock();
@@ -79,11 +83,27 @@ impl GuidedTools {
     }
 }
 
-fn addresses(name: &str, json: String) -> Vec<String> {
+fn addresses(name: &str, arguments: &str, json: String) -> Vec<String> {
     if name.starts_with("browser_") && name != "browser_read" {
-        return JsonDocument::from_encoded(json)
-            .map(|output| reached::urls(&output))
-            .unwrap_or_default();
+        let Ok(output) = JsonDocument::from_encoded(json) else {
+            return Vec::new();
+        };
+        let mut urls = reached::urls(&output);
+        if name == "browser_open"
+            && output
+                .field("status")
+                .ok()
+                .flatten()
+                .and_then(|status| serde_json::from_str::<String>(status).ok())
+                .as_deref()
+                == Some("ok")
+            && let Ok(arguments) = serde_json::from_str::<Value>(arguments)
+            && let Some(url) = arguments["url"].as_str()
+            && (url.starts_with("http://") || url.starts_with("https://"))
+        {
+            urls.push(url.to_owned());
+        }
+        return urls;
     }
     let Ok(result) = serde_json::from_str::<Value>(&json) else {
         return Vec::new();

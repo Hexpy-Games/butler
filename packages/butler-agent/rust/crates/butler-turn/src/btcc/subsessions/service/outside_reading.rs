@@ -31,14 +31,7 @@ impl SubsessionService {
             .or_else(|| turn.original_message_id.strip_prefix("worker-result-message:"));
         let mut starts = Vec::new();
         if let Some(id) = id {
-            let child = match result
-                .and_then(|result| result.get("child_session_id"))
-                .and_then(Value::as_str)
-                .filter(|id| !id.is_empty())
-            {
-                Some(child) => Some(child.to_owned()),
-                None => self.repository.result_child(id.into()).await?,
-            };
+            let child = self.repository.result_child(id.into()).await?;
             let Some(child) = child else {
                 return Ok(Some(InheritedReading {
                     sources: Vec::new(),
@@ -80,7 +73,10 @@ impl SubsessionService {
         self.sources_read_outside(&sources).await
     }
 
-    pub async fn outside_calls(&self, session: String) -> Result<Vec<(String, String)>, BtccError> {
+    pub async fn outside_calls(
+        &self,
+        session: String,
+    ) -> Result<Vec<(String, String, String)>, BtccError> {
         Ok(self.repository.outside_calls(session).await?)
     }
 
