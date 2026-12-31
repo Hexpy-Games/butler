@@ -9,6 +9,7 @@ mod events;
 mod project_work_plan;
 mod publication;
 mod records;
+mod replacing;
 mod result_authority;
 mod source_head;
 mod status;
@@ -32,8 +33,9 @@ tokio::task_local! {
 pub use briefing_signals::{ProjectBriefingSignal, ProjectBriefingTarget};
 pub use commands::{LedgerCommand, LedgerCommandRequest};
 pub use dashboard::{
-    DashboardLedgerHistory, DashboardLedgerRecord, DashboardLedgerSnapshot, DashboardLedgerSource,
-    DashboardManagedWorkView, DashboardWorkHistoryEntry, ProjectLedgerBinding,
+    DashboardHistory, DashboardLedgerHistory, DashboardLedgerRecord, DashboardLedgerSnapshot,
+    DashboardLedgerSource, DashboardManagedWorkView, DashboardWorkHistoryEntry,
+    ProjectLedgerBinding,
 };
 pub use project_work_plan::{ProjectWorkPlanFacts, ProjectWorkPlanRead};
 pub use publication::{
@@ -122,7 +124,7 @@ impl ProjectLedger {
         &self,
         binding: ProjectLedgerBinding,
     ) -> Result<DashboardLedgerSnapshot, ProjectLedgerReadError> {
-        self.run(move |root, collation| dashboard::snapshot(root, &binding, collation))
+        self.read_whole(move |root, collation| dashboard::snapshot(root, &binding, collation))
             .await
     }
 
@@ -135,36 +137,18 @@ impl ProjectLedger {
         id: String,
         expected_revision: String,
     ) -> Result<DashboardLedgerSource, ProjectLedgerReadError> {
-        self.run(move |root, collation| {
+        self.read_whole(move |root, collation| {
             dashboard::read_source(root, &binding, &kind, &id, &expected_revision, collation)
         })
         .await
     }
 
-    /// The managed Work history, if the snapshot is still at
-    /// `expected_snapshot_revision`.
-    pub async fn dashboard_work_history_for_revision(
+    /// The snapshot, record events and managed Work history from one Ledger state.
+    pub async fn dashboard_history(
         &self,
         binding: ProjectLedgerBinding,
-        expected_snapshot_revision: String,
-        work_id: Option<String>,
-    ) -> Result<Vec<DashboardWorkHistoryEntry>, ProjectLedgerReadError> {
-        self.run(move |root, collation| {
-            let snapshot = dashboard::snapshot(root, &binding, collation)?;
-            if snapshot.revision != expected_snapshot_revision {
-                return Err(ProjectLedgerReadError::DashboardChanged);
-            }
-            dashboard::work_history(root, &binding, &snapshot, work_id.as_deref(), collation)
-        })
-        .await
-    }
-
-    /// The Ledger's record event history, newest first.
-    pub async fn read_dashboard_ledger_history(
-        &self,
-        ledger_project_id: String,
-    ) -> Result<DashboardLedgerHistory, ProjectLedgerReadError> {
-        self.run(move |root, _| dashboard::read_ledger_history(root, &ledger_project_id))
+    ) -> Result<DashboardHistory, ProjectLedgerReadError> {
+        self.read_whole(move |root, collation| dashboard::history(root, &binding, collation))
             .await
     }
 
@@ -367,6 +351,18 @@ impl ProjectLedger {
             state.active += 1;
         }
         Ok((permit, ActiveRead(Arc::clone(&self.owner))))
+    }
+
+    /// A dashboard read sees the Ledger before or after a file replacement.
+    async fn read_whole<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Path, &LocaleCollation) -> Result<T, ProjectLedgerReadError> + Send + 'static,
+    ) -> Result<T, ProjectLedgerReadError> {
+        self.run(move |root, collation| {
+            let _whole = replacing::whole();
+            work(root, collation)
+        })
+        .await
     }
 
     async fn run<T: Send + 'static>(

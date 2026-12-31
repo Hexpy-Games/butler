@@ -28,7 +28,7 @@ fn claimed_journal(root: &Path) -> Result<Option<Value>, ProjectLedgerReadError>
     parse_optional(journal.as_deref())
 }
 
-/// `read` twice under one publication version, until both reads agree (at
+/// `read` twice under one replacement version, until both reads agree (at
 /// most three attempts). An error counts only when the version held.
 fn stable_read<T: PartialEq>(
     root: &Path,
@@ -36,20 +36,20 @@ fn stable_read<T: PartialEq>(
     mut after_first_read: impl FnMut(),
 ) -> Result<T, ProjectLedgerReadError> {
     for _attempt in 0..3 {
-        let version = publication_version(root)?;
+        let version = replacement_version(root)?;
         let attempt = (|| {
             let journal = claimed_journal(root)?;
             let first = read(journal.as_ref())?;
             after_first_read();
-            if version != publication_version(root)? {
+            if version != replacement_version(root)? {
                 return Ok(None);
             }
             let second = read(journal.as_ref())?;
-            Ok((first == second && version == publication_version(root)?).then_some(first))
+            Ok((first == second && version == replacement_version(root)?).then_some(first))
         })();
         match attempt {
             Ok(Some(value)) => return Ok(value),
-            Err(error) if version == publication_version(root)? => return Err(error),
+            Err(error) if version == replacement_version(root)? => return Err(error),
             Ok(None) | Err(_) => {}
         }
     }
@@ -190,6 +190,35 @@ pub(super) fn publication_version(root: &Path) -> Result<String, ProjectLedgerRe
         version.push_str(&read_optional(Path::new(journal))?.unwrap_or_default());
     }
     Ok(version)
+}
+
+/// A claim whose publication is still being prepared has replaced nothing.
+pub(super) fn replacement_version(root: &Path) -> Result<String, ProjectLedgerReadError> {
+    let Some(mut claim) = read_optional(&claim_path(root))? else {
+        return Ok(String::new());
+    };
+    let value: Value = serde_json::from_str(&claim).map_err(|source| {
+        ProjectLedgerReadError::record_show("invalid_publication_claim").with_source(source)
+    })?;
+    let Some(journal_path) = value.get("journalPath").and_then(Value::as_str) else {
+        return Ok(claim);
+    };
+    let Some(journal) = read_optional(Path::new(journal_path))? else {
+        return Ok(String::new());
+    };
+    let value = parse_optional(Some(&journal))?;
+    if matches!(
+        value
+            .as_ref()
+            .and_then(|value| value.get("status"))
+            .and_then(Value::as_str),
+        Some("committing" | "displaced" | "promoted" | "observed")
+    ) {
+        claim.push_str(&journal);
+        Ok(claim)
+    } else {
+        Ok(String::new())
+    }
 }
 
 fn parse_optional(raw: Option<&str>) -> Result<Option<Value>, ProjectLedgerReadError> {

@@ -13,10 +13,7 @@ pub(super) fn resolve(
     resolve_ledger_root(data_root, &binding.ledger_project_id)
 }
 
-pub(super) fn resolve_ledger_root(
-    data_root: &Path,
-    id: &str,
-) -> Result<PathBuf, ProjectLedgerReadError> {
+fn resolve_ledger_root(data_root: &Path, id: &str) -> Result<PathBuf, ProjectLedgerReadError> {
     if id.is_empty()
         || id.len() > 120
         || !id.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
