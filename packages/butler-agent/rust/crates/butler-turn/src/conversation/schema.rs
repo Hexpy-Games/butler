@@ -2,7 +2,7 @@ use rusqlite::Connection;
 
 use super::{ConversationError, ConversationIdentityClock, ConversationResult};
 
-pub(super) const VERSION: u64 = 11;
+pub(super) const VERSION: u64 = 12;
 
 const SQL: &str = r"
 CREATE TABLE IF NOT EXISTS conversation_sessions (
@@ -82,6 +82,8 @@ CREATE TABLE IF NOT EXISTS conversation_source_identity (
 );
 CREATE INDEX IF NOT EXISTS conversation_turns_session_seq_idx ON conversation_turns(session_id, seq);
 CREATE INDEX IF NOT EXISTS conversation_messages_session_seq_idx ON conversation_messages(session_id, seq);
+CREATE INDEX IF NOT EXISTS conversation_messages_imported_seq_idx ON conversation_messages(session_id, seq)
+WHERE provenance='imported';
 CREATE INDEX IF NOT EXISTS conversation_messages_turn_idx ON conversation_messages(turn_id, seq);
 CREATE INDEX IF NOT EXISTS conversation_messages_role_created_idx ON conversation_messages(role, created_at, id);
 CREATE INDEX IF NOT EXISTS conversation_messages_session_role_created_idx ON conversation_messages(session_id, role, created_at, id);

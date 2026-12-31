@@ -443,6 +443,7 @@ pub struct ClaimedNativeSnapshot {
     pub session_kind: String,
     pub project: Option<ProjectSnapshot>,
     pub branch_seed: Option<Value>,
+    pub imported_record: Option<Value>,
     pub project_sources: Value,
     pub content_parts: Option<crate::gateway::MessageContent>,
     pub authority_request_ref: Option<String>,

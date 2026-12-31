@@ -4,7 +4,10 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde_json::{Value, json};
 
 use super::{AppApplication, AppStorageError, GatewayApplicationError, compose, wording};
-use crate::gateway::application::{AppCanonOperation, message_visibility::owner_visible};
+use crate::gateway::application::{
+    AppCanonOperation,
+    message_visibility::{imported_message, owner_visible},
+};
 
 const LIMIT: usize = 50;
 const SQL: fn(rusqlite::Error) -> AppStorageError = AppStorageError::sqlite;
@@ -131,7 +134,7 @@ pub(super) fn decision_texts(
 ) -> Result<(), AppStorageError> {
     let mut query = db.prepare_cached(concat!(
         "SELECT substr(m.text,1,600) FROM messages m
-         WHERE m.chat_id=?1 AND m.role=?2 AND length(trim(m.text))>0 AND ", owner_visible!(),
+         WHERE m.chat_id=?1 AND m.role=?2 AND length(trim(m.text))>0 AND ", owner_visible!(), " AND NOT ", imported_message!(),
         " AND NOT EXISTS(SELECT 1 FROM app_initiated_messages i WHERE i.message_id=m.id AND i.kind='briefing')
           AND (m.chat_id<>'general' OR m.rowid>COALESCE((SELECT MAX(last_rowid) FROM app_general_history),0))
          ORDER BY m.created_at DESC,m.id DESC LIMIT 1"
@@ -225,7 +228,7 @@ const CHAT_PERIOD_SQL: &str = concat!(
        SELECT id,chat_id,role,text,updated_at,turn_id,rowid FROM messages INDEXED BY messages_role_updated_idx
        WHERE role='assistant' AND updated_at>?1 AND updated_at<=?2),
      visible AS MATERIALIZED (
-       SELECT m.id,m.chat_id,m.role,m.text,m.created_at,m.turn_id FROM period_messages m WHERE ", owner_visible!(),
+       SELECT m.id,m.chat_id,m.role,m.text,m.created_at,m.turn_id FROM period_messages m WHERE ", owner_visible!(), " AND NOT ", imported_message!(),
     " AND NOT EXISTS(SELECT 1 FROM app_initiated_messages i WHERE i.message_id=m.id AND i.kind='briefing')
       AND (m.chat_id<>'general' OR m.rowid>COALESCE((SELECT MAX(last_rowid) FROM app_general_history),0))),
      active AS (

@@ -3,6 +3,7 @@
 mod suggestions;
 pub use suggestions::{AppSuggestionChat, AppSuggestionContext, read_suggestion_context};
 
+use crate::gateway::application::message_visibility::untouched_import;
 use butler_platform::sqlite;
 use std::{collections::HashSet, path::Path};
 
@@ -110,10 +111,11 @@ fn read_projects(
         .collect::<Result<Vec<_>, _>>()?;
 
     let mut titles = database
-        .prepare(
-            "SELECT title FROM chats WHERE project_id = ?1 AND archived = 0 \
-             ORDER BY updated_at DESC, id ASC LIMIT 8",
-        )
+        .prepare(concat!(
+            "SELECT title FROM chats c WHERE project_id = ?1 AND archived = 0 AND NOT ",
+            untouched_import!(),
+            " ORDER BY updated_at DESC, id ASC LIMIT 8"
+        ))
         .map_err(AppNewChatBriefingReadError)?;
     let mut output = Vec::with_capacity(projects.len());
     for (id, display_name, ledger_project_id) in projects.drain(..) {

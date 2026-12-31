@@ -78,6 +78,7 @@ pub(super) fn eligible(db: &Connection, chat: &str) -> Result<Option<Source>, Ap
              WHERE c.id=?1 AND c.kind='chat' AND c.project_id IS NULL AND c.archived=0 \
              AND n.parent_key IS NULL AND n.manual_placement=0 \
              AND NOT EXISTS(SELECT 1 FROM app_session_branches WHERE target_session_id=c.id) \
+             AND NOT EXISTS(SELECT 1 FROM app_agent_session_imports WHERE chat_id=c.id) \
              AND NOT EXISTS(SELECT 1 FROM app_automations WHERE target_session_id=c.id)",
             [chat],
             |row| row.get::<_, i64>(0),

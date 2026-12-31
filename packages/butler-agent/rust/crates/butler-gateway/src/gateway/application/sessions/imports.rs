@@ -130,6 +130,7 @@ impl AppApplication {
         &self,
         chat_id: String,
         shutdown: &CancellationToken,
+        pause: bool,
     ) -> Result<bool, GatewayApplicationError> {
         let cleanup_guard = self.session_cleanup_locks.acquire(chat_id.clone()).await;
         if shutdown.is_cancelled() {
@@ -158,9 +159,11 @@ impl AppApplication {
             if removed == 0 {
                 break;
             }
-            tokio::select! {
-                () = shutdown.cancelled() => return Ok(false),
-                () = tokio::time::sleep(started.elapsed() * 3) => {}
+            if pause {
+                tokio::select! {
+                    () = shutdown.cancelled() => return Ok(false),
+                    () = tokio::time::sleep(started.elapsed() * 3) => {}
+                }
             }
         }
         if shutdown.is_cancelled() {
@@ -171,9 +174,11 @@ impl AppApplication {
         self.deletion_tasks
             .run(async move { app.commit_deletion(chat_id, cleanup_guard).await })
             .await?;
-        tokio::select! {
-            () = shutdown.cancelled() => {}
-            () = tokio::time::sleep(started.elapsed() * 3) => {}
+        if pause {
+            tokio::select! {
+                () = shutdown.cancelled() => {}
+                () = tokio::time::sleep(started.elapsed() * 3) => {}
+            }
         }
         Ok(true)
     }
@@ -195,7 +200,7 @@ impl AppApplication {
         let mut removal_failed = false;
         for chat_id in pending {
             if let Err(error) = self
-                .remove_session_import(chat_id, &self.dependencies.service_shutdown)
+                .remove_session_import(chat_id, &self.dependencies.service_shutdown, false)
                 .await
             {
                 tracing::warn!(%error, "Session import removal failed");
@@ -284,6 +289,7 @@ impl AppApplication {
                 .map(serde_json::from_str)
                 .transpose()
                 .map_err(GatewayApplicationError::internal_from)?;
+            let undoable = undoable && !matches!(result, Some(SessionImportResult::Undo { .. }));
             Ok((id, result, undoable))
         })
         .transpose()

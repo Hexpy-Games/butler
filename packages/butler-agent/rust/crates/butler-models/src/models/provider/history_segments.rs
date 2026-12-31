@@ -110,7 +110,15 @@ fn turn_header(line: &str) -> bool {
     header
         && match words.next() {
             None => true,
-            Some("completed") => words.next().is_some() && words.next().is_none(),
+            Some("imported") => words.next().is_none(),
+            Some("completed") => {
+                words.next().is_some()
+                    && match words.next() {
+                        None => true,
+                        Some("imported") => words.next().is_none(),
+                        Some(_) => false,
+                    }
+            }
             Some(_) => false,
         }
 }

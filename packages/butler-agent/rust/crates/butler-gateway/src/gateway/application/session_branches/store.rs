@@ -6,7 +6,7 @@ use super::{
     AppSessionBranchSeed,
 };
 use crate::gateway::application::AppStorageError;
-use crate::gateway::application::message_visibility::owner_visible;
+use crate::gateway::application::message_visibility::{imported_message, owner_visible};
 use crate::gateway::application::storage::AppStorageCode;
 
 #[derive(Clone)]
@@ -218,6 +218,8 @@ pub(super) fn app_context(
                      AND safe_error_code IN ('app_turn_queue_failed','goal_completion_incomplete')) \
                  AND ",
                 owner_visible!(),
+                " AND NOT ",
+                imported_message!(),
                 " AND NOT EXISTS (SELECT 1 FROM turns o LEFT JOIN session_queued_messages q ON q.turn_id=o.id
                    WHERE (o.id=m.turn_id OR o.user_message_id=m.id) AND (
                      CASE WHEN json_valid(q.control_resolution_json)

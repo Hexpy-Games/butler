@@ -1,3 +1,4 @@
+use crate::gateway::application::message_visibility::imported_message;
 use chrono::{DateTime, Duration, Utc};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
@@ -282,9 +283,11 @@ fn read_metrics(
     let rows = {
         let mut statement = db
             .prepare(
-                "SELECT substr(m.created_at,1,10),COUNT(*) FROM chats c CROSS JOIN app_message_owners mo ON mo.chat_id=c.id \
+                concat!("SELECT substr(m.created_at,1,10),COUNT(*) FROM chats c CROSS JOIN app_message_owners mo ON mo.chat_id=c.id \
                  CROSS JOIN messages m ON m.chat_id=mo.source_chat_id AND m.rowid BETWEEN mo.first_rowid AND mo.last_rowid WHERE c.project_id=?1 AND m.created_at>=?2 \
-                 GROUP BY substr(m.created_at,1,10) ORDER BY substr(m.created_at,1,10)",
+                 AND NOT ",
+                 imported_message!(),
+                 " GROUP BY substr(m.created_at,1,10) ORDER BY substr(m.created_at,1,10)"),
             )
             .map_err(AppStorageError::sqlite)?;
         statement
@@ -300,9 +303,12 @@ fn read_metrics(
     };
     let count = |since: &str| -> Result<usize, AppStorageError> {
         db.query_row(
-            "SELECT COUNT(*) FROM chats c CROSS JOIN app_message_owners mo ON mo.chat_id=c.id \
-             CROSS JOIN messages m ON m.chat_id=mo.source_chat_id AND m.rowid BETWEEN mo.first_rowid AND mo.last_rowid \
-             WHERE c.project_id=?1 AND m.created_at>=?2",
+            concat!(
+                "SELECT COUNT(*) FROM chats c CROSS JOIN app_message_owners mo ON mo.chat_id=c.id \
+                 CROSS JOIN messages m ON m.chat_id=mo.source_chat_id AND m.rowid BETWEEN mo.first_rowid AND mo.last_rowid \
+                 WHERE c.project_id=?1 AND m.created_at>=?2 AND NOT ",
+                imported_message!()
+            ),
             params![project_id, since],
             |row| Ok(usize::try_from(row.get::<_, i64>(0)?.max(0)).unwrap_or_default()),
         )

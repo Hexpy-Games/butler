@@ -7,6 +7,7 @@ pub(super) fn material(
     session: &str,
     ids: &[String],
     epoch: f64,
+    imported_turns: Option<&HashSet<String>>,
 ) -> ConversationResult<PromptMaterial> {
     if ids.is_empty() {
         return Ok(PromptMaterial {
@@ -23,8 +24,10 @@ pub(super) fn material(
     let ids = serde_json::to_string(ids).map_err(ConversationError::json)?;
     let (turns, mut outcomes) = metadata(db, &ids)?;
     let mut by_turn = messages(db, session, &ids, epoch, None, false)?;
-    for messages in by_turn.values_mut() {
-        *messages = outside::withhold(std::mem::take(messages));
+    for (id, messages) in &mut by_turn {
+        if !imported_turns.is_some_and(|turns| turns.contains(id)) {
+            *messages = outside::withhold(std::mem::take(messages));
+        }
     }
     // An outcome can hold words of the turn too.
     outcomes.retain(|outcome| {

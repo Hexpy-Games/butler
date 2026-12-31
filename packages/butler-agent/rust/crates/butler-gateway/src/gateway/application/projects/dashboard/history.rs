@@ -1,5 +1,6 @@
 //! Ledger metadata plus delivered public reports, paged from a frozen App watermark.
 
+use crate::gateway::application::message_visibility::imported_message;
 use std::collections::HashMap;
 
 use chrono::DateTime;
@@ -235,15 +236,17 @@ fn read_public_messages(
 ) -> Result<Vec<Value>, AppStorageError> {
     let mut statement = db
         .prepare(
-            "SELECT m.id,c.id,c.title,m.created_at,m.updated_at,substr(m.text,1,1200),\
+            concat!("SELECT m.id,c.id,c.title,m.created_at,m.updated_at,substr(m.text,1,1200),\
              length(m.text),(SELECT count(*) FROM message_attachments a WHERE a.message_id=m.id) \
              FROM chats c CROSS JOIN app_message_owners mo ON mo.chat_id=c.id \
              CROSS JOIN messages m ON m.chat_id=mo.source_chat_id AND m.rowid BETWEEN mo.first_rowid AND mo.last_rowid WHERE c.project_id=?1 \
-             AND m.rowid<=?2 AND m.role='assistant' AND m.status='delivered' AND \
+             AND NOT ",
+                 imported_message!(),
+                 " AND m.rowid<=?2 AND m.role='assistant' AND m.status='delivered' AND \
              NOT (m.safe_error_code IS NOT NULL AND m.safe_error_code IN \
              ('app_turn_queue_failed','goal_completion_incomplete')) \
              AND (m.created_at<?3 OR (m.created_at=?3 AND ('message:'||m.id)<?4)) \
-             ORDER BY m.created_at DESC,m.id DESC LIMIT ?5",
+             ORDER BY m.created_at DESC,m.id DESC LIMIT ?5"),
         )
         .map_err(AppStorageError::sqlite)?;
     statement

@@ -160,7 +160,7 @@ async fn conversation(
             counts.unreadable += usize::from(!in_project);
         }
         other => {
-            app.remove_session_import(chat, shutdown).await?;
+            app.remove_session_import(chat, shutdown, true).await?;
             if !run.stop.is_cancelled() {
                 counts.unreadable += 1;
             }
@@ -325,7 +325,7 @@ pub(super) async fn undo(
         if run.stop.is_cancelled() {
             return Ok(());
         }
-        if app.remove_session_import(chat, shutdown).await? {
+        if app.remove_session_import(chat, shutdown, true).await? {
             removed += 1;
         } else {
             kept += 1;

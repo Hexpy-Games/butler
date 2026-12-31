@@ -300,6 +300,7 @@ fn apply_request_context(request: &TurnRequest, context: &mut Value) -> Result<(
         }
         for (source, target) in [
             ("branchSeed", "branchSeed"),
+            ("importedRecord", "importedRecord"),
             ("initiatedOrigin", "initiatedOrigin"),
             ("language", "language"),
             ("defaultProjectFolder", "defaultProjectFolder"),

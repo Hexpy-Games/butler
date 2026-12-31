@@ -4,7 +4,8 @@ use unicode_normalization::UnicodeNormalization;
 use crate::context::{ContextError, ContextResult};
 use butler_turn::conversation::{
     AgentConversationStore, AroundDirection, ConversationMessageWithParts, ConversationOriginKind,
-    ReadAroundInput, ToolParts, conversation_session_id_for_durable_session, text_for_message,
+    ConversationProvenance, ReadAroundInput, ToolParts,
+    conversation_session_id_for_durable_session, text_for_message,
 };
 
 use super::parts::{to_context_message, to_context_summary};
@@ -100,10 +101,8 @@ pub(crate) async fn read_conversation_context(
         .collect::<Vec<_>>();
     let rendered_count = rendered.len();
     let (messages, truncated) = apply_char_budget(rendered, max_chars);
-    let outside_content = selected
-        .iter()
-        .take(messages.len())
-        .any(|m| m.message.from_outside());
+    // This reader is given the caller's bound session by ConversationTools.
+    let outside_content = outside_content(store, &selected[..messages.len()]).await?;
     let requested_anchor = input
         .anchor_message_id
         .as_deref()
@@ -124,6 +123,34 @@ pub(crate) async fn read_conversation_context(
         summaries,
         outside_content,
     })
+}
+
+async fn outside_content(
+    store: &AgentConversationStore,
+    messages: &[ConversationMessageWithParts],
+) -> ContextResult<bool> {
+    let mut turns = Vec::new();
+    for message in messages
+        .iter()
+        .map(|m| &m.message)
+        .filter(|m| m.from_outside())
+    {
+        if let Some(id) = &message.turn_id
+            && message.provenance == ConversationProvenance::Imported
+        {
+            turns.push(id.clone());
+        } else {
+            return Ok(true);
+        }
+    }
+    if turns.is_empty() {
+        return Ok(false);
+    }
+    let imported = store
+        .read_imported_turns(&turns)
+        .await
+        .map_err(store_error)?;
+    Ok(turns.iter().any(|id| !imported.contains(id)))
 }
 
 fn visible(

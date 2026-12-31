@@ -1,8 +1,9 @@
 //! Read-only completion-ordered history. Discarded payloads are never hydrated.
-use super::outside::OUTSIDE_SQL;
+use super::outside::{IMPORTED_TURN_SQL, OUTSIDE_SQL};
 use super::types::*;
 use super::{AgentConversationStore, ConversationError, ConversationResult, summaries};
 use rusqlite::Connection;
+use std::collections::HashSet;
 mod budget;
 pub(super) use budget::register as register_sql_functions;
 mod continuity;
@@ -18,6 +19,14 @@ pub struct HistoryWindow {
     pub digest: String,
     pub late_turn_ids: Vec<String>,
     pub omitted_turns: usize,
+    pub omitted_imported_turns: usize,
+    imported_turns: HashSet<String>,
+}
+
+impl HistoryWindow {
+    pub fn shows_imported_turn(&self, turn_id: Option<&str>) -> bool {
+        turn_id.is_some_and(|id| self.imported_turns.contains(id))
+    }
 }
 
 impl AgentConversationStore {
@@ -73,7 +82,7 @@ pub(super) fn read(
         .map(|s| s.covers_to_seq)
         .fold(0.0_f64, f64::max);
     let sizes = completed_sizes(db, session, epoch)?;
-    let epoch_turns = epoch_turns(db, session, epoch, &sizes)?;
+    let (epoch_turns, epoch_imported) = epoch_turns(db, session, epoch, &sizes)?;
     let summary_bytes: usize = summaries.iter().map(|s| s.summary_text.len() + 128).sum();
     let start = window_start(
         &sizes,
@@ -85,7 +94,12 @@ pub(super) fn read(
         .skip(start)
         .map(|size| size.id.clone())
         .collect();
-    let mut material = load::material(db, session, &ids, epoch)?;
+    let imported_turns = sizes[start..]
+        .iter()
+        .filter(|size| size.imported)
+        .map(|size| size.id.clone())
+        .collect();
+    let mut material = load::material(db, session, &ids, epoch, Some(&imported_turns))?;
     material.summaries = summaries;
     let late_turn_ids = late_ids(&material.turns);
     let digest = dropped_digest(
@@ -99,6 +113,9 @@ pub(super) fn read(
         digest,
         late_turn_ids,
         omitted_turns: epoch_turns + start,
+        omitted_imported_turns: epoch_imported
+            + sizes[..start].iter().filter(|size| size.imported).count(),
+        imported_turns,
     })
 }
 
@@ -107,18 +124,20 @@ fn epoch_turns(
     session: &str,
     epoch: f64,
     remaining: &[CompletedSize],
-) -> ConversationResult<usize> {
+) -> ConversationResult<(usize, usize)> {
     if epoch <= 0.0 {
-        return Ok(0);
+        return Ok((0, 0));
     }
     let ids = serde_json::to_string(&remaining.iter().map(|s| &s.id).collect::<Vec<_>>())
         .map_err(ConversationError::json)?;
     // Count only completed, wholly omitted turns in the indexed summarized
     // prefix. A turn straddling an epoch remains in `remaining`.
-    db.query_row("SELECT COUNT(DISTINCT m.turn_id) FROM conversation_messages m \
+    db.query_row(&format!("SELECT COUNT(*),COALESCE(SUM({IMPORTED_TURN_SQL}),0) FROM (\
+        SELECT DISTINCT m.turn_id AS id FROM conversation_messages m \
         INDEXED BY conversation_messages_session_seq_idx JOIN conversation_turns t ON t.id=m.turn_id \
         WHERE m.session_id=?1 AND m.seq<=?2 AND t.completed_at IS NOT NULL AND t.silent=0 \
-        AND m.turn_id NOT IN (SELECT value FROM json_each(?3))",rusqlite::params![session,epoch,ids],|r|r.get(0))
+        AND m.turn_id NOT IN (SELECT value FROM json_each(?3))) t"),
+        rusqlite::params![session,epoch,ids], |r| Ok((r.get(0)?,r.get(1)?)))
         .map_err(ConversationError::sqlite)
 }
 
@@ -159,6 +178,7 @@ struct CompletedSize {
     tokens: usize,
     request_seq: Option<f64>,
     through_seq: u64,
+    imported: bool,
 }
 
 fn completed_sizes(
@@ -169,7 +189,7 @@ fn completed_sizes(
     // No message bodies cross this size-only query. UTF-8 excess approximates
     // wide characters; tool payloads cost only one condensed label per turn.
     // Header/outcome JSON are charged at their rendered character sizes.
-    let mut query = db.prepare(
+    let mut query = db.prepare(&format!(
         "SELECT t.id,CAST(s.tokens+(14+length(t.id)+length(t.status))/3.8+ \
          CASE WHEN s.tools>0 THEN 10 ELSE 0 END+CASE WHEN o.id IS NULL THEN 0 ELSE (31+length(json_object( \
          'source_hash',o.source_hash,'request_message_id',o.request_message_id, \
@@ -177,7 +197,7 @@ fn completed_sizes(
          'evidence_refs',json(o.evidence_refs_json), \
          'unresolved_obligations',json(o.unresolved_obligations_json), \
          'continuation',json(o.continuation_json),'safe_code',o.safe_code)))/3.8 END+0.999999 AS INTEGER), \
-         s.request_seq,s.through_seq \
+         s.request_seq,s.through_seq,{IMPORTED_TURN_SQL} \
          FROM (SELECT m.turn_id,SUM(CASE WHEN p.kind IN ('tool_call','tool_result') \
          THEN 0 ELSE (octet_length(p.content_json)-length(p.content_json))/2.0+ \
          (length(p.content_json)-(octet_length(p.content_json)-length(p.content_json))/2.0)/3.8 END) tokens, \
@@ -193,7 +213,7 @@ fn completed_sizes(
          LEFT JOIN conversation_turn_outcomes o ON o.turn_id=t.id \
          LEFT JOIN conversation_messages final ON final.id=o.public_assistant_message_id \
          WHERE t.completed_at IS NOT NULL ORDER BY COALESCE(final.seq,s.terminal_seq,s.request_seq,t.seq),t.seq"
-    ).map_err(ConversationError::sqlite)?;
+    )).map_err(ConversationError::sqlite)?;
     query
         .query_map(rusqlite::params![session, epoch], |r| {
             Ok(CompletedSize {
@@ -201,6 +221,7 @@ fn completed_sizes(
                 tokens: r.get(1)?,
                 request_seq: r.get(2)?,
                 through_seq: r.get(3)?,
+                imported: r.get(4)?,
             })
         })
         .map_err(ConversationError::sqlite)?
@@ -235,7 +256,7 @@ fn dropped_digest(
          JOIN conversation_parts p ON p.message_id=m.id \
         WHERE m.session_id=?1 AND m.seq=?2 AND m.role='user' AND p.kind='text' AND NOT {OUTSIDE_SQL} ORDER BY p.part_index LIMIT 1"))
         .map_err(ConversationError::sqlite)?;
-    for size in dropped.iter().rev() {
+    for size in dropped.iter().rev().filter(|size| !size.imported) {
         let id = &size.id;
         let request_seq = size.request_seq;
         use rusqlite::OptionalExtension;
@@ -270,8 +291,12 @@ fn dropped_digest(
 }
 
 /// Stable guidance when the visible window omits earlier completed turns.
-pub fn omitted_history_notice(count: usize) -> String {
-    format!(
+pub fn omitted_history_notice(count: usize, imported: usize) -> String {
+    let mut notice = format!(
         "Older turns omitted: {count} earlier turns of this chat are not shown below. Session Continuity summarizes them; read_conversation_context returns their exact text. Look things up there before asking the user about anything they may already have said."
-    )
+    );
+    if imported > 0 {
+        notice.push_str(&format!(" {imported} of them were imported from another program and are not summarized; read_conversation_context returns their text."));
+    }
+    notice
 }
