@@ -83,12 +83,16 @@ async fn nightly_suggestions_leave_out_what_butler_wrote_about_a_delivery()
             .map(task)
             .find(|task| task["task"] == "pattern_proposal");
         if let Some(asked) = asked {
-            break asked["context"].to_string();
+            break asked["context"].clone();
         }
         assert!(Instant::now() < deadline, "no nightly suggestion request");
         tokio::time::sleep(Duration::from_millis(50)).await;
     };
-    assert!(context.contains(AUTHORED), "{context}");
+    // Without a summary the chat's own texts are read, which is what this is about.
+    let chats = context["conversations"].as_array().expect("chats");
+    let general = chats.iter().find(|chat| chat["id"] == "general");
+    assert_eq!(general.expect("general")["first_request"], AUTHORED);
+    let context = context.to_string();
     assert!(!context.contains("PLANTED-ORDER"), "{context}");
     assert!(!context.contains(&other), "{context}");
     s.finish().await
