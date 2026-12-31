@@ -167,7 +167,10 @@ impl SubsessionService {
                 relation.relation_id,
             ));
         }
-        let prior = result.map_or_else(|| "pending".into(), |result| result.to_string());
+        let prior = result.map_or_else(
+            || "pending".into(),
+            |result| butler_core::json::one_line(&result),
+        );
         Ok(format!(
             "Most recent Steward delegation (model-only):\nrelation_id: {}\nstate: {state}\nprior_request: {}\nprior_result: {prior}",
             relation.relation_id, relation.packet.objective,

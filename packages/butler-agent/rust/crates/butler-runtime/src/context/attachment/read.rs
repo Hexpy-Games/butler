@@ -11,10 +11,6 @@ use butler_turn::btcc::{AttachmentKind, AttachmentRef};
 
 use super::clip;
 
-const PDF_MISSING: &str = "[PDF attachment is unavailable; its contents have not been read.]";
-const PDF_TEXT_MISSING: &str =
-    "[PDF text extraction is unavailable; its contents have not been read.]";
-
 fn lexical_absolute(path: &Path) -> Option<PathBuf> {
     let mut resolved = PathBuf::new();
     let absolute = if path.is_absolute() {
@@ -53,6 +49,10 @@ pub(super) fn attachment_file_path(
 
 pub(super) enum Content {
     Inline(String),
+    Preview {
+        full_text_path: PathBuf,
+        text: String,
+    },
     NotInlined(NotInlined),
     Skip,
 }
@@ -91,19 +91,16 @@ pub(super) fn attachment_content(
     }
     if is_pdf(attachment) {
         let Some(original) = attachment_file_path(attachment, butler_data) else {
-            return Content::Inline(PDF_MISSING.into());
+            return Content::NotInlined(NotInlined::Unreadable);
         };
         let sidecar = PathBuf::from(format!("{}.txt", original.display()));
-        return Content::Inline(
-            match File::open(&sidecar).and_then(|file| clip::from_reader(file, max_chars)) {
-                Ok(preview) => format!(
-                    "Full extracted text file (use a file-reading command for sections beyond this preview): {}\n{}",
-                    sidecar.display(),
-                    preview.unwrap_or_default()
-                ),
-                Err(_) => PDF_TEXT_MISSING.into(),
+        return match File::open(&sidecar).and_then(|file| clip::from_reader(file, max_chars)) {
+            Ok(preview) => Content::Preview {
+                full_text_path: sidecar,
+                text: preview.unwrap_or_default(),
             },
-        );
+            Err(_) => Content::NotInlined(NotInlined::Format),
+        };
     }
     if !is_text(attachment) {
         return Content::NotInlined(NotInlined::Format);
