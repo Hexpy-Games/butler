@@ -121,10 +121,18 @@ impl External {
         }
     }
 
-    /// Waits until `count` program processes have started.
+    /// Waits for `count` Claude first prompts or Agy process starts.
     pub(super) async fn started(&self, count: usize) {
+        let started = || match self.cli {
+            Cli::Claude => self
+                .lines()
+                .iter()
+                .filter(|line| line.starts_with("prompt_blocks="))
+                .count(),
+            Cli::Agy => self.processes(),
+        };
         let deadline = Instant::now() + Duration::from_secs(30);
-        while self.processes() < count {
+        while started() < count {
             assert!(Instant::now() < deadline, "{:#?}", self.lines());
             tokio::time::sleep(Duration::from_millis(20)).await;
         }

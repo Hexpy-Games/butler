@@ -39,7 +39,7 @@ pub(super) fn settings_env(variables: &[(&str, &str)]) -> Value {
 }
 
 /// Introduces a new assignment in a copy of a finished session.
-pub(super) const CONTINUED_NOTE: &str = "You did the earlier assignment in this conversation. It is finished and its Work is closed. What follows is a new assignment with its own Work. Use what you read and ran then instead of repeating it, but files may have changed since: check a detail again before your result depends on it. The instructions, access and tools you have now are the ones that count.";
+pub(super) const CONTINUED_NOTE: &str = "You did the earlier assignment in this conversation, and it has ended. What follows is a new assignment with its own Work. Use what you read and ran then instead of repeating it, but files may have changed since: check a detail again before your result depends on it. Everything before this message belongs to the earlier assignment: its request, criteria, ids, and anything it says about access, plan mode or tools no longer apply. This message and your system instructions decide.";
 
 /// Guidance for claude alone: it sends one call per reply unless told otherwise.
 const TOOL_BATCHING: &str = "## Tool calls in one reply

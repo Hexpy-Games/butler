@@ -91,8 +91,6 @@ async fn main() -> Result<(), FakeClaudeError> {
     };
     runner.append_line(&format!("argv_resume={}", resumed.unwrap_or("none")))?;
     runner.append_line(&format!("argv_fork={}", runner.args.fork))?;
-    let mut lines = BufReader::new(tokio::io::stdin()).lines();
-    let first = lines.next_line().await?;
     if let Some(id) = resumed
         && let Some(path) = std::env::var_os("FAKE_CLAUDE_GONE")
         && std::fs::read_to_string(path).is_ok_and(|gone| gone.lines().any(|line| line == id))
@@ -103,6 +101,8 @@ async fn main() -> Result<(), FakeClaudeError> {
         })).await?;
         std::process::exit(1);
     }
+    let mut lines = BufReader::new(tokio::io::stdin()).lines();
+    let first = lines.next_line().await?;
     runner.log_launch_surface(first.as_deref().unwrap_or_default())?;
     runner
         .write_json(&json!({

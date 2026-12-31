@@ -1,6 +1,7 @@
 //! Claude CLI (`claude -p --input-format stream-json --output-format stream-json`) external runner.
 
 use std::collections::HashMap;
+use std::io;
 use std::process::Stdio;
 
 use serde_json::{Value, json};
@@ -189,7 +190,19 @@ impl ClaudeClient {
         context: &mut ExternalContext<'_, H>,
     ) -> Result<PromptOutcome, AgentLoopError> {
         let message = user_message(prompt, following);
-        self.send_prompt(&message, context.cancellation).await?;
+        match self.send_prompt(&message, context.cancellation).await {
+            Err(AgentLoopError::Propagate(BtccError::Relayed {
+                source: Some(source),
+                ..
+            })) if !context.cancellation.is_cancelled()
+                && source
+                    .downcast_ref::<io::Error>()
+                    .is_some_and(|error| error.kind() == io::ErrorKind::BrokenPipe) =>
+            {
+                // Claude can report why it quit before it reads the first prompt.
+            }
+            written => written?,
+        }
         loop {
             match next_child_event(&mut self.lines, context).await? {
                 LoopStep::Cancelled => {

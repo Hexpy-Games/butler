@@ -114,7 +114,7 @@ pub(in crate::btcc) fn copied_session_ref(
         SessionRef {
             session: entry.session,
             turn: turn.to_owned(),
-            copy_of: Some(from_session.to_owned()),
+            copy_of: Some(entry.copy_of.unwrap_or_else(|| from_session.to_owned())),
         },
     )]))
     .ok()

@@ -137,7 +137,7 @@ async fn ec_04_missing_claude_session_restarts_with_history() -> Result<(), Harn
     let (_, turn) = finished(&s, first).await?;
     assert_eq!(turn_state(&turn), "delivered", "{turn}");
     std::fs::write(&gone, "fake-session-1\n")?;
-    let (id, turn) = finished(&s, "What colour is the batch?").await?;
+    let (id, turn) = finished(&s, &"What colour is the batch? ".repeat(6000)).await?;
     assert_eq!(turn_state(&turn), "delivered", "{turn}");
     assert_eq!(reply(&s, &id).await?, "second reply");
     let prompts = logged(&log, "prompt_blocks")?;
