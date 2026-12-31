@@ -15,6 +15,7 @@ mod grep;
 mod mutations;
 mod path_guard;
 mod path_messages;
+mod project_git;
 mod target_scope;
 pub use target_scope::{
     ScopeRoots, TargetScope, change_grant_folders, classify_targets, contained_target,
@@ -57,6 +58,7 @@ pub use mutations::{
 };
 pub use mutations::{net_changed_file_detail, prepare_exact_text};
 pub use path_guard::{PathForm, looks_sensitive, safe_workspace_path};
+pub use project_git::{GitFiles, PORCELAIN_STATUS, ProjectGitInput, run_project_git};
 pub use reference::WorkspaceReference;
 pub use session_folder::{
     CHAT_FOLDER_LABEL, FolderInspection, FolderRefusal, FolderRelation, FolderRoots,

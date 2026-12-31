@@ -8,8 +8,8 @@ use super::path::{canonical_path, linked_directory, occupied};
 use crate::workspace::WorkspaceCode;
 use crate::workspace::session_recovery::path::{WorktreeEntry, parse_worktrees};
 use crate::workspace::{
-    CommandStep, Commands, StructuredCommandInput, StructuredCommandOutput, WorkspaceError,
-    WorkspaceFiles, WorkspaceResult,
+    Commands, GitFiles, PORCELAIN_STATUS, ProjectGitInput, StructuredCommandOutput, WorkspaceError,
+    WorkspaceFiles, WorkspaceResult, run_project_git,
 };
 
 pub(super) type GitOutcome<T> = Result<T, WorkspaceCode>;
@@ -42,30 +42,21 @@ impl<'a> GitWorktrees<'a> {
         &self,
         cwd: &str,
         args: Vec<String>,
+        files: GitFiles,
         abort: CancellationToken,
     ) -> WorkspaceResult<StructuredCommandOutput> {
-        let input = StructuredCommandInput {
-            steps: vec![CommandStep {
-                executable: "git".into(),
-                arguments: args,
-            }],
-            cwd: Some(PathBuf::from(cwd)),
-            environment: HashMap::new(),
+        let input = ProjectGitInput {
+            executable: "git".into(),
+            arguments: args,
+            files,
+            cwd: PathBuf::from(cwd),
             host_environment: (**self.host_environment).clone(),
-            inherit_environment: true,
-            stdin: String::new(),
-            timeout_ms: Some(30_000.0),
+            timeout_ms: 30_000.0,
             abort,
-            legacy: None,
         };
-        self.commands
-            .submit_structured(input)
-            .map_err(WorkspaceError::from)?
+        run_project_git(self.commands, input)
             .await
-            .map_err(|source| {
-                WorkspaceError::new(WorkspaceCode::SessionWorktreeCommandLost, "Git result lost")
-                    .with_source(source)
-            })
+            .map_err(WorkspaceError::from)
     }
 
     pub(super) async fn failure(
@@ -76,7 +67,12 @@ impl<'a> GitWorktrees<'a> {
         other: WorkspaceCode,
     ) -> WorkspaceResult<Option<WorkspaceCode>> {
         let output = self
-            .run(cwd, args.iter().map(|arg| (*arg).into()).collect(), abort)
+            .run(
+                cwd,
+                args.iter().map(|arg| (*arg).into()).collect(),
+                GitFiles::Untouched,
+                abort,
+            )
             .await?;
         Ok(command_failure(&output, other))
     }
@@ -113,6 +109,7 @@ impl<'a> GitWorktrees<'a> {
             .run(
                 &candidate,
                 vec!["rev-parse".into(), "--show-toplevel".into()],
+                GitFiles::Untouched,
                 CancellationToken::new(),
             )
             .await?;
@@ -151,6 +148,7 @@ impl<'a> GitWorktrees<'a> {
                     "--porcelain".into(),
                     "-z".into(),
                 ],
+                GitFiles::Untouched,
                 abort,
             )
             .await?;
@@ -199,6 +197,7 @@ impl<'a> GitWorktrees<'a> {
                     "--quiet".into(),
                     format!("refs/heads/{branch}"),
                 ],
+                GitFiles::Untouched,
                 abort,
             )
             .await?;
@@ -228,6 +227,7 @@ impl<'a> GitWorktrees<'a> {
             .run(
                 target,
                 vec!["rev-parse".into(), "--show-toplevel".into()],
+                GitFiles::Untouched,
                 abort.clone(),
             )
             .await?;
@@ -250,6 +250,7 @@ impl<'a> GitWorktrees<'a> {
                     "--short".into(),
                     "HEAD".into(),
                 ],
+                GitFiles::Untouched,
                 abort.clone(),
             )
             .await?;
@@ -303,12 +304,8 @@ impl<'a> GitWorktrees<'a> {
         let status = self
             .run(
                 path,
-                vec![
-                    "status".into(),
-                    "--porcelain=v1".into(),
-                    "-z".into(),
-                    "--untracked-files=all".into(),
-                ],
+                PORCELAIN_STATUS.map(str::to_owned).to_vec(),
+                GitFiles::Compared,
                 abort,
             )
             .await?;

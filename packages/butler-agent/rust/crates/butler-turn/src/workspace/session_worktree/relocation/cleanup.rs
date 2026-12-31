@@ -1,7 +1,7 @@
 //! Identity-checked cleanup for a prepared relocation worktree.
 
 use super::{Owner, RelocationWorkspacePlan};
-use crate::workspace::{WorkspaceCode, WorkspaceResult};
+use crate::workspace::{GitFiles, WorkspaceCode, WorkspaceResult};
 
 pub(super) async fn discard(owner: &Owner, plan: RelocationWorkspacePlan) -> WorkspaceResult<bool> {
     let session_id = plan.runtime_session_id.clone();
@@ -55,6 +55,7 @@ async fn discard_unlocked(owner: &Owner, plan: RelocationWorkspacePlan) -> Works
                 "remove".into(),
                 plan.workspace_path.clone(),
             ],
+            GitFiles::Compared,
             owner.shutdown.child_token(),
         )
         .await?;
@@ -66,6 +67,7 @@ async fn discard_unlocked(owner: &Owner, plan: RelocationWorkspacePlan) -> Works
         .run(
             &marker.repository_anchor_path,
             vec!["branch".into(), "-d".into(), marker.branch.clone()],
+            GitFiles::Untouched,
             owner.shutdown.child_token(),
         )
         .await;

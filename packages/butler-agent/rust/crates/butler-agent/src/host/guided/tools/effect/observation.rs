@@ -1,7 +1,6 @@
 //! Observation admission: preserve isolation where available, otherwise
 //! ask-first approves the exact observation without requiring a Plan effect.
 use super::super::access::ClassifiedAccess;
-use super::super::dispatch::change_gate;
 use super::super::dispatch::file_observation::{Gate, gate};
 use super::{GuidedTools, ordinary};
 use crate::host::guided::command::CommandScope;
@@ -34,15 +33,14 @@ pub(super) async fn execute(
     let access = super::super::access::decision(owner, call, &input)
         .await
         .map_err(ToolExecutionError::Integrity)?;
-    if access.decision == AccessDecision::Deny(butler_turn::btcc::DenyReason::UserRule) {
-        return super::denied_by_rule().map(Some);
-    }
     if access.refused.is_some() {
         let message = super::super::access::FOLDER_NOT_GRANTABLE;
         return ordinary("folder_not_grantable", message, None).map(Some);
     }
-    if change_gate::plan_mode_refuses_command(owner, access.kind) {
-        return Err(change_gate::plan_mode_refusal());
+    if let Some(refusal) =
+        super::admission_refusal(owner, call, (access.kind, access.decision)).await?
+    {
+        return Ok(Some(refusal));
     }
     let needs_approval = matches!(access.decision, AccessDecision::Ask(_))
         || super::super::access::resumes(owner, occurrence);
