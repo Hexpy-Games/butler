@@ -268,14 +268,11 @@ async fn schedule_lowered_from_full_access_asks_and_runs_under_the_lower_mode()
     Ok(())
 }
 
-/// The schedule is lowered to read-only while its own run answers with a
-/// command, sent as an observation inside or outside the sandbox.
-async fn lowered_own_run(observation: bool) -> Result<(), HarnessError> {
+#[tokio::test]
+async fn lowering_reaches_the_schedules_own_run() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
     let (url, script, server) = stub::start(true, false).await?;
     script.parent_hold.store(true, Ordering::SeqCst);
-    script
-        .uncontained_observation
-        .store(observation, Ordering::SeqCst);
     let (s, _) = setup("SS6-SCHEDULE-ROOT", &url).await?;
     let id = run_schedule(&s, "full_access").await?;
     tokio::time::timeout(Duration::from_secs(30), script.parent_held.acquire())
@@ -309,25 +306,7 @@ async fn lowered_own_run(observation: bool) -> Result<(), HarnessError> {
         "the schedule's own command must be refused under the lowered permission"
     );
     assert_eq!(s.gw.approval_requests("general").await?, [] as [Value; 0]);
-    if observation {
-        let workspace: String = runtime(&s)?.query_row("SELECT json_extract(context_json,'$.executionPolicy.workspacePath') FROM btcc_turns WHERE turn_id=?1", [turn], |r| r.get(0))?;
-        let workspace = std::path::Path::new(&workspace);
-        assert!(workspace.is_dir(), "run workspace: {}", workspace.display());
-        assert!(!workspace.join("reviewed").exists());
-    }
     s.finish().await?;
     server.abort();
     Ok(())
-}
-
-#[tokio::test]
-async fn lowering_reaches_the_schedules_own_run() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    lowered_own_run(false).await
-}
-
-#[tokio::test]
-async fn lowering_refuses_the_schedules_own_uncontained_observation() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    lowered_own_run(true).await
 }

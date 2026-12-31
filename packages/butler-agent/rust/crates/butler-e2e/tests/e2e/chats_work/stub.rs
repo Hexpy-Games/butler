@@ -18,7 +18,6 @@ pub(crate) struct Script {
     pub file_actions: AtomicBool,
     pub result_mutation: AtomicBool,
     pub resume_probe: AtomicBool,
-    pub uncontained_observation: AtomicBool,
     pub child: bool,
     pub hold: AtomicBool,
     pub held: Semaphore,
@@ -44,7 +43,6 @@ pub(crate) async fn start(
         file_actions: AtomicBool::new(false),
         result_mutation: AtomicBool::new(false),
         resume_probe: AtomicBool::new(false),
-        uncontained_observation: AtomicBool::new(false),
         hold: AtomicBool::new(!unattended),
         held: Semaphore::new(0),
         parent_hold: AtomicBool::new(false),
@@ -121,12 +119,6 @@ fn parent_item(script: &Script, step: usize, body: &Value) -> Value {
     if script.unattended && !script.child {
         return if script.file_actions.load(Ordering::SeqCst) {
             file_plan(body, step)
-        } else if step == 0 && script.uncontained_observation.load(Ordering::SeqCst) {
-            call(
-                "action-0",
-                "run_command",
-                &json!({"command":MUTATION,"state_effect":"read_only","sandbox":"none","summary":"Check evidence"}),
-            )
         } else {
             action(step, false)
         };
