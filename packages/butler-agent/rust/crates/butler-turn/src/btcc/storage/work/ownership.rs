@@ -84,6 +84,7 @@ impl BtccStorage {
     }
 
     /// Whether the Work holds outside text for this viewer.
+    /// A missing guided Work row counts as outside text only if the viewer marks it as outside.
     pub async fn work_holds_outside(
         &self,
         viewer: String,
@@ -91,7 +92,7 @@ impl BtccStorage {
     ) -> Result<bool, BtccError> {
         self.read(move |db| {
             if common::work(db, &work)?.is_none() {
-                return Ok(work.starts_with("guided-work-"));
+                return Ok(work.starts_with("guided-work-") && read::viewer_marks(db, &viewer)?);
             }
             read::withheld(db, &viewer, &read::view(db, &work)?)
         })

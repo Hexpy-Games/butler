@@ -94,7 +94,8 @@ fn opened_for_user(db: &Connection, turns: &[String], work_id: &str) -> StorageR
     .map_err(StorageError::sqlite)
 }
 
-fn viewer_marks(db: &Connection, viewer: &str) -> StorageResult<bool> {
+/// Whether this viewer marks text that counts as outside only for turns the user did not ask for.
+pub(super) fn viewer_marks(db: &Connection, viewer: &str) -> StorageResult<bool> {
     let viewer_outside = steps::outside_turn_sql("viewer");
     let outside: bool = db
         .query_row(

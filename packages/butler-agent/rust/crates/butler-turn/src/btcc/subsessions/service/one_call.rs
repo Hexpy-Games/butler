@@ -39,11 +39,9 @@ impl SubsessionService {
         let bound = self.work.bound_work_for_turn(turn.into()).await?;
         Ok(bound.is_some_and(|bound| {
             (bound.work_id == relation.root_work_id
-                || bound.work_id
-                    == delegation::work_id_of_call(&delegation::continuation_mutation(
-                        &relation.delegation_id,
-                        turn,
-                    )))
+                || (relation.packet.child_role == ChildRole::Worker
+                    && turn != relation.child_turn_id
+                    && bound.session_id == session))
                 && work.is_none_or(|id| id == bound.work_id)
         }))
     }
