@@ -167,7 +167,7 @@ fn memory_text(s: &Scenario) -> String {
 }
 
 /// Waits for the second report, allowing what a steward `records`; no other card may hold it up.
-async fn reported(s: &Scenario, records: bool) -> Result<(), HarnessError> {
+pub(super) async fn reported(s: &Scenario, records: bool) -> Result<(), HarnessError> {
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         if records {

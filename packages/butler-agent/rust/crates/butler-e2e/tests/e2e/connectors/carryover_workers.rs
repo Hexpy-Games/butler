@@ -284,3 +284,30 @@ async fn a_steward_asks_when_directed_after_its_worker_opened_outside_text()
     butler_e2e::gate!();
     asks("CARRYOVER-DIRECTED", acts_when_directed).await
 }
+
+/// The work Butler started leaves the chat above it as it was for what the user asks next.
+#[tokio::test]
+async fn what_the_user_types_after_that_work_runs_without_a_card() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let setup = setup("CARRYOVER-TYPED-AFTER")?
+        .access(butler_e2e::e2e::scenario::Access::FullAccess)
+        .clock_after_daily_jobs("2026-10-27T12:00:00Z")?;
+    super::carryover::seed_step(&setup.sandbox.data, DELEGATES_DOWN)?;
+    let s = setup.start().await?;
+    arrive(&s).await?;
+    super::carryover::accept_step(&s).await?;
+    super::carryover_memory::reported(&s, true).await?;
+    invoke(
+        &s,
+        "run_command",
+        super::results::outward()["arguments"].clone(),
+    )
+    .await?;
+    let ran = s
+        .provider()?
+        .requests_since(0)
+        .iter()
+        .any(|request| output(request, "call_connector").is_some_and(|out| out["ok"] == true));
+    assert!(ran, "the typed command did not run");
+    s.finish().await
+}
