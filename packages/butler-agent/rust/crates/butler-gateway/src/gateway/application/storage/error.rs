@@ -84,6 +84,7 @@ wire_codes! {
         QueuedMessageLinkIncomplete = "queued_message_link_incomplete",
         QueuedMessageNotNext = "queued_message_not_next",
         QueuedMessageNotFound = "queued_message_not_found",
+        SessionImportPending = "session_import_pending",
         SessionModelUnavailable = "session_model_unavailable",
         SessionNotFound = "session_not_found",
         SessionRelocating = "session_relocating",

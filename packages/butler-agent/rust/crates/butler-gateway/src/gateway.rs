@@ -134,7 +134,9 @@ pub use application::{
 };
 pub use application::{AppBackgroundRun, AppBackgroundRunResult, AppChildRepair, AppLiveWork};
 pub use application::{AppBriefingPort, BriefingSpecialDay};
-pub use application::{AppConversationPurge, AppPurgeKeys, unpurged_deletion};
+pub use application::{
+    AppConversationImports, AppConversationPurge, AppPurgeKeys, unpurged_deletion,
+};
 pub use application::{
     AppCredentialReplaceInput, AppOauthStartInput, AppProviderKeyInput, AppSetupPort,
     ChatGptNoticeInput, ChatGptNoticeKind, ChatGptSignOutView, LocalModelServersView,
@@ -196,7 +198,7 @@ mod browser_still_delivery;
 pub use browser_still_delivery::AppBrowserStillCommand;
 
 mod application_port;
-pub use application_port::{GatewayAllowedFolders, GatewayApplication};
+pub use application_port::{GatewayAllowedFolders, GatewayApplication, GatewaySessionImports};
 
 mod inbound_queue;
 mod message_file_store;

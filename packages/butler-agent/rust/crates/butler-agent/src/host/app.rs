@@ -1,4 +1,5 @@
 pub(crate) mod canon;
+mod conversation_imports;
 pub(super) mod dashboard;
 pub(super) mod dashboard_briefing;
 pub(super) mod gateway_lifecycle;

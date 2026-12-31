@@ -79,7 +79,7 @@ pub(super) fn read(
          WHERE c.id IN (SELECT id FROM chats WHERE id=?1 UNION \
            SELECT chat_id FROM app_work_monitor WHERE runtime_session_id=?1) \
          AND c.archived=0 AND NOT EXISTS(SELECT 1 \
-         FROM app_session_branches b WHERE b.target_session_id=c.id AND b.state='prepared') \
+         FROM app_pending_chats p WHERE p.chat_id=c.id) \
          ORDER BY c.pinned DESC,c.updated_at DESC,c.created_at DESC LIMIT 1",
         [session], |row| Ok((row.get::<_, Option<String>>(0)?,row.get::<_, String>(1)?)))
         .optional().map_err(AppStorageError::sqlite)?;

@@ -163,8 +163,8 @@ pub(super) fn chats(
     };
     let sql = format!(
         "SELECT c.id,c.title,c.kind,c.project_id,c.created_at,c.updated_at FROM chats c \
-         WHERE {tail} AND NOT EXISTS(SELECT 1 FROM app_session_branches b \
-         WHERE b.target_session_id=c.id AND b.state='prepared') \
+         WHERE {tail} AND NOT EXISTS(SELECT 1 FROM app_pending_chats p \
+         WHERE p.chat_id=c.id) \
          ORDER BY c.updated_at DESC,c.created_at DESC{tie} LIMIT ?"
     );
     params.push(page.map_or(-1, |page| i64::from(page.limit)).into());
@@ -215,7 +215,7 @@ pub(super) fn sessions_page(
     let tail = list_after(page.as_ref(), true, &mut params);
     let mut sql = format!(
         "{SESSION_SELECT} WHERE {tail} AND NOT EXISTS(\
-      SELECT 1 FROM app_session_branches b WHERE b.target_session_id=c.id AND b.state='prepared')"
+      SELECT 1 FROM app_pending_chats p WHERE p.chat_id=c.id)"
     );
     if let Some(kind) = kind.filter(|value| !value.is_empty()) {
         sql.push_str(" AND c.kind=?");
@@ -248,7 +248,7 @@ pub(super) fn archives(
 ) -> Result<Vec<(String, AppSessionSummary)>, AppStorageError> {
     let sql = format!(
         "{SESSION_SELECT} WHERE c.archived=1 AND NOT EXISTS(\
-         SELECT 1 FROM app_session_branches b WHERE b.target_session_id=c.id AND b.state='prepared')\
+         SELECT 1 FROM app_pending_chats p WHERE p.chat_id=c.id)\
          ORDER BY c.updated_at DESC,c.created_at DESC"
     );
     let mut statement = db.prepare_cached(&sql).map_err(AppStorageError::sqlite)?;

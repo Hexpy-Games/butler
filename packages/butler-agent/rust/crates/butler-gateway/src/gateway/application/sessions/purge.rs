@@ -117,14 +117,14 @@ async fn pass(app: &AppApplication, cancel: &CancellationToken, rewrite: &mut bo
         let full = page.len() == PAGE_SIZE;
         close_owners(app, &page, cancel).await;
         let mut purged = Vec::new();
-        let mut erase = false;
+        let mut event_targets = Vec::new();
         for id in page {
             if cancel.is_cancelled() {
                 return finished;
             }
             after.clone_from(&id);
             let _guard = app.session_cleanup_locks.acquire(id.clone()).await;
-            match purge_one(app, &id, &mut erase, cancel).await {
+            match purge_one(app, &id, &mut event_targets, cancel).await {
                 Ok(generation) => purged.extend(generation.map(|generation| (id, generation))),
                 Err((step, error)) => {
                     tracing::warn!(
@@ -136,7 +136,7 @@ async fn pass(app: &AppApplication, cancel: &CancellationToken, rewrite: &mut bo
                 }
             }
         }
-        if !finish_page(app, erase, purged, cancel).await {
+        if !finish_page(app, event_targets, purged, cancel).await {
             finished = false;
             unpurged = true;
         }
@@ -155,17 +155,17 @@ async fn pass(app: &AppApplication, cancel: &CancellationToken, rewrite: &mut bo
 /// is not marked.
 async fn finish_page(
     app: &AppApplication,
-    erase: bool,
+    event_targets: Vec<(String, String)>,
     purged: Vec<(String, i64)>,
     cancel: &CancellationToken,
 ) -> bool {
-    if !erase {
+    if event_targets.is_empty() {
         return true;
     }
     let result = tokio::select! {
         biased;
         () = cancel.cancelled() => return true,
-        result = erase_and_mark(app, purged) => result,
+        result = erase_and_mark(app, event_targets, purged) => result,
     };
     if let Err((step, error)) = &result {
         tracing::warn!(step, %error, "Purge of a deleted conversation is left for later");
@@ -173,7 +173,14 @@ async fn finish_page(
     result.is_ok()
 }
 
-async fn erase_and_mark(app: &AppApplication, purged: Vec<(String, i64)>) -> Result<(), Failure> {
+async fn erase_and_mark(
+    app: &AppApplication,
+    event_targets: Vec<(String, String)>,
+    purged: Vec<(String, i64)>,
+) -> Result<(), Failure> {
+    app_rows::other_events(app, event_targets)
+        .await
+        .map_err(|error| ("other_events", error))?;
     app_rows::erase_terms(app)
         .await
         .map_err(|error| ("erase_terms", error))?;
@@ -337,7 +344,7 @@ async fn run_delete_steps(
 async fn purge_one(
     app: &AppApplication,
     id: &str,
-    erase: &mut bool,
+    event_targets: &mut Vec<(String, String)>,
     cancel: &CancellationToken,
 ) -> Result<Option<i64>, Failure> {
     let Some((receipt, cleanup_failure)) = run_delete_steps(app, id).await? else {
@@ -345,7 +352,7 @@ async fn purge_one(
     };
     tokio::select! {
         () = cancel.cancelled() => Ok(None),
-        result = purge_stores(app, id, &receipt, erase, cleanup_failure) => {
+        result = purge_stores(app, id, &receipt, event_targets, cleanup_failure) => {
             result.map(|()| Some(receipt.generation))
         }
     }
@@ -355,7 +362,7 @@ async fn purge_stores(
     app: &AppApplication,
     id: &str,
     receipt: &Receipt,
-    erase: &mut bool,
+    event_targets: &mut Vec<(String, String)>,
     cleanup_failure: Option<Failure>,
 ) -> Result<(), Failure> {
     let port = &app.dependencies.conversation_purge;
@@ -379,14 +386,15 @@ async fn purge_stores(
     }
     let purged = port.purge(keys.clone()).await;
     // The App rows go even when a store failed; the first failure is reported.
-    *erase = true;
+    let messages = receipt.messages_json.as_deref().unwrap_or("[]");
+    event_targets.push((id.to_owned(), messages.to_owned()));
     let rows = app_rows::purge(
         app,
         id,
         &receipt.hint,
         &keys.sessions,
         all_turns(receipt, keys.turns)?,
-        receipt.messages_json.as_deref().unwrap_or("[]"),
+        messages,
     )
     .await;
     let still_in_use = purged.map_err(|error| ("stores", error))?;

@@ -68,13 +68,13 @@ fn read_labels(
     {
         return Ok(());
     }
-    let branches: bool = db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='app_session_branches')",
+    let pending_chats: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='view' AND name='app_pending_chats')",
         [],
         |row| row.get(0),
     )?;
     for (id, external) in ids {
-        let rows = matching_labels(&db, branches, id, external.as_deref())?;
+        let rows = matching_labels(&db, pending_chats, id, external.as_deref())?;
         if rows.is_empty() {
             catalog.deleted.insert(id.clone());
         }
@@ -116,22 +116,22 @@ type ChatRow = (String, ChatFacts);
 // The same ownership rule as butler-gateway sessions/identity.rs resolve_owner.
 fn matching_labels(
     db: &Connection,
-    branches: bool,
+    pending_chats: bool,
     id: &str,
     external: Option<&str>,
 ) -> rusqlite::Result<Vec<ChatRow>> {
-    let rows = chats_where(db, branches, "conversation_session_id=?1", id)?;
+    let rows = chats_where(db, pending_chats, "conversation_session_id=?1", id)?;
     let Some(external) = external.filter(|_| rows.is_empty()) else {
         return Ok(rows);
     };
-    let rows = chats_where(db, branches, "runtime_session_hint=?1", external)?;
+    let rows = chats_where(db, pending_chats, "runtime_session_hint=?1", external)?;
     if !rows.is_empty() {
         return Ok(rows);
     }
     let fallback = external.strip_prefix("butler/app-").unwrap_or(external);
     chats_where(
         db,
-        branches,
+        pending_chats,
         "id=?1 AND runtime_session_hint IS NULL",
         fallback,
     )
@@ -139,20 +139,20 @@ fn matching_labels(
 
 fn chats_where(
     db: &Connection,
-    branches: bool,
+    pending_chats: bool,
     condition: &str,
     value: &str,
 ) -> rusqlite::Result<Vec<ChatRow>> {
-    let prepared = if branches {
-        " AND NOT EXISTS(SELECT 1 FROM app_session_branches b \
-          WHERE b.target_session_id=chats.id AND b.state='prepared')"
+    let visible = if pending_chats {
+        " AND NOT EXISTS(SELECT 1 FROM app_pending_chats p \
+          WHERE p.chat_id=chats.id)"
     } else {
         ""
     };
     db.prepare_cached(&format!(
         "SELECT id,title,kind,archived,EXISTS(SELECT 1 FROM turns t WHERE t.chat_id=chats.id \
          AND t.state IN ('accepted','thinking','streaming',\
-         'waiting_for_tool','cancelling','retrying')) FROM chats WHERE {condition}{prepared}"
+         'waiting_for_tool','cancelling','retrying')) FROM chats WHERE {condition}{visible}"
     ))?
     .query_map([value], |row| {
         Ok((

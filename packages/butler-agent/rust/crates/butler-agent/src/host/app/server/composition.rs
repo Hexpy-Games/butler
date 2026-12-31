@@ -38,6 +38,9 @@ pub(super) async fn dependencies(
         updates: Arc::new(open_updates(data_root, installation)?),
         setup: Arc::new(setup),
         conversation_purge: conversation_purge(context),
+        conversation_imports: Arc::new(super::super::conversation_imports::ConversationImports(
+            runtime.conversations.clone(),
+        )),
         skills: runtime.skills.clone(),
         mcp_client: runtime.mcp_client.clone(),
         native_ingress: Arc::new(AppIngress::new(

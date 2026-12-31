@@ -97,7 +97,8 @@ pub fn detect() -> Vec<AgentSetup> {
         .unwrap_or_default()
 }
 
-pub(crate) fn import_account_dirs() -> Option<AccountDirs> {
+/// Account folders used when reading agent imports.
+pub fn import_account_dirs() -> Option<AccountDirs> {
     #[cfg(feature = "test-support")]
     if let Some(fixture) = std::env::var_os(HOME_FIXTURE).filter(|v| !v.is_empty()) {
         return Some(AccountDirs::under(Path::new(&fixture)));

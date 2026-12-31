@@ -2,6 +2,8 @@
 //! file becomes one Butler instruction under a source heading; MCP servers
 //! become Butler servers with secret names as empty slots, never values.
 //! Answers carry counts, home-relative file labels and server names/flags only.
+pub(super) mod sessions;
+
 use super::{HttpError, HttpState, json, read_body_with_limit};
 use crate::gateway::AppMemoryCommand;
 use crate::gateway::protocol::{APP_PROTOCOL_VERSION, ApiEnvelope};
@@ -16,6 +18,7 @@ use std::sync::Arc;
 /// What recent imports added, by run, so undo removes exactly that.
 #[derive(Default)]
 pub(super) struct AgentImports {
+    session_runs: sessions::Runs,
     runs: tokio::sync::Mutex<Vec<(String, Added)>>,
 }
 
@@ -44,6 +47,11 @@ pub(super) async fn route(
 ) -> Result<Response, HttpError> {
     let method = request.method().clone();
     let path = request.uri().path().to_owned();
+    if path == "/security/agent-import/sessions"
+        || path.starts_with("/security/agent-import/sessions/")
+    {
+        return sessions::route(state, request).await;
+    }
     let body = if method == Method::POST {
         let bytes = read_body_with_limit(request.into_body(), MAX_BODY_BYTES).await?;
         serde_json::from_slice::<Value>(&bytes).map_err(|_| HttpError::invalid_json())?

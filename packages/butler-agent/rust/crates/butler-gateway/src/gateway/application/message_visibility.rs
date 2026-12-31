@@ -64,6 +64,24 @@ macro_rules! owner_visible {
 }
 pub(super) use owner_visible;
 
+/// SQL predicate for an imported message aliased `m`.
+macro_rules! imported_message {
+    () => {
+        "EXISTS(SELECT 1 FROM app_agent_session_imports i \
+                WHERE i.chat_id=m.chat_id AND m.rowid<=i.through_rowid)"
+    };
+}
+pub(super) use imported_message;
+
+/// SQL predicate for an imported chat aliased `c` with no Butler turn.
+macro_rules! untouched_import {
+    () => {
+        "(EXISTS(SELECT 1 FROM app_agent_session_imports i WHERE i.chat_id=c.id) \
+          AND NOT EXISTS(SELECT 1 FROM turns t WHERE t.chat_id=c.id))"
+    };
+}
+pub(super) use untouched_import;
+
 /// True when the message exists but is a delegated result kept off the chat.
 pub(super) fn is_delegated_result(
     connection: &Connection,

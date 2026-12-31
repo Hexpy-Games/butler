@@ -14,8 +14,15 @@ pub trait GatewayAllowedFolders {
     }
 }
 
+pub trait GatewaySessionImports {
+    fn session_import_application(&self) -> Option<AppApplication> {
+        None
+    }
+}
+
 pub trait GatewayApplication:
-    GatewayMutationCommands
+    GatewaySessionImports
+    + GatewayMutationCommands
     + project_folder::GatewayProjectFolders
     + GatewayAllowedFolders
     + GatewayPendingAsks

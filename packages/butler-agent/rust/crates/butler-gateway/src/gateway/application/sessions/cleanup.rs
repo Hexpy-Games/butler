@@ -357,6 +357,13 @@ pub(in crate::gateway::application) async fn replay(app: &AppApplication) {
     }
 }
 
+pub(in crate::gateway::application) async fn replay_at_start(app: &AppApplication) {
+    replay(app).await;
+    if let Err(error) = app.recover_session_imports().await {
+        tracing::warn!(%error, "Session import recovery failed");
+    }
+}
+
 // A project delete can replace debt without taking this session lock, even
 // with the same kind when a client has recreated a chat with its old ID.
 pub(in crate::gateway::application) fn clear_record_in(

@@ -130,6 +130,7 @@ pub(in crate::gateway) fn serve(
                 in_process.drain().await;
             },
         );
+        super::agent_import::sessions::close(&state).await;
         local_result?;
         let result = result?;
         shut_down(&state).await;
