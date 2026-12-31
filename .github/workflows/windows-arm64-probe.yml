@@ -13,6 +13,9 @@ jobs:
       CARGO_INCREMENTAL: '0'
       CMAKE_GENERATOR: Ninja
       LIBCLANG_PATH: C:\Program Files\LLVM\bin
+      CC_aarch64_pc_windows_msvc: clang-cl
+      CXX_aarch64_pc_windows_msvc: clang-cl
+      CXXFLAGS_aarch64_pc_windows_msvc: /EHsc
       BUTLER_MEMORY_IMPLEMENTATION_COMMIT: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
@@ -42,9 +45,8 @@ jobs:
         shell: pwsh
         working-directory: packages/butler-agent/rust
         run: |
-          'CC_aarch64_pc_windows_msvc=clang-cl' >> $env:GITHUB_ENV
-          'CXX_aarch64_pc_windows_msvc=clang-cl' >> $env:GITHUB_ENV
-          $env:CC_aarch64_pc_windows_msvc = 'clang-cl'; $env:CXX_aarch64_pc_windows_msvc = 'clang-cl'
+          cargo build --locked -p whisper-rs-sys
+          if ($LASTEXITCODE) { exit 1 }
           cargo build --locked --keep-going --features butler-agent/e2e-fixtures,butler-platform/test-support -p butler-agent --bin butler-agent -p butler-platform --bin butler-sandbox
           exit $LASTEXITCODE
       - name: Native binaries and isolation probe
@@ -57,7 +59,6 @@ jobs:
           ./target/debug/butler-sandbox.exe --probe
           "sandbox exit=$LASTEXITCODE"
       - name: Stub E2E on ARM64
-        if: ${{ !cancelled() }}
         shell: pwsh
         working-directory: packages/butler-agent/rust
         env:
