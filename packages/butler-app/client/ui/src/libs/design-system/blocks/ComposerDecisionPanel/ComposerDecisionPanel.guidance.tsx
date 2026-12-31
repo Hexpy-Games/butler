@@ -116,5 +116,5 @@ export const guidance: ShowcaseGuidance = {
     "media label names the target page (Open tab · Pine Grove Campground); a browser hand-off's primary action is 열어서 확인 / Open to check (butler-i18n browser.rail.openToCheck).",
   ],
   accessibility: ["The icon is decorative (aria-hidden); the title is a button that opens the source; details are plain text (a { code } detail is a left-to-right pre; when it scrolls it takes keyboard focus and draws its ring inset) and the Show more button carries aria-expanded and aria-controls; errors are announced with role=\"alert\"."],
-  tokens: ["--adaptive-composer-radius", "--radius-control", "--radius-popover", "--space-xs", "--space-sm", "--space-md", "--space-lg", "--icon-size-sm", "--text-secondary", "--decision-media-narrow-height", "--line", "--radius-panel", "--surface-raised", "--typo-code-font", "--scroll-fade-size", "--focus-ring-width", "--focus-ring-color"],
+  tokens: ["--adaptive-composer-radius", "--radius-control", "--radius-popover", "--space-xs", "--space-sm", "--space-md", "--space-lg", "--icon-size-sm", "--text-secondary", "--decision-media-narrow-height", "--message-card-inset", "--message-card-text", "--line", "--radius-panel", "--surface-raised", "--typo-code-font", "--scroll-fade-size", "--focus-ring-width", "--focus-ring-color"],
 };

@@ -3,6 +3,7 @@ import type { SettingsView } from "./types.ts";
 
 export type NativeNavigationRequest =
   | { action: "new-chat" }
+  | { action: "open-settings" }
   | { action: "open-session"; sessionId: string };
 
 export type NativeNotificationDetailsCode =

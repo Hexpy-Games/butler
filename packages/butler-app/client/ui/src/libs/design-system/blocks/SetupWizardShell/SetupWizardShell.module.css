@@ -65,7 +65,7 @@
 }
 
 .body {
-  --tinted-glass-bg: color-mix(in srgb, var(--surface-raised) 62%, transparent);
+  --tinted-glass-bg: color-mix(in srgb, var(--surface-raised) 88%, transparent);
   --tinted-glass-shadow: none;
   --scroll-area-edge-padding: 0;
 

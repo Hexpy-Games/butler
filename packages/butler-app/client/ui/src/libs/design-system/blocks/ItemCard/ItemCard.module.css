@@ -42,10 +42,8 @@
   padding-inline: var(--space-xs);
 }
 
-.eyebrow {
-  display: flex;
-  min-width: 0;
-  overflow: hidden;
+.body .eyebrow {
+  color: var(--accent-text);
 }
 
 .body .open {
@@ -83,7 +81,7 @@
     .footer [data-slot="clickable"]:hover,
     .footer button:hover
   ):hover {
-  background: var(--surface-raised);
+  background: var(--message-card-bg);
 }
 
 /* Above the app-wide pointer cursor of [role="button"]. */

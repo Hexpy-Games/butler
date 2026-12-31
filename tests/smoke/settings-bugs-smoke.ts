@@ -290,9 +290,11 @@ async function scheduleChecks(page: Page, prefix: string) {
   await page.getByRole("menuitem", { name: copy.common.delete, exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: copy.common.delete, exact: true });
   await confirm.getByText(copy.settings.deleteSchedule("삭제 검증"), { exact: true }).waitFor();
+  await page.locator('[data-slot="dropdown-menu-content"]').waitFor({ state: "detached" });
   await capture(page, prefix, "schedule-delete-confirm");
   assert.equal(deletes, 0);
   await page.keyboard.press("Escape");
+  await confirm.waitFor({ state: "hidden" });
   assert.equal(deletes, 0, "dismissal sends no DELETE");
   await detail.getByRole("button", { name: copy.common.more, exact: true }).click();
   await page.getByRole("menuitem", { name: copy.common.delete, exact: true }).click();

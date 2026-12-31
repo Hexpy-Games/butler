@@ -14,6 +14,7 @@ import { smokeElectronArgs } from "../support/smoke-browser";
 import { visibleClipping } from "../support/visible-clipping";
 import { verifyVisibleClipping } from "../support/visible-clipping-fixtures";
 import { checkSuggestionStrips } from "../support/text-size-strip";
+import { closeSettingsWindow, settingsWindowPage } from "../support/electron-settings-window";
 import { textSizeSweep } from "../support/text-size-sweep";
 import { getAppCopy } from "../../packages/butler-i18n/src";
 
@@ -145,7 +146,7 @@ async function verifyLayoutClipping(page: Page) {
     for (const cell of cases) {
       const html = `<style>body{margin:20px}#clip{position:relative;width:100px;overflow:hidden;white-space:nowrap;font:10px monospace}${cell.css ?? ""}</style><div id="clip">${cell.content}</div>`;
       const actual = await page.expression<ReturnType<typeof measureLayout>>(`(()=>{const doc=document.querySelector('#layout-checker-fixture').contentDocument;
-        doc.open();doc.write(${JSON.stringify(html)});doc.close();return doc.defaultView.eval(${JSON.stringify(`(${measureLayout.toString()})((${visibleClipping.toString()})())`)})})()`);
+        doc.open();doc.write(${JSON.stringify(html)});doc.close();with(doc.defaultView)return (${measureLayout.toString()})((${visibleClipping.toString()})())})()`);
       assert.equal(actual.clipped.length, cell.expected, cell.name);
     }
     console.log(JSON.stringify({ layoutClippingCheckerCases: cases.length, result: "PASS" }));
@@ -161,25 +162,34 @@ async function click(page: Page, name: string, scope = 'button,[role="button"]')
   })`), Boolean, `hit-testable control ${name}`);
   await page.clickText(name, scope);
 }
-async function appearance(page: Page) {
+/** Opens the settings window on the appearance page. */
+async function appearance(page: Page, debug: number) {
   await click(page, copy.sidebar.settings);
-  await click(page, copy.settings.sections.appearance);
-  await page.waitForFunction(() => Boolean(document.querySelector('[data-setting-id="text-size"]')));
+  const settings = await settingsWindowPage(debug);
+  await click(settings, copy.settings.sections.appearance);
+  await settings.waitForFunction(() => Boolean(document.querySelector('[data-setting-id="text-size"]')));
+  return settings;
 }
-async function change(page: Page, label: string, factor: number) {
-  await click(page, label, '[data-setting-id="text-size"] [role="radio"]');
+async function change(page: Page, settings: Page, label: string, factor: number) {
+  await click(settings, label, '[data-setting-id="text-size"] [role="radio"]');
   await until(() => page.expression<string>("document.documentElement.style.getPropertyValue('--ui-scale')"), value => value === String(factor), 'radius counter-scale');
+  await until(async () => textSizeFactor((await server.api<{ text_size: "default" | "large" | "larger" }>("/settings")).text_size), saved => saved === factor, "saved text size");
+  await until(() => settings.expression<number>("innerWidth"), width => width >= 779, "the settings window grows with its text");
 }
-async function cardRadius(page: Page, factor: number): Promise<number> {
-  await page.expression(`(()=>{const frame=document.createElement('iframe');frame.id='radius-sample';
-    frame.style.cssText='position:fixed;inset:0;width:800px;height:600px;border:0;z-index:2147483647';
-    frame.src='app://butler/index.html?visual=design-system&page=components/Card';document.body.append(frame);})()`);
-  try {
-    await page.waitForFunction(() => Boolean(document.querySelector<HTMLIFrameElement>('#radius-sample')?.contentDocument?.querySelector('[data-slot="card"]')));
-    return await page.expression(`(()=>{const doc=document.querySelector('#radius-sample').contentDocument;
-      doc.documentElement.style.setProperty('--ui-scale','${factor}');
-      return parseFloat(doc.defaultView.getComputedStyle(doc.querySelector('[data-slot="card"]')).borderTopLeftRadius)*${factor};})()`);
-  } finally { await page.expression("document.querySelector('#radius-sample').remove()"); }
+/** A design-system Card at this scale, in a page of its own: the App forbids framing itself. */
+async function cardRadius(main: TextSizeMain, factor: number): Promise<number> {
+  return await main.evaluate<number>(`(async()=>{
+    const {BrowserWindow}=${electron}, sample=new BrowserWindow({show:false,width:800,height:600});
+    try {
+      await sample.loadURL('app://butler/index.html?visual=design-system&page=components/Card');
+      return await sample.webContents.executeJavaScript(\`(async()=>{
+        const card=()=>document.querySelector('[data-slot="card"]');
+        for(let i=0;i<150 && !card();i++) await new Promise(done=>setTimeout(done,100));
+        document.documentElement.style.setProperty('--ui-scale','${factor}');
+        return parseFloat(getComputedStyle(card()).borderTopLeftRadius)*${factor};
+      })()\`);
+    } finally { sample.destroy(); }
+  })()`);
 }
 async function radii(page: Page, factor: number) {
   return page.expression<Record<string, number>>(`(factor => {
@@ -203,15 +213,16 @@ async function shortcut(main: TextSizeMain, role: string, contents = `${win}.web
   // A native view can be occluded (including by the lock screen). Its animation
   // frames need not run; callers assert the observable zoom/settings instead.
 }
-async function assertSize(page: Page, main: TextSizeMain, size: "default" | "large" | "larger", label: string) {
+async function assertSize(page: Page, settings: Page, main: TextSizeMain, size: "default" | "large" | "larger", label: string) {
   const factor = textSizeFactor(size);
   await until(() => server.api<{text_size:string}>("/settings"), settings => settings.text_size === size, `persisted text size ${size}`);
   await until(() => main.evaluate(`${win}.webContents.getZoomFactor()`), zoom => zoom === factor, `accelerator zoom ${factor}`);
   assert.equal(await page.expression("Number(document.documentElement.style.getPropertyValue('--ui-scale'))"), factor);
-  assert.equal(await page.expression(`document.querySelector('[data-setting-id="text-size"] [aria-checked="true"]')?.textContent?.trim()`), label);
+  await until(() => settings.expression<number>("Number(document.documentElement.style.getPropertyValue('--ui-scale'))"), scale => scale === factor, 'settings window scale');
+  assert.equal(await settings.expression(`document.querySelector('[data-setting-id="text-size"] [aria-checked="true"]')?.textContent?.trim()`), label);
   console.log(JSON.stringify({ acceleratorSize: size, zoom: factor, scale: factor, selectedLabel: label }));
 }
-async function inputShortcuts(page: Page, main: TextSizeMain) {
+async function inputShortcuts(page: Page, settings: Page, main: TextSizeMain) {
   const cases = [
     [{ key: "0", code: "Digit0" }, "reset", "default", copy.settings.options.textSizeDefault],
     [{ key: "=", code: "Equal" }, "increase", "large", copy.settings.options.textSizeLarge],
@@ -234,7 +245,7 @@ async function inputShortcuts(page: Page, main: TextSizeMain) {
         return command;
       })()`);
       assert.equal(mapped, command, `${platform}: ${JSON.stringify(input)}`);
-      await assertSize(page, main, size, label);
+      await assertSize(page, settings, main, size, label);
     }
   }
   const ignored = await main.evaluate(`(()=>{
@@ -282,30 +293,30 @@ try {
   const { page, main } = app;
 
   console.log("default App connected");
-  const baseline = { ...await radii(page, 1), card: await cardRadius(page, 1) };
-  await appearance(page);
+  const baseline = { ...await radii(page, 1), card: await cardRadius(main, 1) };
+  let settings = await appearance(page, app.debug);
 
   const origin = await page.expression('window.textSizeDocumentMarker = Math.random()');
-  await inputShortcuts(page, main);
+  await inputShortcuts(page, settings, main);
   for (const [label, factor] of [[copy.settings.options.textSizeLarge, textSizeFactor("large")], [copy.settings.options.textSizeLarger, textSizeFactor("larger")]] as const) {
-    await change(page, label, factor);
+    await change(page, settings, label, factor);
     await until(() => main.evaluate<number>(`${win}.webContents.getZoomFactor()`), value => value === factor, 'native zoom');
     assert.equal(await page.expression('window.textSizeDocumentMarker'), origin, 'setting applies without reload');
-    await click(page, copy.settings.back);
-    const values = { ...await radii(page, factor), card: await cardRadius(page, factor) };
-    for (const selector of Object.keys(baseline)) assert(Math.abs(values[selector as keyof typeof values]! - baseline[selector as keyof typeof baseline]!) <= 0.5, `${selector}: radius changed`);
+    await closeSettingsWindow(app.debug, settings);
+    const values = { ...await radii(page, factor), card: await cardRadius(main, factor) };
+    for (const selector of Object.keys(baseline)) assert(Math.abs(values[selector as keyof typeof values]! - baseline[selector as keyof typeof baseline]!) <= 0.5, `${selector}: radius changed ${JSON.stringify({ factor, baseline, values })}`);
     console.log(JSON.stringify({ factor, radiiDip: values }));
-    await appearance(page);
+    settings = await appearance(page, app.debug);
   }
-  await change(page, copy.settings.options.textSizeLarge, 1.15);
-  await assertSize(page, main, "large", copy.settings.options.textSizeLarge);
+  await change(page, settings, copy.settings.options.textSizeLarge, 1.15);
+  await assertSize(page, settings, main, "large", copy.settings.options.textSizeLarge);
   if (smokeCapture) writeFileSync(join(evidence, "sidebar-before-shortcut.png"), await page.screenshot());
   console.log("zoom accelerator baseline", await main.evaluate(`({zoom:${win}.webContents.getZoomFactor(),menu:${electron}.Menu.getApplicationMenu()?.items.map(x=>x.role)??null,vibrancy:${win}.getVibrancy?.(),background:${win}.getBackgroundColor()})`));
   await shortcut(main, "zoomin");
   console.log("zoom accelerator first result", await main.evaluate(`${win}.webContents.getZoomFactor()`));
-  await assertSize(page, main, "larger", copy.settings.options.textSizeLarger);
+  await assertSize(page, settings, main, "larger", copy.settings.options.textSizeLarger);
   await shortcut(main, "zoomin", `${win}.webContents`, "-equal");
-  await assertSize(page, main, "larger", copy.settings.options.textSizeLarger);
+  await assertSize(page, settings, main, "larger", copy.settings.options.textSizeLarger);
   await main.evaluate(`(async()=>{
     const {createLifecycleWindow}=${module}(${JSON.stringify(join(electronRoot, "lifecycle-window.mjs"))});
     globalThis.textSizeLifecycle=createLifecycleWindow({BrowserWindow:${electron}.BrowserWindow,kind:'startup'});
@@ -316,22 +327,22 @@ try {
   await gestures(main, lifecycle);
   assert.equal(await main.evaluate(`${lifecycle}.getZoomFactor()`), 1.3);
   await shortcut(main, "zoomout", lifecycle);
-  await assertSize(page, main, "large", copy.settings.options.textSizeLarge);
+  await assertSize(page, settings, main, "large", copy.settings.options.textSizeLarge);
   assert.equal(await main.evaluate(`${lifecycle}.getZoomFactor()`), 1.15, 'lifecycle follows the setting');
   await main.evaluate('globalThis.textSizeLifecycle.destroy()');
   await main.evaluate(`${win}.focus();${win}.webContents.focus()`);
   await shortcut(main, "zoomout");
-  await assertSize(page, main, "default", copy.settings.options.textSizeDefault);
+  await assertSize(page, settings, main, "default", copy.settings.options.textSizeDefault);
   await shortcut(main, "zoomout");
-  await assertSize(page, main, "default", copy.settings.options.textSizeDefault);
-  await change(page, copy.settings.options.textSizeLarger, 1.3);
-  await assertSize(page, main, "larger", copy.settings.options.textSizeLarger);
+  await assertSize(page, settings, main, "default", copy.settings.options.textSizeDefault);
+  await change(page, settings, copy.settings.options.textSizeLarger, 1.3);
+  await assertSize(page, settings, main, "larger", copy.settings.options.textSizeLarger);
   await shortcut(main, "resetzoom");
-  await assertSize(page, main, "default", copy.settings.options.textSizeDefault);
-  await change(page, copy.settings.options.textSizeLarger, 1.3);
-  await assertSize(page, main, "larger", copy.settings.options.textSizeLarger);
+  await assertSize(page, settings, main, "default", copy.settings.options.textSizeDefault);
+  await change(page, settings, copy.settings.options.textSizeLarger, 1.3);
+  await assertSize(page, settings, main, "larger", copy.settings.options.textSizeLarger);
   await gestures(main, `${win}.webContents`);
-  await assertSize(page, main, "larger", copy.settings.options.textSizeLarger);
+  await assertSize(page, settings, main, "larger", copy.settings.options.textSizeLarger);
   if (smokeCapture) writeFileSync(join(evidence, "sidebar-branch.png"), await page.screenshot());
   await main.evaluate(`(()=>{const {WebContentsView}=${electron};
     globalThis.zoomProbe=new WebContentsView({webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
@@ -341,20 +352,19 @@ try {
   console.log(JSON.stringify({ sameSessionOverlayZoom: inheritedZoom, expectedDipZoom: 1 }));
   assert.equal(inheritedZoom, textSizeFactor("larger"), 'same origin overlay inherits App zoom without session isolation');
   await main.evaluate('globalThis.zoomProbe.webContents.close()');
-  await layout(page, 'appearance-130');
-  await click(page, copy.settings.back);
+  await layout(settings, 'appearance-130');
+  await closeSettingsWindow(app.debug, settings);
   await layout(page, 'new-chat-130');
-  await click(page, copy.space.recent, '[role="radio"]');
+  await page.clickSelector('[data-test-class="rail-chats"]');
   await page.waitForFunction(() => [...document.querySelectorAll('[data-test-class="app-sidebar"] [data-tree-item]')].length >= 30);
   await layout(page, 'many-sidebar-items-130');
-  await click(page, copy.space.all, '[role="radio"]');
   await page.clickSelector('[data-slot="composer-compact-preview"]');
   await page.waitForFunction(() => document.activeElement?.getAttribute('contenteditable') === 'true');
   await page.insertText('긴 답변을 보여 주세요.');
   await page.clickSelector('[data-test-class="composer-send-button"]');
   await page.waitForFunction(() => document.body.textContent?.includes('30번째 문단: 읽기 쉬운 긴 답변입니다.'));
   await layout(page, 'long-chat-130');
-  await click(page, copy.sidebar.search);
+  await click(page, copy.space.search);
   await page.waitForFunction(() => Boolean(document.querySelector('[role=dialog]')));
   await layout(page, 'dialog-130');
   await page.press('Escape');
@@ -423,13 +433,14 @@ try {
   }
   await main.evaluate(`${win}.setContentSize(1280,800)`);
   await click(page, copy.browser.title);
-  await click(page, copy.sidebar.newChat);
+  await page.clickSelector('[data-test-class="rail-chats"]');
+  await page.clickSelector('[data-test-class="list-new-chat"]');
   await checkSuggestionStrips(page, main, win, evidence);
   await verifyVisibleClipping(page);
   await verifyLayoutClipping(page);
-  await textSizeSweep({ page, main, win, evidence, click, server });
-  await appearance(page);
-  await change(page, copy.settings.options.textSizeDefault, textSizeFactor("default"));
+  await textSizeSweep({ page, main, win, debug: app.debug, evidence, click, server });
+  settings = await appearance(page, app.debug);
+  await change(page, settings, copy.settings.options.textSizeDefault, textSizeFactor("default"));
   await until(() => main.evaluate<number>(`${win}.webContents.getZoomFactor()`), value => value === 1, 'back to default native zoom');
   assert.equal(await page.expression('window.textSizeDocumentMarker'), origin, 'default also preserves the document');
   assert.deepEqual(layoutFailures, [], 'all required screens have no clipped non-ellipsis text');

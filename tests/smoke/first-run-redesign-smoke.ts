@@ -8,6 +8,7 @@ import { getAppCopy } from "../../packages/butler-i18n/src/index";
 import { createNativeAppServer } from "../support/native-app-server";
 import { waitBrowser } from "../support/browser-agent-app";
 import { firstRunElectron } from "../support/first-run-electron";
+import { openSettingsPage } from "../support/electron-settings-window";
 import { firstRunStub } from "../support/first-run-stub";
 import { nativeSmokeRuntime } from "../support/native-smoke-runtime";
 import { settleFirstRun } from "../support/first-run-visual";
@@ -360,22 +361,24 @@ async function resumeImport(page: Page) {
 }
 
 /** Settings → Memory carries the first-run switch; the smoke chose off. Light and dark captures. */
-async function memorySettings(page: Page) {
+async function memorySettings(page: Page): Promise<Page> {
   const original = (await server.api<{ appearance_theme: string }>("/settings")).appearance_theme;
   for (const [index, theme] of ["light", "dark", original].entries()) {
     await server.api("/settings", { method: "PATCH", body: JSON.stringify({ appearance_theme: theme }) });
     await page.reload();
     await page.locator('[data-test-class="workspace"]').waitFor();
-    await page.getByRole("button", { name: "설정", exact: true }).click();
-    if (index === 2) return;
-    await page.getByRole("button", { name: "기억", exact: true }).click();
-    const section = page.locator('[data-settings-section-id="memory-model"]');
+    const settings = await openSettingsPage(page);
+    if (index === 2) return settings;
+    await settings.getByRole("button", { name: "기억", exact: true }).click();
+    const section = settings.locator('[data-settings-section-id="memory-model"]');
     const toggle = section.getByRole("switch", { name: firstRunCopy.ko.memoryChoice.on, exact: true });
     await toggle.waitFor();
     assert.equal(await toggle.getAttribute("aria-checked"), "false", "off after the first-run choice");
     await section.scrollIntoViewIfNeeded();
-    if (smokeCapture) await page.screenshot({ path: join(output, `after-settings-memory-model-ko-${theme}.png`) });
+    if (smokeCapture) await settings.screenshot({ path: join(output, `after-settings-memory-model-ko-${theme}.png`) });
+    await settings.close();
   }
+  throw new Error("unreachable");
 }
 
 async function renewalAndRerun(page: Page) {
@@ -390,15 +393,16 @@ async function renewalAndRerun(page: Page) {
   await server.api("/settings", { method: "PATCH", body: JSON.stringify({ onboarding: { completed_at: old } }) });
   await page.reload();
   await page.locator('[data-test-class="workspace"]').waitFor();
-  await memorySettings(page);
-  await page.locator("#rerun-setup").click();
+  const settings = await memorySettings(page), left = settings.waitForEvent("close");
+  await settings.locator("#rerun-setup").click();
+  await left;
   await page.locator("#first-run-start").waitFor();
   await capture(page, "after-rerun");
   const start = await page.locator("#first-run-start").boundingBox(), cancel = await page.getByRole("button", { name: copy.cancel, exact: true }).boundingBox();
   assert(start && cancel && start.x === cancel.x && start.width === cancel.width && cancel.y > start.y);
   await page.getByRole("button", { name: copy.cancel, exact: true }).click();
-  await page.locator("#rerun-setup").waitFor();
-  assert.equal(await page.locator("#first-run-start").count(), 0, "rerun cancellation returns to Settings");
+  await page.locator('[data-test-class="workspace"]').waitFor();
+  assert.equal(await page.locator("#first-run-start").count(), 0, "rerun cancellation returns to the App");
 }
 
 try {

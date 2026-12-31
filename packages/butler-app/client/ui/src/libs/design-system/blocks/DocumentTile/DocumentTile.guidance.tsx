@@ -28,7 +28,7 @@ export const guidance: ShowcaseGuidance = {
       dont: { caption: "A card with an ambiguous click target.", render: () => <Card interactive onClick={() => undefined} aria-label="release-notes.md"><Typo.Body>release-notes.md</Typo.Body></Card> },
     },
   ],
-  content: ["Badges are one word (Plan, Spec); meta is a status or a path."],
+  content: ["surface=\"row\" inside a card (session details); the default card elsewhere.", "Badges are one word (Plan, Spec); meta is a status or a path."],
   accessibility: ["ariaLabel says the action (Open: title); nested actions stop propagation."],
   tokens: ["--surface-raised", "--radius-panel", "--line", "--selection"],
 };

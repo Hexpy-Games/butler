@@ -3,7 +3,7 @@ import { PageContainer } from "../../components/PageContainer";
 import { ScrollArea } from "../ScrollArea";
 import { useShellFrame } from "../AdaptiveShell/shellFrame";
 import styles from "./SettingsShell.module.css";
-import { SettingsPageProvider } from "./settingsPage";
+import { SettingsFooterSlot, SettingsPageProvider } from "./settingsPage";
 import { dsClass } from "../../lib/internal";
 
 export interface SettingsShellProps {
@@ -11,6 +11,8 @@ export interface SettingsShellProps {
   detailHeader?: ReactNode;
   detail: ReactNode;
   active?: boolean;
+  /** Fills a window of its own: the page title sits in the title row, rows and cards match the app's lists and conversation. */
+  windowed?: boolean;
   compactPane?: "master" | "detail";
   detailNavigation?: ReactNode;
   /** Window controls shown in the titlebar. */
@@ -46,6 +48,7 @@ export function SettingsShell({
   detailHeader,
   detail,
   active = false,
+  windowed = false,
   compactPane = "master",
   detailNavigation,
   windowControls,
@@ -55,6 +58,7 @@ export function SettingsShell({
   pageOrder,
 }: SettingsShellProps) {
   const direction = usePageDirection(pageKey, pageOrder);
+  const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
   return (
     <section
       className={[styles.shell, active && styles.active]
@@ -62,6 +66,7 @@ export function SettingsShell({
         .join(" ")}
       data-test-class={`settings-view${active ? " settings-view-active" : ""}`}
       data-compact-pane={compactPane}
+      data-windowed={windowed || undefined}
       data-frame={useShellFrame()}
     >
       <aside
@@ -95,10 +100,11 @@ export function SettingsShell({
         >
           <PageContainer key={pageKey} width="narrow" align="start" gutter="none" className={dsClass(styles.detailContent)} data-page-motion={direction}>
             <SettingsPageProvider title={pageTitle} description={pageDescription}>
-              {detail}
+              <SettingsFooterSlot.Provider value={footerSlot}>{detail}</SettingsFooterSlot.Provider>
             </SettingsPageProvider>
           </PageContainer>
         </ScrollArea>
+        <div ref={setFooterSlot} className={styles.detailFooter} data-slot="settings-page-footer" />
       </main>
       {active ? (
         <div

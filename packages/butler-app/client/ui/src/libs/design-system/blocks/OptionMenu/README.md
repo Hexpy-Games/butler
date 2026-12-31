@@ -39,6 +39,12 @@ model"). The item is `aria-disabled`
 rather than natively disabled, so hover and keyboard focus still open a tooltip
 with the reason; clicks do nothing.
 
+## Highlight
+
+The highlighted item (pointer or keyboard, always one) is a solid accent fill
+with white text, icon and badge; items are 26px high at 13px. Do not colour an
+item's icon or text: the fill takes them all white.
+
 ## Who Can Use This Component
 
 Any Butler UI agent or developer building compact option popovers.

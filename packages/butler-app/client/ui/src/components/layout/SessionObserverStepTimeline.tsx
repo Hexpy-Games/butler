@@ -36,8 +36,9 @@ function StepGroup({ action, activities, workers, newest, live }: {
 }) {
   const [open, setOpen] = useState(true);
   const controlsId = useId();
-  return <Stack gap="sm" data-step-key={action.action_key}>
-    <DisclosureRow surface="plain" affordance="trailing" reveals
+  const filled = activities.length + workers.length > 0;
+  return <Stack gap={filled && open ? "sm" : "none"} data-step-key={action.action_key}>
+    <DisclosureRow surface="plain" affordance="trailing" reveals={filled}
       title={appCopy.conversation.work.planSteps.title(action.order, action.title)} meta={workPlanStatusTime(action)}
       description={<Typo.Caption as="span" truncate title={action.purpose}>{action.purpose}</Typo.Caption>}
       controlsId={controlsId} open={open} onToggle={() => setOpen(value => !value)} />

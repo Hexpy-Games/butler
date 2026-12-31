@@ -25,7 +25,7 @@ export const guidance: ShowcaseGuidance = {
     { when: "An opaque card or panel on the page", use: "Box" },
     { when: "The message composer", use: "ComposerCard" },
   ],
-  recipes: [{ name: "Floating glass panel", description: "radius and padding come from the glass scale; tint and edge follow the theme.", render: () => <FloatingPanel /> }],
+  recipes: [{ name: "Floating glass panel", description: "radius and padding come from the glass scale; fill, hairline and blur follow the theme.", render: () => <FloatingPanel /> }],
   doDont: [
     {
       do: { caption: "Glass for layers that float above moving content.", render: () => <FloatingPanel /> },
@@ -33,6 +33,6 @@ export const guidance: ShowcaseGuidance = {
     },
   ],
   content: ["No copy of its own; keep text on glass short."],
-  accessibility: ["The tint keeps text contrast in both themes; do not lower --tinted-glass-tint."],
-  tokens: ["--tinted-glass-bg", "--tinted-glass-tint", "--tinted-glass-filter", "--tinted-glass-shadow", "--tinted-glass-edge-size"],
+  accessibility: ["The 86% fill keeps text contrast in both themes; do not lower --tinted-glass-bg."],
+  tokens: ["--tinted-glass-bg", "--tinted-glass-border", "--tinted-glass-filter", "--tinted-glass-shadow"],
 };

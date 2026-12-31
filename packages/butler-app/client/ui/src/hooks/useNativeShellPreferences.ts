@@ -9,6 +9,7 @@ import type { SettingsView } from "@/app/types.ts";
 export function useNativeShellPreferences(settings: SettingsView): void {
   const openNewChat = useButlerStore((state) => state.openNewChat);
   const openSession = useButlerStore((state) => state.openSession);
+  const openSettings = useButlerStore((state) => state.openSettings);
 
   useEffect(() => {
     void setNativeShellPreferences(settings);
@@ -20,9 +21,13 @@ export function useNativeShellPreferences(settings: SettingsView): void {
         openNewChat();
         return;
       }
+      if (request.action === "open-settings") {
+        void openSettings("general");
+        return;
+      }
       if (request.action === "open-session") {
         openSession(request.sessionId);
       }
     });
-  }, [openNewChat, openSession]);
+  }, [openNewChat, openSession, openSettings]);
 }

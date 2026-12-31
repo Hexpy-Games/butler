@@ -1,5 +1,7 @@
-import { Children, Fragment, isValidElement, type ReactNode } from "react";
+import { Children, Fragment, isValidElement, useContext, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { isDevBuild } from "../../lib/devBuild";
+import { SettingsFooterSlot } from "../SettingsShell/settingsPage";
 import { SettingsSection } from "./SettingsSection";
 import { SettingsSectionLabelsProvider, type SettingsSectionLabels } from "./settingsPageLabels";
 import styles from "./SettingsSection.module.css";
@@ -9,7 +11,7 @@ export interface SettingsPageProps {
   children: ReactNode;
   /** Section state copy (loading, error, retry, empty). */
   labels?: Partial<SettingsSectionLabels>;
-  /** Sticky footer at the bottom of the detail scroll area (page-wide save / reset). */
+  /** Page-wide save / reset: a bar along the bottom of the settings pane, outside the scrolling content. */
   footer?: ReactNode;
 }
 
@@ -26,14 +28,16 @@ function assertSections(children: ReactNode) {
   });
 }
 
-/** A settings page: sections separated by `--settings-section-gap`, plus an optional sticky footer. */
+/** A settings page: sections separated by `--settings-section-gap`, plus an optional footer bar. */
 export function SettingsPage({ children, labels, footer }: SettingsPageProps) {
   if (isDevBuild()) assertSections(children);
+  const slot = useContext(SettingsFooterSlot);
   return (
     <SettingsSectionLabelsProvider labels={labels}>
       <div className={styles.page} data-slot="settings-page">
         {children}
-        {footer ? (
+        {slot && footer ? createPortal(footer, slot) : null}
+        {slot === undefined && footer ? (
           <div className={styles.footer} data-slot="settings-page-footer">{footer}</div>
         ) : null}
       </div>

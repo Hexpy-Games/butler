@@ -1,17 +1,19 @@
 import { useSessionViewSubscription } from "@/components/layout/hooks/useSessionViewSubscription.ts";
 import { useAppLocale } from "@/app/copy.ts";
-import { useId, useMemo, useState } from "react";
+import { useState } from "react";
 import { appCopy } from "@/app/copy.ts";
 import { useButlerStore } from "@/app/store.ts";
 import {
   ButtonContainer,
+  Collapsible,
   Eye,
   IconButton,
+  MessageCard,
+  NavListStatus,
+  type NavListStatusKind,
   Play,
-  Stack,
-  SurfacePanel,
+  RollingSwap,
   Typo,
-  WorkActivityDisclosure,
 } from "@/butler-ds";
 import type { AnchoredStewardProgress } from "./stewardParentProgressProjection.ts";
 import {
@@ -24,7 +26,6 @@ import { workerActivityTitle } from "./workerActivityTitle.ts";
 import { WorkBlockDetails } from "./WorkBlockDetails.tsx";
 import { useWorkBlockExpanded } from "./workBlockExpansion.ts";
 import { workBlockLatestStatus } from "./workBlockLatestStatus.ts";
-import { workBlockTail } from "./workBlockTail.ts";
 
 /** The card's child (summary overlaid with its live session view) and its one-line latest status. */
 export function useStewardCardState(progress: AnchoredStewardProgress) {
@@ -51,46 +52,52 @@ export function StewardParentProgress({
   progress: AnchoredStewardProgress;
 }) {
   useAppLocale();
-  const { view, child, rows, turn, live, latestStatus } = useStewardCardState(progress);
+  const { view, child, live, latestStatus } = useStewardCardState(progress);
   const [detailsOpen, toggleDetails] = useWorkBlockExpanded(child.session_id);
-  const detailsId = useId();
-  const tail = useMemo(() => workBlockTail(view, rows, turn?.id), [view, rows, turn?.id]);
   const [card, setCard] = useState<HTMLDivElement | null>(null);
-  const cardRef = { ref: setCard };
   const narrow = useWorkCardNarrow(card);
   const status = stewardStepProgressStatus(child, narrow);
+  const settled = effectiveStewardStatus(child);
+  // The status line already names the step under way.
+  const stepNamed = child.plan?.actions.some(action => action.status === "active") ?? false;
+  const mark = CARD_MARKS[settled] ?? (live ? CARD_MARKS.active : CARD_MARKS.idle);
   return (
-    <SurfacePanel
-      {...cardRef}
+    <MessageCard
+      cardRef={setCard}
       aria-label={child.title}
       data-test-class="steward-parent-progress steward-parent-progress-card"
-      elevation="none"
-      radius="lg"
       role="region"
+      icon={<NavListStatus status={mark!.status} />}
+      tone={mark!.tone}
+      title={child.title}
+      detail={<>
+        <Typo.Caption as="p" tone="secondary" truncate data-test-class="work-activity-disclosure-status">{status}</Typo.Caption>
+        <Collapsible open={live && !stepNamed && !detailsOpen && latestStatus !== child.title}>
+          <RollingSwap itemKey={latestStatus} motion={live}>
+            <Typo.Caption as="p" tone="tertiary" truncate data-test-class="work-activity-tail-latest">{latestStatus}</Typo.Caption>
+          </RollingSwap>
+        </Collapsible>
+      </>}
+      headerLabel={appCopy.conversation.work.disclosureLabel(`${child.title}, ${status}`, latestStatus, 0)}
+      expanded={detailsOpen}
+      onToggle={toggleDetails}
+      content="rows"
+      actions={<StewardCardActions child={child} />}
     >
-      <Stack gap="sm">
-        <StewardProgressHeader child={child} />
-        <WorkActivityDisclosure
-          data-test-class="work-block-disclosure"
-          detailsId={detailsId}
-          detailsLabel={appCopy.conversation.work.detailsRegionLabel(child.title)}
-          expanded={detailsOpen}
-          hiddenCount={tail.earlier}
-          label={appCopy.conversation.work.disclosureLabel(status, latestStatus, tail.earlier)}
-          latest={latestStatus}
-          live={live}
-          onToggle={toggleDetails}
-          previous={tail.previous}
-          status={status}
-        >
-          <WorkBlockDetails live={live} sessionId={child.session_id} view={view} />
-        </WorkActivityDisclosure>
-      </Stack>
-    </SurfacePanel>
+      <WorkBlockDetails live={live} sessionId={child.session_id} view={view} />
+    </MessageCard>
   );
 }
 
-function StewardProgressHeader({ child }: { child: AnchoredStewardProgress["child"] }) {
+const CARD_MARKS: Record<string, { status: NavListStatusKind; tone: "neutral" | "accent" | "success" | "danger" }> = {
+  active: { status: "in_progress", tone: "accent" },
+  idle: { status: "planned", tone: "neutral" },
+  delivered: { status: "done", tone: "success" },
+  failed: { status: "blocked", tone: "danger" },
+  cancelled: { status: "cancelled", tone: "neutral" },
+};
+
+function StewardCardActions({ child }: { child: AnchoredStewardProgress["child"] }) {
   const [resuming, setResuming] = useState(false);
   const openSessionObserver = useButlerStore(
     (state) => state.openSessionObserver,
@@ -100,35 +107,28 @@ function StewardProgressHeader({ child }: { child: AnchoredStewardProgress["chil
   );
   const turn = child.active_turn ?? child.latest_turn;
   return (
-    <Stack align="row" cross="start" gap="sm" justify="between">
-      <Typo.Label as="span" minWidth="0" title={child.title} truncate>
-        {child.title}
-      </Typo.Label>
-      <ButtonContainer size="icon-sm">
-        {turn?.retryable && !child.active_turn && !child.result ? (
-          <IconButton
-            opticalAlign="top-end"
-            data-test-class="steward-resume-action"
-            disabled={resuming}
-            label={appCopy.conversation.work.resumeInterrupted}
-            onClick={() => {
-              setResuming(true);
-              void resumeObservedSteward(child.relation.relation_id)
-                .finally(() => setResuming(false));
-            }}
-          >
-            <Play size="md" />
-          </IconButton>
-        ) : null}
+    <ButtonContainer size="icon-sm">
+      {turn?.retryable && !child.active_turn && !child.result ? (
         <IconButton
-          opticalAlign="top-end"
-          data-test-class="steward-observer-action"
-          label={appCopy.interfaceDetails.progressDetails}
-          onClick={() => openSessionObserver(child.session_id)}
+          data-test-class="steward-resume-action"
+          disabled={resuming}
+          label={appCopy.conversation.work.resumeInterrupted}
+          onClick={() => {
+            setResuming(true);
+            void resumeObservedSteward(child.relation.relation_id)
+              .finally(() => setResuming(false));
+          }}
         >
-          <Eye size="md" />
+          <Play size="md" />
         </IconButton>
-      </ButtonContainer>
-    </Stack>
+      ) : null}
+      <IconButton
+        data-test-class="steward-observer-action"
+        label={appCopy.interfaceDetails.progressDetails}
+        onClick={() => openSessionObserver(child.session_id)}
+      >
+        <Eye size="md" />
+      </IconButton>
+    </ButtonContainer>
   );
 }

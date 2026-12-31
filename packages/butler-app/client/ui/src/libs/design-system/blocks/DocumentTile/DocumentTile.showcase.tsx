@@ -1,5 +1,6 @@
 import type { ShowcaseMeta, ShowcaseRenderContext, ShowcaseStory } from "../../showcase";
 import { Download, FileText } from "../../components/Icons";
+import { Card } from "../../components/Card";
 import { Stack } from "../../components/Stack";
 import { DocumentTile } from "./DocumentTile";
 
@@ -49,6 +50,21 @@ export const stories: ShowcaseStory[] = [
         <DocumentTile icon={<FileText size="md" />} title={text(context).spec} meta="specs/model-presets-and-oauth.md"
           actionLabel={text(context).open} onOpen={() => undefined} />
       </Stack>
+    ),
+  },
+  {
+    // Session details: the files are lines of one card.
+    name: "Rows in a card",
+    widths: ["320", "375"],
+    render: (context) => (
+      <Card surface="message">
+        <Stack gap="xs">
+          {[text(context).planTitle, text(context).spec].map((title) => (
+            <DocumentTile key={title} surface="row" icon={<FileText size="md" />} title={title} meta={text(context).ago}
+              clickTarget="tile" ariaLabel={`${text(context).open}: ${title}`} onOpen={() => undefined} />
+          ))}
+        </Stack>
+      </Card>
     ),
   },
 ];

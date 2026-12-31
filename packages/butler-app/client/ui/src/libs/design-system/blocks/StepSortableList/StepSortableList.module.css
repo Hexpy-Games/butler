@@ -4,6 +4,7 @@
    zones are measured when a drag starts, so the inserted line never moves
    them. */
 .list {
+  container: step-list / inline-size;
   display: grid;
   min-width: 0;
   gap: var(--space-4);
@@ -139,6 +140,70 @@
 @container step-row (width < 28rem) {
   .menuRoom {
     display: none;
+  }
+}
+
+/* A narrow list (the session info) is a plain list: no cards, no indent, the
+   number in the icon column and the grip in its place under the pointer. */
+@container step-list (width < 20rem) {
+  .step[data-follow],
+  .gap[data-follow] {
+    padding-inline-start: 0;
+  }
+
+  .step [data-step-card] > [data-slot="card"] {
+    padding: var(--space-xs) 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .step [data-step-card] > [data-slot="card"]::after {
+    content: none;
+  }
+
+  .step [data-step-card] .row {
+    position: relative;
+  }
+
+  .step [data-step-card] .leadControl {
+    position: absolute;
+    z-index: 1;
+    left: calc((var(--icon-size-md) - var(--control-height-md)) / 2);
+    width: var(--control-height-md);
+    margin: 0;
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--motion-ease-standard);
+  }
+
+  .step [data-step-card] .grip {
+    width: var(--control-height-md);
+  }
+
+  .step [data-step-card] .leadControl + * {
+    transition: opacity var(--motion-fast) var(--motion-ease-standard);
+  }
+
+  .step
+    [data-step-card]
+    .row:is(:hover, :focus-within)
+    .leadControl:not(:empty) {
+    opacity: 1;
+  }
+
+  .step
+    [data-step-card]
+    .row:is(:hover, :focus-within)
+    .leadControl:not(:empty)
+    + * {
+    opacity: 0;
+  }
+
+  .step [data-step-card] .trailing {
+    align-self: start;
+    height: var(--typo-body-line-height);
+    margin-inline-end: calc(
+      (var(--icon-size-md) - var(--control-height-md)) / 2
+    );
   }
 }
 

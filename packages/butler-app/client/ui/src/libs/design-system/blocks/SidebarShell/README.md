@@ -88,9 +88,35 @@ Frontend agents building Butler app chrome or sidebar variants.
 
 Keep `SidebarShell` as layout only. Put row state and actions in
 `NavRow`, `ButtonContainer`, `OverflowActionMenu`, or product containers.
-Row fills are the surface's (see NavRow): inside AdaptiveShell a light tinted
-shell gives the white family; otherwise the shell's `--selection-strong` (75%
-of `--selection`) and `--selection` shades.
+Row fills are the surface's (see NavRow): the shell's ink tint inside
+AdaptiveShell; otherwise `--selection-strong` (75% of `--selection`) and
+`--selection`.
+
+## List column (`surface="list"`)
+
+Beside the rail the sidebar is one list: conversations, projects, or what a
+project holds. `surface="list"` puts its title (`titlebar`: a `NavListTitle`) in
+the window's title row and its rows on a card (`--shell-list-bg`) that meets the
+content card, so the two read as one sheet with a hairline between them.
+`header` takes a `NavListBar`. The rows are `NavList`'s. Pass
+`scrollFade={false}`: a pinned section title is blurred instead.
+
+### SidebarStage
+
+`SidebarStage` goes between a list and what one of its rows holds. `path` says
+where the list stands: `["projects"]` holds `["projects", id]`. Going in pushes
+the list out to the left and brings the new one from the right; going back
+returns it. It moves once, on `--motion-flight`, with no bounce. A change that is
+neither in nor out (projects to conversations) swaps at once, and so does
+everything under reduced motion. The list on its way out is inert.
+
+```tsx
+<SidebarStage path={project ? ["projects", project.id] : ["projects"]}>
+  <SidebarShell surface="list" scrollFade={false} ariaLabel={title} titlebar={<NavListTitle>{title}</NavListTitle>}>{rows}</SidebarShell>
+</SidebarStage>
+```
+
+The caller keeps each list's scroll position for the way back.
 
 ## Wrong use cases
 

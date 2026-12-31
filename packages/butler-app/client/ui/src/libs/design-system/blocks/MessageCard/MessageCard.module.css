@@ -1,0 +1,131 @@
+.card {
+  overflow: hidden;
+}
+
+.top {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+/* The whole top of the card is the target, so its fill meets the edges. */
+.top > .header {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--message-card-gap);
+  padding: var(--space-md) var(--message-card-inset);
+  border-radius: 0;
+  text-align: start;
+}
+
+.card[data-icon] .header {
+  grid-template-columns: var(--icon-size-lg) minmax(0, 1fr);
+}
+
+.top > .header:focus-visible {
+  border-radius: var(--radius-popover);
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--focus-ring-color);
+}
+
+.icon {
+  display: grid;
+  height: var(--typo-body-line-height);
+  place-items: center;
+  color: var(--text-secondary);
+}
+
+.icon svg {
+  width: var(--icon-size-lg);
+  height: var(--icon-size-lg);
+}
+
+.icon[data-tone="accent"] {
+  color: var(--accent);
+}
+
+.icon[data-tone="success"] {
+  color: var(--color-success-text);
+}
+
+.icon[data-tone="danger"] {
+  color: var(--color-danger-text);
+}
+
+.heading {
+  display: grid;
+  min-width: 0;
+}
+
+.titleLine {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.turn {
+  display: inline-grid;
+  flex: none;
+  color: var(--text-tertiary);
+  transition: transform var(--motion-fast) var(--motion-ease-standard);
+}
+
+.turn[data-open] {
+  transform: rotate(90deg);
+}
+
+.detail {
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--typo-caption-size);
+  line-height: var(--typo-caption-line-height);
+}
+
+/* Beside the title, over the target; an icon button's icon ends on the
+   content's edge. */
+.actions {
+  position: absolute;
+  top: var(--space-md);
+  right: calc(
+    var(--message-card-inset) -
+      (var(--control-height-md) - var(--icon-size-md)) / 2
+  );
+  display: flex;
+  height: var(--typo-body-line-height);
+  align-items: center;
+}
+
+.top:has(> .actions) > .header {
+  padding-inline-end: calc(var(--message-card-inset) + 2 * var(--space-2xl));
+}
+
+.content {
+  min-width: 0;
+  padding: 0 var(--message-card-inset) var(--message-card-inset);
+}
+
+.card[data-icon] .content[data-content="text"] {
+  padding-inline-start: var(--message-card-text);
+}
+
+.card[data-icon] .content[data-content="rows"] {
+  padding-inline: calc(var(--message-card-text) - var(--space-md))
+    calc(var(--message-card-inset) - var(--space-md));
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+  padding: 0 var(--message-card-inset) var(--message-card-inset);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turn {
+    transition: none;
+  }
+}

@@ -38,6 +38,7 @@ import { auditTabOrder, formatClips, probeFocusRing, probeFocusRingFrames, type 
 
 import { textSizeFactor } from "../../packages/butler-app/client/ui/src/app/textSize";
 import type { SettingsView } from "../../packages/butler-app/client/ui/src/app/types";
+import { list, openNewChat, showChats, showProject, showProjects, showRail } from "../support/app-lists.ts";
 
 const textSize = process.env.BUTLER_SMOKE_TEXT_SIZE ?? "default";
 assert(["default", "large", "larger"].includes(textSize), "invalid smoke text size");
@@ -127,9 +128,7 @@ async function open(page: Page, cell: Cell, auth?: string) {
 }
 
 async function openSidebar(page: Page) {
-  const show = page.getByRole("button", { name: copy.titlebar.showLeftPanel });
-  if (await show.count()) await show.first().click();
-  await page.locator('[data-test-class="app-sidebar"]').waitFor();
+  await showChats(page);
   await page.waitForTimeout(150);
 }
 
@@ -262,9 +261,13 @@ async function auditShelf(page: Page, cell: Cell) {
 async function auditCell(page: Page, cell: Cell) {
   await open(page, cell);
   await openSidebar(page);
-  await page.locator('[data-test-class="canon-sidebar-group"]').first().waitFor();
-  // Sidebar: top items, favorites, the spaces tree, nested rows and groups.
+  // The icon rail, the conversations, then a project's plans, 과제 and nested rows.
+  await auditScope(page, cell, "rail", '[data-slot="adaptive-shell-rail"]', 20);
   await auditScope(page, cell, "sidebar", '[data-test-class="app-sidebar"]', 200);
+  await showProject(page, "butler");
+  await page.locator('[data-test-class="canon-sidebar-group"]').first().waitFor();
+  await page.waitForFunction(() => document.querySelectorAll('[data-test-class="app-sidebar"]').length === 1);
+  await auditScope(page, cell, "project-list", '[data-test-class="app-sidebar"]', 200);
   await capture(page, `sidebar-${cell.width}-${cell.theme}-${cell.background}`);
   await page.locator('[data-canon-group="focus-plan"] [data-test-class="canon-sidebar-group"]').click({ button: "right" });
   await page.getByRole("menuitem", { name: copy.canon.overview, exact: true }).click();
@@ -301,8 +304,8 @@ async function auditCell(page: Page, cell: Cell) {
   await auditArrows(page, cell, "menu", 6);
   await page.keyboard.press("Escape");
   // Browser project folder navigation uses the existing scroll-area focus room.
-  await page.getByRole("button", { name: copy.space.menu, exact: true }).click();
-  await page.getByRole("menuitem", { name: copy.sidebar.newProject, exact: true }).click();
+  await showProjects(page);
+  await list(page).getByRole("button", { name: copy.space.newProject, exact: true }).click();
   await page.getByRole("button", { name: copy.sidebar.chooseProjectFolder, exact: true }).click();
   await page.locator('[data-test-class="project-folder-row"]').first().waitFor();
   await page.keyboard.press("Enter");
@@ -314,20 +317,19 @@ async function auditCell(page: Page, cell: Cell) {
   await page.keyboard.press("Escape");
   // Command palette (search) walked with arrow keys.
   await openSidebar(page);
-  await page.getByRole("button", { name: copy.sidebar.search }).first().click();
+  await list(page).getByRole("button", { name: copy.space.search, exact: true }).click();
   const dialog = page.locator('[role="dialog"]').first();
   await dialog.waitFor();
   await auditArrows(page, cell, "command-palette", 10);
   await auditScope(page, cell, "command-palette-tab", '[role="dialog"]', 40);
   await page.keyboard.press("Escape");
   // New chat: suggestion cards and the composer.
-  await openSidebar(page);
-  await page.locator('[data-test-class="app-sidebar"]').getByRole("button", { name: copy.sidebar.newChat, exact: true }).first().click();
+  await openNewChat(page);
   await page.locator('[data-slot="prompt-suggestion-title"]').first().waitFor();
   await auditScope(page, cell, "new-chat", '[data-test-class~="conversation"]', 60);
   // The browser: its tab strip (my tabs and Butler's group) and toolbar.
-  await openSidebar(page);
-  await page.locator('[data-test-class="app-sidebar"]').getByRole("button", { name: copy.browser.title, exact: true }).first().click();
+  await showRail(page);
+  await page.locator('[data-test-class="browser-entry"]').click();
   await page.locator('[data-test-class="browser-area"]').waitFor();
   await auditScope(page, cell, "browser", '[data-test-class="browser-area"]', 60);
   // Settings: its nav and the general page.

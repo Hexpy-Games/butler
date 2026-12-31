@@ -8,8 +8,8 @@ const phases = { active: "executing", waiting: "waiting", completed: "complete",
 
 /** Worker children retain their server order, including finished sessions. */
 export function SubtaskWorkerRows({ parentId, subtask, workers }: { parentId: string; subtask: SubtaskView; workers: SubtaskWorkerView[] }) {
-  return <Stack align="row" gap="none" role="group" aria-label={subtask.title} data-test-class="subtask-workers">
-    <Separator orientation="vertical" space="lg" />
+  return <Stack align="row" gap="sm" role="group" aria-label={subtask.title} data-test-class="subtask-workers">
+    <Separator orientation="vertical" space="lg" tone="strong" />
     <Stack gap="none" grow minWidth="0">{workers.map(worker => <WorkerRow key={worker.session_id} parentId={parentId} worker={worker} />)}</Stack>
   </Stack>;
 }

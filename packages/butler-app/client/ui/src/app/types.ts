@@ -1857,32 +1857,6 @@ export interface TimelineEvent {
   };
 }
 
-export type WorkStatusState =
-  | "running"
-  | "completed"
-  | "attention"
-  | "operational_action"
-  | "operational_interruption";
-
-export interface WorkStatusItemView {
-  session_id: string;
-  safe_title: string;
-  safe_summary: string;
-  state: WorkStatusState;
-  stage?: "conception" | "planning" | "execution" | "review" | "validation" | "reporting";
-  completed_actions: number;
-  total_actions: number;
-  effect_count: number;
-  latest_report_summary?: string;
-  recent_artifacts?: string[];
-  updated_at: string;
-}
-
-export interface WorkStatusView {
-  items: WorkStatusItemView[];
-  counts: Record<WorkStatusState, number>;
-}
-
 /** A Library (서랍) kind; scraps and bookmarks have groups (bookmark groups are its folders). */
 export type LibraryKind = "scrap" | "artifact" | "bookmark";
 export type ArtifactType = "document" | "image" | "video" | "page" | "other";

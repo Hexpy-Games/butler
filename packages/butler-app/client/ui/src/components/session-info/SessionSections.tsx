@@ -3,7 +3,7 @@ import { BrowserSection, RunningCommandsSection } from "./BrowserSection.tsx";
 import { useState } from "react";
 import { appCopy, useAppLocale } from "@/app/copy.ts";
 import { useButlerStore } from "@/app/store.ts";
-import { DisclosureRow, KeyValueRow, Typo, type AsideLayout } from "@/butler-ds";
+import { Box, DisclosureRow, KeyValueRow, Typo, type AsideLayout } from "@/butler-ds";
 import { EpicInspector } from "../canon/EpicInspector.tsx";
 import { ContextCompact } from "./ContextCompact.tsx";
 import { ArtifactsPanel } from "../inspector/ArtifactsPanel.tsx";
@@ -43,10 +43,10 @@ export function SessionSections({ layout }: { layout: AsideLayout }) {
     {sections.has("task") && epic && <SessionSection id="task" layout={layout} title={appCopy.canon.epic}>
       <EpicInspector embedded projectId={epic.projectId} epicId={epic.epic.id} />
     </SessionSection>}
-    {sections.has("context") && summary?.context_details && <SessionSection id="context" layout={layout}>
+    {sections.has("context") && summary?.context_details && <SessionSection id="context" layout={layout} disclosure>
       <DisclosureRow surface="plain" title={<Typo.Caption tone="secondary" weight="medium">{c.context}</Typo.Caption>} meta={`${Math.round(summary.context_details.ratio * 100)}%`}
         open={contextOpen} onToggle={() => setContextOpen(value => !value)} data-test-class="session-context">
-        <ContextCompact context={summary.context_details} />
+        <Box paddingY="sm"><ContextCompact context={summary.context_details} /></Box>
       </DisclosureRow>
     </SessionSection>}
     {sections.has("artifacts") && <SessionSection id="artifacts" layout={layout}>

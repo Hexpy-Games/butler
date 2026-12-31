@@ -1,0 +1,33 @@
+.lens {
+  position: absolute;
+  pointer-events: none;
+}
+
+/* Until its lens is ready (and in browsers without one) the surface keeps the
+   glass it already has. */
+.surface[data-liquid-glass] {
+  padding: 1px;
+  border: 0;
+  background-color: var(--liquid-glass-tint);
+  -webkit-backdrop-filter: var(--liquid-glass-lens);
+  backdrop-filter: var(--liquid-glass-lens);
+}
+
+.surface[data-liquid-glass]:not([data-drop-active="true"]) {
+  /* A light surface on white has no edge of its own; the dark one has its rim. */
+  box-shadow:
+    0 0 0 1px var(--liquid-glass-edge),
+    var(--tinted-glass-shadow);
+}
+
+/* The rim light: one image cut in nine, so it never stretches at the corners.
+   The surface trades its border for padding: the light reaches the very edge. */
+.surface[data-liquid-glass]::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border: var(--liquid-glass-corner) solid transparent;
+  border-image: var(--liquid-glass-rim) stretch;
+  content: "";
+  pointer-events: none;
+}

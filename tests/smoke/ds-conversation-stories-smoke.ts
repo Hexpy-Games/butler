@@ -78,7 +78,7 @@ async function checkWorkActivity(page: Page, baseUrl: string): Promise<void> {
       toolDisplay: style(tool)?.display ?? "",
       toolAlign: style(tool)?.alignItems ?? "",
       toolBorderWidth: style(tool)?.borderTopWidth ?? "",
-      toolBorderColor: style(tool)?.borderTopColor ?? "",
+      toolBackground: style(tool)?.backgroundColor ?? "",
       toolMaxWidth: style(tool)?.maxWidth ?? "",
       toolCursor: style(tool)?.cursor ?? "",
     };
@@ -93,9 +93,9 @@ async function checkWorkActivity(page: Page, baseUrl: string): Promise<void> {
   assert(!state.hasHeaderIcon && state.markerSize >= 6, `work timeline should use a dot marker, not a header icon: ${detail}`);
   assert(Math.abs(state.headerX - state.descriptionX) <= 1 && Math.abs(state.headerX - state.toolX) <= 1,
     `work timeline content starts should align: ${detail}`);
-  assert(state.toolDisplay === "grid" && state.toolAlign === "center" && state.toolBorderWidth === "1px" &&
-    state.toolMaxWidth !== "none" && state.toolBorderColor !== "rgba(0, 0, 0, 0)" && state.toolCursor === "pointer",
-  `tool row should be an outlined, capped, center-aligned pointer button: ${detail}`);
+  assert(state.toolDisplay === "grid" && state.toolAlign === "center" && state.toolBorderWidth === "0px" &&
+    state.toolMaxWidth !== "none" && state.toolBackground === "rgba(0, 0, 0, 0)" && state.toolCursor === "pointer",
+  `tool row should be a plain, borderless, capped, center-aligned pointer button: ${detail}`);
 
   // Several tools collapse into one counted summary ("1 Search, 1 Bash");
   // keyboard Enter opens it, and each operation row opens its own details.

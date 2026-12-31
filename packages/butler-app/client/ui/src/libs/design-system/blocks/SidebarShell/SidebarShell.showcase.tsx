@@ -57,8 +57,8 @@ export const stories: ShowcaseStory[] = [
   { name: "Default", render: (context) => <Sidebar {...context} rows={4} /> },
   { name: "Scrolling list with sticky filter", states: ["scroll", "sticky"], render: (context) => <Sidebar {...context} rows={10} /> },
   {
-    // Row fills follow the surface: shades on a white base, the white family
-    // on a tinted shell (light). Hover or press a row to compare.
+    // Row fills follow the surface: shades on a white base, the shell's ink
+    // tint on a tinted shell. Hover or press a row to compare.
     name: "Row fills: white base and tinted shell",
     states: ["hover", "active", "selected"],
     widths: ["app", "wide"],

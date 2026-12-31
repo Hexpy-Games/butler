@@ -18,6 +18,7 @@ import { verifyPaneToggleFill } from "../support/pane-toggle-fill.ts";
 import { auditSessionInfoFocus, installSessionBrowser } from "../support/session-info-fixtures.ts";
 import { watchLeavingPane } from "../support/split-motion-frames.ts";
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser.ts";
+import { returnToChats } from "../support/app-lists.ts";
 
 const cases = captureCells(["light", "dark"]);
 if (await runSmokeCases(cases, "BUTLER_FILE_VIEWER_CASE", import.meta.path, { isolate: true })) process.exit(0);
@@ -193,7 +194,7 @@ try {
   await page.locator('[data-test-class="library-toolbar"] input').waitFor();
   assert.equal(await page.locator('[data-test-class="library-toolbar"] input').inputValue(), FILES.markdown);
   assert.equal(await page.evaluate(() => document.querySelector('[data-test-class="file-viewer"]') === null), true);
-  await page.locator('[data-test-class="app-sidebar"]').getByText(title, { exact: true }).click();
+  await returnToChats(page);
   await viewer.locator("h1").getByText("릴리스 노트", { exact: true }).waitFor();
   assert.equal(await tabs.count(), 3, "the files stay open across the 서랍 visit");
 

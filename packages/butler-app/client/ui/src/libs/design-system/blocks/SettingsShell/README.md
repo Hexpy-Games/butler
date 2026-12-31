@@ -56,7 +56,29 @@ lane above the card is unchanged. The card fills with
 FormSection cards keep their contrast, and the card surface in dark. Its
 navigation rows take the shell's row fills (`--sidebar-hover-bg` /
 `--sidebar-selected-bg` as `--nav-hover-bg` / `--nav-selected-bg`; see
-NavRow): the white family on a light tinted shell, the shades elsewhere.
+NavRow).
+
+### In a window of its own (`windowed`)
+
+The desktop app opens settings as a modal window over the main one; the browser
+and the phone keep the screen. `windowed` lays the shell out for it:
+
+- The navigation stands on the window's material, 220px wide, with 36px rows in
+  the lists' text (15px, medium).
+- The page title sits in the title row, on the window buttons' centre line, at
+  the app title's size. It starts where the section titles and the cards start:
+  one left edge for the whole page. The page description is not shown.
+- Section titles are 15px and quiet, flush with their card.
+- Cards are the conversation's: a fill without an outline.
+- Every item of a card is a row of its own: a hairline between two, with the
+  same 12px above and below it as at the card's edges.
+
+### Page actions
+
+A page that saves explicitly passes `footer` to `SettingsPage`. The shell shows
+it as a bar from edge to edge along the bottom of the detail pane, under a
+hairline. It is outside the scrolling content (`SettingsFooterSlot`), so it
+never moves and nothing passes behind it.
 
 ## Wrong use cases
 Do not use it for inspector panels or project dashboards. Use InspectorPanel or dashboard blocks instead.

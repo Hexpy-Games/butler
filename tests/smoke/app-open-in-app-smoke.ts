@@ -4,6 +4,7 @@
 // carries the downloaded mark (macOS quarantine); a type off the allowlist shows the action disabled with a tooltip.
 // Cells (KO, light/dark, 1280/390) capture the drawer, the drawer item and the attachment into BUTLER_SMOKE_SCREENSHOTS.
 // BUTLER_SMOKE_BASELINE=1 with BUTLER_SMOKE_UI_ROOT (the old renderer) captures the same screens and asserts nothing.
+import { openListRow } from "../support/electron-list-row";
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
@@ -107,7 +108,7 @@ async function openDrawerItem(name: string) {
 
 async function openAttachment(name: string, file: string) {
   await showSidebar();
-  await click(`[data-test-class="app-sidebar"] [aria-label="${session}"]`);
+  await openListRow(app.page, session);
   const tile = `[data-test-class="message-attachment-list"] [data-slot="attachment-tile"] button[aria-label="${file}"]`;
   await waitBrowser(() => app.page.expression(`Boolean(document.querySelector('${tile}'))`), "sent attachments");
   await click(tile);

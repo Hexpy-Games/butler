@@ -1,2 +1,5 @@
-import { SpaceSidebar } from "@/components/space/SpaceSidebar";
-export function Sidebar() { return <SpaceSidebar />; }
+import { ListSidebar } from "../lists/ListSidebar";
+
+export function Sidebar({ floating }: { floating?: boolean }) {
+  return <ListSidebar floating={floating} />;
+}

@@ -51,7 +51,7 @@ export const guidance: ShowcaseGuidance = {
   ],
   doDont: [
     {
-      do: { caption: "The active row is a flat fill from the surface's family.", render: () => <NavRow icon={<Folder size="md" />} label="butler" active onClick={() => undefined} /> },
+      do: { caption: "The active row is one flat fill from the surface it is on.", render: () => <NavRow icon={<Folder size="md" />} label="butler" active onClick={() => undefined} /> },
       dont: {
         caption: "A Clickable row loses NavRow's regions, truncation and density.",
         render: () => <Clickable onClick={() => undefined}><Stack align="row" gap="sm"><Folder size="md" /><Typo.Body>butler</Typo.Body></Stack></Clickable>,
@@ -59,11 +59,13 @@ export const guidance: ShowcaseGuidance = {
     },
   ],
   content: ["NavRowChildren places its guide line from the density's row inset and icon size; never offset or redraw it in product code.",
-    "Fills follow the sidebar surface, never the platform: a tinted shell (light macOS or Windows translucent, the opaque sidebar setting) takes the white family; a white base (web and Linux translucent, the peek card, the drawer) and dark keep the --selection shades.",
-    "Fills stay flat: no motion between rows, no shadow or edge. Selected + hover and pressed show the selected fill; the medium label weight marks selection where hover is faint.",
+    "Under a NavListRow, NavRowChildren takes parent=\"nav-list-row\" so trailing marks share one column.",
+    "Fills follow the surface, never the platform: on the shell a light ink tint (--sidebar-hover-bg, --sidebar-selected-bg), elsewhere the --selection shades.",
+    "iconTone colours one icon in a menu of places; rows of a list keep the quiet icon.",
+    "Fills stay flat: no motion between rows, no shadow or edge. Selected + hover and pressed show the selected fill; the semibold label marks the active row too.",
     "windowDrag=\"no-drag\" keeps a row clickable inside a titlebar drag region.", "Labels are titles as the user named them; truncate, never wrap, unless multiline is set."],
   accessibility: ["Active rows carry aria-current; actions stop propagation; iconInteractive exposes an icon control."],
   tokens: ["--sidebar-row-height", "--selection-strong", "--selection", "--mac-sidebar-hover-bg", "--mac-sidebar-selected-bg",
     "--windows-sidebar-hover-bg", "--windows-sidebar-selected-bg", "--sidebar-action-size", "--motion-fast",
-    "--sidebar-row-padding-inline", "--sidebar-icon-size", "--line"],
+    "--sidebar-row-padding-inline", "--sidebar-icon-size", "--icon-stroke-row", "--line"],
 };

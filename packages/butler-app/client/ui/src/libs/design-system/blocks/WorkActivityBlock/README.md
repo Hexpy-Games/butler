@@ -85,16 +85,17 @@ Use secondary text for work titles and the quieter work muted tone for body and
 toolchain copy; work progress should sit below the assistant answer in visual
 priority.
 The title, description, and toolchain row start edge should align on the same
-content column. Multiple toolchain rows are grouped into one capped outline
+content column. Multiple toolchain rows are grouped into one capped
 control with concise counts by tool kind. Opening the group reveals ordered
 text-style tool rows; each row can expand safe detail text inline without
-creating nested outline buttons. A row's chevron sits directly after its
+creating nested buttons. A row's chevron sits directly after its
 title, never at the row's far edge. A single tool row may still use the capped
-outline control directly so long commands do not stretch the whole
+control directly so long commands do not stretch the whole
 conversation.
 Titles must wrap. Do not truncate or force a single line for work labels,
 because generated work summaries can be long.
-Keep completed and running work in the same timeline visual language. Do not
+The tool control has no outline and no fill at rest. Keep completed and running
+work in the same timeline visual language. Do not
 wrap completed work in a filled card or active background surface.
 When multiple work blocks stack, the timeline rule should bridge the vertical
 gap so it reads as one continuous timeline.

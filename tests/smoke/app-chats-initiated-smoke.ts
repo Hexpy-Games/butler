@@ -13,6 +13,7 @@ import { HARNESS_SS03_SUMMARY } from "../../packages/butler-app/client/ui/src/ap
 import { launchSmokeBrowser } from "../support/smoke-browser";
 import { proposalDecisions, pauseDecisions, routedDecisions } from "../support/initiated-decisions";
 import { probeFocusRingFrames } from "../support/focus-ring-clipping";
+import { openChat, openGeneralChat, showRail } from "../support/app-lists.ts";
 
 const output = process.env.BUTLER_INITIATED_CAPTURES;
 const captions: string[] = [];
@@ -34,8 +35,9 @@ try {
     await panels.nth(1).waitFor().catch(async error => { console.error(JSON.stringify({ errors, body: await page.locator("body").innerText() })); throw error; });
     assert.equal(await panels.count(), 2);
     console.log(JSON.stringify({ language, theme, width, stage: "proposal-pending" }));
-    const firstAction = language === "ko" ? "예약 작업 · 매일 오전 7:50 · 환율·미국 증시 정리 · 10월 27일부터 · 대화로 받아요"
-      : "Schedule · Daily at 7:50 AM · 환율·미국 증시 정리 · From Oct 27 · In Chats";
+    const firstAction = language === "ko" ? "예약 작업 · 매일 오전 7:50 · 10월 27일부터 · 대화로 받아요"
+      : "Schedule · Daily at 7:50 AM · From Oct 27 · In Chats";
+    await panels.first().getByText("환율·미국 증시 정리", { exact: true }).first().waitFor();
     await panels.first().getByText(firstAction, { exact: true }).waitFor();
     await panels.first().getByRole("button", { name: labels.dontSuggest, exact: true }).waitFor();
     assert.deepEqual(await panels.nth(0).locator("button").allTextContents(), [labels.dontSuggest, labels.noThanks, labels.soundsGood]);
@@ -158,8 +160,7 @@ async function briefingScene(page: Page, gateway: Awaited<ReturnType<typeof inst
   await page.locator('[data-test-class="assistant-question-summary"]').getByText(question.questions.questions[0].title, { exact: true }).waitFor();
   await page.locator('[data-slot="composer-question-panel"]').getByRole("radio", { name: /전체$/u }).click();
   await page.locator('[data-slot="composer-question-panel"]').waitFor({ state: "hidden" });
-  await showSidebar(page);
-  await page.locator('[data-test-class="app-sidebar"] [data-test-class="tree-row"][aria-label="대화"]').click();
+  await openGeneralChat(page);
   const decisions = list.getByRole("region", { name: "결정할 일" });
   await decisions.getByText(labels.done, { exact: true }).waitFor();
   assert.equal(await decisions.getByRole("button", { name: labels.answer, exact: true }).count(), 0);
@@ -316,20 +317,15 @@ async function composing(page: Page, requests: { path: string; at: number }[]) {
   console.log(JSON.stringify({ composingPosts: 2, minimumSpacingMs: leases()[1].at - leases()[0].at, idlePosts: 0 }));
 }
 
-async function showSidebar(page: Page) {
-  const sidebar = page.locator('[data-test-class="app-sidebar"]');
-  if (await sidebar.getAttribute("data-collapsed") === "true") await page.getByRole("button", { name: "사이드바 보기", exact: true }).click();
-}
 async function unreadAndNotifications(page: Page, gateway: Awaited<ReturnType<typeof installInitiatedGateway>>, language: "ko", theme: string, width: number) {
-  await showSidebar(page);
-  await page.getByRole("button", { name: "다른 대화", exact: true }).click();
+  await openChat(page, "other");
   const before = await page.evaluate(() => (window as unknown as { __notifications: unknown[] }).__notifications.length);
   const report = initiatedMessage("report"); report.created_at = "2026-10-26T21:00:00Z";
   await gateway.arrive(report);
-  await showSidebar(page);
+  await showRail(page);
   await page.mouse.move(width - 1, 959);
-  const row = page.locator('[data-test-class="app-sidebar"] [data-test-class="tree-row"][aria-label="대화"]');
-  await row.locator('[data-slot="unread-dot"]').waitFor();
+  const row = page.locator('[data-test-class="rail-butler"]');
+  await row.and(page.locator('[aria-description="읽지 않음"]')).waitFor();
   await page.waitForFunction(count => (window as unknown as { __notifications: unknown[] }).__notifications.length === count + 1, before);
   const quiet = { ...report, id: "quiet-report", quiet: true, initiated: { ...report.initiated!, quiet: true } };
   await gateway.arrive(quiet);
@@ -340,9 +336,9 @@ async function unreadAndNotifications(page: Page, gateway: Awaited<ReturnType<ty
   const read = page.waitForRequest(request => request.url().endsWith("/sessions/general/read") && request.method() === "POST");
   await row.click();
   await read;
-  await showSidebar(page);
+  await showRail(page);
   await page.mouse.move(width - 1, 959);
-  assert.equal(await row.locator('[data-slot="unread-dot"]').count(), 0);
+  assert.equal(await row.getAttribute("aria-description"), null);
   if (width === 390) await page.locator('[data-slot="button"][aria-label="사이드바 숨기기"]').click();
 }
 

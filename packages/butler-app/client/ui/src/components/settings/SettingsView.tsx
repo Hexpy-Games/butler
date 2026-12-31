@@ -23,8 +23,10 @@ interface SettingsViewProps {
   initialSection?: SettingsSectionId | string;
   onClose?: () => void;
   isActive?: boolean;
+  /** Fills the settings window: the window closes it, and its title row names the page. */
+  windowed?: boolean;
 }
-export function SettingsView({ initialSection, onClose, isActive = false }: SettingsViewProps = {}) {
+export function SettingsView({ initialSection, onClose, isActive = false, windowed = false }: SettingsViewProps = {}) {
   useAppLocale();
   const [compactPane, setCompactPane] = useState<"master" | "detail">("master");
   const settings = useButlerStore((state) => state.settings);
@@ -112,42 +114,37 @@ export function SettingsView({ initialSection, onClose, isActive = false }: Sett
         onManagement={backModelRoute}
       />
     ) : logTrace ? <LogTraceTitle onLogs={closeTrace} /> : undefined;
+  const subpage = Boolean(logTrace) || (activeSection === "models" && modelRoute.page !== "root");
   const pageOrder = sections.findIndex((item) => item.id === activeSection);
 
   return (
     <SettingsShell
       active={isActive}
-      windowControls={<WindowControls />}
+      windowed={windowed}
+      windowControls={<WindowControls closeOnly={windowed} />}
       compactPane={compactPane}
       pageTitle={title}
       pageDescription={activeDescriptor?.description}
       pageKey={logTrace ? `logs/${logTrace}` : activeSection}
       pageOrder={logTrace ? pageOrder + 0.5 : pageOrder}
       detailNavigation={
-        <IconButton
-          label={settingsCopy.back}
-          onClick={() => setCompactPane("master")}
-        >
-          <ArrowLeft size="lg" />
-        </IconButton>
+        <IconButton label={settingsCopy.back} onClick={() => setCompactPane("master")}><ArrowLeft size="lg" /></IconButton>
       }
       sidebar={
         <SettingsSidebar
           sectionGroups={sectionGroups}
           activeSection={activeSection}
           backLabel={settingsCopy.back}
-          onClose={closeView}
+          onClose={windowed ? undefined : closeView}
           onSectionChange={changeSection}
           isActive={isActive}
         />
       }
-      detailHeader={
-        <SettingsDetailHeader
-          title={title}
-          description={activeDescriptor?.description}
-          secondary={titleSecondary}
-        />
-      }
+      detailHeader={windowed && subpage ? titleSecondary : (
+        <SettingsDetailHeader title={title}
+          description={windowed ? undefined : activeDescriptor?.description}
+          secondary={windowed ? undefined : titleSecondary} />
+      )}
       detail={
         <SettingsDetailContent
           activeSection={activeSection}

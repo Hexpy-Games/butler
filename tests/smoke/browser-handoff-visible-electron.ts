@@ -42,7 +42,7 @@ try {
   const hiddenBefore = await page();
   assert.deepEqual(hiddenBefore, { width: 1280, height: 800 });
 
-  await app.click(getAppCopy("en-US").space.general);
+  await app.click(getAppCopy("en-US").lists.butler);
   await waitBrowser(() => app.page.expression("Boolean(document.querySelector('[data-test-class=composer-browser-handoff]'))"), "hand-off card");
   await waitBrowser(async () => await app.main("globalThis.browserAgentSubject.activeId") === tab, "the hand-off opens the pane on the waiting tab");
   assert.equal(openSeen, "in_pane", "the open result says the tab is in the pane, not on screen");

@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import type { Browser, Page } from "playwright";
 import type { NativeAppServerHandle } from "./native-app-server.ts";
+import { list, openNewChat, showProject } from "./app-lists.ts";
 
 const TOGGLE = '[data-test-class="session-info-toggle"]';
 const ASIDE = '[data-slot="conversation-aside"]';
@@ -33,15 +34,19 @@ export async function verifyNewChatSessionInfo(browser: Browser, server: NativeA
     const toggle = page.locator(TOGGLE);
     await toggle.click();
     await page.locator(ASIDE).waitFor({ state: "detached" });
-    await page.getByRole("button", { name: "새 대화", exact: true }).first().click();
+    const openTask = async () => {
+      await showProject(page, "버틀러 앱");
+      await list(page).locator("[data-canon-epic]").getByText(title, { exact: true }).click();
+    };
+    await openNewChat(page);
     const closed = await newChatPositions(page);
     assert.equal(await toggle.count(), 0);
     assert.equal(await page.locator(ASIDE).count(), 0);
-    await page.getByRole("button", { name: new RegExp(title) }).first().click();
+    await openTask();
     await toggle.waitFor();
     await toggle.click();
     await page.locator(ASIDE).waitFor();
-    await page.getByRole("button", { name: "새 대화", exact: true }).first().click();
+    await openNewChat(page);
     await page.locator(ASIDE).waitFor({ state: "detached" });
     const prefOpen = await newChatPositions(page);
     assert.equal(await toggle.count(), 0);
@@ -59,14 +64,14 @@ export async function verifyNewChatSessionInfo(browser: Browser, server: NativeA
     await page.locator(ASIDE).waitFor();
     assert.equal(await toggle.getAttribute("aria-pressed"), "true");
     await capture(page, "first-message-opened");
-    await page.getByRole("button", { name: new RegExp(title) }).first().click();
+    await openTask();
     await page.locator(`${ASIDE} [data-session-section="task"]`).waitFor();
     assert.equal(await toggle.getAttribute("aria-pressed"), "true");
-    await page.getByRole("button", { name: "새 대화", exact: true }).first().click();
+    await openNewChat(page);
     await page.locator(ASIDE).waitFor({ state: "detached" });
     assert.equal(await toggle.count(), 0);
     assert.deepEqual(await newChatPositions(page), closed);
-    await page.getByRole("button", { name: new RegExp(title) }).first().click();
+    await openTask();
     await page.locator(`${ASIDE} [data-session-section="task"]`).waitFor();
     assert.equal(await toggle.getAttribute("aria-pressed"), "true");
     console.log(JSON.stringify({ newChatSessionInfo: "PASS", theme, closed, prefOpen, preferenceKept: true }));

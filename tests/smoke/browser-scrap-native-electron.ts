@@ -71,7 +71,7 @@ async function viewerFacts() {
 }
 
 try {
-  await app.page.reload(); await shellReady(app, "en"); await app.click(getAppCopy("en-US").space.general);
+  await app.page.reload(); await shellReady(app, "en"); await app.click(getAppCopy("en-US").lists.butler);
   await app.call("open");
   tab = await app.call<string>("create", { owner: "conversation:general", profile: "signed_out", url: `${server.url.href}card-font` });
   await app.main(`${app.win}.setContentSize(1024,684)`);
@@ -91,7 +91,7 @@ try {
   await app.shot("1-card-picked", true);
   // The overlay's Scrap action, clicked natively.
   const scrap = await app.main<Point>(`(async()=>{const v=${browser}.pointer.view,b=v.getBounds();const r=await v.webContents.executeJavaScript(${JSON.stringify(
-    "(()=>{const n=[...document.querySelectorAll('[data-slot=selection-bar] button')].find(n=>(n.getAttribute('aria-label')||n.textContent).trim()==='Scrap');const r=n.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()")});return {x:b.x+r.x,y:b.y+r.y}})()`);
+    "(()=>{const n=[...document.querySelectorAll('[data-slot=selection-bar] button')].find(n=>n.checkVisibility({visibilityProperty:true})&&n.getBoundingClientRect().width>0&&(n.getAttribute('aria-label')||n.textContent).trim()==='Scrap');const r=n.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()")});return {x:b.x+r.x,y:b.y+r.y}})()`);
   await input("click", scrap);
   await waitBrowser(async () => (await scraps()).items.some(item => item.title === "Webfont card" && item.snapshot), "scrap saved with its HTML copy");
   const saved = (await scraps()).items.find(item => item.title === "Webfont card")!;
@@ -107,8 +107,9 @@ try {
     const r = ${chooser}.closest('[data-slot=dialog-content], [data-slot=popover-content]').getBoundingClientRect();
     return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
   })()`), "group chooser surface fits inside the window");
-  // The chooser covers the page: the page view leaves the window, so the click reaches the chooser.
-  await waitBrowser(() => app.main(`!${subject()}.attached`), "page yields to the group chooser");
+  // A chooser over the page makes the page view leave the window; beside the rail it stands clear of the page.
+  const right = await app.page.expression<number>(`${chooser}.closest('[data-slot=dialog-content], [data-slot=popover-content]').getBoundingClientRect().right`);
+  await waitBrowser(() => app.main(`!${subject()}.attached || ${subject()}.view.getBounds().x >= ${right}`), "the click reaches the group chooser, not the page");
   await clickApp(`[...${chooser}.querySelectorAll('button')].find(n=>n.textContent.trim()===${JSON.stringify(getAppCopy("en-US").library.leaveUngrouped)})`, "Leave ungrouped");
   await waitBrowser(() => app.page.expression(`!${chooser}`), "group chooser closes");
   await nativeAligned(app);

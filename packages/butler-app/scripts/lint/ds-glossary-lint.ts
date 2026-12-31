@@ -11,7 +11,7 @@ if (readFileSync(`${root}/skills/butler-design-system/references/glossary.md`, "
 
 const hierarchyMessage = "canonical glossary ids and hierarchy are retained";
 if (areas.length !== 13) problems.push(`${hierarchyMessage}: expected 13 areas, found ${areas.length}`);
-if (parts.length !== 156) problems.push(`${hierarchyMessage}: expected 156 parts, found ${parts.length}`);
+if (parts.length !== 163) problems.push(`${hierarchyMessage}: expected 163 parts, found ${parts.length}`);
 if (new Set(parts.map((part) => part.id)).size !== parts.length) problems.push(`${hierarchyMessage}: duplicate part ids`);
 for (const part of parts) {
   if (!areas.some((area) => area.id === part.area)) problems.push(`${hierarchyMessage}: ${part.id} uses unknown area ${part.area}`);

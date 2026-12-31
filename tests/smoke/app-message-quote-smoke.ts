@@ -98,7 +98,7 @@ try {
   await page.locator('[data-test-class="library-entry"]').click();
   await page.locator("[data-library-item]").filter({ hasText: reference.title }).getByRole("button", { name: appCopy.browser.more }).click();
   await page.getByRole("menuitem", { name: appCopy.browser.attach, exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: appCopy.space.general, exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: appCopy.lists.butler, exact: true }).click();
   const attachment = draft.locator('[data-slot="attachment-item"]').filter({ hasText: reference.title });
   await attachment.waitFor();
 

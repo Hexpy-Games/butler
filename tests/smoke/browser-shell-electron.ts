@@ -1,3 +1,4 @@
+import { pressHubConversation } from "../support/electron-list-row";
 import { captureCells } from "../support/smoke-capture.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 /** S1 acceptance through the real App shell, isolated gateway and native browser. */
@@ -28,9 +29,7 @@ try {
   await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "en", appearance_theme: "light" }) });
   const created = await app.gateway.api<{ session: { id: string } }>("/sessions", { method: "POST", body: JSON.stringify({ kind: "chat", title: "Second conversation" }) });
   await app.page.reload(); await shellReady(app, "en");
-  if (await app.page.expression("document.querySelector('[data-test-class=mac-window]').getAttribute('data-left-open') === 'false'")) await app.click("Show sidebar");
-  await waitBrowser(() => app.page.expression("!document.querySelector('[data-slot=adaptive-shell-sidebar]').getAnimations().some(a=>a.playState==='running')"), "sidebar open motion settles");
-  await app.click(getAppCopy("en-US").space.general);
+  await app.click(getAppCopy("en-US").lists.butler);
   await app.gateway.api("/messages", { method: "POST", body: JSON.stringify({ chat_id: "general", text: "Compare the browser fixture in this conversation.", client_message_id: crypto.randomUUID() }) });
   await waitBrowser(async () => (await app.gateway.api<{ latest_turn?: { state: string } }>("/session-view?session_id=general")).latest_turn?.state === "delivered", "stub conversation delivered");
   await app.call("open");
@@ -55,20 +54,20 @@ try {
     await toggleState(app, "butler", false); await app.shot(`${locale}-${theme}-${width}-toggle-busy-open`);
     await togglePane(app, false); await toggleState(app, "riso", true); await app.shot(`${locale}-${theme}-${width}-toggle-busy-closed`);
     await app.main(`(()=>{const b=globalThis.browserAgentSubject;b.tabs.get(${JSON.stringify(first)}).busy=false;b.publish()})()`);
-    const general = getAppCopy(locale === "ko" ? "ko-KR" : "en-US").space.general;
-    if (width === 1440) await assertSidebarRouteActive(app, "session", general);
+    const general = getAppCopy(locale === "ko" ? "ko-KR" : "en-US").lists.butler;
+    if (width === 1440) await assertSidebarRouteActive(app, general);
     await app.click(locale === "ko" ? "브라우저" : "Browser");
     await app.call("activate", { id: first }); await nativeAligned(app);
     assert.equal(await app.page.expression("Boolean(document.querySelector('[data-slot=adaptive-shell-split-chat]'))"), false);
     assert.equal(await app.page.expression("Boolean(document.querySelector('[data-slot=adaptive-shell-inspector][data-open=true]'))"), false);
     await app.shot(`${locale}-${theme}-${width}-hub-corners`);
     if (width === 1440) {
-      await assertSidebarRouteActive(app, "browser", locale === "ko" ? "브라우저" : "Browser");
+      await assertSidebarRouteActive(app, locale === "ko" ? "브라우저" : "Browser");
       await app.shot(`${locale}-${theme}-1440-sidebar-browser-active`);
     }
-    await app.page.clickSelector('[data-slot="titlebar-leading"] button');
+    await pressHubConversation(app.page);
     await waitBrowser(() => app.page.expression(`document.querySelector('${toggle}')?.getAttribute('aria-pressed') === 'true'`), "hub conversation entry");
-    if (width === 1440) await assertSidebarRouteActive(app, "session", general);
+    if (width === 1440) await assertSidebarRouteActive(app, general);
   }
   await app.main(`${app.win}.setContentSize(1440,900)`);
   await nativeAligned(app);
@@ -95,7 +94,7 @@ try {
   await togglePane(app, false); await togglePane(app, true);
   assert.equal((await app.call<{ activeId: string }>("state")).activeId, second);
   await app.click("Second conversation");
-  await assertSidebarRouteActive(app, "session", "Second conversation");
+  await assertSidebarRouteActive(app, "Chats", "Second conversation");
   await waitBrowser(() => app.page.expression(`!document.querySelector('${pane}') && document.querySelector('[data-test-class=custom-titlebar]')?.textContent.includes('Second conversation')`), "second conversation has its own closed browser pane");
   assert.equal(await app.page.expression(`Boolean(document.querySelector('${pane}'))`), false);
   await togglePane(app, true);
@@ -107,7 +106,7 @@ try {
   assert.equal((await ownTabs()).length, 1);
   await waitBrowser(() => app.page.expression("document.activeElement?.closest('[data-slot=address-field]') !== null"), "conversation new-tab address focus");
   await assertNewTabContent(app.page, "en");
-  await app.click(getAppCopy("en-US").space.general); await nativeAligned(app);
+  await app.click(getAppCopy("en-US").lists.butler); await nativeAligned(app);
   assert.equal((await app.call<{ activeId: string }>("state")).activeId, second);
   // A playing page stays on screen, with its favicon, through session and Settings round trips and a reload.
   const video = playingVideoFixture();
@@ -135,21 +134,17 @@ try {
   await app.click("Library");
   await app.page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="library-page"]')));
   assert.equal(await app.page.expression(`Boolean(document.querySelector('${pane}'))`), false);
-  await assertSidebarRouteActive(app, "library", "Library");
+  await assertSidebarRouteActive(app, "Library");
   await app.shot("en-dark-library");
   await app.click("Browser");
-  await assertSidebarRouteActive(app, "browser", "Browser");
+  await assertSidebarRouteActive(app, "Browser");
   await app.click("Second conversation");
-  await assertSidebarRouteActive(app, "session", "Second conversation");
+  await assertSidebarRouteActive(app, "Chats", "Second conversation");
   // #1188: the window shrinks to its minimum, and the Browser's tab strip and toolbar still fit there.
   for (const locale of captureCells(["ko", "en"])) for (const theme of captureCells(["light", "dark"])) {
     await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: locale, appearance_theme: theme }) });
     await app.main(`${app.win}.setContentSize(1440,900)`);
     await app.page.reload(); await shellReady(app, locale);
-    // The compact window closed the sidebar; reopen it to reach the Browser entry.
-    if (await app.page.expression("document.querySelector('[data-test-class=mac-window]').getAttribute('data-left-open') === 'false'")) {
-      await app.click(getAppCopy(locale === "ko" ? "ko-KR" : "en-US").titlebar.showLeftPanel);
-    }
     await app.click(locale === "ko" ? "브라우저" : "Browser"); await app.call("activate", { id: first });
     await waitBrowser(() => app.page.expression(`Boolean(document.querySelector('${pane}'))`), "Browser hub pane");
     await app.main(`${app.win}.setSize(1,1)`);

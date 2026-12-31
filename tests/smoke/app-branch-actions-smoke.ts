@@ -22,6 +22,7 @@ import {
   legacyFirstRunCompleteRecord,
 } from "../../packages/butler-app/client/ui/src/app/onboarding.ts";
 import { appCopy } from "../../packages/butler-app/client/ui/src/app/copy.ts";
+import { openGeneralChat, openProjectChat, showRail } from "../support/app-lists.ts";
 
 type BranchSeed = { sourceSessionId?: string; sourceMessageId?: string };
 
@@ -72,16 +73,8 @@ async function inView(page: Page, text: string): Promise<boolean> {
   return Boolean(box && viewport && box.height > 0 && box.y < viewport.height && box.y + box.height > 0);
 }
 
-async function openSession(page: Page, projectId: string, sessionId: string): Promise<void> {
-  // Expand the project only when it is collapsed: clicking an expanded
-  // project header collapses it.
-  const project = page.locator(`[data-tree-item="p:${projectId}"]`);
-  await project.waitFor();
-  const toggle = project.locator("[aria-expanded]").first();
-  await toggle.waitFor();
-  if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
-  const row = page.locator(`[data-tree-item="s:${sessionId}"] [data-test-class~="tree-row"]`);
-  await row.click();
+async function openSession(page: Page, project: string, sessionId: string): Promise<void> {
+  await openProjectChat(page, project, sessionId);
   await page.locator('[data-test-class~="assistant-footer"]').first().waitFor();
 }
 
@@ -122,14 +115,10 @@ try {
     key: FIRST_RUN_STORAGE_KEY, value: legacyFirstRunCompleteRecord(),
   });
   await page.goto(server.url);
-  const sidebar = page.locator('[data-test-class="app-sidebar"]');
-  await sidebar.waitFor();
-  if (await sidebar.getAttribute("data-collapsed") === "true") {
-    await page.getByRole("button", { name: appCopy.titlebar.showLeftPanel, exact: true }).click();
-  }
+  await showRail(page);
 
   // New conversation from the project answer: a session in the same project.
-  await openSession(page, project.id, source.id);
+  await openSession(page, project.display_name, source.id);
   await branchFromAnswer(page, appCopy.interfaceStatus.branchChat, "Topic branch");
   const topic = await eventually("the topic branch session", async () =>
     (await navigation()).projects.find((item) => item.id === project.id)?.sessions
@@ -137,7 +126,7 @@ try {
   assertSeededFrom(await sessionView(topic.id), source.id, answer);
 
   // New project from the same answer: a new project whose session is seeded from it.
-  await openSession(page, project.id, source.id);
+  await openSession(page, project.display_name, source.id);
   await branchFromAnswer(page, appCopy.interfaceStatus.branchProject, "Branch project");
   const created = await eventually("the branch project", async () =>
     (await navigation()).projects.find((item) => item.display_name === "Branch project" && item.id !== project.id));
@@ -147,7 +136,7 @@ try {
 
   // Back to the source answer from a General branch.
   const generalAnswer = await ask("general", "A General question to branch from.");
-  await page.locator('[data-tree-item="s:general"] [data-test-class~="tree-row"]').first().click();
+  await openGeneralChat(page);
   await page.locator('[data-test-class~="assistant-footer"]').first().waitFor();
   await branchFromAnswer(page, appCopy.interfaceStatus.branchChat, "General branch");
   const seedCard = page.locator('[data-test-class="session-branch-seed"]');
@@ -159,7 +148,7 @@ try {
   const latestGeneral = page.waitForResponse((response) =>
     response.url().includes("/session-view?session_id=general") && response.ok());
   await seedCard.getByRole("button", { name: appCopy.interfaceDetails.branchSource, exact: true }).click();
-  await page.locator('[data-tree-item="s:general"] [aria-current="page"]').first().waitFor();
+  await page.locator('[data-test-class="rail-butler"][aria-current="page"]').waitFor();
   await page.getByText(generalAnswer.text, { exact: true }).first().waitFor();
   assert(await inView(page, generalAnswer.text), "the source answer is scrolled into view");
   await latestGeneral;

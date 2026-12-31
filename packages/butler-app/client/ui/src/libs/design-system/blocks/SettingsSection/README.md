@@ -46,7 +46,8 @@ header button that is not outline and small.
 
 `SettingsPage`: `children` (only `SettingsSection`, fragments, `null`,
 `false`), `labels` (`loading`, `error`, `retry`, `empty` state copy),
-`footer` (sticky Save / Cancel of an explicit-save page only).
+`footer` (Save / Cancel of an explicit-save page only: a bar along the bottom
+of the settings pane, outside the scrolling content).
 
 `SettingsSection`: `id` (stable, listed in the page schema), `title`
 (required), `description?`, `kind`, `actions?` (header actions, `list` and
@@ -100,7 +101,8 @@ import { Button, CardList, Plus, SettingsPage, SettingsSection } from "@/butler-
 
 - The header actions sit at the inline end of the title and wrap under it at
   narrow widths, still right-aligned.
-- The sticky footer spans the page width at every width.
+- The footer bar spans the pane, edge to edge, at every width. Outside a
+  `SettingsShell` it is sticky at the end of the page instead.
 
 ## Wrong use cases
 

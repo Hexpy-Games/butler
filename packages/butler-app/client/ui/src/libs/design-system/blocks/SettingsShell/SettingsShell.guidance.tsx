@@ -59,7 +59,9 @@ export const guidance: ShowcaseGuidance = {
   content: [
     "Page titles are single nouns (General, Models); descriptions say what the page configures.",
     "In AdaptiveShell frame=\"cards\" (docked) the nav sits on the shell, so its rows take the shell's fills (--sidebar-hover-bg / --sidebar-selected-bg, see NavRow); other layouts keep the shades.",
+    "windowed is the desktop settings window: the page title in the title row, one left edge for title, section titles and cards, a hairline between the items of a card.",
+    "A page's Save and Cancel (SettingsPage footer) stand in a bar along the bottom of the pane; they never scroll.",
   ],
   accessibility: ["The navigation is a nav landmark; compact mode keeps a back button in the detail header."],
-  tokens: ["--settings-bg", "--sidebar-hover-bg", "--sidebar-selected-bg", "--settings-section-gap", "--settings-section-header-gap", "--page-max-width-reading"],
+  tokens: ["--settings-bg", "--sidebar-hover-bg", "--sidebar-selected-bg", "--settings-section-gap", "--settings-section-header-gap", "--message-card-bg", "--titlebar-height", "--page-max-width-reading"],
 };
