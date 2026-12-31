@@ -121,6 +121,7 @@ try {
   assert.equal(draft.element_attachments[0]?.metadata.untrusted_content.kind, "untrusted_web_page_data");
 
   await rightPage(chat, "#link");
+  assert.ok(!(await labels()).includes("Copy"));
   await app.shot("link", true);
   await select("Open in new tab");
   const linked = await state();
@@ -136,7 +137,7 @@ try {
   await app.shot("linked-image", true);
   await dismiss();
 
-  await app.main(`${contents(chat)}.executeJavaScript("const range=document.createRange();range.selectNodeContents(document.querySelector('#selection'));getSelection().addRange(range);true")`);
+  await app.main(`${contents(chat)}.executeJavaScript("const range=document.createRange();range.selectNodeContents(document.querySelector('#selection'));const s=getSelection();s.removeAllRanges();s.addRange(range);true")`);
   await rightPage(chat, "#selection");
   const search = (await labels()).find(label => label.startsWith("Search Google for"));
   assert.ok(search);

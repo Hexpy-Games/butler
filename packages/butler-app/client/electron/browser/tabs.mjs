@@ -1,10 +1,10 @@
 import { disposeMarkingHost, startMarkingHost } from "./marking-host.mjs";
 import { BrowserLiveFrames } from "./live.mjs";
 import { closePageMenu, openPageMenu } from "./page-menu.mjs";
-import { closeByUser, rememberClosed, reopenTab } from "./tab-commands.mjs";
+import { rememberClosed } from "./tab-commands.mjs";
 import { configureWebSession } from "./identity.mjs";
 import { wireHistory } from "./history.mjs";
-import { isHistoryShortcut } from "../butler-platform/browser-shortcuts.mjs";
+import { browserShortcut } from "./shortcuts.mjs";
 import { passkeyPageArgs } from "../butler-platform/passkeys.mjs";
 import { BrowserDownloads } from "./downloads.mjs";
 import { BrowserSelection } from "./selection.mjs";
@@ -22,7 +22,7 @@ import { PhoneLive } from "./phone-live.mjs";
 import { addressUrl, browsingEnabled, createLossBreaker, webUrl } from "./policy.mjs";
 import { createTabRestore } from "./restore.mjs";
 import { backgroundTab, controlTab, emulation, hearTab, pageBounds, wireAgentTab, executeBrowser, viewedTab, sizeHeld, viewportChanged } from "./agent.mjs";
-import { wireUserDialogs, publicDialog, prepareUserNavigation, askPrint } from "./user-dialogs.mjs";
+import { wireUserDialogs, publicDialog, prepareUserNavigation } from "./user-dialogs.mjs";
 import { popupHandler, allowPopup, syncPopup, closePopups, publishPopup } from "./popups.mjs";
 import { resolveDialog } from "./dialogs.mjs";
 import { protectPartition, wireTab } from "./tab-events.mjs";
@@ -49,6 +49,7 @@ class UserBrowser {
   nativeCovers = 0;
   initialization = null;
   metadataTimer = null;
+
   constructor(app, getWindow, getLanguage) {
     startMarkingHost();
     this.getWindow = getWindow;
@@ -316,36 +317,7 @@ class UserBrowser {
     }
     this.publish();
   }
-  shortcut(input, nativePage = false, source) {
-    // Whoever types after navigating keeps the keyboard where they type.
-    const active = source ?? this.tabs.get(this.activeId);
-    if (active && input.type === "keyDown") active.takesFocus = false;
-    if (isHistoryShortcut(input)) { this.getWindow()?.webContents.focus(); this.getWindow()?.webContents.send("butler-browser:history"); return true; }
-    if ((!this.areaVisible && !source?.popupWindow) || input.type !== "keyDown") return false;
-    const command = input.meta || input.control;
-    const key = input.key.toLowerCase();
-    if (!source?.popupWindow) {
-      if (this.selection.shortcut(input)) return true;
-      if (!nativePage && !this.keyboardFocused) return false;
-      if (input.key === "Escape" && active?.picking) { this.selection.mode(this.activeId, false); return true; }
-      if (active?.picking && ["ArrowUp", "ArrowDown"].includes(input.key) && !command && !input.alt) {
-        this.selection.step(active, input.key === "ArrowUp" ? 1 : -1); return true;
-      }
-    } else if (!command || (key !== "r" && key !== "p")) return false;
-    if (command && key === "l") {
-      this.getWindow()?.webContents.focus(); this.getWindow()?.webContents.send("butler-browser:address");
-    } else if (command && key === "t") {
-      if (this.enabled()) { if (input.shift) reopenTab(this, this.areaOwner); else this.create({ owner: this.areaOwner }); }
-    } else if (command && key === "r") {
-      if (active?.url && !active.busy && !tabInUse(this, active)) this.commandTab("reload", active.id);
-    } else if (command && key === "p") {
-      if (active?.url && !active.dialog && !active.busy && !tabInUse(this, active) && this.pointer.acceptInput(active, true)) askPrint(this, active, active.view.webContents.getURL());
-    } else if (command && key === "w") { if (active) void closeByUser(this, active.id); }
-    else if ((input.alt && ["arrowleft", "arrowright"].includes(key)) || (command && ["[", "]"].includes(key))) {
-      if (this.enabled() && this.activeId) this.commandTab(key === "arrowleft" || key === "[" ? "back" : "forward", this.activeId);
-    } else return false;
-    return true;
-  }
+  shortcut(input, nativePage = false, source) { return browserShortcut(this, input, nativePage, source); }
   commandTab(op, id, value, approved = false) {
     const tab = this.tabs.get(id);
     if (!tab) {
@@ -497,4 +469,5 @@ class UserBrowser {
     this.agentWindow?.destroy(); this.agentWindow = null;
   }
 }
+
 export function createUserBrowser(app, getWindow, getLanguage = async () => "en") { return new UserBrowser(app, getWindow, getLanguage); }

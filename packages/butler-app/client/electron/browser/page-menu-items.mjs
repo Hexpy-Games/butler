@@ -8,7 +8,9 @@ export function pageMenuItems(tab, params, copy, browserName) {
   const shortcut = (key, shift = false) => mac ? `${shift ? "⇧" : ""}⌘${key}` : `Ctrl+${shift ? "Shift+" : ""}${key}`;
   const item = (id, label, enabled = true, key, needsChat = false) => ({ id, label, enabled,
     ...(key ? { shortcut: key } : {}), ...(needsChat ? { needsChat } : {}) });
-  if (webUrl(params.linkURL)) {
+  const link = webUrl(params.linkURL);
+  const selection = params.selectionText?.trim();
+  if (link) {
     items.push(item("open-link", copy.openInNewTab), item("external-link", copy.openInBrowser(browserName)), separator,
       item("copy-link", copy.copyLink), item("download-link", copy.downloadLink));
   }
@@ -31,9 +33,10 @@ export function pageMenuItems(tab, params, copy, browserName) {
       item("cut", copy.cut, edit.canCut, shortcut("X")), item("copy", copy.copy, edit.canCopy, shortcut("C")),
       item("paste", copy.paste, edit.canPaste, shortcut("V")), item("pasteAndMatchStyle", copy.pasteAndMatchStyle, edit.canPaste), separator,
       item("selectAll", copy.selectAll, edit.canSelectAll, shortcut("A")));
-  } else if (params.selectionText?.trim()) {
+  } else if (selection && !(link && selection === params.linkText?.trim())) {
     if (items.length) items.push(separator);
-    const text = Array.from(params.selectionText.trim().replace(/\s+/gu, " ")).slice(0, 24).join("");
+    const characters = Array.from(selection.replace(/\s+/gu, " "));
+    const text = characters.slice(0, 24).join("") + (characters.length > 24 ? "…" : "");
     items.push(item("copy", copy.copy, true, shortcut("C")), item("search", copy.search(text)));
   }
   if (!items.length) {
