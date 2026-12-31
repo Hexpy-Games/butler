@@ -42,7 +42,10 @@ pub(super) async fn list(app: &AppApplication, days: u64) -> Result<Value, HttpE
         files
             .into_iter()
             .filter_map(|file| {
-                let (_, _, description) = describe(&file)?;
+                let (_, _, mut description) = describe(&file)?;
+                description.last_at.get_or_insert_with(|| {
+                    butler_core::js_date::iso_from_system_time(file.modified)
+                });
                 Some((file.id, description))
             })
             .collect::<Vec<_>>()

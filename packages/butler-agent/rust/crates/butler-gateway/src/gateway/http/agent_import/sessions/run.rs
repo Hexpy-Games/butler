@@ -12,7 +12,10 @@ use tokio_util::sync::CancellationToken;
 
 use crate::gateway::{
     AppApplication, AppCreateProjectRequest, AppProjectSource, GatewayApplicationError,
-    application::{BeginSessionImport, FinishSessionImport, ImportResult, SessionImportResult},
+    application::{
+        BeginSessionImport, FinishSessionImport, ImportResult, RemoveSessionImport,
+        SessionImportResult,
+    },
 };
 
 use super::{Run, SOURCE, pace, read, warn};
@@ -325,10 +328,10 @@ pub(super) async fn undo(
         if run.stop.is_cancelled() {
             return Ok(());
         }
-        if app.remove_session_import(chat, shutdown, true).await? {
-            removed += 1;
-        } else {
-            kept += 1;
+        match app.remove_session_import(chat, shutdown, true).await? {
+            RemoveSessionImport::Removed => removed += 1,
+            RemoveSessionImport::Continued => kept += 1,
+            RemoveSessionImport::Gone => {}
         }
         run.done.fetch_add(1, Ordering::Relaxed);
     }

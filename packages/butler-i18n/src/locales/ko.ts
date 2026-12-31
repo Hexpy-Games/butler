@@ -3061,7 +3061,7 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
       next: "다음", back: "이전", done: "완료",
     },
     agentImport: {
-      purpose: "지침과 MCP 서버를 버틀러로 옮겨요",
+      purpose: "지침, MCP 서버, 대화를 버틀러로 옮겨요",
       found: (instructions, servers) => [instructions ? "지침" : "", servers ? `MCP 서버 ${servers}개` : ""].filter(Boolean).join(" · ") || "가져올 설정 없음",
       run: "가져오기",
       importing: "가져오는 중…",

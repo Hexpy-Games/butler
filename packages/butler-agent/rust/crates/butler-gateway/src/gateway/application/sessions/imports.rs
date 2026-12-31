@@ -29,6 +29,12 @@ pub(in crate::gateway) struct FinishSessionImport {
     pub(in crate::gateway) summary: Option<String>,
 }
 
+pub(in crate::gateway) enum RemoveSessionImport {
+    Removed,
+    Continued,
+    Gone,
+}
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub(in crate::gateway) struct ImportResult {
     pub imported: usize,
@@ -131,23 +137,25 @@ impl AppApplication {
         chat_id: String,
         shutdown: &CancellationToken,
         pause: bool,
-    ) -> Result<bool, GatewayApplicationError> {
+    ) -> Result<RemoveSessionImport, GatewayApplicationError> {
         let cleanup_guard = self.session_cleanup_locks.acquire(chat_id.clone()).await;
         if shutdown.is_cancelled() {
-            return Ok(false);
+            return Ok(RemoveSessionImport::Gone);
         }
         let id = chat_id.clone();
-        if !self
+        match self
             .storage
             .execute(move |db| store::mark_pending(db, &id))
             .await
             .map_err(app_error)?
         {
-            return Ok(false);
+            Some(true) => {}
+            Some(false) => return Ok(RemoveSessionImport::Continued),
+            None => return Ok(RemoveSessionImport::Gone),
         }
         loop {
             if shutdown.is_cancelled() {
-                return Ok(false);
+                return Ok(RemoveSessionImport::Gone);
             }
             let started = Instant::now();
             let id = chat_id.clone();
@@ -161,26 +169,34 @@ impl AppApplication {
             }
             if pause {
                 tokio::select! {
-                    () = shutdown.cancelled() => return Ok(false),
+                    () = shutdown.cancelled() => return Ok(RemoveSessionImport::Gone),
                     () = tokio::time::sleep(started.elapsed() * 3) => {}
                 }
             }
         }
         if shutdown.is_cancelled() {
-            return Ok(false);
+            return Ok(RemoveSessionImport::Gone);
         }
         let app = self.clone_handle();
         let started = Instant::now();
-        self.deletion_tasks
+        match self
+            .deletion_tasks
             .run(async move { app.commit_deletion(chat_id, cleanup_guard).await })
-            .await?;
+            .await
+        {
+            Ok(_) => {}
+            Err(GatewayApplicationError::Public { code, .. }) if code == "session_not_found" => {
+                return Ok(RemoveSessionImport::Gone);
+            }
+            Err(error) => return Err(error),
+        }
         if pause {
             tokio::select! {
-                () = shutdown.cancelled() => {}
+                () = shutdown.cancelled() => return Ok(RemoveSessionImport::Gone),
                 () = tokio::time::sleep(started.elapsed() * 3) => {}
             }
         }
-        Ok(true)
+        Ok(RemoveSessionImport::Removed)
     }
 
     pub(super) async fn recover_session_imports(&self) -> Result<(), GatewayApplicationError> {

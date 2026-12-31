@@ -362,7 +362,7 @@ pub use smart_group_prompt::SMART_GROUP_INSTRUCTIONS;
 mod conversation_imports;
 mod conversation_purge;
 pub(in crate::gateway) use super::sessions::imports::{
-    BeginSessionImport, FinishSessionImport, ImportResult, SessionImportResult,
+    BeginSessionImport, FinishSessionImport, ImportResult, RemoveSessionImport, SessionImportResult,
 };
 pub use conversation_imports::AppConversationImports;
 pub use conversation_purge::{AppConversationPurge, AppPurgeKeys};

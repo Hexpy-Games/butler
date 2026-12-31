@@ -9,6 +9,7 @@
     reason = "E2E assertions"
 )]
 mod selection;
+mod sessions;
 mod state;
 
 use super::memory_fixture;

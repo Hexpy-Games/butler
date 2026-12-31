@@ -148,7 +148,10 @@ pub(super) fn finish(
     Ok(true)
 }
 
-pub(super) fn mark_pending(db: &Connection, chat_id: &str) -> Result<bool, AppStorageError> {
+pub(super) fn mark_pending(
+    db: &Connection,
+    chat_id: &str,
+) -> Result<Option<bool>, AppStorageError> {
     db.execute(
         "UPDATE app_agent_session_imports SET state='pending' WHERE chat_id=?1 AND state='ready'
          AND NOT EXISTS(SELECT 1 FROM turns WHERE chat_id=?1)
@@ -159,10 +162,12 @@ pub(super) fn mark_pending(db: &Connection, chat_id: &str) -> Result<bool, AppSt
         [chat_id],
     ).map_err(AppStorageError::sqlite)?;
     db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM app_agent_session_imports WHERE chat_id=?1 AND state='pending')",
+        "SELECT state='pending' FROM app_agent_session_imports WHERE chat_id=?1",
         [chat_id],
         |row| row.get(0),
-    ).map_err(AppStorageError::sqlite)
+    )
+    .optional()
+    .map_err(AppStorageError::sqlite)
 }
 
 pub(super) fn erase_batch(db: &Connection, chat_id: &str) -> Result<usize, AppStorageError> {

@@ -132,10 +132,12 @@ fn index(mut input: impl BufRead, line: &mut Vec<u8>) -> io::Result<(Metadata, V
         };
         path.push(entry.position);
         main.remove(&index);
-        tip = entry
-            .parent
-            .as_ref()
-            .and_then(|id| ids.get(id).copied())
+        let Some(parent) = entry.parent else {
+            break;
+        };
+        tip = ids
+            .get(&parent)
+            .copied()
             .filter(|&parent| entries.get(parent).is_some_and(Option::is_some))
             .or_else(|| main.range(..index).next_back().copied());
     }

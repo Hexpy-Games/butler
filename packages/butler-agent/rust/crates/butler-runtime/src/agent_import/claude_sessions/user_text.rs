@@ -71,12 +71,17 @@ fn strip_wrappers(mut text: &str) -> &str {
             .map(|(_, tag)| tag)
             .filter(|tag| WRAPPERS.contains(tag))
         {
-            text = end
-                .rmatch_indices('<')
-                .find(|&(index, _)| end.get(index..).is_some_and(|suffix| opening(suffix, tag)))
-                .and_then(|(index, _)| end.get(..index))
-                .unwrap_or_default()
-                .trim_end();
+            let Some((index, _)) = end.match_indices('<').find(|&(index, _)| {
+                let suffix = &end[index..];
+                opening(suffix, tag)
+                    && after_wrapper(suffix, tag)
+                        .unwrap_or_default()
+                        .trim()
+                        .is_empty()
+            }) else {
+                return text;
+            };
+            text = end[..index].trim_end();
         } else {
             return text;
         }

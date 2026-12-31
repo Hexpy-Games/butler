@@ -3056,7 +3056,7 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       next: "Next", back: "Back", done: "Done",
     },
     agentImport: {
-      purpose: "Bring instructions and MCP servers into Butler",
+      purpose: "Bring instructions, MCP servers, and conversations into Butler",
       found: (instructions, servers) => [instructions ? "Instructions" : "", servers ? `${servers} MCP server${servers === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ") || "Nothing to import",
       run: "Import",
       importing: "Importing…",

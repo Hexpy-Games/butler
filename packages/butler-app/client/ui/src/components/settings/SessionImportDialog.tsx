@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { appCopy, useAppLocale } from "@/app/copy";
 import {
   Button, ButtonContainer, DialogContent, DialogFooter, DialogHeader, DialogTitle,
-  Input, ScrollArea, SegmentedControl, Spinner, Stack, Typo,
+  Input, ScrollArea, SegmentedControl, Space, Spinner, Stack, Typo,
 } from "@/butler-ds";
 import type { useSessionImport } from "../imports/useSessionImport";
 import { SessionImportNewProjects, SessionImportPicker } from "./SessionImportPicker";
@@ -38,8 +38,10 @@ export function SessionImportDialog({ flow, program, onClose }: {
   }, [id, phase, hasError]);
 
   return <DialogContent id={id} size="lg" layout="scroll-body" closeLabel={appCopy.common.close} aria-describedby={undefined}>
-    <DialogHeader>
-      <DialogTitle>{sessions.title(program)}</DialogTitle>
+    <Stack gap="sm">
+      <DialogHeader>
+        <DialogTitle>{sessions.title(program)}</DialogTitle>
+      </DialogHeader>
       {picking && <Stack gap="sm">
         <SegmentedControl ariaLabel={sessions.period} value={String(flow.days)} options={ranges.map(days => ({
           value: String(days), label: days ? sessions.days(days) : sessions.all,
@@ -47,8 +49,9 @@ export function SessionImportDialog({ flow, program, onClose }: {
         <Input type="search" value={search} aria-label={sessions.search} placeholder={sessions.search}
           onChange={event => setSearch(event.target.value)} />
       </Stack>}
-    </DialogHeader>
+    </Stack>
     <ScrollArea fill>
+      <Space size="sm" />
       <Stack gap="sm">
         {retry && <Stack gap="sm" role="alert">
           <Typo.Caption>{copy.failed}</Typo.Caption>

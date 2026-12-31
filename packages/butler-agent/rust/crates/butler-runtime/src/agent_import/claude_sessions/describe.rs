@@ -45,6 +45,7 @@ pub fn describe<R: Read + Seek>(mut source: R, len: u64) -> io::Result<Option<De
         if tail_start > head_end {
             tail.skip_until(b'\n')?;
         }
+        sample.last_at = None;
         sample.scan(tail, &mut line, false)?;
     }
     Ok((sample.seen && !sample.sdk).then(|| Description {
