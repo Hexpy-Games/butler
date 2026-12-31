@@ -36,7 +36,7 @@ export function SidebarStage({ path, children }: SidebarStageProps) {
   const frames = [
     { key, content: children, place: "here" as const },
     ...(leaving && leaving.key !== key ? [{ key: leaving.key, content: leaving.content, place: leaving.to }] : []),
-  
+
     // One order both ways: a frame moved in the document would drop its motion halfway.
   ].sort((a, b) => a.key.length - b.key.length);
   return (
