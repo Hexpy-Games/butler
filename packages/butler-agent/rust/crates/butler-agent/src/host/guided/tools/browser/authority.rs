@@ -70,6 +70,7 @@ pub(super) async fn gate_fresh(
                 }
                 None => call.name.clone(),
             }),
+            turn_action: None,
             honor_standing_permission: fresh.is_none()
                 && owner.taint() != TurnTaint::ConnectorEvent,
             unattended: owner.unattended(),

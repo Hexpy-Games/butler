@@ -57,8 +57,20 @@ impl AuthorityRepository for SqliteAuthorityRepository<'_> {
     ) -> AuthorityResult<Option<AuthorityRecord>> {
         query::find_slot(self.db, input, generation)
     }
-    fn insert(&mut self, record: &AuthorityRecord, mode: &AccessMode) -> AuthorityResult<()> {
-        write::insert(self.db, record, mode)
+    fn has_turn_grant(
+        &mut self,
+        input: &AuthorityAdmissionInput,
+        key: &str,
+    ) -> AuthorityResult<bool> {
+        query::has_turn_grant(self.db, input, key)
+    }
+    fn insert(
+        &mut self,
+        record: &AuthorityRecord,
+        mode: &AccessMode,
+        turn_grant_key: Option<&str>,
+    ) -> AuthorityResult<()> {
+        write::insert(self.db, record, mode, turn_grant_key)
     }
     fn find_ref(&mut self, request_ref: &str) -> AuthorityResult<Option<AuthorityRecord>> {
         query::find(self.db, "request_ref", request_ref)

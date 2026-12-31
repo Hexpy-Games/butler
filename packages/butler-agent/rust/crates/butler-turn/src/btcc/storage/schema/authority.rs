@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS btcc_authority_requests (
   composer_root_turn_id TEXT,
   composer_revision INTEGER,
   folder_offer_json TEXT,
+  turn_grant_key TEXT,
   request_ref TEXT NOT NULL UNIQUE,
   identity_sha256 TEXT NOT NULL UNIQUE,
   owner_session_id TEXT NOT NULL,
