@@ -1,6 +1,7 @@
 //! Shared attachment identity, routing and model-facing fallback text.
 use butler_core::public_text::{decode_unicode_text, trim_js_whitespace};
 use butler_turn::btcc::{AttachmentKind, AttachmentRef};
+use serde_json::{Map, Value};
 use std::{
     borrow::Cow,
     path::{Path, PathBuf},
@@ -29,14 +30,34 @@ fn size(a: &AttachmentRef) -> String {
         .map(|n| format!("{} bytes", ryu_js::Buffer::new().format_finite(n)))
         .unwrap_or_else(|| "unknown size".into())
 }
-pub fn listing_line(a: &AttachmentRef, index: usize, path: Option<&Path>) -> String {
-    let kind = match a.kind {
+fn kind(a: &AttachmentRef) -> &'static str {
+    match a.kind {
         AttachmentKind::Image => "image",
         AttachmentKind::Audio => "audio",
         AttachmentKind::Video => "video",
         AttachmentKind::Document => "document",
         AttachmentKind::Binary => "binary",
-    };
+    }
+}
+/// An attachment's identity as the prompt shows it; the caller adds its text.
+pub fn attachment_entry(
+    a: &AttachmentRef,
+    index: usize,
+    path: Option<&Path>,
+) -> Map<String, Value> {
+    let mut entry = Map::new();
+    entry.insert("id".into(), a.id.clone().into());
+    entry.insert("file_name".into(), display_name(a, index).into());
+    entry.insert("kind".into(), kind(a).into());
+    entry.insert("mime".into(), mime(a).into());
+    entry.insert("size".into(), size(a).into());
+    if let Some(p) = path.filter(|_| a.kind != AttachmentKind::Image) {
+        entry.insert("path".into(), p.display().to_string().into());
+    }
+    entry
+}
+pub fn listing_line(a: &AttachmentRef, index: usize, path: Option<&Path>) -> String {
+    let kind = kind(a);
     let path = path
         .filter(|_| a.kind != AttachmentKind::Image)
         .map(|p| format!(", path: {}", p.display()))
@@ -57,18 +78,24 @@ pub enum NotInlined {
     Unreadable,
 }
 
+impl NotInlined {
+    pub fn reason(self) -> &'static str {
+        match self {
+            Self::Format => "not decoded as text",
+            Self::TooLarge => "larger than the 512000-byte inline limit",
+            Self::Budget => "inline attachment text limit for this message reached",
+            Self::Unreadable => "the file could not be read",
+        }
+    }
+}
+
 pub fn not_inlined_block(
     a: &AttachmentRef,
     index: usize,
     path: Option<&Path>,
     reason: NotInlined,
 ) -> String {
-    let reason = match reason {
-        NotInlined::Format => "not decoded as text",
-        NotInlined::TooLarge => "larger than the 512000-byte inline limit",
-        NotInlined::Budget => "inline attachment text limit for this message reached",
-        NotInlined::Unreadable => "the file could not be read",
-    };
+    let reason = reason.reason();
     let location = path
         .map(|p| format!("Path: {}\n", p.display()))
         .unwrap_or_default();

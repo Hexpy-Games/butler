@@ -101,8 +101,12 @@ pub(super) fn delivery_text(
     let evidence = super::super::operation_results::evidence::manifest(db, id, refs, summary)?;
     let (task, earlier) = worker_task_lines(db, delegation)?;
     let summary = crate::btcc::work::inherited_summary(summary, id);
+    let report = butler_core::json::outside_line(
+        "what the delegated session reported",
+        &serde_json::json!({"summary": summary}),
+    );
     Ok(format!(
-        "Delegated result\nresult_id: {id}{task}\nstatus: {status}\nsummary: {summary}\n{evidence}{feedback}{earlier}"
+        "Delegated result\nresult_id: {id}{task}\nstatus: {status}\n{report}\n{evidence}{feedback}{earlier}"
     ))
 }
 

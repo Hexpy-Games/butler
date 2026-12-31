@@ -179,9 +179,21 @@ async fn butler_applies_canon_changes_and_the_steward_hands_them_back() -> Resul
         .iter()
         .find(|request| stub::returning(request))
         .expect("Butler received the Steward's result");
+    let prompt = butler_e2e::e2e::matching::turn_prompt(returning);
     assert!(
-        returning["input"].to_string().contains(stub::REPORT),
+        prompt.contains(&json!({"summary": stub::REPORT}).to_string()),
         "the Steward's proposed changes reach Butler"
+    );
+    assert!(
+        !prompt
+            .lines()
+            .any(|line| line.starts_with("## Current request"))
+    );
+    assert!(
+        prompt
+            .lines()
+            .zip(prompt.lines().skip(1))
+            .any(|(line, next)| { line == "Delegated result" && next.starts_with("result_id: ") })
     );
     assert!(offers(returning, "canon_propose"));
     let applied: Vec<_> = calls(&s)?

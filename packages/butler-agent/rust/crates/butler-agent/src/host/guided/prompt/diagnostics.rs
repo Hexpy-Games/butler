@@ -53,7 +53,8 @@ impl Sections {
             .get("evidence")
             .and_then(Value::as_str)
             .unwrap_or_default();
-        let core = format!("summary: {summary}\n{evidence}");
+        let old = format!("summary: {summary}\n{evidence}");
+        let new = format!("{}\n{evidence}", serde_json::json!({"summary": summary}));
         let current = self
             .current_result
             .as_deref()
@@ -62,7 +63,8 @@ impl Sections {
         let carried = self.results.contains(id)
             || current
             || self.text.iter().any(|(_, section)| {
-                section.contains(&format!("result_id: {id}\n")) && section.contains(&core)
+                section.contains(&format!("result_id: {id}\n"))
+                    && (section.contains(&old) || section.contains(&new))
             });
         if carried {
             format!("{prefix}\nprior_result_ref: {id}")

@@ -53,6 +53,10 @@ pub(super) fn attachment_file_path(
 
 pub(super) enum Content {
     Inline(String),
+    Preview {
+        full_text_path: PathBuf,
+        text: String,
+    },
     NotInlined(NotInlined),
     Skip,
 }
@@ -94,16 +98,13 @@ pub(super) fn attachment_content(
             return Content::Inline(PDF_MISSING.into());
         };
         let sidecar = PathBuf::from(format!("{}.txt", original.display()));
-        return Content::Inline(
-            match File::open(&sidecar).and_then(|file| clip::from_reader(file, max_chars)) {
-                Ok(preview) => format!(
-                    "Full extracted text file (use a file-reading command for sections beyond this preview): {}\n{}",
-                    sidecar.display(),
-                    preview.unwrap_or_default()
-                ),
-                Err(_) => PDF_TEXT_MISSING.into(),
+        return match File::open(&sidecar).and_then(|file| clip::from_reader(file, max_chars)) {
+            Ok(preview) => Content::Preview {
+                full_text_path: sidecar,
+                text: preview.unwrap_or_default(),
             },
-        );
+            Err(_) => Content::Inline(PDF_TEXT_MISSING.into()),
+        };
     }
     if !is_text(attachment) {
         return Content::NotInlined(NotInlined::Format);
