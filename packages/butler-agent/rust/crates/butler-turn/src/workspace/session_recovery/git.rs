@@ -259,6 +259,7 @@ async fn git(
         arguments: args.iter().map(|argument| (*argument).into()).collect(),
         files,
         cwd: PathBuf::from(cwd),
+        config_from: None,
         host_environment: (**host_environment).clone(),
         timeout_ms: 30_000.0,
         abort,

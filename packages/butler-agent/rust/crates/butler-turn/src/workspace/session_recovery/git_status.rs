@@ -56,6 +56,7 @@ pub(super) async fn project_git_status(
             .collect(),
         files: GitFiles::Compared,
         cwd: PathBuf::from(workspace_path),
+        config_from: None,
         host_environment: (**host_environment).clone(),
         timeout_ms: STATUS_TIMEOUT_MS,
         abort,

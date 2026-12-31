@@ -54,6 +54,7 @@ pub(in crate::host::guided::command) async fn snapshot(
         arguments: PORCELAIN_STATUS.map(str::to_owned).to_vec(),
         files: GitFiles::Compared,
         cwd: workspace.to_path_buf(),
+        config_from: None,
         host_environment: (*host_environment).clone(),
         timeout_ms: 10_000.0,
         abort,

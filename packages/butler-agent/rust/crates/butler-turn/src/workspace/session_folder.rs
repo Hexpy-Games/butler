@@ -343,6 +343,7 @@ impl SessionFolders {
                 .to_vec(),
             files: GitFiles::Untouched,
             cwd: cwd.to_path_buf(),
+            config_from: None,
             host_environment: (*self.host_environment).clone(),
             timeout_ms: 30_000.0,
             abort,

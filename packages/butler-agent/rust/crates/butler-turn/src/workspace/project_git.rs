@@ -5,23 +5,27 @@
 //! in a project never runs a program the repository names:
 //!
 //! - `core.fsmonitor`, the untracked cache and signature display are turned
-//!   off, and the hooks folder points nowhere, all on the command line, which
-//!   overrides every config file;
+//!   off, the hooks folder points nowhere and every hook defined in config is
+//!   disabled, all on the command line, which overrides every config file;
 //! - there is no pager, and no optional locks, so reading does not rewrite
 //!   the index;
 //! - Git never prompts, never fetches lazily and may use no transport;
-//! - content filters are emptied when files are compared with the index, so
-//!   they are compared unfiltered;
+//! - content filters of every scope are emptied when files are compared with
+//!   the index, since a user's filter program may itself run what the
+//!   repository's config names; the cost is that a file whose stat data does
+//!   not settle it can show as modified in a repository with a converting
+//!   filter;
 //! - files are written into a new checkout only when the repository names no
-//!   smudge or process filter; its clean filters are emptied, and the filters
-//!   of the user's own config keep working;
-//! - a filter key with `=` or non-ASCII text cannot be overridden reliably on
-//!   the command line and is refused;
+//!   smudge or process filter, and its clean filters are emptied; the filters
+//!   of the user's own config keep working there, and what such a program
+//!   reads from the repository's config is outside this rule;
+//! - a filter or hook name with `=` or non-ASCII text cannot be overridden
+//!   reliably on the command line and is refused;
 //! - a new checkout is refused when the repository has a conditional include,
 //!   which may match only there.
 
-use std::collections::HashMap;
-use std::path::PathBuf;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use tokio_util::sync::CancellationToken;
 
@@ -51,12 +55,12 @@ const ENVIRONMENT: [(&str, &str); 4] = [
 const REFUSAL: &str =
     "The repository's own configuration names a program for its files; Git was not run.";
 
-/// What a Git call does with the project's files; Git runs content filters for them.
+/// What a Git call does in the project; it decides which programs Git could run.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum GitFiles {
-    /// Only refs, commits and settings.
+    /// Only reads; Git runs no hook or filter.
     Untouched,
-    /// Compares the files with the index.
+    /// Compares files with the index or changes refs.
     Compared,
     /// Writes files into a new checkout.
     CheckedOut,
@@ -68,6 +72,9 @@ pub struct ProjectGitInput {
     pub arguments: Vec<String>,
     pub files: GitFiles,
     pub cwd: PathBuf,
+    /// The folder whose config is listed when it is not `cwd`: a call may act
+    /// on another worktree, whose config names that worktree's programs.
+    pub config_from: Option<PathBuf>,
     pub host_environment: HashMap<String, String>,
     pub timeout_ms: f64,
     pub abort: CancellationToken,
@@ -95,17 +102,18 @@ pub async fn run_project_git(
     let mut arguments = Vec::new();
     if !listing.is_empty() {
         let listing = listing.iter().map(|argument| (*argument).into()).collect();
-        let keys = submit(commands, &input, listing).await?;
+        let folder = input.config_from.as_deref().unwrap_or(&input.cwd);
+        let keys = submit(commands, &input, folder, listing).await?;
         if failed(&keys) {
             return Ok(keys);
         }
-        let Some(overrides) = filter_overrides(&keys.stdout, input.files) else {
+        let Some(overrides) = program_overrides(&keys.stdout, input.files) else {
             return Ok(refusal());
         };
         arguments = overrides;
     }
     arguments.extend(input.arguments.iter().cloned());
-    submit(commands, &input, arguments).await
+    submit(commands, &input, &input.cwd, arguments).await
 }
 
 /// Whether a call did not succeed.
@@ -116,6 +124,7 @@ pub(super) fn failed(output: &StructuredCommandOutput) -> bool {
 async fn submit(
     commands: &Commands,
     input: &ProjectGitInput,
+    cwd: &Path,
     arguments: Vec<String>,
 ) -> Result<StructuredCommandOutput, CommandError> {
     let request = StructuredCommandInput {
@@ -127,7 +136,7 @@ async fn submit(
                 .chain(arguments)
                 .collect(),
         }],
-        cwd: Some(input.cwd.clone()),
+        cwd: Some(cwd.to_path_buf()),
         environment: ENVIRONMENT
             .iter()
             .map(|(name, value)| ((*name).to_owned(), Some((*value).to_owned())))
@@ -148,36 +157,41 @@ async fn submit(
         })
 }
 
-/// The arguments that empty the content filters a NUL-separated key listing
-/// names; `None`: Git must not run.
-fn filter_overrides(listing: &str, files: GitFiles) -> Option<Vec<String>> {
+/// The arguments that disable the hooks and empty the content filters a
+/// NUL-separated key listing names; `None`: Git must not run.
+fn program_overrides(listing: &str, files: GitFiles) -> Option<Vec<String>> {
     let mut records = listing.split('\0').filter(|record| !record.is_empty());
     let mut overrides = Vec::new();
+    let mut hooks = HashSet::new();
     while let Some(mut key) = records.next() {
+        let mut scope = None;
         if files == GitFiles::CheckedOut {
             // The record read is the scope; its key follows.
-            let scope = key;
+            scope = Some(key);
             key = records.next()?;
-            if !matches!(scope, "local" | "worktree") {
-                continue;
-            }
-            if key.starts_with("includeif.") {
+        }
+        if let Some((name, _)) = named(key, "hook.") {
+            if !overridable(name) {
                 return None;
             }
+            if hooks.insert(name) {
+                overrides.extend(["-c".into(), format!("hook.{name}.enabled=false")]);
+            }
+            continue;
         }
-        let Some((name, variable)) = key
-            .strip_prefix("filter.")
-            .and_then(|rest| rest.rsplit_once('.'))
-        else {
+        if scope.is_some_and(|scope| !matches!(scope, "local" | "worktree")) {
+            continue;
+        }
+        if scope.is_some() && key.starts_with("includeif.") {
+            return None;
+        }
+        let Some((name, variable)) = named(key, "filter.") else {
             continue;
         };
         if !matches!(variable, "clean" | "smudge" | "process") {
             continue;
         }
-        if key.contains('=')
-            || !key.is_ascii()
-            || (files == GitFiles::CheckedOut && variable != "clean")
-        {
+        if !overridable(key) || (files == GitFiles::CheckedOut && variable != "clean") {
             return None;
         }
         overrides.extend([
@@ -188,6 +202,16 @@ fn filter_overrides(listing: &str, files: GitFiles) -> Option<Vec<String>> {
         ]);
     }
     Some(overrides)
+}
+
+/// The name and variable of a `<section><name>.<variable>` key.
+fn named<'a>(key: &'a str, section: &str) -> Option<(&'a str, &'a str)> {
+    key.strip_prefix(section)?.rsplit_once('.')
+}
+
+/// Whether `-c` reliably reaches the setting of this name.
+fn overridable(name: &str) -> bool {
+    !name.contains('=') && name.is_ascii()
 }
 
 fn refusal() -> StructuredCommandOutput {

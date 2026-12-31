@@ -149,6 +149,7 @@ async fn git_text(
         arguments: args.iter().map(|arg| (*arg).into()).collect(),
         files: GitFiles::Untouched,
         cwd: cwd.to_path_buf(),
+        config_from: None,
         host_environment: environment.clone(),
         timeout_ms: 5_000.0,
         abort: cancel.clone(),

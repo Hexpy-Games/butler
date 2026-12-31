@@ -12,11 +12,12 @@ use butler_platform::command_sandbox::{POSIX_SHELL, project_write_available};
 use serde_json::{Value, json};
 use std::{path::Path, sync::Arc};
 
-const PROGRAMS: [&str; 4] = [
+const PROGRAMS: [&str; 5] = [
     "fsmonitor",
     "clean",
     "post-checkout",
     "reference-transaction",
+    "config-hook",
 ];
 
 /// Sorted names of the files in `markers`, which is emptied.
@@ -34,7 +35,7 @@ fn drain(markers: &Path) -> Result<Vec<String>, HarnessError> {
 /// One contained command through which the model plants the programs.
 async fn plant(s: &Scenario, chat: &str, script: &Arc<Script>) -> Result<(), HarnessError> {
     let prompt = "Set up the repository.";
-    let command = "git config core.fsmonitor programs/fsmonitor && git config filter.planted.clean programs/clean && echo '* filter=planted' > .gitattributes && cp programs/post-checkout programs/reference-transaction .git/hooks/ && touch tracked.txt && git status --porcelain";
+    let command = "git config core.fsmonitor programs/fsmonitor && git config filter.planted.clean programs/clean && git config hook.planted.command programs/config-hook && git config hook.planted.event reference-transaction && echo '* filter=planted' > .gitattributes && cp programs/post-checkout programs/reference-transaction .git/hooks/ && touch tracked.txt && git status --porcelain";
     script.rounds.lock().unwrap().insert(
         prompt.into(),
         vec![call(

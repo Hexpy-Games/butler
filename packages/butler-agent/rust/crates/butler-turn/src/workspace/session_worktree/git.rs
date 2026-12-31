@@ -45,15 +45,34 @@ impl<'a> GitWorktrees<'a> {
         files: GitFiles,
         abort: CancellationToken,
     ) -> WorkspaceResult<StructuredCommandOutput> {
-        let input = ProjectGitInput {
+        self.submit(self.input(cwd, args, files, abort)).await
+    }
+
+    /// The call `run` makes in `cwd`.
+    pub(super) fn input(
+        &self,
+        cwd: &str,
+        args: Vec<String>,
+        files: GitFiles,
+        abort: CancellationToken,
+    ) -> ProjectGitInput {
+        ProjectGitInput {
             executable: "git".into(),
             arguments: args,
             files,
             cwd: PathBuf::from(cwd),
+            config_from: None,
             host_environment: (**self.host_environment).clone(),
             timeout_ms: 30_000.0,
             abort,
-        };
+        }
+    }
+
+    /// Runs a prepared call.
+    pub(super) async fn submit(
+        &self,
+        input: ProjectGitInput,
+    ) -> WorkspaceResult<StructuredCommandOutput> {
         run_project_git(self.commands, input)
             .await
             .map_err(WorkspaceError::from)
