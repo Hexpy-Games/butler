@@ -2,12 +2,13 @@
 mod command_folders;
 mod folder_asks;
 mod folder_grants;
+mod taint;
 use super::GuidedTools;
 use butler_core::tool_protocol::ToolName;
 use butler_turn::btcc::{
     AccessDecision, AccessMode, AccessRequest, BtccError, CapabilityKind, CommandSandbox,
     FolderOffer, GrantUse, ModelRoundToolCall, RuleVerdict, TargetScope, ToolExecutionError,
-    TurnTaint, apply_allow, decide, needs_scope, rule_verdict,
+    apply_allow, decide, needs_scope, rule_verdict,
 };
 use butler_turn::workspace::{
     FolderRelation, FolderRoots, ScopeRoots, allowed_folder, classify_targets,
@@ -210,8 +211,9 @@ pub(super) async fn decision_for_kind(
             taint: owner.taint(),
         },
     );
-    let decision = remote_taint(owner, call, signin_taint(owner, call, args, decision));
-    let decision = uncontained_taint(owner, kind, decision);
+    let decision = taint::signin_taint(owner, call, args, decision);
+    let decision = taint::remote_taint(owner, call, decision);
+    let decision = taint::uncontained_taint(owner, kind, decision);
     let decision = super::turn_guard::unrequested_delete(owner, kind, decision);
     let mut access = settled(kind, grant, decision, scoped, command.is_some());
     access.decision = apply_allow(access.decision, verdict, access.scope);
@@ -266,67 +268,6 @@ fn settled(
         offer,
         read_offer,
         granted_roots,
-    }
-}
-
-fn signin_taint(
-    owner: &GuidedTools,
-    call: &ModelRoundToolCall,
-    args: &Value,
-    mut decision: AccessDecision,
-) -> AccessDecision {
-    if matches!(
-        call.name.as_str(),
-        "create_automation" | "update_automation"
-    ) && owner.taint() == TurnTaint::External
-        && ["browser_signin", "browser_payment"]
-            .iter()
-            .any(|key| args[*key] == true)
-        && !matches!(decision, AccessDecision::Deny(_))
-    {
-        decision = AccessDecision::Ask(GrantUse::Ignore);
-    }
-    decision
-}
-
-/// A remote command after external content always asks, and standing
-/// permissions do not cover it. Reads the structured `state_effect` only.
-fn remote_taint(
-    owner: &GuidedTools,
-    call: &ModelRoundToolCall,
-    decision: AccessDecision,
-) -> AccessDecision {
-    if call.name == "run_command"
-        && call.arguments.get("state_effect").and_then(Value::as_str) == Some("remote_observation")
-        && owner.taint() == TurnTaint::External
-        && owner.access_mode() != AccessMode::FullAccess
-        && !matches!(decision, AccessDecision::Deny(_))
-    {
-        AccessDecision::Ask(GrantUse::Ignore)
-    } else {
-        decision
-    }
-}
-
-/// After external content, a command that runs uncontained (`sandbox:
-/// "none"`, or an ungrantable working folder) always asks, and no standing
-/// permission or prefix rule covers it. Reads the request kind only.
-fn uncontained_taint(
-    owner: &GuidedTools,
-    kind: CapabilityKind,
-    decision: AccessDecision,
-) -> AccessDecision {
-    if kind
-        == (CapabilityKind::CommandMutation {
-            sandbox: CommandSandbox::Declined,
-        })
-        && owner.taint() != TurnTaint::Clean
-        && owner.access_mode() != AccessMode::FullAccess
-        && !matches!(decision, AccessDecision::Deny(_))
-    {
-        AccessDecision::Ask(GrantUse::Ignore)
-    } else {
-        decision
     }
 }
 

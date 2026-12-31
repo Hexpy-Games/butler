@@ -17,7 +17,9 @@ pub(super) fn admit(
     clock: &dyn Fn() -> String,
     uuid: &dyn Fn() -> String,
 ) -> AuthorityResult<AuthorityAdmissionResult> {
-    let (identity_sha, generation) = match free_slot(repository, &input, collation)? {
+    let key = identity::turn_grant(&input, collation)?;
+    let (identity_sha, generation) = match free_slot(repository, &input, collation, key.as_deref())?
+    {
         Slot::Settled(result) => return Ok(*result),
         Slot::Free { .. } if input.unattended => {
             return Ok(AuthorityAdmissionResult::Unattended);
@@ -38,7 +40,7 @@ pub(super) fn admit(
         },
         collation,
     )?;
-    repository.insert(&record, mode)?;
+    repository.insert(&record, mode, key.as_deref())?;
     let stored = repository
         .find_identity(&identity_sha)?
         .ok_or_else(|| AuthorityError::policy("authority_request_insert_conflict"))?;
@@ -85,6 +87,7 @@ fn free_slot(
     repository: &mut dyn AuthorityRepository,
     input: &AuthorityAdmissionInput,
     collation: &butler_core::locale::LocaleCollation,
+    key: Option<&str>,
 ) -> AuthorityResult<Slot> {
     let mut generation = input.authority_generation;
     loop {
@@ -93,6 +96,11 @@ fn free_slot(
             assert_not_closed(&existing)?;
             return projection::admission(&existing, collation)
                 .map(|result| Slot::Settled(Box::new(result)));
+        }
+        if let Some(key) = key
+            && repository.has_turn_grant(input, key)?
+        {
+            return Ok(Slot::Settled(Box::new(AuthorityAdmissionResult::Granted)));
         }
         if input.honor_standing_permission
             && input.normalized_input.get("always_confirm") != Some(&serde_json::Value::Bool(true))

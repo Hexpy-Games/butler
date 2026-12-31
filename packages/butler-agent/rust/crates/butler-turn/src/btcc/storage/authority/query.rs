@@ -1,4 +1,4 @@
-use rusqlite::{Connection, OptionalExtension, Row, ToSql};
+use rusqlite::{Connection, OptionalExtension, Row, ToSql, params};
 
 use crate::btcc::authority::contracts::{
     AuthorityAdmissionInput, AuthorityError, AuthorityRecord, AuthorityResult,
@@ -140,6 +140,26 @@ pub(super) fn find_slot(
             &generation,
         ],
     )
+}
+pub(super) fn has_turn_grant(
+    db: &Connection,
+    input: &AuthorityAdmissionInput,
+    key: &str,
+) -> AuthorityResult<bool> {
+    db.query_row(
+        "SELECT count(CASE WHEN decision='allowed' THEN 1 END) > 0
+            AND count(CASE WHEN decision IN ('denied','modified') THEN 1 END) = 0
+         FROM btcc_authority_requests
+         WHERE owner_session_id=?1 AND capability=?2 AND source_turn_id=?3 AND turn_grant_key=?4",
+        params![
+            input.owner_session_id,
+            input.capability,
+            input.source_turn_id,
+            key
+        ],
+        |row| row.get(0),
+    )
+    .map_err(sql)
 }
 pub(super) fn has_permission(db: &Connection, grant_ref: &str) -> AuthorityResult<bool> {
     db.query_row(
