@@ -197,6 +197,7 @@ pub(super) fn resolve(
 }
 
 struct Payload {
+    writer: String,
     tool: String,
     raw: String,
     result: Option<String>,
@@ -214,6 +215,7 @@ WHERE turn_id = ?1 AND call_id = ?2";
 fn payload(db: &Connection, turn: &str, call: &str) -> StorageResult<Option<Payload>> {
     db.query_row(PAYLOAD_SQL, params![turn, call], |row| {
         Ok(Payload {
+            writer: turn.to_owned(),
             tool: row.get(0)?,
             raw: row.get(1)?,
             result: row.get(2)?,
@@ -231,8 +233,9 @@ pub(super) fn read_exact(
     input: &ExactResultRangeInput,
 ) -> StorageResult<ExactResultRange> {
     let authorized;
+    let mut outside_field = None;
     let input = if let Some(bundle) = &input.evidence {
-        authorized = super::evidence::authorize_read(db, input, bundle)?;
+        (authorized, outside_field) = super::evidence::authorize_read(db, input, bundle)?;
         &authorized
     } else {
         input
@@ -244,6 +247,19 @@ pub(super) fn read_exact(
             None => turn_payload(db, authority, input)?,
         },
     };
+    if input.evidence.is_none() {
+        outside_field =
+            super::steps::text_withheld(db, &input.turn_id, std::slice::from_ref(&payload.writer))?
+                .then_some("read_outside");
+    }
+    read_range(input, &payload, outside_field)
+}
+
+fn read_range(
+    input: &ExactResultRangeInput,
+    payload: &Payload,
+    outside_field: Option<&'static str>,
+) -> StorageResult<ExactResultRange> {
     let result = payload
         .result
         .as_deref()
@@ -283,6 +299,7 @@ pub(super) fn read_exact(
             .filter(|end| *end > input.offset)
     {
         return Ok(ExactResultRange {
+            outside_field,
             encoding: "utf8",
             data: text[input.offset..end].to_owned(),
             offset: input.offset,
@@ -294,6 +311,7 @@ pub(super) fn read_exact(
         });
     }
     Ok(ExactResultRange {
+        outside_field,
         encoding: "base64",
         data: base64::engine::general_purpose::STANDARD.encode(range),
         offset: input.offset,
@@ -399,7 +417,7 @@ fn evidence_payload(
          UNION ALL SELECT 'delegated_result_summary','',summary
          FROM btcc_steward_results WHERE result_id=?1 LIMIT 1",
         [&input.result_ref], |r| Ok(Payload {
-            tool: r.get(0)?, raw: r.get(1)?, result: r.get(2)?, hash: None,
+            writer: String::new(), tool: r.get(0)?, raw: r.get(1)?, result: r.get(2)?, hash: None,
         }),
     ).optional().map_err(StorageError::sqlite)?;
     match payload {

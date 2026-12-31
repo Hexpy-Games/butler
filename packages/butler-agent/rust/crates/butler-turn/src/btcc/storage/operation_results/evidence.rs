@@ -17,7 +17,7 @@ fn invalid() -> StorageError {
 }
 
 /// The ancestry walk follows indexed child identities toward their parents.
-fn bundle(db: &Connection, turn: &str, evidence: &str) -> StorageResult<String> {
+fn bundle(db: &Connection, turn: &str, evidence: &str) -> StorageResult<(String, String)> {
     let id = evidence.strip_prefix("evidence:").ok_or_else(invalid)?;
     db.query_row(
         "WITH RECURSIVE ancestors(session) AS (
@@ -26,7 +26,7 @@ fn bundle(db: &Connection, turn: &str, evidence: &str) -> StorageResult<String> 
            UNION
            SELECT r.parent_session_id FROM btcc_session_relations r
            JOIN ancestors a ON r.child_session_id=a.session
-         ) SELECT x.acceptance_evidence_json FROM btcc_steward_results x
+         ) SELECT x.acceptance_evidence_json, x.child_turn_id FROM btcc_steward_results x
          JOIN btcc_session_relations r ON r.relation_id=x.relation_id
          WHERE x.result_id=?1 AND (EXISTS (
            SELECT 1 FROM ancestors a JOIN btcc_session_relations edge ON edge.child_session_id=a.session
@@ -40,7 +40,7 @@ fn bundle(db: &Connection, turn: &str, evidence: &str) -> StorageResult<String> 
            JOIN json_each(caller_task.inputs_json) input ON json_extract(input.value,'$.task')=result_task.task_id
            WHERE caller.turn_id=?2
          ))",
-        params![id, turn], |row| row.get(0),
+        params![id, turn], |row| Ok((row.get(0)?, row.get(1)?)),
     ).optional().map_err(StorageError::sqlite)?.ok_or_else(invalid)
 }
 
@@ -94,13 +94,13 @@ fn effect(db: &Connection, reference: &str) -> StorageResult<Item> {
         return Ok(receipt);
     }
     db.query_row(
-        "SELECT status,created_at,summary FROM btcc_steward_results WHERE result_id=?1",
+        "SELECT status,created_at,summary,child_turn_id FROM btcc_steward_results WHERE result_id=?1",
         [reference],
         |r| {
             let summary: String = r.get(2)?;
             Ok(Item {
                 call: reference.into(),
-                turn: String::new(),
+                turn: r.get(3)?,
                 tool: "delegated_result_summary".into(),
                 status: r.get(0)?,
                 started: r.get(1)?,
@@ -120,11 +120,24 @@ fn references(raw: &str) -> StorageResult<Vec<String>> {
     })
 }
 
-fn members(db: &Connection, turn: &str, evidence: &str) -> StorageResult<Vec<String>> {
+fn members(db: &Connection, turn: &str, evidence: &str) -> StorageResult<(Vec<String>, String)> {
     let id = evidence.strip_prefix("evidence:").ok_or_else(invalid)?;
-    let mut refs = references(&bundle(db, turn, evidence)?)?;
+    let (raw, child_turn) = bundle(db, turn, evidence)?;
+    let mut refs = references(&raw)?;
     refs.insert(0, id.into());
-    Ok(refs)
+    Ok((refs, child_turn))
+}
+
+pub(super) fn outside_field(
+    db: &Connection,
+    viewer: &str,
+    writers: &[String],
+) -> StorageResult<Option<&'static str>> {
+    if super::steps::withheld(db, viewer, writers)? {
+        Ok(Some("outside_content"))
+    } else {
+        Ok(super::steps::text_withheld(db, viewer, writers)?.then_some("read_outside"))
+    }
 }
 
 pub(super) fn discover(
@@ -132,7 +145,7 @@ pub(super) fn discover(
     input: &OperationResultDiscoveryInput,
     evidence: &str,
 ) -> StorageResult<OperationResultDiscovery> {
-    let refs = members(db, &input.turn_id, evidence)?;
+    let (refs, child_turn) = members(db, &input.turn_id, evidence)?;
     let through = refs.len() as f64;
     let start = butler_core::json::saturating_usize(input.cursor).min(refs.len());
     let limit = butler_core::json::saturating_usize(input.limit);
@@ -157,7 +170,18 @@ pub(super) fn discover(
             })
         })
         .collect::<StorageResult<Vec<_>>>()?;
+    let writers = entries
+        .iter()
+        .map(|entry| {
+            if entry.origin_turn_id.is_empty() {
+                child_turn.clone()
+            } else {
+                entry.origin_turn_id.clone()
+            }
+        })
+        .collect::<Vec<_>>();
     Ok(OperationResultDiscovery {
+        outside_field: outside_field(db, &input.turn_id, &writers)?,
         entries,
         through,
         next_cursor: (end < refs.len()).then_some(end as f64),
@@ -169,13 +193,19 @@ pub(super) fn authorize_read(
     db: &Connection,
     input: &ExactResultRangeInput,
     evidence: &str,
-) -> StorageResult<ExactResultRangeInput> {
-    let refs = members(db, &input.turn_id, evidence)?;
+) -> StorageResult<(ExactResultRangeInput, Option<&'static str>)> {
+    let (refs, child_turn) = members(db, &input.turn_id, evidence)?;
     if !refs.contains(&input.result_ref) {
         return Err(invalid());
     }
     let mut authorized = input.clone();
     let item = item(db, &input.result_ref)?;
+    let writer = if item.turn.is_empty() {
+        child_turn
+    } else {
+        item.turn.clone()
+    };
+    let outside = outside_field(db, &input.turn_id, &[writer])?;
     authorized.turn_id = item.turn;
     if let Some((session, kind, scope)) = db
         .query_row(
@@ -196,7 +226,7 @@ pub(super) fn authorize_read(
         authorized.session_id = Some(session);
         authorized.project_ref = (kind == "project").then_some(scope);
     }
-    Ok(authorized)
+    Ok((authorized, outside))
 }
 
 pub(crate) fn manifest(

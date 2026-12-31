@@ -32,6 +32,12 @@ pub(super) async fn execute(
     call: &ModelRoundToolCall,
     call_id: &str,
 ) -> Result<JsonDocument, ToolExecutionError> {
+    if matches!(
+        ToolName::parse(call.name.as_str()),
+        Some(ToolName::ListOperationResults | ToolName::ReadOperationResults)
+    ) {
+        return read_operation_results(invocation, call).await;
+    }
     let resolved = link_targets::resolve(owner, call)
         .await
         .map_err(ToolExecutionError::Integrity)?;
@@ -429,4 +435,37 @@ pub(super) async fn domain_tool(
         }
         _ => None,
     }
+}
+
+/// Serves the exact operation-result reader tools from the turn's runtime.
+async fn read_operation_results(
+    invocation: GuidedInvocation<'_>,
+    call: &ModelRoundToolCall,
+) -> Result<butler_core::json::JsonDocument, ToolExecutionError> {
+    let runtime = invocation.operation_results.ok_or_else(|| {
+        ToolExecutionError::Integrity(BtccError::relayed(
+            "operation_result_exact_read_unavailable",
+            "operation_result_exact_read_unavailable",
+        ))
+    })?;
+    let result = if call.name == ToolName::ListOperationResults {
+        runtime.list_tool(&call.arguments).await
+    } else {
+        runtime.read_tool(&call.arguments).await
+    };
+    let value = match result {
+        Ok(value) => value,
+        // A fabricated/out-of-scope ref is a refused tool request, not corrupt runtime state.
+        Err(error) if error.code() == "operation_result_missing_or_scope_mismatch" => {
+            serde_json::json!({"ok":false,"error":error.code(),
+                "next":"Use list_operation_results to obtain a reference in the current scope."})
+        }
+        Err(error) => return Err(ToolExecutionError::Integrity(error)),
+    };
+    butler_core::json::JsonDocument::from_value(&value).map_err(|error| {
+        ToolExecutionError::Integrity(BtccError::relayed(
+            "guided_tool_result_json",
+            error.to_string(),
+        ))
+    })
 }

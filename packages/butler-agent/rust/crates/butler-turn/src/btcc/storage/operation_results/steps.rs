@@ -194,7 +194,13 @@ pub(super) fn discover_work(
     let next_cursor = has_more
         .then(|| entries.last().map(|entry| entry.ordinal))
         .flatten();
+    let writers = entries
+        .iter()
+        .map(|entry| entry.origin_turn_id.clone())
+        .collect::<Vec<_>>();
+    let outside_field = text_withheld(db, &input.turn_id, &writers)?.then_some("read_outside");
     Ok(OperationResultDiscovery {
+        outside_field,
         entries,
         through,
         next_cursor,

@@ -53,8 +53,44 @@ pub(super) async fn execute(
             "title":call.arguments.get("summary"),"created_at":chrono::Utc::now().to_rfc3339(),"resolved_at":null}));
         owner.binding.open_asks.lock().replace_canon(entry);
     }
+    if !writing {
+        let mut works = std::collections::BTreeSet::new();
+        work_ids(&result, &mut works);
+        let mut outside_field = None;
+        for work in works {
+            let (outside, read) = owner.work.holds_outside_text(work).await;
+            if outside {
+                outside_field = Some("outside_content");
+                break;
+            }
+            if read {
+                outside_field = Some("read_outside");
+            }
+        }
+        if let Some(field) = outside_field {
+            result[field] = json!(true);
+        }
+    }
     super::dispatch::encoded(&result)
 }
+fn work_ids<'a>(value: &'a Value, works: &mut std::collections::BTreeSet<&'a str>) {
+    if let Some(items) = value.as_array() {
+        for item in items {
+            work_ids(item, works);
+        }
+    } else if let Some(object) = value.as_object() {
+        for (key, item) in object {
+            if matches!(key.as_str(), "work_id" | "btcc_work_id")
+                && let Some(id) = item.as_str()
+            {
+                works.insert(id);
+            } else {
+                work_ids(item, works);
+            }
+        }
+    }
+}
+
 pub(super) async fn request(owner: &GuidedTools, action: &str, mut input: Value) -> Value {
     let Some(session) = owner.binding.app_session_id.as_deref() else {
         return json!({"ok":false,"error":{"code":"no_app_chat"}});
