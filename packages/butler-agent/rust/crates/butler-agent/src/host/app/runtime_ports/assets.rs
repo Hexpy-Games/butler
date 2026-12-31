@@ -8,8 +8,9 @@ use std::{
 use serde_json::{Value, json};
 
 use butler_gateway::gateway::{
-    AppImageFiles, AppNativeAssetResolver, ApplicationFuture, ClaimedNativeSnapshot,
-    GatewayApplicationError, ResolvedNativeAssets, resolve_quotes, resolve_session_references,
+    AppImageFiles, AppMessageFileSnapshot, AppNativeAssetResolver, ApplicationFuture,
+    ClaimedNativeSnapshot, GatewayApplicationError, ResolvedNativeAssets, resolve_quotes,
+    resolve_session_references,
 };
 use butler_models::models::{ModelConfiguration, VisualImageAdmissionResult};
 use butler_turn::conversation::AgentConversationStore;
@@ -85,49 +86,7 @@ impl AppNativeAssetResolver for AppAssets {
             let attachments = snapshot
                 .attached_files
                 .iter()
-                .map(|file| {
-                    let manifest = admission.as_ref().and_then(|admission| {
-                        admission
-                            .manifests
-                            .iter()
-                            .find(|item| item.file_id == file.id)
-                    });
-                    if file.kind == "image" && manifest.is_none() {
-                        return Err(GatewayApplicationError::Public {
-                            status: 409,
-                            code: "image_admission_missing".into(),
-                            message: "Image attachment admission is missing.".into(),
-                            source: None,
-                        });
-                    }
-                    let kind = if file.kind == "image" {
-                        "image"
-                    } else if file.kind == "text" {
-                        "document"
-                    } else {
-                        "binary"
-                    };
-                    let mut attachment = json!({
-                        "id": file.id,
-                        "kind": kind,
-                        "mimeType": file.mime_type,
-                        "fileName": file.safe_name,
-                        "sizeBytes": file.size_bytes,
-                        "url": format!("/message-files/{}", encode_uri_component(&file.id)),
-                        "metadata": {"source":"message-file-store","createdAt":file.created_at},
-                    });
-                    if let Some(manifest) = manifest {
-                        attachment["visualManifest"] = serde_json::to_value(manifest)
-                            .map_err(GatewayApplicationError::internal_from)?;
-                    } else {
-                        attachment["localPath"] = files_root
-                            .join(&file.storage_name)
-                            .to_str()
-                            .ok_or(GatewayApplicationError::internal())?
-                            .into();
-                    }
-                    Ok(attachment)
-                })
+                .map(|file| attachment_value(file, admission.as_ref(), &files_root))
                 .collect::<Result<Vec<_>, GatewayApplicationError>>()?;
             let quotes = resolve_quotes(
                 snapshot.content_parts.as_ref(),
@@ -143,6 +102,54 @@ impl AppNativeAssetResolver for AppAssets {
             })
         })
     }
+}
+
+fn attachment_value(
+    file: &AppMessageFileSnapshot,
+    admission: Option<&VisualImageAdmissionResult>,
+    files_root: &Path,
+) -> Result<Value, GatewayApplicationError> {
+    let manifest = admission.and_then(|admission| {
+        admission
+            .manifests
+            .iter()
+            .find(|item| item.file_id == file.id)
+    });
+    if file.kind == "image" && manifest.is_none() {
+        return Err(GatewayApplicationError::Public {
+            status: 409,
+            code: "image_admission_missing".into(),
+            message: "Image attachment admission is missing.".into(),
+            source: None,
+        });
+    }
+    let kind = if file.kind == "image" {
+        "image"
+    } else if file.kind == "text" {
+        "document"
+    } else {
+        "binary"
+    };
+    let mut attachment = json!({
+        "id": file.id,
+        "kind": kind,
+        "mimeType": file.mime_type,
+        "fileName": file.safe_name,
+        "sizeBytes": file.size_bytes,
+        "url": format!("/message-files/{}", encode_uri_component(&file.id)),
+        "metadata": {"source":"message-file-store","createdAt":file.created_at},
+    });
+    if let Some(manifest) = manifest {
+        attachment["visualManifest"] =
+            serde_json::to_value(manifest).map_err(GatewayApplicationError::internal_from)?;
+    } else {
+        attachment["localPath"] = files_root
+            .join(&file.storage_name)
+            .to_str()
+            .ok_or(GatewayApplicationError::internal())?
+            .into();
+    }
+    Ok(attachment)
 }
 
 fn needs_visual_validation(snapshot: &ClaimedNativeSnapshot) -> bool {
