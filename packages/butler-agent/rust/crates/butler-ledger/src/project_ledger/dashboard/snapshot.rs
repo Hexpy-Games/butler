@@ -14,9 +14,8 @@ use super::{
 use super::{exact, managed};
 use crate::project_ledger::{ProjectLedgerReadError, committed};
 
-/// A consistent dashboard snapshot: indexed records plus every Work on disk,
-/// refreshed from their sources. Retried once when the ledger changes while
-/// it is read.
+/// Indexed records and committed Works, refreshed from their sources.
+/// Retried once if a change outside Butler is detected during the read.
 pub(super) fn read(
     root: &Path,
     binding: &ProjectLedgerBinding,
@@ -32,13 +31,16 @@ pub(super) fn read(
     ))
 }
 
-/// One attempt; `None` when the publication, index or sources changed.
+/// One attempt. Returns `None` when the index or source metadata changes.
+/// The revision includes the replacement version because releasing a save's
+/// claim switches reads from before-copies to the new files without changing
+/// the index or file metadata.
 fn observe(
     root: &Path,
     binding: &ProjectLedgerBinding,
     collation: &LocaleCollation,
 ) -> Result<Option<DashboardLedgerSnapshot>, ProjectLedgerReadError> {
-    let publication = committed::publication_version(root)?;
+    let replacement_version = committed::replacement_version(root)?;
     let raw_index = fs::read_to_string(root.join("index/project.json"))
         .map_err(|source| invalid_index().with_source(source))?;
     let mut records = indexed_records(&raw_index, &binding.ledger_project_id)?;
@@ -47,7 +49,11 @@ fn observe(
         "{:x}",
         Sha256::digest(format!(
             "{}\0{}\0{}\0{}\0{}",
-            binding.app_project_id, binding.ledger_project_id, publication, raw_index, metadata
+            binding.app_project_id,
+            binding.ledger_project_id,
+            replacement_version,
+            raw_index,
+            metadata
         ))
     );
     add_unindexed_works(root, binding, &mut records)?;
@@ -61,10 +67,9 @@ fn observe(
         .filter(|record| record.kind == "work")
         .map(|record| work(root, binding, record, collation))
         .collect::<Vec<_>>();
-    if publication != committed::publication_version(root)?
-        || raw_index
-            != fs::read_to_string(root.join("index/project.json"))
-                .map_err(|source| invalid_index().with_source(source))?
+    if raw_index
+        != fs::read_to_string(root.join("index/project.json"))
+            .map_err(|source| invalid_index().with_source(source))?
         || metadata != source_metadata(root, &records)?
     {
         return Ok(None);
@@ -78,7 +83,7 @@ fn observe(
     }))
 }
 
-/// Work directories the index does not list yet, as placeholder records.
+/// Work directories the index does not list yet, excluding unfinished saves.
 fn add_unindexed_works(
     root: &Path,
     binding: &ProjectLedgerBinding,
@@ -89,6 +94,10 @@ fn add_unindexed_works(
             .iter()
             .any(|record| record.kind == "work" && record.id == id)
         {
+            continue;
+        }
+        let relative = format!("work/{id}/work.md");
+        if root.join(&relative).exists() && committed::read_selected(root, &relative)?.is_none() {
             continue;
         }
         records.push(DashboardLedgerRecord {
@@ -303,9 +312,10 @@ fn indexed_records(
         let status = string("status")?;
         let path = string("path")?;
         let updated_at = string("updatedAt")?;
-        if !path.starts_with(&prefix) || path.split(['/', '\\']).any(|part| part == "..") {
+        if path.split(['/', '\\']).any(|part| part == "..") {
             return Err(invalid_index());
         }
+        let relative = relative_record_path(path)?;
         let parent_id = match value.get("parentId") {
             Some(Value::Null) => None,
             Some(Value::String(value)) => Some(value.clone()),
@@ -321,7 +331,7 @@ fn indexed_records(
             kind: kind.into(),
             title: title.into(),
             status: status.into(),
-            path: path.into(),
+            path: format!("{prefix}{}", relative.display()),
             parent_id,
             spec: value.get("spec").and_then(Value::as_str).map(str::to_owned),
             updated_at: updated_at.into(),

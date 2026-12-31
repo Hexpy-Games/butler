@@ -10,6 +10,7 @@ use super::scope::LedgerScope;
 use super::targets;
 use crate::project_ledger::publication::ProjectLedgerRecordUpdate;
 use crate::project_ledger::publication::transaction::claim;
+use crate::project_ledger::replacing;
 use butler_core::locale::LocaleCollation;
 
 pub(super) fn apply(
@@ -154,6 +155,7 @@ fn promote(
     }
     if matches!(journal.status, Status::Committing | Status::Displaced) {
         if journal.status == Status::Displaced {
+            let _replace = replacing::replace();
             commit::resume_displacement(&paths.candidate, &scope.root)?;
         }
         let active = head::observe(&scope.root, collation)?;
@@ -180,6 +182,7 @@ fn swap(
     paths: &Paths,
     journal: &mut Journal,
 ) -> Result<(), LedgerEffectError> {
+    let _replace = replacing::replace();
     if commit::atomic_exchange() {
         return commit::exchange(&paths.candidate, &scope.root);
     }

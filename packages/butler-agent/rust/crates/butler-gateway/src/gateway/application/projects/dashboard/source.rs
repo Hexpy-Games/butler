@@ -54,67 +54,13 @@ pub(super) async fn get(
                 encoded_cursor: query.cursor.as_deref(),
             });
         }
-        "reference" => {
-            let Some(ledger_id) = project.ledger_project_id.clone() else {
-                return Err(source_unavailable());
-            };
-            let (work_id, _) = query.id.split_once('|').unwrap_or((&query.id, ""));
-            let Ok(snapshot) = application
-                .dependencies
-                .project_dashboard_ledger
-                .snapshot(project.id.clone(), ledger_id.clone())
-                .await
-            else {
-                return Err(source_unavailable());
-            };
-            let Ok(entries) = application
-                .dependencies
-                .project_dashboard_ledger
-                .work_history(
-                    project.id.clone(),
-                    ledger_id,
-                    snapshot.revision,
-                    Some(work_id.to_owned()),
-                )
-                .await
-            else {
-                return Err(source_unavailable());
-            };
-            let Some(entry) = entries.into_iter().find(|entry| entry.id == query.id) else {
-                return Err(source_unavailable());
-            };
-            if entry.revision != query.revision {
-                return Err(source_changed("Source changed. Reload it."));
-            }
-            return source_page(SourcePageInput {
-                project: &project,
-                butler_data: &application.butler_data.to_string_lossy(),
-                id: &query.id,
-                kind: &query.kind,
-                document_type: &query.kind,
-                revision: entry.revision,
-                title: entry.title,
-                body: format!("```json\n{}\n```", entry.body),
-                status: entry.status,
-                updated_at: entry.at,
-                encoded_cursor: query.cursor.as_deref(),
-            });
-        }
         _ => {}
     }
 
     let Some(ledger_id) = project.ledger_project_id.clone() else {
         return Err(source_unavailable());
     };
-    let Ok(snapshot) = application
-        .dependencies
-        .project_dashboard_ledger
-        .snapshot(project.id.clone(), ledger_id.clone())
-        .await
-    else {
-        return Err(source_unavailable());
-    };
-    let source = match application
+    let source = application
         .dependencies
         .project_dashboard_ledger
         .source(
@@ -125,13 +71,7 @@ pub(super) async fn get(
             query.revision.clone(),
         )
         .await
-    {
-        Ok(source) => source,
-        Err(error) => return Err(ledger_source_error(error)),
-    };
-    if query.revision != snapshot.revision && query.revision != source.revision {
-        return Err(source_changed("Source changed. Reload it."));
-    }
+        .map_err(ledger_source_error)?;
     source_page(SourcePageInput {
         project: &project,
         butler_data: &application.butler_data.to_string_lossy(),

@@ -9,6 +9,7 @@ use super::head::{self, LedgerHead};
 use super::occurrence::{Attempt, Occurrence};
 use crate::project_ledger::publication::occurrence as shared;
 use crate::project_ledger::publication::transaction::claim;
+use crate::project_ledger::replacing;
 use butler_core::locale::LocaleCollation;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -183,6 +184,7 @@ pub(super) fn reconcile(
         return observed(&paths, &journal, occurrence, attempt, collation);
     }
     if journal.status == Status::Displaced {
+        let _replace = replacing::replace();
         commit::resume_displacement(&paths.candidate, Path::new(&occurrence.ledger_root))?;
     }
     let active = head::observe(Path::new(&occurrence.ledger_root), collation)?;

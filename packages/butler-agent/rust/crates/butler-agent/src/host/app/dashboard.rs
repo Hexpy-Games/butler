@@ -2,9 +2,10 @@
 
 use butler_gateway::gateway::{
     AppProjectDashboardActionProgress, AppProjectDashboardCheckpoint,
-    AppProjectDashboardDisposition, AppProjectDashboardLedgerError, AppProjectDashboardLedgerEvent,
-    AppProjectDashboardLedgerFuture, AppProjectDashboardLedgerHistory,
-    AppProjectDashboardLedgerPort, AppProjectDashboardLedgerRecord, AppProjectDashboardManagedPlan,
+    AppProjectDashboardDisposition, AppProjectDashboardHistory, AppProjectDashboardLedgerError,
+    AppProjectDashboardLedgerEvent, AppProjectDashboardLedgerFuture,
+    AppProjectDashboardLedgerHistory, AppProjectDashboardLedgerPort,
+    AppProjectDashboardLedgerRecord, AppProjectDashboardManagedPlan,
     AppProjectDashboardManagedWork, AppProjectDashboardReview, AppProjectDashboardSnapshot,
     AppProjectDashboardSource, AppProjectDashboardWork, AppProjectDashboardWorkHistoryEntry,
 };
@@ -65,49 +66,45 @@ impl AppProjectDashboardLedgerPort for AppDashboardLedger {
 
     fn history(
         &self,
-        ledger_project_id: String,
-    ) -> AppProjectDashboardLedgerFuture<AppProjectDashboardLedgerHistory> {
-        let ledger = self.ledger.clone();
-        Box::pin(async move {
-            let history = ledger
-                .read_dashboard_ledger_history(ledger_project_id)
-                .await
-                .map_err(map_error)?;
-            Ok(AppProjectDashboardLedgerHistory {
-                revision: history.revision,
-                events: history
-                    .events
-                    .into_iter()
-                    .map(|event| AppProjectDashboardLedgerEvent {
-                        id: event.id,
-                        record_id: event.record_id,
-                        kind: event.kind,
-                        action: event.action,
-                        at: event.at,
-                    })
-                    .collect(),
-            })
-        })
-    }
-
-    fn work_history(
-        &self,
         app_project_id: String,
         ledger_project_id: String,
-        expected_snapshot_revision: String,
-        work_id: Option<String>,
-    ) -> AppProjectDashboardLedgerFuture<Vec<AppProjectDashboardWorkHistoryEntry>> {
+    ) -> AppProjectDashboardLedgerFuture<AppProjectDashboardHistory> {
         let ledger = self.ledger.clone();
         Box::pin(async move {
             let history = ledger
-                .dashboard_work_history_for_revision(
-                    binding(app_project_id, ledger_project_id),
-                    expected_snapshot_revision,
-                    work_id,
-                )
+                .dashboard_history(binding(app_project_id, ledger_project_id))
                 .await
-                .map_err(map_error)?;
-            Ok(history.into_iter().map(project_work_history).collect())
+                .map_err(|error| {
+                    tracing::warn!(
+                        category = "project",
+                        event = "dashboard_history_unavailable",
+                        reason = %error.reason()
+                    );
+                    map_error(error)
+                })?;
+            Ok(AppProjectDashboardHistory {
+                snapshot: project_snapshot(history.snapshot),
+                ledger: AppProjectDashboardLedgerHistory {
+                    revision: history.ledger.revision,
+                    events: history
+                        .ledger
+                        .events
+                        .into_iter()
+                        .map(|event| AppProjectDashboardLedgerEvent {
+                            id: event.id,
+                            record_id: event.record_id,
+                            kind: event.kind,
+                            action: event.action,
+                            at: event.at,
+                        })
+                        .collect(),
+                },
+                works: history
+                    .works
+                    .into_iter()
+                    .map(project_work_history)
+                    .collect(),
+            })
         })
     }
 }
