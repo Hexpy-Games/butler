@@ -22,6 +22,8 @@ struct Waiting {
     command: String,
     wake: String,
     #[serde(default)]
+    started_by: Vec<String>,
+    #[serde(default)]
     title: Option<String>,
 }
 
@@ -30,6 +32,8 @@ pub(super) struct Held {
     pub(super) access: String,
     pub(super) schedule_run: Option<Value>,
     pub(super) commands: Vec<Reported>,
+    #[serde(default)]
+    started_by: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -180,6 +184,7 @@ pub(super) fn wait(
         schedule_run: command.request.schedule_run,
         command: command.command,
         wake: command.request.on.as_str().into(),
+        started_by: command.request.started_by,
         title: Some(command.request.title),
     })?;
     db.execute("INSERT INTO app_initiated_messages(id,chat_id,kind,source_key,text,payload_json,state,created_at) VALUES(?1,?2,'command_event',?3,'',?4,'waiting',?5)",
@@ -212,6 +217,15 @@ fn append(
         }
         let changed = held.add(waiting, news);
         if changed {
+            if waiting.started_by.is_empty() {
+                held.started_by.clear();
+            } else if !held.started_by.is_empty() {
+                for turn in &waiting.started_by {
+                    if !held.started_by.contains(turn) {
+                        held.started_by.push(turn.clone());
+                    }
+                }
+            }
             db.execute(
                 "UPDATE app_initiated_messages SET payload_json=?1 WHERE id=?2",
                 params![encode(&held)?, id],
@@ -224,6 +238,7 @@ fn append(
         access: waiting.access.clone(),
         schedule_run: waiting.schedule_run.clone(),
         commands: Vec::new(),
+        started_by: waiting.started_by.clone(),
     };
     if !held.add(waiting, news) {
         return Ok(false);

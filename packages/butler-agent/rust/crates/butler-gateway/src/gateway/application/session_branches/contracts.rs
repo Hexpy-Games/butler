@@ -6,6 +6,7 @@ use super::super::sessions::AppSessionSummary;
 pub struct AppStartTopicConversationRequest {
     pub request_id: String,
     pub current_session_id: Option<String>,
+    pub turn_id: Option<String>,
     pub source_session_id: Option<String>,
     pub source_message_id: Option<String>,
     pub title: String,
@@ -38,6 +39,8 @@ pub(crate) struct AppSessionBranchRequest {
     pub title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub follow_up: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_by: Option<Vec<String>>,
     pub destination: AppSessionBranchDestination,
 }
 

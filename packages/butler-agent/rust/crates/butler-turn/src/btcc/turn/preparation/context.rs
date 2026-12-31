@@ -416,6 +416,9 @@ fn insert_result_ref(
     {
         context.insert("messageOrigin".into(), origin.into());
     }
+    if let Some(started_by) = app_turn_context.and_then(|c| c.get("startedBy")) {
+        context.insert("startedBy".into(), started_by.clone());
+    }
     if app_turn_context.is_some_and(|c| c["appPosted"] == true) {
         context.insert("appPosted".into(), true.into());
     }
