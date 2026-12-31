@@ -14,21 +14,25 @@ impl SubsessionService {
     /// Connector origin accumulates; attendance comes from the latest instruction,
     /// falling back to the immutable task packet until the first instruction.
     /// Outside text opened in this session or below it also marks the run.
+    /// A session nobody delegated has no such run.
     pub async fn instruction_run_context(
         &self,
         session: &str,
     ) -> Result<Option<ScheduleRunContext>, BtccError> {
+        let Some(relation) = self
+            .repository
+            .by_child(session.into())
+            .await
+            .map_err(BtccError::from)?
+        else {
+            return Ok(None);
+        };
         let stored = self
             .repository
             .instruction_run_context(session.into())
             .await
             .map_err(BtccError::from)?;
-        let initial = self
-            .repository
-            .by_child(session.into())
-            .await
-            .map_err(BtccError::from)?
-            .and_then(|r| r.packet.schedule_run);
+        let initial = relation.packet.schedule_run;
         let mut run = match (stored, initial) {
             (Some(mut run), Some(initial)) => {
                 run.connector_event |= initial.connector_event;
