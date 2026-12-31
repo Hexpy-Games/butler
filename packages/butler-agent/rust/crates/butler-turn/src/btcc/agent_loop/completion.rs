@@ -15,6 +15,28 @@ use super::guided_ports::GuidedInvocation;
 use super::ports::propagated;
 use super::state::{State, emit};
 
+// Bookkeeping Butler adds to a result; it differs on every call.
+const RESULT_BOOKKEEPING_FIELDS: [&str; 8] = [
+    "evidence_receipts",
+    "evidence_capability_receipts",
+    "rejected_evidence_capability_receipts",
+    "metrics",
+    "duration_ms",
+    "durationMs",
+    "elapsed_ms",
+    "elapsedMs",
+];
+
+fn reported(output: &JsonDocument) -> Value {
+    let Ok(Value::Object(mut object)) = output.read() else {
+        return Value::String(output.as_str().to_owned());
+    };
+    for field in RESULT_BOOKKEEPING_FIELDS {
+        object.remove(field);
+    }
+    Value::Object(object)
+}
+
 /// Whether a recorded tool result may still end the loop early.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum OutcomeCheck {
@@ -49,11 +71,16 @@ pub(super) async fn record_result(
     if !bookkeeping(&call.name) {
         let call_identity =
             stable_json(&serde_json::json!([call.name, call.arguments])).map_err(propagated)?;
-        let result_identity = serde_json::json!([
-            result.ok,
-            result.error,
-            result.output.as_ref().map(JsonDocument::as_str)
-        ]);
+        let output = result
+            .output
+            .as_ref()
+            .map(|output| match reported(output) {
+                Value::String(raw) => Ok(raw),
+                value => stable_json(&value),
+            })
+            .transpose()
+            .map_err(propagated)?;
+        let result_identity = serde_json::json!([result.ok, result.error, output]);
         state.stall.observed(
             digest_identity(&call_identity),
             digest_identity(&result_identity.to_string()),

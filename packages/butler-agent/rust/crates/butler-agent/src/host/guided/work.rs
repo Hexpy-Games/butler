@@ -137,7 +137,10 @@ impl GuidedWorkAdapter {
 
     async fn candidate(&self, text: &str) -> Result<CandidateDisposition, BtccError> {
         if let Some(instruction) = self.recovery_instruction().await? {
-            return Ok(CandidateDisposition::Continue(instruction));
+            return Ok(CandidateDisposition::Continue {
+                reason: instruction,
+                detail: String::new(),
+            });
         }
         if self.tracking_mode == "none" {
             return Ok(CandidateDisposition::Accepted(None));
@@ -169,15 +172,18 @@ impl GuidedWorkAdapter {
                 .map(|action| format!("{}: {:?}", action.action_key, action.status))
                 .collect::<Vec<_>>()
                 .join(", ");
-            return Ok(CandidateDisposition::Continue(format!(
-                "{observation}\nCurrent Work: {}; status: {:?}; execution_mode: {:?}; action progress: {action_progress}. Call record_work_disposition with work_id, disposition (completed or blocked), summary, action_updates, remaining_actions and followups. A blocked result must name the real blocker in next_condition; otherwise continue execution or wait for pending children.",
-                bound.work_id,
-                bound.status,
-                bound
-                    .current_plan
-                    .as_ref()
-                    .and_then(|plan| plan.execution_mode)
-            )));
+            return Ok(CandidateDisposition::Continue {
+                reason: observation.into(),
+                detail: format!(
+                    "Current Work: {}; status: {:?}; execution_mode: {:?}; action progress: {action_progress}. Call record_work_disposition with work_id, disposition (completed or blocked), summary, action_updates, remaining_actions and followups. A blocked result must name the real blocker in next_condition; otherwise continue execution or wait for pending children.",
+                    bound.work_id,
+                    bound.status,
+                    bound
+                        .current_plan
+                        .as_ref()
+                        .and_then(|plan| plan.execution_mode)
+                ),
+            });
         }
         let Some(bound) = bound else {
             return Ok(CandidateDisposition::Accepted(None));
@@ -279,10 +285,13 @@ impl WorkPort for GuidedWorkAdapter {
             self.check_turn(invocation)?;
             match self.candidate(text).await {
                 Err(error) if closeout::publication_failure(&error) => {
-                    Ok(CandidateDisposition::Continue(format!(
-                        "Work publication did not complete: {}. Inspect the current Work and effect state, reconcile any uncertain effects, then record a truthful disposition before reporting.",
-                        error.message()
-                    )))
+                    Ok(CandidateDisposition::Continue {
+                        reason: format!(
+                            "Work publication did not complete: {}. Inspect the current Work and effect state, reconcile any uncertain effects, then record a truthful disposition before reporting.",
+                            error.message()
+                        ),
+                        detail: String::new(),
+                    })
                 }
                 result => result,
             }

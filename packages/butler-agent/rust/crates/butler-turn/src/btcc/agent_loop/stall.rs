@@ -3,6 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 /// How often the same feedback may come back with nothing new before the turn ends.
 const MAX_REPEATS: u32 = 5;
 
+// How many different results of one call may count as new: polling once a minute for over an hour still goes on.
+const MAX_CHANGED_RESULTS: usize = 100;
+
 #[derive(Default)]
 pub(super) struct Stall {
     repeats: BTreeMap<String, (u32, u32)>,
@@ -28,7 +31,10 @@ impl Stall {
     pub(super) fn observed(&mut self, call: String, result: String, ok: bool) {
         let results = self.results.entry(call).or_default();
         let previously_observed = !results.is_empty();
-        if results.insert(result) && (ok || previously_observed) {
+        if results.len() < MAX_CHANGED_RESULTS
+            && results.insert(result)
+            && (ok || previously_observed)
+        {
             self.advanced();
         }
     }

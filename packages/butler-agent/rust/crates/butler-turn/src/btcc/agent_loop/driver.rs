@@ -426,7 +426,7 @@ async fn reject_text_tool_calls(
     match disposition {
         TextCallDisposition::Continue(observation) => {
             if reply.calls.is_empty() {
-                return continue_answer(input, state, prepared, &observation)
+                return continue_answer(input, state, prepared, &observation, "")
                     .await
                     .map(Some);
             }
