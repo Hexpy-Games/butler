@@ -289,40 +289,8 @@ fn run_connection_lane(
     mut receiver: mpsc::Receiver<DatabaseOperation>,
     initialized: oneshot::Sender<ConversationResult<()>>,
 ) -> ConversationResult<()> {
-    let setup: ConversationResult<sqlite::Connection> = (|| {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|error| {
-                ConversationError::new(
-                    ConversationCode::ConversationParentCreateFailed,
-                    error.to_string(),
-                )
-                .with_source(error)
-            })?;
-        }
-        let mut connection = sqlite::open(path).map_err(ConversationError::sqlite)?;
-        connection
-            .busy_timeout(Duration::from_millis(5_000))
-            .map_err(ConversationError::sqlite)?;
-        let journal: String = connection
-            .pragma_query_value(None, "journal_mode", |row| row.get(0))
-            .map_err(ConversationError::sqlite)?;
-        if journal != "wal" {
-            connection
-                .pragma_update(None, "journal_mode", "WAL")
-                .map_err(ConversationError::sqlite)?;
-        }
-        connection
-            .pragma_update(None, "synchronous", "NORMAL")
-            .map_err(ConversationError::sqlite)?;
-        connection
-            .pragma_update(None, "foreign_keys", "ON")
-            .map_err(ConversationError::sqlite)?;
-        history_window::register_sql_functions(&connection)?;
-        schema::ensure(&mut connection, clock.as_ref())?;
-        Ok(connection)
-    })();
-    let mut connection = match setup {
-        Ok(connection) => connection,
+    let (mut connection, checkpoint) = match open_connection(path, clock.as_ref()) {
+        Ok(value) => value,
         Err(error) => {
             let _ignored_closed_opener = initialized.send(Err(error.clone()));
             return Err(error);
@@ -333,11 +301,20 @@ fn run_connection_lane(
             .with_source(error)
     })?;
     if initialized.send(Ok(())).is_err() {
-        return Ok(());
+        return close_checkpoint(checkpoint);
     }
     while let Some(operation) = receiver.blocking_recv() {
+        if let Some(checkpoint) = &checkpoint {
+            checkpoint.lane_busy();
+        }
         operation(&mut connection);
+        if receiver.is_empty()
+            && let Some(checkpoint) = &checkpoint
+        {
+            checkpoint.lane_idle();
+        }
     }
+    let checkpoint = close_checkpoint(checkpoint);
     if !connection.is_autocommit() {
         return Err(ConversationError::new(
             ConversationCode::ConversationTransactionOpenAtClose,
@@ -358,7 +335,57 @@ fn run_connection_lane(
         .map_err(ConversationError::sqlite)?;
     connection
         .close()
-        .map_err(|(_, error)| ConversationError::sqlite(error))
+        .map_err(|(_, error)| ConversationError::sqlite(error))?;
+    checkpoint
+}
+
+fn open_connection(
+    path: PathBuf,
+    clock: &dyn ConversationIdentityClock,
+) -> ConversationResult<(sqlite::Connection, Option<sqlite::CheckpointOwner>)> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| {
+            ConversationError::new(
+                ConversationCode::ConversationParentCreateFailed,
+                error.to_string(),
+            )
+            .with_source(error)
+        })?;
+    }
+    let mut connection = sqlite::open(path).map_err(ConversationError::sqlite)?;
+    connection
+        .busy_timeout(Duration::from_millis(5_000))
+        .map_err(ConversationError::sqlite)?;
+    let journal: String = connection
+        .pragma_query_value(None, "journal_mode", |row| row.get(0))
+        .map_err(ConversationError::sqlite)?;
+    if journal != "wal" {
+        connection
+            .pragma_update(None, "journal_mode", "WAL")
+            .map_err(ConversationError::sqlite)?;
+    }
+    connection
+        .pragma_update(None, "synchronous", "NORMAL")
+        .map_err(ConversationError::sqlite)?;
+    connection
+        .pragma_update(None, "foreign_keys", "ON")
+        .map_err(ConversationError::sqlite)?;
+    history_window::register_sql_functions(&connection)?;
+    schema::ensure(&mut connection, clock)?;
+    let checkpoint = sqlite::CheckpointOwner::start(&connection, "Conversation", None)
+        .map_err(checkpoint_error)?;
+    Ok((connection, checkpoint))
+}
+
+fn checkpoint_error(error: sqlite::CheckpointError) -> ConversationError {
+    ConversationError::new(ConversationCode::SqliteWalSyncFailed, error.to_string())
+        .with_source(error)
+}
+
+fn close_checkpoint(checkpoint: Option<sqlite::CheckpointOwner>) -> ConversationResult<()> {
+    checkpoint
+        .map_or(Ok(()), sqlite::CheckpointOwner::close)
+        .map_err(checkpoint_error)
 }
 
 async fn join_failed_initialization(thread: JoinHandle<ConversationResult<()>>) {
