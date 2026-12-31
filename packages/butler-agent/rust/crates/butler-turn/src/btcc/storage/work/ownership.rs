@@ -27,7 +27,7 @@ fn users(db: &Connection, work_id: &str) -> StorageResult<bool> {
             return Ok(true);
         }
         // The runtime cannot tell whether typed words order work.
-        if !matches!(typed_answer(db, &turn), Ok(false)) {
+        if !matches!(user_typed_for(db, &turn), Ok(false)) {
             return Ok(true);
         }
         found = true;
@@ -35,18 +35,13 @@ fn users(db: &Connection, work_id: &str) -> StorageResult<bool> {
     Ok(!found)
 }
 
-fn typed_answer(db: &Connection, turn_id: &str) -> StorageResult<bool> {
-    let (context, message, session_id) = db
+/// Whether the user typed text for this turn, in an answer or on an approval card.
+fn user_typed_for(db: &Connection, turn_id: &str) -> StorageResult<bool> {
+    let (context, message) = db
         .query_row(
-            "SELECT context_json, original_message, session_id FROM btcc_turns WHERE turn_id=?1",
+            "SELECT context_json, original_message FROM btcc_turns WHERE turn_id=?1",
             [turn_id],
-            |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                ))
-            },
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
         )
         .map_err(StorageError::sqlite)?;
     let context = json(&context, StorageCode::InvalidTurnContext)?;
@@ -57,19 +52,24 @@ fn typed_answer(db: &Connection, turn_id: &str) -> StorageResult<bool> {
 
     let mut statement = db
         .prepare(
-            "SELECT private_alternative_input FROM btcc_authority_requests
-             INDEXED BY idx_btcc_questions_owner_turn
-             WHERE owner_session_id=?1 AND capability='ask_user' AND source_turn_id=?2
-             AND private_alternative_input IS NOT NULL",
+            "SELECT capability, private_alternative_input FROM btcc_authority_requests
+             INDEXED BY idx_btcc_authority_typed
+             WHERE source_turn_id=?1 AND private_alternative_input IS NOT NULL",
         )
         .map_err(StorageError::sqlite)?;
-    let answers = statement
-        .query_map([session_id.as_str(), turn_id], |row| {
-            row.get::<_, String>(0)
+    let inputs = statement
+        .query_map([turn_id], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
         })
         .map_err(StorageError::sqlite)?;
-    for answer in answers {
-        if !question_followup_text(&answer.map_err(StorageError::sqlite)?, false).is_empty() {
+    for input in inputs {
+        let (capability, raw) = input.map_err(StorageError::sqlite)?;
+        let text = if capability == "ask_user" {
+            question_followup_text(&raw, false)
+        } else {
+            raw
+        };
+        if !text.is_empty() {
             return Ok(true);
         }
     }
