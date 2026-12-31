@@ -4,6 +4,7 @@ pub(in crate::project_ledger::publication) mod claim;
 mod commit;
 
 use crate::project_ledger::publication::timing::fs;
+use crate::project_ledger::replacing;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -80,6 +81,7 @@ pub(super) fn reconcile(
     data_root: &Path,
     occurrence: &Occurrence,
 ) -> Result<Reconciled, ProjectWorkPublicationError> {
+    let _replace = replacing::replace();
     let _phase = crate::project_ledger::publication::timing::Phase::new("publication_reconcile");
     let attempt = latest(occurrence)?;
     let paths = paths(data_root, attempt);
@@ -180,6 +182,7 @@ pub(super) fn apply(
             let updates = updates.ok_or(ProjectWorkPublicationError::Uncertain { source: None })?;
             commit::prepare(scope, occurrence, attempt, &paths, updates, collation)?
         };
+        let _replace = replacing::replace();
         let active = commit::promote(&mut journal, &paths)?;
         let candidate = journal
             .candidate_head

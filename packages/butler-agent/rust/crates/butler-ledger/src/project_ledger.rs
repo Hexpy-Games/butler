@@ -9,6 +9,7 @@ mod events;
 mod project_work_plan;
 mod publication;
 mod records;
+mod replacing;
 mod result_authority;
 mod source_head;
 mod status;
@@ -33,7 +34,8 @@ pub use briefing_signals::{ProjectBriefingSignal, ProjectBriefingTarget};
 pub use commands::{LedgerCommand, LedgerCommandRequest};
 pub use dashboard::{
     DashboardHistory, DashboardLedgerHistory, DashboardLedgerRecord, DashboardLedgerSnapshot,
-    DashboardLedgerSource, DashboardManagedWorkView, DashboardWorkHistoryEntry, ProjectLedgerBinding,
+    DashboardLedgerSource, DashboardManagedWorkView, DashboardWorkHistoryEntry,
+    ProjectLedgerBinding,
 };
 pub use project_work_plan::{ProjectWorkPlanFacts, ProjectWorkPlanRead};
 pub use publication::{
@@ -122,7 +124,7 @@ impl ProjectLedger {
         &self,
         binding: ProjectLedgerBinding,
     ) -> Result<DashboardLedgerSnapshot, ProjectLedgerReadError> {
-        self.read_between_saves(move |root, collation| dashboard::snapshot(root, &binding, collation))
+        self.read_whole(move |root, collation| dashboard::snapshot(root, &binding, collation))
             .await
     }
 
@@ -135,7 +137,7 @@ impl ProjectLedger {
         id: String,
         expected_revision: String,
     ) -> Result<DashboardLedgerSource, ProjectLedgerReadError> {
-        self.read_between_saves(move |root, collation| {
+        self.read_whole(move |root, collation| {
             dashboard::read_source(root, &binding, &kind, &id, &expected_revision, collation)
         })
         .await
@@ -146,7 +148,7 @@ impl ProjectLedger {
         &self,
         binding: ProjectLedgerBinding,
     ) -> Result<DashboardHistory, ProjectLedgerReadError> {
-        self.read_between_saves(move |root, collation| dashboard::history(root, &binding, collation))
+        self.read_whole(move |root, collation| dashboard::history(root, &binding, collation))
             .await
     }
 
@@ -351,22 +353,13 @@ impl ProjectLedger {
         Ok((permit, ActiveRead(Arc::clone(&self.owner))))
     }
 
-    /// A dashboard read sees the Ledger before or after a save, never during one.
-    async fn read_between_saves<T: Send + 'static>(
+    /// A dashboard read sees the Ledger before or after a file replacement.
+    async fn read_whole<T: Send + 'static>(
         &self,
         work: impl FnOnce(&Path, &LocaleCollation) -> Result<T, ProjectLedgerReadError> + Send + 'static,
     ) -> Result<T, ProjectLedgerReadError> {
-        let permit = self
-            .owner
-            .publication_permits
-            .clone()
-            .acquire_owned()
-            .await
-            .map_err(|source| {
-                ProjectLedgerReadError::owner("project_ledger_closed").with_source(source)
-            })?;
         self.run(move |root, collation| {
-            let _permit = permit;
+            let _whole = replacing::whole();
             work(root, collation)
         })
         .await

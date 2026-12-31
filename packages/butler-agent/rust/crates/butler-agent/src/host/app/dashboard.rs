@@ -3,9 +3,9 @@
 use butler_gateway::gateway::{
     AppProjectDashboardActionProgress, AppProjectDashboardCheckpoint,
     AppProjectDashboardDisposition, AppProjectDashboardHistory, AppProjectDashboardLedgerError,
-    AppProjectDashboardLedgerEvent,
-    AppProjectDashboardLedgerFuture, AppProjectDashboardLedgerHistory,
-    AppProjectDashboardLedgerPort, AppProjectDashboardLedgerRecord, AppProjectDashboardManagedPlan,
+    AppProjectDashboardLedgerEvent, AppProjectDashboardLedgerFuture,
+    AppProjectDashboardLedgerHistory, AppProjectDashboardLedgerPort,
+    AppProjectDashboardLedgerRecord, AppProjectDashboardManagedPlan,
     AppProjectDashboardManagedWork, AppProjectDashboardReview, AppProjectDashboardSnapshot,
     AppProjectDashboardSource, AppProjectDashboardWork, AppProjectDashboardWorkHistoryEntry,
 };
@@ -99,7 +99,11 @@ impl AppProjectDashboardLedgerPort for AppDashboardLedger {
                         })
                         .collect(),
                 },
-                works: history.works.into_iter().map(project_work_history).collect(),
+                works: history
+                    .works
+                    .into_iter()
+                    .map(project_work_history)
+                    .collect(),
             })
         })
     }

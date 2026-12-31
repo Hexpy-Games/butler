@@ -43,10 +43,7 @@ pub(super) async fn get(
 
     if let Some(ledger_id) = project.ledger_project_id {
         let port = &application.dependencies.project_dashboard_ledger;
-        match port
-            .history(project.id.clone(), ledger_id.clone())
-            .await
-        {
+        match port.history(project.id.clone(), ledger_id.clone()).await {
             Ok(history) => {
                 let events = (history.ledger.revision != "absent")
                     .then_some((history.ledger.events.as_slice(), history.works.as_slice()));

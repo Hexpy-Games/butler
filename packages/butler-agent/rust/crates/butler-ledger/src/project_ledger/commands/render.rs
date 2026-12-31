@@ -7,6 +7,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use crate::project_ledger::events::{self, Event};
+use crate::project_ledger::replacing;
 use butler_core::locale::LocaleCollation;
 
 use super::{
@@ -119,6 +120,7 @@ fn write_view(
         .map_err(|source| io_failure().with_source(source))?
         .into_bytes();
     line.push(b'\n');
+    let _replace = replacing::replace();
     fs::OpenOptions::new()
         .append(true)
         .open(root.join("ledger.jsonl"))

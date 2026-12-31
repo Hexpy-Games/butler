@@ -9,7 +9,7 @@ use super::{
     DashboardLedgerSnapshot, DashboardLedgerSource, DashboardWorkHistoryEntry,
     ProjectLedgerBinding, managed,
 };
-use crate::project_ledger::{ProjectLedgerReadError, records};
+use crate::project_ledger::{ProjectLedgerReadError, committed, records};
 
 pub(super) fn read_reference(
     root: &Path,
@@ -82,7 +82,7 @@ pub(super) fn list(
     });
     let mut projected = Vec::new();
     for entry in entries {
-        let Some(raw) = reference_file(&entry)? else {
+        let Some(raw) = reference_file(root, &entry)? else {
             continue;
         };
         if let Some(item) = history.entry(&raw)? {
@@ -92,13 +92,18 @@ pub(super) fn list(
     Ok(projected)
 }
 
-/// A regular `.md` reference of at most 1 MiB, read.
-fn reference_file(entry: &fs::DirEntry) -> Result<Option<String>, ProjectLedgerReadError> {
+/// Committed text of a regular `.md` reference of at most 1 MiB.
+fn reference_file(
+    root: &Path,
+    entry: &fs::DirEntry,
+) -> Result<Option<String>, ProjectLedgerReadError> {
+    let name = entry.file_name();
+    let name = name.to_string_lossy();
     let is_file = entry
         .file_type()
         .map_err(|source| unavailable().with_source(source))?
         .is_file();
-    if !is_file || !entry.file_name().to_string_lossy().ends_with(".md") {
+    if !is_file || !name.ends_with(".md") {
         return Ok(None);
     }
     let stat =
@@ -106,8 +111,7 @@ fn reference_file(entry: &fs::DirEntry) -> Result<Option<String>, ProjectLedgerR
     if !stat.is_file() || stat.file_type().is_symlink() || stat.len() > 1_048_576 {
         return Ok(None);
     }
-    fs::read_to_string(entry.path())
-        .map(Some)
+    committed::read_selected(root, &format!("references/{name}"))
         .map_err(|source| unavailable().with_source(source))
 }
 

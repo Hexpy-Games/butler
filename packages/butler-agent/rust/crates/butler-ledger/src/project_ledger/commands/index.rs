@@ -10,9 +10,10 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::project_ledger::committed;
 use crate::project_ledger::events::{self, Event};
+use crate::project_ledger::{committed, replacing};
 use butler_core::locale::LocaleCollation;
+use butler_platform::secure_fs;
 
 use super::{CliFailure, CommandContext, display_path, io_failure, now_iso};
 
@@ -177,7 +178,6 @@ pub(super) fn write_unlocked(root: &Path) -> Result<Value, CliFailure> {
     let mut bytes =
         serde_json::to_vec_pretty(&index).map_err(|source| io_failure().with_source(source))?;
     bytes.push(b'\n');
-    fs::write(&path, bytes).map_err(|source| io_failure().with_source(source))?;
     let event = Event::IndexWritten {
         r#type: "index_written",
         records: index.pointer("/counts/records"),
@@ -187,10 +187,16 @@ pub(super) fn write_unlocked(root: &Path) -> Result<Value, CliFailure> {
         .map_err(|source| io_failure().with_source(source))?
         .into_bytes();
     event.push(b'\n');
-    fs::OpenOptions::new()
-        .append(true)
-        .open(root.join("ledger.jsonl"))
-        .and_then(|mut file| file.write_all(&event))
-        .map_err(|source| io_failure().with_source(source))?;
+    let next = path.with_extension("json.next");
+    fs::write(&next, bytes).map_err(|source| io_failure().with_source(source))?;
+    {
+        let _replace = replacing::replace();
+        secure_fs::rename(&next, &path).map_err(|source| io_failure().with_source(source))?;
+        fs::OpenOptions::new()
+            .append(true)
+            .open(root.join("ledger.jsonl"))
+            .and_then(|mut file| file.write_all(&event))
+            .map_err(|source| io_failure().with_source(source))?;
+    }
     read_index(root)?.ok_or_else(io_failure)
 }
