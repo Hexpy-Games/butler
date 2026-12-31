@@ -285,6 +285,8 @@ interface ConversationCopy {
     quote: string;
     selectedText: string;
     openSource: string;
+    openPage: string;
+    tooLong: string;
     remove: string;
     sourceUnavailable: string;
   };

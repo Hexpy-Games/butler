@@ -1,7 +1,7 @@
 import { popupPlatform } from "../butler-platform/popup-window.mjs";
 import { loopbackUrl, webUrl } from "./policy.mjs";
 
-export function pageMenuItems(tab, params, copy, browserName) {
+export function pageMenuItems({ tab, url }, params, copy, browserName) {
   const items = [];
   const separator = { separator: true };
   const mac = popupPlatform() === "darwin";
@@ -33,11 +33,12 @@ export function pageMenuItems(tab, params, copy, browserName) {
       item("cut", copy.cut, edit.canCut, shortcut("X")), item("copy", copy.copy, edit.canCopy, shortcut("C")),
       item("paste", copy.paste, edit.canPaste, shortcut("V")), item("pasteAndMatchStyle", copy.pasteAndMatchStyle, edit.canPaste), separator,
       item("selectAll", copy.selectAll, edit.canSelectAll, shortcut("A")));
-  } else if (selection && !(link && selection === params.linkText?.trim())) {
+  } else if (selection) {
     if (items.length) items.push(separator);
     const characters = Array.from(selection.replace(/\s+/gu, " "));
     const text = characters.slice(0, 24).join("") + (characters.length > 24 ? "…" : "");
-    items.push(item("copy", copy.copy, true, shortcut("C")), item("search", copy.search(text)));
+    items.push(item("copy", copy.copy, true, shortcut("C")), item("search", copy.search(text)), separator,
+      item("quote", copy.quoteInChat, url?.length <= 8192 && Boolean(webUrl(url)), undefined, true));
   }
   if (!items.length) {
     items.push(item("back", copy.back, tab.canBack, shortcut("[")), item("forward", copy.forward, tab.canForward, shortcut("]")),

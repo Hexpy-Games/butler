@@ -277,7 +277,7 @@ pub(super) fn conversation_envelope(request: &TurnRequest) -> ConversationEnvelo
     {
         for quote in quotes.iter_mut().filter_map(Value::as_object_mut) {
             if quote.get("outside").and_then(Value::as_bool) == Some(true) {
-                quote.remove("text");
+                quote.retain(|key, _| matches!(key.as_str(), "from" | "sent_at" | "outside"));
             }
         }
     }

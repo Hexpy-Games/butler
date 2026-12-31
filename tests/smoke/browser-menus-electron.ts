@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { browserAgentApp, waitBrowser } from "../support/browser-agent-app";
 import { shellReady } from "../support/browser-shell-acceptance";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
+import { APP_CACHE_BUDGET } from "../../packages/butler-app/client/ui/src/app/cacheBudget";
 
 const evidence = process.env.BUTLER_BROWSER_EVIDENCE;
 assert.ok(evidence);
@@ -156,7 +157,8 @@ try {
   await app.shot("linked-image", true);
   await dismiss();
 
-  await app.main(`${contents(chat)}.executeJavaScript("const range=document.createRange();range.selectNodeContents(document.querySelector('#selection'));const s=getSelection();s.removeAllRanges();s.addRange(range);true")`);
+  const selectText = "(()=>{const range=document.createRange();range.selectNodeContents(document.querySelector('#selection'));const s=getSelection();s.removeAllRanges();s.addRange(range);return true})()";
+  await app.main(`${contents(chat)}.executeJavaScript(${JSON.stringify(selectText)})`);
   await rightPage(chat, "#selection");
   const search = (await labels()).find(label => label.startsWith("Search Google for"));
   assert.ok(search);
@@ -165,6 +167,26 @@ try {
   const searched = await state();
   assert.equal(new URL(searched.tabs.find(tab => tab.id === searched.activeId)!.url).searchParams.get("q"), "https://example.test/selected");
   await app.call("activate", { id: chat });
+
+  await app.main(`${contents(chat)}.executeJavaScript(${JSON.stringify(selectText)})`);
+  await rightPage(chat, "#selection");
+  await select("Quote in chat");
+  const composerQuotes = `Array.from(document.querySelectorAll('[data-test-class="composer-card"] [data-slot="quoted-passage"]'), node => node.textContent)`;
+  await waitBrowser(async () => (await app.page.expression<string[]>(composerQuotes)).includes("https://example.test/selected"), "page passage in composer");
+  const cachedDraft = 'window.butlerApp.readCachedComposerDraft({sessionId:"general"})';
+  const quotedDraft = await app.page.expression<{ quotes: unknown[] }>(cachedDraft);
+  assert.deepEqual(quotedDraft.quotes, [{
+    source: { kind: "page", url: local, title: "Menu page" }, text: "https://example.test/selected",
+  }]);
+
+  await app.main(`${contents(chat)}.executeJavaScript(${JSON.stringify(
+    `document.querySelector('#selection').textContent = 'x'.repeat(${APP_CACHE_BUDGET.maxComposerDraftBytes});${selectText}`
+  )})`);
+  await rightPage(chat, "#selection");
+  await select("Quote in chat");
+  await waitBrowser(() => app.page.expression(`Array.from(document.querySelectorAll('[data-sonner-toast][data-type="error"]')).some(node => node.textContent.includes("The selected text is too long."))`), "long selection rejected");
+  assert.deepEqual(await app.page.expression(cachedDraft), quotedDraft);
+  assert.deepEqual(await app.page.expression(composerQuotes), ["https://example.test/selected"]);
 
   await rightPage(chat, "#editable");
   await app.shot("editable", true);

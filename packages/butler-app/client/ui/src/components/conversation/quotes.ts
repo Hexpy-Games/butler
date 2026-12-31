@@ -1,7 +1,11 @@
 import type { MessageQuote } from "@/app/messageContent";
+import { composerDraftSnapshot, normalizeComposerDraft, readCachedComposerDraft, writeCachedComposerDraft } from "@/app/composerDraftCache";
+import { appCopy } from "@/app/copy";
+import { notifyStatus } from "@/app/notifications";
 import type { MessageRecord } from "@/app/types";
 import { isAssistantFailureNoticeMessage } from "@/app/utils";
 import { readRange } from "../markdown/mathSelection";
+import { mutate } from "../browser/browserElements";
 import { useComposerStore } from "./composerStore";
 import { focusComposer } from "./editor/focusComposer";
 
@@ -19,6 +23,29 @@ export function quoteIntoComposer(quotes: MessageQuote[]) {
   composer.addQuotes(quotes);
   composer.setEngaged(true);
   window.requestAnimationFrame(() => focusComposer(composer.textAreaRef?.current));
+}
+
+export function quoteIntoConversation(sessionId: string, quote: MessageQuote): Promise<boolean> {
+  return mutate(sessionId, async () => {
+    const draft = await readCachedComposerDraft(sessionId);
+    const composer = useComposerStore.getState();
+    const active = composer.draftSessionId === sessionId;
+    const text = active ? composer.text : draft?.text ?? "";
+    const parts = active ? composer.contentParts : draft?.content_parts;
+    const quotes = [...((active ? composer.quotes : draft?.quotes) ?? []), quote];
+    const element_attachments = draft?.element_attachments;
+    if (active) {
+      const snapshot = { ...composerDraftSnapshot(sessionId, text, undefined, parts), element_attachments, quotes };
+      if (normalizeComposerDraft(snapshot, sessionId)) {
+        quoteIntoComposer([quote]);
+        return true;
+      }
+    } else if (writeCachedComposerDraft(sessionId, text, parts, element_attachments, quotes)) {
+      return true;
+    }
+    notifyStatus(appCopy.conversation.quotes.tooLong, { tone: "error" });
+    return false;
+  });
 }
 
 export function selectedQuotes(): MessageQuote[] {
