@@ -4,6 +4,8 @@
 LIBSQLITE3_FLAGS = "-DSQLITE_MAX_MMAP_SIZE=8589934592LL -DSQLITE_ENABLE_DBPAGE_VTAB"
 # Distributed builds must not target the build machine's CPU.
 GGML_NATIVE = { value = "OFF", force = true }
+# Nor pick up a compiler cache that happens to be installed there.
+GGML_CCACHE = { value = "OFF", force = true }
 # Local transcription's x86-64 baseline is fixed across build environments.
 GGML_SSE42 = { value = "ON", force = true }
 GGML_AVX = { value = "ON", force = true }
