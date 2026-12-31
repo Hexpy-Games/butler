@@ -111,7 +111,6 @@ async fn reply(State(script): State<Arc<Script>>, Json(body): Json<Value>) -> im
                 step - usize::from(script.resume_probe.load(Ordering::SeqCst) && step > 3),
                 script.unattended,
                 script.tier.load(Ordering::SeqCst),
-                script.uncontained_observation.load(Ordering::SeqCst),
             )
         }
     };
@@ -122,6 +121,12 @@ fn parent_item(script: &Script, step: usize, body: &Value) -> Value {
     if script.unattended && !script.child {
         return if script.file_actions.load(Ordering::SeqCst) {
             file_plan(body, step)
+        } else if step == 0 && script.uncontained_observation.load(Ordering::SeqCst) {
+            call(
+                "action-0",
+                "run_command",
+                &json!({"command":MUTATION,"state_effect":"read_only","sandbox":"none","summary":"Check evidence"}),
+            )
         } else {
             action(step, false)
         };
@@ -144,15 +149,13 @@ fn parent_item(script: &Script, step: usize, body: &Value) -> Value {
     message("Evidence ready.")
 }
 
-fn child_item(body: &Value, step: usize, unattended: bool, tier: bool, observe: bool) -> Value {
+fn child_item(body: &Value, step: usize, unattended: bool, tier: bool) -> Value {
     if tier && step == 2 {
-        let mut arguments =
-            json!({"command":MUTATION,"state_effect":"mutation","summary":"Check evidence"});
-        if observe {
-            arguments["state_effect"] = "read_only".into();
-            arguments["sandbox"] = "none".into();
-        }
-        return call("tier-command", "run_command", &arguments);
+        return call(
+            "tier-command",
+            "run_command",
+            &json!({"command":MUTATION,"state_effect":"mutation","summary":"Check evidence"}),
+        );
     }
     let step = if tier && step > 2 { step - 1 } else { step };
     match step {
