@@ -25,7 +25,7 @@ pub struct SettledTurn {
     pub turn_id: String,
     pub answer_turn_id: Option<String>,
     /// The turn opened content from outside Butler midway.
-    pub outside: bool,
+    pub outside: Option<bool>,
 }
 
 pub trait TurnPreparation: Send + Sync {
@@ -44,9 +44,9 @@ pub trait PreparedConversation: Send + Sync {
         event: &'a crate::btcc::RuntimeTurnEventInput,
     ) -> PortFuture<'a, ()>;
     /// Marks the turn's messages as content from outside Butler.
-    fn mark_outside(&self) -> PortFuture<'_, ()>;
+    fn mark_outside(&self, read_only: bool) -> PortFuture<'_, ()>;
     /// Finalizes the conversation turn with the turn outcome.
-    fn complete(&self, outcome: TurnOutcome, outside: bool) -> PortFuture<'_, ()>;
+    fn complete(&self, outcome: TurnOutcome, outside: Option<bool>) -> PortFuture<'_, ()>;
     /// Finalizes the conversation turn as cancelled.
     fn cancel(&self) -> PortFuture<'_, ()>;
 }

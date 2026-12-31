@@ -49,16 +49,16 @@ impl PreparedConversation for ConversationProjection {
         })
     }
 
-    fn mark_outside(&self) -> PortFuture<'_, ()> {
+    fn mark_outside(&self, read_only: bool) -> PortFuture<'_, ()> {
         Box::pin(async move {
             self.store
-                .mark_outside_turn(&self.turn_id)
+                .mark_outside_turn(&self.turn_id, read_only)
                 .await
                 .map_err(BtccError::from)
         })
     }
 
-    fn complete(&self, outcome: TurnOutcome, outside: bool) -> PortFuture<'_, ()> {
+    fn complete(&self, outcome: TurnOutcome, outside: Option<bool>) -> PortFuture<'_, ()> {
         Box::pin(async move {
             // The existing prepare-turn completion adapter checks the durable
             // outcome before admission, preserving replay without a new generation.
@@ -85,8 +85,8 @@ impl PreparedConversation for ConversationProjection {
                 .admit_final(&content, &format!("btcc-canonical-final:{message_id}"))
                 .await
                 .map_err(BtccError::from)?;
-            if outside {
-                self.mark_outside().await?;
+            if let Some(read_only) = outside {
+                self.mark_outside(read_only).await?;
             }
             self.admission
                 .finalize("complete", &self.store.identity_clock().now_iso())

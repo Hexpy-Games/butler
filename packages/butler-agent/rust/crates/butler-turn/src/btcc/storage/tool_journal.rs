@@ -8,12 +8,14 @@ pub use earlier_steps::earlier_steps_sql;
 mod read;
 mod read_sources;
 mod requested;
-pub(in crate::btcc::storage) use requested::{AskedBy, asked_by};
+pub(in crate::btcc::storage) use requested::{AskedBy, asked_by, note_read};
 mod write;
 
 use std::sync::Arc;
 
-use super::{BtccStorage, StorageResult};
+use rusqlite::OptionalExtension;
+
+use super::{BtccStorage, StorageError, StorageResult};
 pub use contracts::{
     ToolJournalCall, ToolJournalCloseoutRow, ToolJournalFinish, ToolJournalFinishStatus,
     ToolJournalRecord, ToolJournalSignature, ToolJournalStart,
@@ -73,6 +75,42 @@ impl ToolJournalRepository {
             .await
     }
 
+    /// The durable note and whether another turn's marked text needs a flag.
+    pub async fn stored_text_marks(&self, turn: String) -> StorageResult<(bool, bool)> {
+        self.storage.stored_text_marks(turn).await
+    }
+
+    /// Whether the turn's work was asked for by the user.
+    pub async fn requested_by_user(&self, turn: String) -> StorageResult<bool> {
+        self.storage
+            .read(move |db| requested::requested_by_user(db, &turn))
+            .await
+    }
+}
+
+impl BtccStorage {
+    /// The note and reader side of the text test for the named turn.
+    pub async fn stored_text_marks(&self, turn: String) -> StorageResult<(bool, bool)> {
+        use rusqlite::OptionalExtension;
+        self.read(move |db| {
+            let test = butler_canon::store::outside_text_test_sql("1", "viewer");
+            db.query_row(
+                &format!(
+                    "SELECT COALESCE(json_extract(context_json,'$.readOutside'),0)=1, {test}
+                         FROM btcc_turns viewer WHERE turn_id=?1"
+                ),
+                [turn],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map(|marks| marks.unwrap_or((false, true)))
+            .map_err(super::StorageError::sqlite)
+        })
+        .await
+    }
+}
+
+impl ToolJournalRepository {
     /// Prompt continuity needs only the newest source-visible calls. Result
     /// bodies are hydrated for this one projection and released before model I/O.
     pub async fn recent_for_prompt(
@@ -112,6 +150,22 @@ impl ToolJournalRepository {
     pub async fn turn_calls(&self, turn_id: String) -> StorageResult<Vec<ToolJournalCall>> {
         self.storage
             .execute(move |db| read::turn_calls(db, &turn_id))
+            .await
+    }
+
+    /// Whether the turn's final text carries either outside mark.
+    pub async fn outside_text(&self, turn_id: String) -> StorageResult<Option<bool>> {
+        let outside = butler_canon::store::outside_text_sql("t");
+        self.storage
+            .read(move |db| {
+                db.query_row(
+                    &format!("SELECT {outside} FROM btcc_turns t WHERE t.turn_id=?1"),
+                    [turn_id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(StorageError::sqlite)
+            })
             .await
     }
 

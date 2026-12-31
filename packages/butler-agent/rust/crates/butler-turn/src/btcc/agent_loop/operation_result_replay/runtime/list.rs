@@ -37,14 +37,20 @@ impl OperationResultReplayRuntime {
             .await
             .map_err(BtccError::from)?;
         let entries = self.list_entries(page.entries, args).await?;
-        serde_json::to_value(OperationResultListOutput {
+        let mut result = serde_json::to_value(OperationResultListOutput {
             through: page.through,
             next_cursor: page.next_cursor,
             entries,
         })
         .map_err(|source| {
             contract(BtccCode::OperationResultSerializationFailed).with_source(source)
-        })
+        })?;
+        if let Some(field) = page.outside_field
+            && let Some(object) = result.as_object_mut()
+        {
+            object.insert(field.into(), json!(true));
+        }
+        Ok(result)
     }
 
     async fn list_entries(

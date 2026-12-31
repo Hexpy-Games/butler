@@ -4,8 +4,8 @@ use crate::btcc::{
 };
 
 impl SubsessionService {
-    /// Copies only the named Steward's session in the same chat and workspace, keeping outside
-    /// starts separate and requiring a copyable provider session from the prior child's latest turn.
+    /// Copies only the named Steward's session in the same chat and workspace, excluding outside
+    /// starts and withheld text, and requiring a copyable provider session from the latest turn.
     /// An open delegation can still run and read more before the copy is made.
     pub(super) async fn continued_session(
         &self,
@@ -25,6 +25,9 @@ impl SubsessionService {
             || prior.packet.child_role != ChildRole::Steward
             || self.relation_is_eligible(&prior).await?
             || self.began_outside(&prior.child_session_id).await?
+            || self
+                .child_text_withheld(&stored.parent_turn_id, &prior.child_session_id)
+                .await?
         {
             return Ok(None);
         }

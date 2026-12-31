@@ -222,7 +222,7 @@ pub(super) fn unique_message_for_turn(
     Ok((rows.len() == 1).then(|| rows[0].clone()))
 }
 
-/// Turns that began with content from outside Butler, and briefings, which quote such content, are left out.
+/// Turns carrying outside text and briefings are left out.
 pub(super) fn app_context(
     db: &Connection,
     message: &BranchSourceMessage,
@@ -237,7 +237,8 @@ pub(super) fn app_context(
                 owner_visible!(),
                 " AND NOT EXISTS (SELECT 1 FROM turns o LEFT JOIN session_queued_messages q ON q.turn_id=o.id
                    WHERE (o.id=m.turn_id OR o.user_message_id=m.id) AND (
-                     CASE WHEN json_valid(q.control_resolution_json)
+                     o.outside_text IS 1
+                     OR CASE WHEN json_valid(q.control_resolution_json)
                        THEN json_extract(q.control_resolution_json,'$.message_origin') END IN ('connector','outside_step')
                      OR CASE WHEN json_valid(o.execution_controls_json)
                        THEN json_extract(o.execution_controls_json,'$.schedule_run.connector_event') END=1))

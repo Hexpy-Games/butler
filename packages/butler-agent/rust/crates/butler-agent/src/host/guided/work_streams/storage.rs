@@ -83,12 +83,7 @@ impl Store {
                 })
             });
             let map = record.as_object_mut().ok_or_else(|| error("work_stream_record_invalid"))?;
-            todo_fields(map, scope, source, &target, (&id, &list_id), (&now, generation), title.as_ref());
-            let outside = scope.outside || source.is_some_and(outside) || prior_todo.as_ref().is_some_and(outside);
-            if outside {
-                map.insert("outside".into(), Value::Bool(true));
-                todo["outside"] = Value::Bool(true);
-            }
+            todo_fields(map, scope, (source, prior_todo.as_ref(), &mut todo), &target, (&id, &list_id), (&now, generation), title.as_ref());
             write_atomic(&self.root.join("todos").join(record_name(&list_id)), &todo)?;
             Ok(record)
         })?;
@@ -117,6 +112,7 @@ impl Store {
             .and_then(Value::as_bool)
             .unwrap_or(false);
         let mut outside_content = false;
+        let mut read_content = false;
         let streams = self
             .records()?
             .into_iter()
@@ -127,12 +123,17 @@ impl Store {
             .filter(|record| include_terminal || !terminal(record))
             .map(|record| {
                 outside_content |= outside(&record);
+                read_content |= scope.marks_read
+                    && read_outside(&record)
+                    && record["last_user_turn_id"] != scope.turn_id;
                 summary(&record)
             })
             .collect::<Vec<_>>();
         let mut result = json!({"ok":true,"work_streams":streams});
         if outside_content {
             result["outside_content"] = Value::Bool(true);
+        } else if read_content {
+            result["read_outside"] = Value::Bool(true);
         }
         Ok(result)
     }
@@ -173,6 +174,9 @@ impl Store {
             if scope.outside {
                 map.insert("outside".into(), Value::Bool(true));
             }
+            if scope.read_outside {
+                map.insert("read_outside".into(), Value::Bool(true));
+            }
             map.insert("state".into(), json!(state));
             map.insert(
                 "current_phase".into(),
@@ -194,6 +198,11 @@ impl Store {
         let mut result = json!({"ok":true,"work_stream":record});
         if outside(&record) {
             result["outside_content"] = Value::Bool(true);
+        } else if scope.marks_read
+            && read_outside(&record)
+            && record["last_user_turn_id"] != scope.turn_id
+        {
+            result["read_outside"] = Value::Bool(true);
         }
         Ok(result)
     }
@@ -264,6 +273,9 @@ impl Store {
                 .and_then(Value::as_u64)
                 .unwrap_or(1)
                 + 1;
+            if scope.read_outside {
+                map.insert("read_outside".into(), Value::Bool(true));
+            }
             map.insert(field.into(), Value::Array(linked));
             map.insert("updated_at".into(), json!(now_iso()));
             map.insert("record_generation".into(), json!(generation));
@@ -398,7 +410,7 @@ impl Store {
 fn todo_fields(
     map: &mut Map<String, Value>,
     scope: &WorkStreamScope,
-    source: Option<&Value>,
+    (source, prior_todo, todo): (Option<&Value>, Option<&Value>, &mut Value),
     target: &(String, Value, Value),
     (id, list_id): (&str, &str),
     (now, generation): (&str, u64),
@@ -418,6 +430,18 @@ fn todo_fields(
     for (key, default) in contract_field_defaults() {
         map.entry(key).or_insert(default);
     }
+    if scope.outside || source.is_some_and(outside) || prior_todo.is_some_and(outside) {
+        map.insert("outside".into(), Value::Bool(true));
+        todo["outside"] = Value::Bool(true);
+    }
+    if scope.read_outside
+        || source.is_some_and(read_outside)
+        || prior_todo.is_some_and(read_outside)
+    {
+        map.insert("read_outside".into(), Value::Bool(true));
+        todo["read_outside"] = Value::Bool(true);
+        todo["last_user_turn_id"] = json!(scope.turn_id);
+    }
     map.insert("version".into(), json!(1));
     map.insert("id".into(), json!(id));
     map.insert(
@@ -430,24 +454,17 @@ fn todo_fields(
         ),
     );
     map.insert("owner_session_id".into(), json!(scope.session_id));
-    map.insert(
-        "origin_chat_id".into(),
-        scope
-            .origin_chat_id
+    for (key, value) in [
+        ("origin_chat_id", &scope.origin_chat_id),
+        ("project_id", &scope.project_id),
+    ] {
+        let value = value
             .clone()
             .map(Value::String)
-            .or_else(|| source.and_then(|v| v.get("origin_chat_id")).cloned())
-            .unwrap_or(Value::Null),
-    );
-    map.insert(
-        "project_id".into(),
-        scope
-            .project_id
-            .clone()
-            .map(Value::String)
-            .or_else(|| source.and_then(|v| v.get("project_id")).cloned())
-            .unwrap_or(Value::Null),
-    );
+            .or_else(|| source.and_then(|v| v.get(key)).cloned())
+            .unwrap_or(Value::Null);
+        map.insert(key.into(), value);
+    }
     map.insert("state".into(), json!(target.0));
     map.insert("current_phase".into(), target.1.clone());
     map.insert("active_step_id".into(), target.2.clone());

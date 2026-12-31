@@ -77,6 +77,11 @@ impl Store {
             "updated_at":record["updated_at"],"items":items,"progress":progress(all_items)});
         if outside(&record) {
             result["outside_content"] = Value::Bool(true);
+        } else if scope.marks_read
+            && read_outside(&record)
+            && record["last_user_turn_id"] != scope.turn_id
+        {
+            result["read_outside"] = Value::Bool(true);
         }
         Ok(result)
     }

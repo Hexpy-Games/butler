@@ -269,6 +269,7 @@ impl ProjectWorkRepository {
             .await?;
         Ok(Some(WorkContext {
             withheld: false,
+            read_outside: false,
             tasks: Vec::new(),
             work,
             original_request: original,

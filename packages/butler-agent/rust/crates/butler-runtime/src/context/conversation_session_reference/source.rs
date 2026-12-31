@@ -61,12 +61,12 @@ pub(super) fn read_memory(
         result["split_grapheme"] = json!(true);
     }
     if let Some(id) = source.conversation_message_id.as_deref()
-        && snapshot
+        && let Some(field) = snapshot
             .message(id)
             .map_err(store_error)?
-            .is_some_and(|row| row.message.from_outside())
+            .and_then(|row| row.message.outside_result_field())
     {
-        result["outside_content"] = json!(true);
+        result[field] = json!(true);
     }
     Ok(result)
 }
@@ -134,8 +134,8 @@ pub(super) fn read(
     if split_grapheme {
         result["split_grapheme"] = json!(true);
     }
-    if message.message.from_outside() {
-        result["outside_content"] = json!(true);
+    if let Some(field) = message.message.outside_result_field() {
+        result[field] = json!(true);
     }
     Ok(result)
 }

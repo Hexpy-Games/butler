@@ -17,6 +17,7 @@ mod links;
 mod message_quotes;
 mod nightly;
 mod own_work;
+mod read_outside;
 mod results;
 mod review;
 mod review_access;

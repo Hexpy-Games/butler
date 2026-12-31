@@ -159,7 +159,7 @@ pub(super) fn build(
     parent: &crate::workspace::StoredSessionBinding,
     chat: String,
     work: &WorkView,
-    prior: Option<String>,
+    prior: (Option<String>, bool),
     call_id: &str,
     now: &str,
 ) -> Result<SubsessionCreate, StorageError> {
@@ -180,6 +180,7 @@ pub(super) fn build(
     let ids = delegation::DelegationIds::derive(&delegation::STEWARD, id);
     let mut packet = packets::steward(&ids, request, chat, work, (plan, review));
     packet.source_tool_call_id = Some(call_id.into());
+    let (prior, withhold_prior) = prior;
     packet.prior_context = prior;
     let envelope = child_envelope(ChildEnvelopeInput {
         role: "steward",
@@ -190,7 +191,7 @@ pub(super) fn build(
         parent,
         model: &request.model_ref,
         reasoning: &request.reasoning_effort,
-        text: render_steward_input(&packet),
+        text: render_steward_input(&packet, withhold_prior),
         attachments: packet.attachments.clone(),
         now,
         schedule_run: packet.schedule_run.clone(),
