@@ -23,39 +23,48 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
   setWorkspaceMode: (workspaceMode) => set({ workspaceMode }),
   draftRevision: 0,
   draftSessionId: "draft:chat",
-  activateDraftSession: (draftSessionId, text, contentParts) => {
+  activateDraftSession: (draftSessionId, text, contentParts, quotes = []) => {
     const current = get();
     const draftRevision = current.draftRevision + 1;
     const computerId = draftSessionId === current.draftSessionId ? current.computerId : "";
     const revisingProposal = draftSessionId === current.draftSessionId ? current.revisingProposal : null;
-    set({ draftRevision, draftSessionId, text, contentParts, workspaceMode: "local", computerId, revisingProposal });
+    set({ draftRevision, draftSessionId, text, contentParts, quotes, workspaceMode: "local", computerId, revisingProposal });
     return draftRevision;
   },
-  restoreDraftSession: ({ revision, sessionId, text, contentParts }) => {
+  restoreDraftSession: ({ revision, sessionId, text, contentParts, quotes = [] }) => {
     const state = get();
     if (state.draftRevision !== revision || state.draftSessionId !== sessionId) {
       return false;
     }
-    set({ text, contentParts });
+    set({ text, contentParts, quotes });
     return true;
   },
   engaged: false,
   setEngaged: (engaged) => set({ engaged }),
   text: "",
+  quotes: [],
+  addQuotes: (quotes) => get().setQuotes([...get().quotes, ...quotes]),
+  removeQuote: (index) => get().setQuotes(get().quotes.filter((_, position) => position !== index)),
+  setQuotes: (quotes) => {
+    const state = get();
+    set({ draftRevision: state.draftRevision + 1, quotes });
+    writeCachedComposerDraft(state.draftSessionId, state.text, state.contentParts, undefined, quotes);
+  },
   contentParts: undefined,
   insertSessionReference: null,
   appendDraftText: null,
   setContentParts: (content) => {
     const state = get();
     const text = messageContentText(content);
-    const contentParts = content.parts.some(part => part.type !== "text") ? content : undefined;
+    const { quotes: _quotes, ...parts } = content;
+    const contentParts = parts.parts.some(part => part.type !== "text") ? parts : undefined;
     set({ draftRevision: state.draftRevision + 1, text, contentParts });
-    writeCachedComposerDraft(state.draftSessionId, text, contentParts);
+    writeCachedComposerDraft(state.draftSessionId, text, contentParts, undefined, state.quotes);
   },
   setText: (text) => {
     const state = get();
     set({ draftRevision: state.draftRevision + 1, text, contentParts: undefined });
-    writeCachedComposerDraft(state.draftSessionId, text);
+    writeCachedComposerDraft(state.draftSessionId, text, undefined, undefined, state.quotes);
   },
   setIsComposing: noop,
   large: false,

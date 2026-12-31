@@ -25,8 +25,11 @@ export function useMessageList(
   summary: SessionSummaryView | null | undefined,
   turnProgress: Record<string, TurnProgressSnapshot>,
   isSending: boolean,
+  live = true,
 ) {
   const copy = useMessageCopy();
+  const liveSummary = live ? summary : null;
+  const liveTurnProgress = live ? turnProgress : null;
 
   const visibleMessages = useMemo(
     () => collapseAssistantAttempts(messages),
@@ -61,43 +64,43 @@ export function useMessageList(
     () => anchoredStewardProgressByMessageId(visibleMessages, summary),
     [summary, visibleMessages],
   );
-  const workers = (summary?.worker_activity ?? []).filter(
+  const workers = (liveSummary?.worker_activity ?? []).filter(
     (worker): worker is WorkerActivitySummary =>
       Boolean(worker && isWorkerVisibleInComposer(worker)),
   );
 
   const activeSnapshot = useMemo(
-    () => activeTurnProgressSnapshot(summary, turnProgress),
-    [summary, turnProgress],
+    () => activeTurnProgressSnapshot(liveSummary, liveTurnProgress),
+    [liveSummary, liveTurnProgress],
   );
   const activeTurn = Boolean(
     activeSnapshot ||
-      (summary?.turn_state && ACTIVE_TURN_STATES.has(summary.turn_state)),
+      (liveSummary?.turn_state && ACTIVE_TURN_STATES.has(liveSummary.turn_state)),
   );
 
-  const progressSource = activeSnapshot?.safe_progress_rows ?? summary?.latest_progress?.safe_progress_rows;
+  const progressSource = activeSnapshot?.safe_progress_rows ?? liveSummary?.latest_progress?.safe_progress_rows;
   const progressRows = useMemo(() => visibleProgressRows(progressSource ?? []), [progressSource]);
   const timelineProgressRows = progressRows.filter((row) => row.kind !== "todo");
   const hasTodoProgress = progressRows.length !== timelineProgressRows.length;
   const turnState =
     activeSnapshot?.state ??
-    summary?.latest_progress?.state ??
-    summary?.turn_state ??
+    liveSummary?.latest_progress?.state ??
+    liveSummary?.turn_state ??
     undefined;
 
   const showTurnActivity = shouldShowTurnActivity({
     activeTurn,
     hasTodoProgress,
-    isSending,
+    isSending: live && isSending,
     timelineProgressRowCount: timelineProgressRows.length,
     turnState,
   });
 
-  const turnId = activeSnapshot?.turn_id ?? summary?.latest_progress?.turn_id;
+  const turnId = activeSnapshot?.turn_id ?? liveSummary?.latest_progress?.turn_id;
   const liveMessageId = useLiveMessageId(visibleMessages, turnId, showTurnActivity, progressRows, turnState);
   const separateTurnActivity = showTurnActivity && !liveMessageId;
   // Delegated work runs after Butler's own turn ended: its live Steward keeps the status row.
-  const delegatedProgress = !separateTurnActivity && !activeTurn && !isSending
+  const delegatedProgress = live && !separateTurnActivity && !activeTurn && !isSending
     ? liveDelegation(anchoredStewardProgress) : undefined;
   const itemCount = visibleMessages.length + (separateTurnActivity || delegatedProgress ? 1 : 0);
 

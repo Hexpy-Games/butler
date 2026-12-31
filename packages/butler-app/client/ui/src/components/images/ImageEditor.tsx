@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { appCopy, useAppLocale } from "@/app/copy";
+import { showLatestMessages } from "@/app/messageNavigation";
 import { notifyStatus } from "@/app/notifications";
 import { useButlerStore } from "@/app/store";
 import { Box, Stack, Button, ButtonContainer, IconButton, MaskCanvas, Spinner, Textarea, Tooltip, Typo, XIcon, type MaskCanvasHandle, type MaskTool } from "@/butler-ds";
@@ -36,6 +37,7 @@ export function ImageEditor({ session, initial }: { session: string; initial: Im
     try {
       const mask = await canvas.current?.toMask();
       const maskId = mask ? await uploadImageMask(session, asset.id, mask) : undefined;
+      showLatestMessages();
       await useButlerStore.getState().sendMessage(text, { imageEdit: { image: asset.id, ...(maskId ? { mask: maskId } : {}) },
         ...substitutedModel(), accessMode: useComposerStore.getState().accessMode, queuePolicy: "send_now",
         onImageEditAccepted: id => { accepted = true; turn.accepted(id); setText(""); } });

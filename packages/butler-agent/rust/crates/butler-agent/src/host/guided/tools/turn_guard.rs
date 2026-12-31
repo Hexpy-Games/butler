@@ -150,7 +150,19 @@ fn initial_taint(context: &Value, restored: Option<&AuthorityLoopContinuation>) 
         .get("attachments")
         .and_then(Value::as_array)
         .is_some_and(|items| !items.is_empty());
-    if resumed == Some("external") || attached || context["messageOrigin"] == "command_event" {
+    let outside_quote = context
+        .pointer("/messageContent/quotes")
+        .and_then(Value::as_array)
+        .is_some_and(|quotes| {
+            quotes
+                .iter()
+                .any(|quote| quote.get("outside").and_then(Value::as_bool) == Some(true))
+        });
+    if resumed == Some("external")
+        || attached
+        || outside_quote
+        || context["messageOrigin"] == "command_event"
+    {
         TurnTaint::External
     } else {
         TurnTaint::Clean

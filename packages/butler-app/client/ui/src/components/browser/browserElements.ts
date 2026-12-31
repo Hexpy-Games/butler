@@ -28,6 +28,7 @@ async function persist(session: string, items: ElementAttachment[]) {
   const snapshot = { schema: "butler.composer-draft.v1" as const, session_id: session,
     text: composer.draftSessionId === session ? composer.text : draft?.text ?? "",
     content_parts: composer.draftSessionId === session ? composer.contentParts : draft?.content_parts,
+    quotes: composer.draftSessionId === session ? composer.quotes : draft?.quotes,
     element_attachments: items, updated_at: new Date().toISOString() };
   if (!normalizeComposerDraft(snapshot, session)) throw new Error("Element draft exceeds the draft budget.");
   writeLocalComposerDraft(snapshot);
