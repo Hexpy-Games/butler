@@ -11,7 +11,7 @@ use crate::project_ledger::replacing;
 use butler_core::locale::LocaleCollation;
 
 use super::{
-    CliFailure, CommandContext, display_path, index, io_failure, now_iso, option_string,
+    CliFailure, CommandContext, display_path, index, io_failure, ledger_id, now_iso, option_string,
     option_truthy, query, record,
 };
 
@@ -89,7 +89,7 @@ fn render_unlocked(
     };
     let markdown = markdown(&index, view, collation)?;
     let relative = format!("views/{}.md", view.name());
-    let display = display_path(root, Path::new(&relative));
+    let display = display_path(&ledger_id(root), Path::new(&relative));
     if output == Output::Write {
         write_view(root, &relative, &display, view, &markdown)?;
     }

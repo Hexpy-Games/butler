@@ -304,9 +304,10 @@ fn indexed_records(
         let status = string("status")?;
         let path = string("path")?;
         let updated_at = string("updatedAt")?;
-        if !path.starts_with(&prefix) || path.split(['/', '\\']).any(|part| part == "..") {
+        if path.split(['/', '\\']).any(|part| part == "..") {
             return Err(invalid_index());
         }
+        let relative = relative_record_path(path)?;
         let parent_id = match value.get("parentId") {
             Some(Value::Null) => None,
             Some(Value::String(value)) => Some(value.clone()),
@@ -322,7 +323,7 @@ fn indexed_records(
             kind: kind.into(),
             title: title.into(),
             status: status.into(),
-            path: path.into(),
+            path: format!("{prefix}{}", relative.display()),
             parent_id,
             spec: value.get("spec").and_then(Value::as_str).map(str::to_owned),
             updated_at: updated_at.into(),

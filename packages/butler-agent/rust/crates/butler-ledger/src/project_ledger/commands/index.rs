@@ -15,7 +15,7 @@ use crate::project_ledger::{committed, replacing};
 use butler_core::locale::LocaleCollation;
 use butler_platform::secure_fs;
 
-use super::{CliFailure, CommandContext, display_path, io_failure, now_iso};
+use super::{CliFailure, CommandContext, io_failure, ledger_id, now_iso};
 
 const INDEX_PATH: &str = "index/project.json";
 
@@ -121,17 +121,18 @@ pub(super) fn read_index(root: &Path) -> Result<Option<Value>, CliFailure> {
     let mut index: Value = serde_json::from_str(&raw).map_err(|source| {
         CliFailure::new("invalid_json", "Invalid Project Ledger index JSON").with_source(source)
     })?;
+    let ledger_id = ledger_id(root);
     let source_mtime = freshness::source_max_mtime(root)?;
+    let mut metadata = freshness::index(root, &ledger_id, source_mtime)?;
+    if index.pointer("/index/path") != metadata.get("path") {
+        crate::project_ledger::work_json::set_field(&mut metadata, "stale", json!(true));
+    }
     crate::project_ledger::work_json::set_field(
         &mut index,
         "views",
-        freshness::views(root, source_mtime)?,
+        freshness::views(root, &ledger_id, source_mtime)?,
     );
-    crate::project_ledger::work_json::set_field(
-        &mut index,
-        "index",
-        freshness::index(root, source_mtime)?,
-    );
+    crate::project_ledger::work_json::set_field(&mut index, "index", metadata);
     Ok(Some(index))
 }
 
@@ -155,8 +156,8 @@ pub(super) fn build(root: &Path) -> Result<Value, CliFailure> {
         "counts":counts,
         "records":projected,
         "issues":records.issues,
-        "views":freshness::views(root,records.max_mtime_ms)?,
-        "index":freshness::index(root,records.max_mtime_ms)?,
+        "views":freshness::views(root,&records.ledger_id,records.max_mtime_ms)?,
+        "index":freshness::index(root,&records.ledger_id,records.max_mtime_ms)?,
         "privacy":{"rawTextIncluded":false,"secretsIncluded":false},
     }))
 }
@@ -166,15 +167,11 @@ pub(super) fn write_unlocked(root: &Path) -> Result<Value, CliFailure> {
     let path = root.join(INDEX_PATH);
     fs::create_dir_all(path.parent().ok_or_else(io_failure)?)
         .map_err(|source| io_failure().with_source(source))?;
-    let generated_at = now_iso()?;
-    crate::project_ledger::work_json::set_field(
-        &mut index,
-        "index",
-        json!({
-            "available":true,"stale":false,"generatedAt":generated_at,
-            "path":display_path(root, Path::new(INDEX_PATH)),
-        }),
-    );
+    let metadata = json!({
+        "available":true,"stale":false,"generatedAt":now_iso()?,
+        "path":index.pointer("/index/path"),
+    });
+    crate::project_ledger::work_json::set_field(&mut index, "index", metadata);
     let mut bytes =
         serde_json::to_vec_pretty(&index).map_err(|source| io_failure().with_source(source))?;
     bytes.push(b'\n');
