@@ -28,6 +28,7 @@ TARGETS = {
     "x86_64-unknown-linux-gnu": "Linux x64 DEB/Arch/Agent",
     "aarch64-unknown-linux-gnu": "Linux arm64 DEB/Agent",
     "x86_64-pc-windows-msvc": "Unsigned Windows x64 Agent preview",
+    "aarch64-pc-windows-msvc": "Unsigned Windows ARM64 Agent preview",
 }
 SIBLING_LICENSES = {}
 FETCHES = {}
@@ -427,8 +428,9 @@ def vendored_components():
         ("JavaScriptCore V8 Date.parse adaptation", "2026-09-19", "BSD-2-Clause", "packages/butler-agent/rust/crates/butler-core/src/js_date/parse/LICENSE.txt"),
         ("Unicode CLDR timezone names", "ICU 78.1 / TZ 2026e", "Unicode-3.0", "packages/butler-agent/rust/crates/butler-agent/resources/timezones/LICENSE-UNICODE.txt"),
     ]
+    windows_artifacts = [artifact for target, artifact in TARGETS.items() if target.endswith("-pc-windows-msvc")]
     return [record("vendored", name, version, license_id, path,
-                   [TARGETS["x86_64-pc-windows-msvc"]] if name == "notify Windows ledger backend" else list(TARGETS.values()),
+                   windows_artifacts if name == "notify Windows ledger backend" else list(TARGETS.values()),
                    [(path, (ROOT / path).read_text(encoding="utf-8"))]) for name, version, license_id, path in entries]
 
 
