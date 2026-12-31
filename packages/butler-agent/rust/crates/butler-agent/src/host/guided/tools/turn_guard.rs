@@ -276,6 +276,15 @@ impl GuidedTools {
             .instruction_run_context(&self.binding.source_session_id)
             .await
             .map_err(ToolExecutionError::Integrity)?;
+        // Outside text opened in this session or below it makes this turn ask without changing its instructions.
+        if self
+            .subsessions
+            .began_outside(&self.binding.source_session_id)
+            .await
+            .map_err(ToolExecutionError::Integrity)?
+        {
+            *self.turn_taint.lock() = TurnTaint::ConnectorEvent;
+        }
         if let Some(run) = run {
             if run.connector_event {
                 *self.turn_taint.lock() = TurnTaint::ConnectorEvent;

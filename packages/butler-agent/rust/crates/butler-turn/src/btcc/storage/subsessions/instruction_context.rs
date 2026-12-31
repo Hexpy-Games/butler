@@ -31,9 +31,13 @@ impl SqliteSubsessionRepository {
         }).await
     }
 
-    pub(crate) async fn opened_below(&self, child_session: String) -> StorageResult<bool> {
+    pub(crate) async fn next_run_context(
+        &self,
+        session: String,
+        initial: Option<ScheduleRunContext>,
+    ) -> Result<Option<ScheduleRunContext>, StorageError> {
         self.storage
-            .execute(move |db| opened_below(db, &child_session))
+            .execute(move |db| current(db, &session, initial))
             .await
     }
 
