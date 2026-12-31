@@ -1,9 +1,8 @@
 //! Planning the registration of a conversation source: eligibility, revision and source rows.
 
 use butler_turn::conversation::{
-    ConversationError, ConversationMessageWithParts, ConversationOriginKind,
-    ConversationProvenance, ConversationRole, ConversationSourceReader, ConversationStatus,
-    decode_message_scalars,
+    ConversationMessageWithParts, ConversationOriginKind, ConversationProvenance, ConversationRole,
+    ConversationSourceReader, ConversationStatus, TurnOutcomeCapsule, decode_message_scalars,
 };
 
 use super::identity::{RevisionTail, episode_revision, projection_hash, recovered_parts_hash};
@@ -14,46 +13,26 @@ use super::types::{
 use crate::cognition::CognitionCode;
 use crate::cognition::{MEMORY_SOURCE_WINDOW_BYTES, split_historical_source_spans};
 
-pub(in crate::cognition) fn skips_turn_request(origin: ConversationOriginKind) -> bool {
-    matches!(
-        origin,
-        ConversationOriginKind::InternalControl | ConversationOriginKind::Connector
-    )
-}
-
-fn skips_turn_answer(origin: ConversationOriginKind) -> bool {
-    origin == ConversationOriginKind::Connector
-}
-
 /// Whether memory may read a user request or public answer from a turn's outcome.
 pub fn may_read_turn_message(
     reader: &ConversationSourceReader,
     turn_id: &str,
     role: ConversationRole,
-) -> Result<bool, ConversationError> {
+) -> Result<bool, CognitionSourceError> {
+    let Some(turn) = reader.read_turn(turn_id)? else {
+        return Ok(false);
+    };
     let Some(outcome) = reader.read_turn_outcome(turn_id)? else {
         return Ok(false);
     };
-    let Some(request_id) = outcome.request_message_id else {
-        return Ok(false);
-    };
-    let Some(request) = reader.read_message(&request_id)? else {
-        return Ok(false);
-    };
-    if skips_turn_request(request.message.origin_kind) {
+    if !is_terminal_turn(&turn.status) {
         return Ok(false);
     }
-    match role {
-        ConversationRole::User => Ok(true),
-        ConversationRole::Assistant => {
-            let Some(answer_id) = outcome.public_assistant_message_id else {
-                return Ok(false);
-            };
-            Ok(reader
-                .read_message(&answer_id)?
-                .is_some_and(|answer| !skips_turn_answer(answer.message.origin_kind)))
-        }
-        _ => Ok(false),
+    match turn_messages(reader, &outcome) {
+        Ok(messages) => Ok(messages
+            .is_some_and(|messages| messages.iter().any(|message| message.message.role == role))),
+        Err(error) if error.code() == "memory_source_ineligible" => Ok(false),
+        Err(error) => Err(error),
     }
 }
 
@@ -136,29 +115,15 @@ fn turn(
     };
     if turn.session_id != session_id
         || outcome.generation != outcome_generation
-        || !matches!(turn.status.as_str(), "complete" | "failed" | "aborted")
+        || !is_terminal_turn(&turn.status)
     {
         return Err(error(CognitionCode::MemorySourceNotTerminal));
     }
-    let request = outcome
-        .request_message_id
-        .as_deref()
-        .map(|id| reader.read_message(id))
-        .transpose()?
-        .flatten();
-    if request
-        .as_ref()
-        .is_some_and(|message| skips_turn_request(message.message.origin_kind))
-    {
+    let Some(messages) = turn_messages(reader, &outcome)? else {
         return Ok(PreparedConversationSource::SupersedeInternalControl {
             turn_id: turn_id.to_owned(),
         });
-    }
-    let messages = eligible_turn_messages(
-        reader,
-        request,
-        outcome.public_assistant_message_id.as_ref(),
-    )?;
+    };
     let episode_id = projection_hash(&("canonical-conversation-turn", turn_id))?;
     plan(PlanInput {
         messages,
@@ -173,6 +138,36 @@ fn turn(
     })
     .map(Box::new)
     .map(PreparedConversationSource::Plan)
+}
+
+fn is_terminal_turn(status: &str) -> bool {
+    matches!(status, "complete" | "failed" | "aborted")
+}
+
+fn turn_messages(
+    reader: &ConversationSourceReader,
+    outcome: &TurnOutcomeCapsule,
+) -> Result<Option<Vec<ConversationMessageWithParts>>, CognitionSourceError> {
+    let request = outcome
+        .request_message_id
+        .as_deref()
+        .map(|id| reader.read_message(id))
+        .transpose()?
+        .flatten();
+    if request.as_ref().is_some_and(|message| {
+        matches!(
+            message.message.origin_kind,
+            ConversationOriginKind::InternalControl | ConversationOriginKind::Connector
+        )
+    }) {
+        return Ok(None);
+    }
+    eligible_turn_messages(
+        reader,
+        request,
+        outcome.public_assistant_message_id.as_ref(),
+    )
+    .map(Some)
 }
 
 fn standalone(
@@ -235,7 +230,7 @@ fn eligible_turn_messages(
         .flatten();
     if assistant
         .as_ref()
-        .is_some_and(|message| skips_turn_answer(message.message.origin_kind))
+        .is_some_and(|message| message.message.origin_kind == ConversationOriginKind::Connector)
     {
         return Ok(vec![request]);
     }

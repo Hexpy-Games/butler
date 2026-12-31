@@ -20,7 +20,7 @@ pub(in crate::cognition) use inventory::{
     SourceFault, inventory_coverage, read_canonical_inventory,
     sync_needed as inventory_sync_needed, sync_step as inventory_sync_step,
 };
-pub(in crate::cognition) use planner::{assert_conversation_source_current, skips_turn_request};
+pub(in crate::cognition) use planner::assert_conversation_source_current;
 pub use planner::{may_read_turn_message, prepare_conversation_source};
 pub(in crate::cognition) use recall::{
     RecallSourceHydration, RecallSourceResolution, ResolvedRecallSource, hydrate_recall_sources,

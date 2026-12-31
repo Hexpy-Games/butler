@@ -7,7 +7,7 @@ use tokio_util::sync::CancellationToken;
 use super::{Clock, ConversationRegistrationOutcome, RegisterConversationSourceInput};
 use crate::cognition::generation_vectors::GenerationVectorStore;
 use crate::cognition::graph::{GraphRepository, InternalSupersessionInput};
-use crate::cognition::sources::{projection_hash_for_graph, skips_turn_request};
+use crate::cognition::sources::projection_hash_for_graph;
 use crate::cognition::{
     CognitionCode, CognitionError, CognitionPathEnvironment, CognitionResult,
     MemoryGenerationHandle, PreparedConversationSource, assert_mutation_authority,
@@ -95,7 +95,10 @@ fn supersede(
         .ok_or_else(changed)?;
     if request.message.session_id != outcome.session_id
         || request.message.turn_id.as_deref() != Some(&state.turn_id)
-        || !skips_turn_request(request.message.origin_kind)
+        || !matches!(
+            request.message.origin_kind,
+            ConversationOriginKind::InternalControl | ConversationOriginKind::Connector
+        )
     {
         return Err(changed());
     }

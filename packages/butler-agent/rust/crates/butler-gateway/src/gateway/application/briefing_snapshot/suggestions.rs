@@ -2,7 +2,7 @@
 use std::path::Path;
 
 use butler_platform::sqlite;
-use butler_turn::conversation::{ConversationError, ConversationRole};
+use butler_turn::conversation::ConversationRole;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 
@@ -24,6 +24,7 @@ pub struct AppSuggestionChat {
     pub last_active: String,
     /// The runtime session id the conversation store binds this chat to.
     pub runtime_session_id: String,
+    pub has_messages: bool,
     pub first_request: Option<String>,
     pub last_reply: Option<String>,
 }
@@ -45,7 +46,7 @@ pub fn read_suggestion_context(
     database_path: &Path,
     since: &str,
     with_chats: bool,
-    may_read: impl Fn(&str, ConversationRole) -> Result<bool, ConversationError>,
+    may_read: impl Fn(&str, ConversationRole) -> Result<bool, Box<dyn std::error::Error + Send + Sync>>,
 ) -> Result<AppSuggestionContext, Box<dyn std::error::Error + Send + Sync>> {
     if !database_path.exists() {
         return Ok(AppSuggestionContext::default());
@@ -119,12 +120,12 @@ pub fn read_suggestion_context(
 fn chats(
     db: &Connection,
     since: &str,
-    may_read: &impl Fn(&str, ConversationRole) -> Result<bool, ConversationError>,
+    may_read: &impl Fn(&str, ConversationRole) -> Result<bool, Box<dyn std::error::Error + Send + Sync>>,
 ) -> Result<Vec<AppSuggestionChat>, Box<dyn std::error::Error + Send + Sync>> {
     let mut chats = rows(
         db,
         &format!(
-            "SELECT c.id,c.title,p.display_name,c.updated_at,c.runtime_session_hint FROM chats c LEFT JOIN projects p ON p.id=c.project_id WHERE c.archived=0 AND c.kind IN ('chat','project') AND c.updated_at>=?1 ORDER BY c.updated_at DESC,c.id LIMIT {CHATS}"
+            "SELECT c.id,c.title,p.display_name,c.updated_at,c.runtime_session_hint,EXISTS(SELECT 1 FROM messages m WHERE m.chat_id=c.id) FROM chats c LEFT JOIN projects p ON p.id=c.project_id WHERE c.archived=0 AND c.kind IN ('chat','project') AND c.updated_at>=?1 ORDER BY c.updated_at DESC,c.id LIMIT {CHATS}"
         ),
         |r| {
             let id: String = r.get(0)?;
@@ -137,6 +138,7 @@ fn chats(
                 title: r.get(1)?,
                 project: r.get(2)?,
                 last_active: day(&r.get::<_, String>(3)?),
+                has_messages: r.get(5)?,
                 first_request: None,
                 last_reply: None,
             })
@@ -183,7 +185,7 @@ fn text(
     sql: &str,
     id: &str,
     role: ConversationRole,
-    may_read: &impl Fn(&str, ConversationRole) -> Result<bool, ConversationError>,
+    may_read: &impl Fn(&str, ConversationRole) -> Result<bool, Box<dyn std::error::Error + Send + Sync>>,
 ) -> Result<Option<String>, Box<dyn std::error::Error + Send + Sync>> {
     let mut statement = db.prepare(sql)?;
     let mut rows = statement.query([id])?;

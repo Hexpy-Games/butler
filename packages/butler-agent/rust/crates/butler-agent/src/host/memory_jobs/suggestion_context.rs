@@ -140,7 +140,7 @@ fn read_local(
         .map_err(std::io::Error::other)?;
     let app_context =
         read_suggestion_context(app, since, learning, |turn_id, role| match &reader {
-            Some(reader) => may_read_turn_message(reader, turn_id, role),
+            Some(reader) => may_read_turn_message(reader, turn_id, role).map_err(Into::into),
             None => Ok(false),
         })
         .map_err(std::io::Error::other);
@@ -240,11 +240,12 @@ fn conversation(chat: &AppSuggestionChat, summary: Option<&String>) -> Option<Va
     let mut value = json!({"id":chat.id,"title":chat.title,"project":chat.project,"last_active":chat.last_active});
     if let Some(summary) = summary {
         value["summary"] = summary.clone().into();
-    } else if chat.first_request.is_some() || chat.last_reply.is_some() {
+    } else {
+        if chat.has_messages && chat.first_request.is_none() && chat.last_reply.is_none() {
+            return None;
+        }
         value["first_request"] = json!(chat.first_request);
         value["last_reply"] = json!(chat.last_reply);
-    } else {
-        return None;
     }
     Some(value)
 }
