@@ -4,8 +4,11 @@ import { useButlerStore } from "@/app/store";
 import { projectSpace } from "@/app/space/projection";
 import { notifyStatus } from "@/app/notifications";
 import { appCopy } from "@/app/copy";
+import { nativeShortcutModifier } from "@/app/nativeNotifications";
 import { browserCall, type BrowserTab } from "./browserBridge";
 import { endBrowserTabDrag, useBrowserTabDrag } from "./browserTabDrag";
+
+import { tabAt } from "./tabAt";
 
 type Start = { tab: BrowserTab; x: number; y: number; strip: HTMLElement };
 
@@ -64,12 +67,9 @@ export function useBrowserTabDragHandler(tabs: BrowserTab[]) {
   }, [scroll.update, scroll.stop]);
   return (event: PointerEvent<HTMLDivElement>) => {
     endBrowserTabDrag();
-    if (event.button !== 0 || (event.target as Element).closest("button")) return;
+    if (event.button !== 0 || (event.ctrlKey && nativeShortcutModifier() === "⌘") || (event.target as Element).closest("button")) return;
     const strip = event.currentTarget;
-    const node = (event.target as Element).closest('[role="tab"]');
-    // A folded group keeps its tabs mounted but inert; `tabs` lists only the tabs the strip shows.
-    const shown = [...strip.querySelectorAll('[role="tab"]')].filter((tab) => !tab.closest("[inert]"));
-    const index = shown.indexOf(node!);
-    if (tabs[index]) start.current = { tab: tabs[index], x: event.clientX, y: event.clientY, strip };
+    const tab = tabAt(strip, event.target, tabs);
+    if (tab) start.current = { tab, x: event.clientX, y: event.clientY, strip };
   };
 }
