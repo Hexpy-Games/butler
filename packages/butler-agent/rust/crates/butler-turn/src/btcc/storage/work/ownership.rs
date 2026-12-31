@@ -1,9 +1,12 @@
 //! Whose Work it is, from the turns that worked on it.
 
 use rusqlite::Connection;
+use serde_json::Value;
 
-use crate::btcc::BtccError;
+use crate::btcc::authority::questions::question_followup_text;
+use crate::btcc::storage::common::json;
 use crate::btcc::storage::tool_journal::{AskedBy, asked_by};
+use crate::btcc::{BtccError, StorageCode};
 
 use super::{BtccStorage, STEWARD_OWNED_WORKS_SQL, StorageError, StorageResult, common, read};
 
@@ -21,6 +24,22 @@ fn users(db: &Connection, work_id: &str) -> StorageResult<bool> {
     for turn in turns {
         let turn = turn.map_err(StorageError::sqlite)?;
         if !matches!(asked_by(db, &turn), Ok(AskedBy::Butler)) {
+            return Ok(true);
+        }
+        let Ok((context, message)) = db.query_row(
+            "SELECT context_json, original_message FROM btcc_turns WHERE turn_id=?1",
+            [&turn],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+        ) else {
+            return Ok(true);
+        };
+        let Ok(context) = json(&context, StorageCode::InvalidTurnContext) else {
+            return Ok(true);
+        };
+        let origin = context.get("messageOrigin").and_then(Value::as_str);
+        // The runtime cannot tell whether typed words order work.
+        if origin == Some("question_followup") && !question_followup_text(&message, false).is_empty()
+        {
             return Ok(true);
         }
         found = true;
