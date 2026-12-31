@@ -62,6 +62,7 @@ async fn browser_host_loss_restores_reader_with_reached_url_provenance() -> Resu
         vec![
             call("open", "browser_open", &json!({"url":SHOP})),
             call("bare", "browser_open", &json!({"url":BARE})),
+            call("tab", "web_read", &json!({"tab":"fixture","url":COMPOSED})),
             call(
                 "click",
                 "browser_act",
@@ -117,6 +118,7 @@ async fn browser_host_loss_restores_reader_with_reached_url_provenance() -> Resu
     let inputs = requests.last().unwrap()["input"].clone();
     for (id, asked) in [
         ("bare", false),
+        ("tab", false),
         ("result_site", false),
         ("popup", false),
         ("blocked", false),
@@ -195,6 +197,8 @@ async fn serve_host(mut stream: reqwest::Response, admin: AdminClient) -> Result
                     .await?;
                 json!({"status":"ok","tab":"fixture","url":SHOP,"title":"상품","epoch":1,"profile":"signed_out"})
             }
+            "tab.read" => json!({"status":"ok","tab":"fixture","url":SHOP,"epoch":1,
+                "html":"<html><title>상품</title><article><h1>상품</h1><p>Product page text.</p></article></html>"}),
             "tab.waiting" => json!({"status":"ok"}),
             "tab.prepare" => {
                 json!({"status":"ok","tab":"fixture","url":SHOP,"profile":"signed_out",

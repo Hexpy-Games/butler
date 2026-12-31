@@ -59,7 +59,9 @@ async fn execute_mode(
         ..call.clone()
     };
     let call = &reader;
-    if arguments["url"].as_str().is_none()
+    if arguments["tab"]
+        .as_str()
+        .is_some_and(|tab| !tab.trim().is_empty())
         && let Some(page) = &live
     {
         arguments["url"] = Value::String(page.final_url.clone());
@@ -209,6 +211,26 @@ async fn fetch(
     )
 }
 
+/// The query with its site limits, written as search operators: everything a search sends.
+pub(super) fn search_text(arguments: &Value) -> String {
+    let mut text = arguments["query"].as_str().unwrap_or("").to_owned();
+    for (key, operator) in [
+        ("allowed_domains", " site:"),
+        ("blocked_domains", " -site:"),
+    ] {
+        for domain in arguments[key]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            text.push_str(operator);
+            text.push_str(domain);
+        }
+    }
+    text
+}
+
 fn carries_data(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
@@ -217,20 +239,10 @@ fn carries_data(
 ) -> bool {
     let begun_outside = owner.taint() == TurnTaint::ConnectorEvent;
     if call.name == ToolName::WebSearch {
-        let query = arguments["query"].as_str().unwrap_or("");
         if !begun_outside {
-            return web_search_carries_data(query);
+            return web_search_carries_data(arguments["query"].as_str().unwrap_or(""));
         }
-        let mut text = query.to_owned();
-        for domain in ["allowed_domains", "blocked_domains"]
-            .into_iter()
-            .filter_map(|key| arguments[key].as_array())
-            .flatten()
-            .filter_map(Value::as_str)
-        {
-            text.push(' ');
-            text.push_str(domain);
-        }
+        let text = search_text(arguments);
         return web_search_carries_data(&text) || outside_request_is_long(&text);
     }
 
