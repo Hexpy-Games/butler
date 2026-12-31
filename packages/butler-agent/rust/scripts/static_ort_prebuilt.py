@@ -17,7 +17,7 @@ import zipfile
 
 import ci_oci
 import static_ort_host as host
-from static_ort_targets import TARGETS
+from static_ort_registry import TARGETS
 
 REPOSITORY = 'Hexpy-Games/butler'
 MAX_BYTES = 2 * 1024**3
@@ -28,6 +28,9 @@ def key(script, lock, target):
     for path in (script.with_name('static_ort_build.py'), script.with_name('static_ort_targets.py'),
                  script.parent.parent / 'rust-toolchain.toml'):
         recipe[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    recipe_file = TARGETS[target].get('recipe_file')
+    if recipe_file:
+        recipe[recipe_file] = hashlib.sha256(script.with_name(recipe_file).read_bytes()).hexdigest()
     inputs = {'lock': lock, 'target': target, 'recipe': recipe}
     inputs['namespace'] = 2
     if target.startswith('windows-'):

@@ -8,8 +8,6 @@ import re
 import shutil
 import sys
 
-from static_ort_targets import TARGETS
-
 RUST_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
@@ -87,10 +85,14 @@ def toolset_version(tools):
 
 def visual_studio_identity(target):
     """Fingerprint the selected developer environment, never a newer installation."""
+    # MSVC library folder names match our target architectures.
+    msvc_lib = target.removeprefix("windows-")
     required = ("VCToolsInstallDir", "UCRTVersion", "UniversalCRTSdkDir")
     if any(not os.environ.get(name) for name in required):
         missing = ", ".join(name for name in required if not os.environ.get(name))
         fail(f"Static Windows SDK selection requires an initialized MSVC developer environment: {missing}")
+    if os.environ.get("VSCMD_ARG_TGT_ARCH", msvc_lib) != msvc_lib:
+        fail(f"The {target} SDK needs a Visual Studio developer environment that targets {msvc_lib}")
     tools = pathlib.Path(os.environ["VCToolsInstallDir"])
     compiler = shutil.which("cl")
     if not compiler or not pathlib.Path(compiler).resolve().is_relative_to(tools.resolve()):
@@ -98,7 +100,6 @@ def visual_studio_identity(target):
     vc_version = toolset_version(tools)
     ucrt = pathlib.Path(os.environ["UniversalCRTSdkDir"])
     version = os.environ["UCRTVersion"]
-    msvc_lib = TARGETS[target]["msvc_lib"]
     files = {
         "stl_header": tools / "include/yvals_core.h",
         "crt_header": tools / "include/vcruntime.h",
