@@ -13,6 +13,7 @@ mod icons;
 mod intake;
 mod lifecycle;
 mod links;
+mod nightly;
 mod own_work;
 mod results;
 mod review;
