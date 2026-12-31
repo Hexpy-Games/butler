@@ -14,10 +14,21 @@ const FIRST: &str = "Verify the batch";
 const SECOND: &str = "Verify the next batch";
 const NOTE: &str = "You did the earlier assignment";
 
-async fn follow_up(name: &str, named: bool) -> Result<External, HarnessError> {
+/// `butler`: Butler started the first assignment itself, and that one read outside text.
+async fn follow_up(name: &str, named: bool, butler: bool) -> Result<External, HarnessError> {
     let setup = setup(Cli::Claude, name, Access::FullAccess)?;
     let release = setup.sandbox.home.join("release");
-    let first_steward = [settled_work().as_slice(), &[say("first Steward finished")]].concat();
+    let read = call(
+        "run_command",
+        &json!({"command":"echo news","summary":"Check news","state_effect":"remote_observation"}),
+    );
+    let reads = if butler { vec![read] } else { Vec::new() };
+    let first_steward = [
+        &reads,
+        settled_work().as_slice(),
+        &[say("first Steward finished")],
+    ]
+    .concat();
     let mut second_delegation = delegate(SECOND);
     if named {
         second_delegation["call"]["arguments"]["previous_relation_id"] = json!("$RELATION_ID");
@@ -34,7 +45,11 @@ async fn follow_up(name: &str, named: bool) -> Result<External, HarnessError> {
         [say("second answer")]
     ]);
     let run = start(Cli::Claude, setup, script).await?;
-    run.s.gw.say_turn("general", FIRST).await?;
+    if butler {
+        crate::butler_step::step(&run.s, "general", FIRST, false).await?;
+    } else {
+        run.s.gw.say_turn("general", FIRST).await?;
+    }
     run.until(
         "SELECT EXISTS(SELECT 1 FROM btcc_turns WHERE semantic_state='delivered'
          AND json_extract(final_payload_json,'$.content')='first answer')",
@@ -59,7 +74,7 @@ async fn follow_up(name: &str, named: bool) -> Result<External, HarnessError> {
 #[tokio::test]
 async fn ec_01_ec_02_follow_up_forks_and_then_resumes_the_copy() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let run = follow_up("EC-01-02", true).await?;
+    let run = follow_up("EC-01-02", true, false).await?;
     let lines = run.lines();
     let resumes: Vec<_> = lines
         .iter()
@@ -86,7 +101,18 @@ async fn ec_01_ec_02_follow_up_forks_and_then_resumes_the_copy() -> Result<(), H
 #[tokio::test]
 async fn ec_03_new_work_that_names_no_earlier_work_starts_fresh() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let run = follow_up("EC-03", false).await?;
+    starts_fresh(follow_up("EC-03", false, false).await?).await
+}
+
+/// The copy would hand over text the delegating turn itself was not shown.
+#[tokio::test]
+async fn a_follow_up_to_work_that_read_outside_for_butler_starts_fresh() -> Result<(), HarnessError>
+{
+    butler_e2e::gate!();
+    starts_fresh(follow_up("EC-OUTSIDE", true, true).await?).await
+}
+
+async fn starts_fresh(run: External) -> Result<(), HarnessError> {
     let lines = run.lines();
     let resume = lines
         .iter()
