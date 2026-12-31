@@ -5,7 +5,6 @@ use serde_json::Value;
 
 use super::Envelope;
 use crate::host::guided::quiet_run;
-use crate::host::service::ingress::IngressError;
 
 const REFUSED: &str = "schedule_permission_required";
 
@@ -13,7 +12,7 @@ pub(super) async fn mark(
     journal: &ToolJournalRepository,
     envelope: &Envelope,
     actions: &mut [Value],
-) -> Result<(), IngressError> {
+) {
     let schedule = envelope
         .execution_controls
         .as_ref()
@@ -33,11 +32,7 @@ pub(super) async fn mark(
             continue;
         };
         let turn_id = turn_id.to_owned();
-        if let Some(outside) = journal
-            .outside_text(turn_id.clone())
-            .await
-            .map_err(|error| super::errors::turn_error(&error.into()))?
-        {
+        if let Ok(Some(outside)) = journal.outside_text(turn_id.clone()).await {
             action["metadata"]["outside_text"] = outside.into();
         }
         if !connector && !scheduled {
@@ -66,5 +61,4 @@ pub(super) async fn mark(
             action["metadata"]["quietRun"] = true.into();
         }
     }
-    Ok(())
 }

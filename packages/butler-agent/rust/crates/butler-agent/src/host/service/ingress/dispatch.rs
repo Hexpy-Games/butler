@@ -343,7 +343,7 @@ async fn execute(
         });
     }
     let mut actions = action::actions(item, &envelope, &binding, &outcome)?;
-    observed::mark(journal, &envelope, &mut actions).await?;
+    observed::mark(journal, &envelope, &mut actions).await;
     let eligible = eligible_turn_id(&outcome);
     let (delivered, final_delivered) = deliver_actions(
         delivery,

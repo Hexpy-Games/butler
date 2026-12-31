@@ -157,7 +157,7 @@ impl ToolJournalRepository {
     pub async fn outside_text(&self, turn_id: String) -> StorageResult<Option<bool>> {
         let outside = butler_canon::store::outside_text_sql("t");
         self.storage
-            .execute(move |db| {
+            .read(move |db| {
                 db.query_row(
                     &format!("SELECT {outside} FROM btcc_turns t WHERE t.turn_id=?1"),
                     [turn_id],

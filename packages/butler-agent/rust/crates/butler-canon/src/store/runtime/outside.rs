@@ -34,14 +34,10 @@ pub fn outside_text_sql(alias: &str) -> String {
 pub fn outside_text_below_sql(session: &str) -> String {
     let outside = outside_text_sql("o");
     format!(
-        "EXISTS(WITH RECURSIVE below(id) AS (
-           SELECT {session}
-           UNION
-           SELECT r.child_session_id FROM below
-           JOIN btcc_session_relations r ON r.parent_session_id=below.id
-         )
+        "EXISTS({}
          SELECT 1 FROM below JOIN btcc_turns o ON o.session_id=below.id
-         WHERE {outside})"
+         WHERE {outside})",
+        below_sql(session)
     )
 }
 
