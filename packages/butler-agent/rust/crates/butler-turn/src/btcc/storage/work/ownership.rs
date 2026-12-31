@@ -26,26 +26,54 @@ fn users(db: &Connection, work_id: &str) -> StorageResult<bool> {
         if !matches!(asked_by(db, &turn), Ok(AskedBy::Butler)) {
             return Ok(true);
         }
-        let Ok((context, message)) = db.query_row(
-            "SELECT context_json, original_message FROM btcc_turns WHERE turn_id=?1",
-            [&turn],
-            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
-        ) else {
-            return Ok(true);
-        };
-        let Ok(context) = json(&context, StorageCode::InvalidTurnContext) else {
-            return Ok(true);
-        };
-        let origin = context.get("messageOrigin").and_then(Value::as_str);
         // The runtime cannot tell whether typed words order work.
-        if origin == Some("question_followup")
-            && !question_followup_text(&message, false).is_empty()
-        {
+        if !matches!(typed_answer(db, &turn), Ok(false)) {
             return Ok(true);
         }
         found = true;
     }
     Ok(!found)
+}
+
+fn typed_answer(db: &Connection, turn_id: &str) -> StorageResult<bool> {
+    let (context, message, session_id) = db
+        .query_row(
+            "SELECT context_json, original_message, session_id FROM btcc_turns WHERE turn_id=?1",
+            [turn_id],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            },
+        )
+        .map_err(StorageError::sqlite)?;
+    let context = json(&context, StorageCode::InvalidTurnContext)?;
+    let origin = context.get("messageOrigin").and_then(Value::as_str);
+    if origin == Some("question_followup") && !question_followup_text(&message, false).is_empty() {
+        return Ok(true);
+    }
+
+    let mut statement = db
+        .prepare(
+            "SELECT private_alternative_input FROM btcc_authority_requests
+             INDEXED BY idx_btcc_questions_owner_turn
+             WHERE owner_session_id=?1 AND capability='ask_user' AND source_turn_id=?2
+             AND private_alternative_input IS NOT NULL",
+        )
+        .map_err(StorageError::sqlite)?;
+    let answers = statement
+        .query_map([session_id.as_str(), turn_id], |row| {
+            row.get::<_, String>(0)
+        })
+        .map_err(StorageError::sqlite)?;
+    for answer in answers {
+        if !question_followup_text(&answer.map_err(StorageError::sqlite)?, false).is_empty() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// A turn Butler started never closes Work the user asked for.
