@@ -19,6 +19,7 @@ pub(super) fn migrate(db: &Connection) -> rusqlite::Result<()> {
          DROP INDEX IF EXISTS idx_btcc_authority_requests_owner_pending; \
          DROP INDEX IF EXISTS idx_btcc_authority_requests_slot_action; \
          DROP INDEX IF EXISTS idx_btcc_questions_owner_turn; \
+         DROP INDEX IF EXISTS idx_btcc_authority_typed; \
          DROP INDEX IF EXISTS idx_btcc_questions_deferred; \
          DROP INDEX IF EXISTS idx_btcc_permission_sources;"
     ))?;
