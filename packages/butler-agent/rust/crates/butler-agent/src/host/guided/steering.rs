@@ -5,7 +5,8 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 
 use butler_turn::btcc::{
-    GuidedInvocation, LoopPhase, PortFuture, SteeringObservation, TurnSteeringPort,
+    GuidedInvocation, LoopPhase, PortFuture, SUBSESSION_PARENT_DIRECTION, SteeringObservation,
+    TurnSteeringPort,
 };
 
 use crate::host::guided::prompt::{GuidedTextState, work_context};
@@ -94,7 +95,7 @@ impl TurnSteeringPort for GuidedSteering {
                 };
                 observations.push(SteeringObservation {
                     content: format!("Parent direction update for this delegated Work.\nDirection revision: {}\nInstruction: {}\n{next}", direction.revision, direction.instruction),
-                    request_segment_kind: "subsession_parent_direction".into(),
+                    request_segment_kind: SUBSESSION_PARENT_DIRECTION.into(),
                 });
             }
             Ok(observations)

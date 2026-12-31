@@ -3,15 +3,24 @@ use crate::btcc::{TaskInputUse, WorkTask};
 
 const INHERITED_SUMMARY_CHARS: usize = 16_000;
 
-pub(crate) fn inherited_summary(summary: &str, result_id: &str) -> String {
+fn inherited_summary(summary: &str, result_id: &str) -> String {
+    let (head, note) = summary_cut(summary, result_id);
+    match note {
+        Some(note) => format!("{head} {note}"),
+        None => head,
+    }
+}
+
+pub(crate) fn summary_cut(summary: &str, result_id: &str) -> (String, Option<String>) {
     let total = summary.chars().count();
     if total <= INHERITED_SUMMARY_CHARS {
-        return summary.to_owned();
+        return (summary.to_owned(), None);
     }
-    let prefix: String = summary.chars().take(INHERITED_SUMMARY_CHARS).collect();
-    format!(
-        "{prefix} [cut at {INHERITED_SUMMARY_CHARS} of {total} chars; full summary: first entry (delegated_result_summary) of list_operation_results evidence=\"evidence:{result_id}\"]"
-    )
+    let head = summary.chars().take(INHERITED_SUMMARY_CHARS).collect();
+    let note = format!(
+        "[cut at {INHERITED_SUMMARY_CHARS} of {total} chars; full summary: first entry (delegated_result_summary) of list_operation_results evidence=\"evidence:{result_id}\"]"
+    );
+    (head, Some(note))
 }
 
 pub(super) fn render_context(packet: &crate::btcc::SubsessionPacket, tasks: &[WorkTask]) -> String {

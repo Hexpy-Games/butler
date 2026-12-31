@@ -127,7 +127,7 @@ async fn rewrite(
 }
 
 /// Waits until the rewrite after a purge has marked every store; the memory graph is the last.
-pub(super) async fn rewritten(s: &Scenario) -> Result<(), HarnessError> {
+pub(crate) async fn rewritten(s: &Scenario) -> Result<(), HarnessError> {
     let paths = stores(s)?;
     rules::until(|| {
         paths

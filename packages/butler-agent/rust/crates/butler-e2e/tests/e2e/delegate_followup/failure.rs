@@ -58,12 +58,15 @@ async fn child_repetition_and_parent_redelegation_have_separate_feedback()
             .count(),
         4
     );
+    // The direction sent to the first child ends on its own; only the two blocked
+    // assignments are compared here.
     let parent_results: Vec<_> = requests
         .iter()
         .filter(|r| {
-            butler_e2e::e2e::matching::key("/v1/responses", r, &Default::default())
-                .user_request
-                .contains("Delegated result")
+            let request = butler_e2e::e2e::matching::key("/v1/responses", r, &Default::default())
+                .user_request;
+            request.contains("Delegated result")
+                && request.contains("Source requires owner credentials")
         })
         .collect();
     assert_eq!(parent_results.len(), 2);
@@ -85,7 +88,7 @@ async fn child_repetition_and_parent_redelegation_have_separate_feedback()
     let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite")).unwrap();
     let count: i64 = db
         .query_row(
-            "SELECT count(*) FROM btcc_steward_results WHERE failure_key IS NOT NULL",
+            "SELECT count(*) FROM btcc_steward_results WHERE failure_key IS NOT NULL AND status='blocked'",
             [],
             |row| row.get(0),
         )
@@ -167,6 +170,57 @@ async fn replayed_tool_call_keeps_one_running_relation() -> Result<(), HarnessEr
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     script.release.notify_one();
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}
+
+/// A child that cannot close its Work and only talks ends, and its parent hears of it once.
+#[tokio::test]
+async fn child_that_only_talks_fails_once() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (url, script, server) = stub::start(false).await?;
+    script.unfinished.store(true, Ordering::SeqCst);
+    let s = Setup::new("DELEGATION-ONLY-TALKS")?
+        .stub_cassette(Cassette::load("TOOL-01")?)
+        .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"))
+        .start()
+        .await?;
+    s.turn("general", stub::OWNER).await?;
+    let asked = |prefix: &str| {
+        let requests = script.requests.lock().unwrap();
+        requests
+            .iter()
+            .filter(|r| {
+                butler_e2e::e2e::matching::key("/v1/responses", r, &Default::default())
+                    .user_request
+                    .contains(prefix)
+            })
+            .count()
+    };
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let relation = loop {
+        let child = asked("role: steward");
+        assert!(
+            child <= 60,
+            "the child was asked {child} times without an end"
+        );
+        if let Some(child) = children(&s).await?.first()
+            && child["result"].is_object()
+        {
+            break child["relation"]["relation_id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+        }
+        assert!(Instant::now() < deadline, "{}", s.agent.logs());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    wait_result(&s, &relation, "failed").await?;
+    // Two records, the refused closing, five requests to go on, and the last words.
+    assert!(asked("role: steward") <= 9, "{}", asked("role: steward"));
+    assert_eq!(asked("Delegated result"), 1);
+    assert_eq!(asked("The research is still open."), 1);
     s.finish().await?;
     server.abort();
     Ok(())

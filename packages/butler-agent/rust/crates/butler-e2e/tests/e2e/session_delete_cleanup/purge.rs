@@ -6,7 +6,7 @@ mod measure;
 mod own;
 mod project;
 mod queued;
-pub(super) mod rewrite;
+pub(crate) mod rewrite;
 mod running;
 mod script;
 pub(crate) mod support;
