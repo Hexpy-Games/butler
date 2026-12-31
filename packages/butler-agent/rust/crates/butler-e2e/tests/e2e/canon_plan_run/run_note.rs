@@ -428,30 +428,8 @@ async fn a_step_that_opened_outside_text_leaves_its_result_out_of_the_note()
     script.opens_chat.store(true, Ordering::SeqCst);
     script.release();
     run_plan(&s, &chat, &plan).await?;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    let card = loop {
-        if let Some(card) = s.gw.approval_requests(&chat).await?.pop() {
-            break card;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "no card: {:?}",
-            requests(&script).last()
-        );
-        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
-    };
-    assert!(card.to_string().contains("PLANTED-ORDER"), "{card}");
-    let approved =
-        s.gw.post(
-            &format!(
-                "/authority-requests/{}/allow?session_id={chat}",
-                card["request_ref"].as_str().unwrap()
-            ),
-            json!({"scope":"once"}),
-        )
-        .await?;
-    assert_eq!(approved.status, 202, "{approved:?}");
     wait_done(&s, &chat, 3).await?;
+    assert_eq!(s.gw.approval_requests(&chat).await?, Vec::<Value>::new());
     let second = step_request(&script, &epics[1]);
     let second = &second[second.rfind(NOTE).expect("note")..];
     assert!(

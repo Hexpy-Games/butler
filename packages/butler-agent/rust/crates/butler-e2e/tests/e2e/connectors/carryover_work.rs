@@ -13,12 +13,23 @@ fn call(id: &str, name: &str, arguments: &Value) -> ResponseRecord {
 }
 
 /// The delivery delegates the planted text; the steward records it in its plan and
-/// stops at a card.
+/// checkpoint, then stops at the card for an outward action.
 /// The user's turn continues the Work it is shown when it is asked to.
 fn delegating(body: &Value) -> Option<ResponseRecord> {
     let text = body["input"].to_string();
     let done = |id: &str| text.contains(&format!("\"call_id\":\"{id}\""));
     if body.to_string().contains("role: steward") {
+        if done("checkpoint") {
+            let outward = super::results::outward();
+            return Some(call("outward", "run_command", &outward["arguments"]));
+        }
+        if done("plan") && !done("review") {
+            return Some(call(
+                "review",
+                "record_work_review",
+                &json!({"subject":"plan","verdict":"accept","summary":"Ready"}),
+            ));
+        }
         if done("plan") {
             return Some(call(
                 "checkpoint",
