@@ -246,6 +246,7 @@ async fn history_stays_whole_while_records_are_saved() -> Result<(), HarnessErro
     let (url, script, server) = stub::start(false).await?;
     script.blocked.store(true, Ordering::SeqCst);
     script.records.store(20, Ordering::SeqCst);
+    script.hold_records.store(true, Ordering::SeqCst);
     let s = Setup::new("PROJECT-HISTORY-WHILE-SAVING")?
         .stub_cassette(Cassette::load("TOOL-01")?)
         .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"))
@@ -255,6 +256,9 @@ async fn history_stays_whole_while_records_are_saved() -> Result<(), HarnessErro
     let path = format!("/projects/{project}/dashboard/history?limit=100");
     let work = async {
         s.turn(&parent, stub::OWNER).await?;
+        // The wait for the result starts at the last save, however long the saves took.
+        script.held.notified().await;
+        script.release.notify_one();
         wait_project_result(&s, &parent, None).await
     };
     let mut work = Box::pin(work);
