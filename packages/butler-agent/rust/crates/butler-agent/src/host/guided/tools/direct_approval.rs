@@ -28,8 +28,6 @@ pub(super) async fn execute(
     if owner.taint() != butler_turn::btcc::TurnTaint::ConnectorEvent {
         return run(owner, invocation, call, occurrence).await;
     }
-    // A helper returns its result through the records of the Work it was given.
-    // They keep the turn's outside mark.
     if records_own_work(owner, call).await? {
         return run(owner, invocation, call, occurrence).await;
     }
@@ -82,24 +80,18 @@ pub(super) async fn execute(
     result
 }
 
-/// Records from a Steward that becomes marked during the turn can reach later
-/// turns, so they still require approval.
+/// A turn records without a card on the Work its delegation gave it, whoever ordered it,
+/// and on Work only Butler's own turns have worked on. The records keep the outside mark.
 async fn records_own_work(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
 ) -> Result<bool, ToolExecutionError> {
-    if !owner.current_run().is_some_and(|run| run.connector_event)
-        && !owner
-            .binding
-            .turn_guard
-            .schedule_run
-            .as_ref()
-            .is_some_and(|run| run.connector_event)
-    {
-        return Ok(false);
-    }
     let args = &call.arguments;
-    let work = match ToolName::parse(&call.name) {
+    let tool = ToolName::parse(&call.name);
+    let work = match tool {
+        Some(ToolName::StartWork | ToolName::RecordWorkCheckpoint | ToolName::RecordWorkReview) => {
+            None
+        }
         Some(ToolName::ReplaceWorkPlan)
             if matches!(args.get("start_new"), None | Some(Value::Bool(false)))
                 && args.get("governing_refs").is_none_or(|refs| {
@@ -108,7 +100,12 @@ async fn records_own_work(
         {
             None
         }
-        Some(ToolName::RecordWorkReview) => None,
+        Some(ToolName::ContinueWork) => {
+            let Some(work) = args.get("work_id").and_then(Value::as_str) else {
+                return Ok(false);
+            };
+            Some(work)
+        }
         Some(ToolName::RecordWorkDisposition) if !args.contains_key("capability_handoff") => {
             let Some(work) = args.get("work_id").and_then(Value::as_str) else {
                 return Ok(false);
@@ -117,7 +114,15 @@ async fn records_own_work(
         }
         _ => return Ok(false),
     };
-    owner
+    if owner
+        .work
+        .records_own_work(&call.name, work)
+        .await
+        .map_err(ToolExecutionError::Integrity)?
+    {
+        return Ok(true);
+    }
+    Ok(owner
         .subsessions
         .holds_own_work(
             &owner.binding.source_session_id,
@@ -125,7 +130,7 @@ async fn records_own_work(
             work,
         )
         .await
-        .map_err(ToolExecutionError::Integrity)
+        .unwrap_or(false))
 }
 
 enum Gate {

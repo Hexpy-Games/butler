@@ -55,7 +55,7 @@ impl ProjectWorkRepository {
 
     /// The plan updates on the scope's current Work, or opens a new Work.
     /// Opening calls `retire_priors` to clear the previous head and current-turn
-    /// bindings on prior Work, and abandon open Work without a steward owner.
+    /// bindings on prior Work, and abandon open Work the turn may close.
     async fn replace_plan_updates(
         &self,
         command: &ReplacePlanCommand,

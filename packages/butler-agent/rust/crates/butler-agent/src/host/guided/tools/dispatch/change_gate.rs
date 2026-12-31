@@ -1,6 +1,7 @@
-//! Refuse changes before approval or effect preparation: every change in a plan-mode
-//! turn, and a Steward's changes until its Plan is accepted.
+//! Protect the user's open Work and refuse changes before approval or effect preparation.
+//! Plan-mode turns cannot make changes, and Stewards need an accepted Plan.
 use super::GuidedTools;
+use butler_core::tool_protocol::ToolName;
 use butler_turn::btcc::{
     AccessDecision, AccessMode, AccessRequest, BtccError, CapabilityKind, DenyReason,
     ModelRoundToolCall, PLAN_MODE_REFUSAL, TargetScope, ToolExecutionError, TurnTaint, decide,
@@ -15,6 +16,20 @@ pub(in crate::host::guided::tools) async fn check(
     let (name, arguments) = (call.name.as_str(), &call.arguments);
     if plan_mode_refuses(owner, name, arguments) {
         return Err(plan_mode_refusal());
+    }
+    if (name == ToolName::StartWork
+        || name == ToolName::ReplaceWorkPlan
+            && arguments.get("start_new").and_then(Value::as_bool) == Some(true))
+        && owner
+            .work
+            .users_work_open()
+            .await
+            .map_err(ToolExecutionError::Integrity)?
+    {
+        return Err(ToolExecutionError::Integrity(BtccError::relayed(
+            "user_work_open",
+            "The user's Work in this conversation is still open, so this turn cannot start its own here. Nothing was changed. Call delegate_to_steward with this request; the Steward keeps its own Work.",
+        )));
     }
     if !mutating(name, arguments, owner.catalog.steward_plan_effect(name)) {
         return Ok(());

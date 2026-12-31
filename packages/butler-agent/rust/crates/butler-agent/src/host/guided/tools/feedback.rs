@@ -12,6 +12,7 @@ pub(super) fn solvable(code: &str) -> bool {
 pub(super) const SOLVABLE: &[&str] = &[
     "task_invalid",
     "steward_plan_review_required",
+    "user_work_open",
     "plan_mode_no_changes",
     "canon_epic_refs_multiple",
     "canon_epic_not_bound",
@@ -125,6 +126,8 @@ pub(super) fn result(error: &BtccError) -> Result<JsonDocument, ToolExecutionErr
         value["error"]["next_action"] = json!([
             {"tool":"replace_work_plan"}, {"tool":"record_work_review","subject":"plan","verdict":"accept"}
         ]);
+    } else if error.code() == "user_work_open" {
+        value["error"]["next_action"] = json!([{"tool":"delegate_to_steward"}]);
     }
     if error.code().starts_with("effect_") || error.code() == "plan_mode_no_changes" {
         value["error"]["next_action"] = repair(error.code()).into();

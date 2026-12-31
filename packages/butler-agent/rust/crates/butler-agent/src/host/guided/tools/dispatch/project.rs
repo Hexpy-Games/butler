@@ -1,7 +1,7 @@
 use super::{GuidedTools, encoded};
-use butler_core::json::JsonDocument;
+use butler_core::{json::JsonDocument, tool_protocol::ToolName};
 use butler_turn::btcc::{BtccError, ModelRoundToolCall, ToolExecutionError};
-use serde_json::json;
+use serde_json::{Value, json};
 
 pub(super) async fn execute(
     owner: &GuidedTools,
@@ -20,7 +20,7 @@ pub(super) async fn execute(
             ))
         })?
         .unwrap_or_else(|| owner.binding.workspace_path.clone());
-    let result = owner.project.execute(&call.name, &call.arguments,
+    let mut result = owner.project.execute(&call.name, &call.arguments,
             crate::host::guided::project_tools::ProjectToolScope {
                 project_id: owner.binding.memory.project_id.clone(),
                 workspace_path: workspace,
@@ -28,5 +28,18 @@ pub(super) async fn execute(
             }).await.unwrap_or_else(|error| json!({"ok":false,"error":{
                 "code":"tool_error", "message":format!("{} could not complete: {}", call.name, error.code())
             }}));
+    if call.name == ToolName::ProjectLedgerShow && result["ok"] == true {
+        let record = &result["data"];
+        let work = if record["kind"] == "work" {
+            &record["id"]
+        } else {
+            &record["parentId"]
+        };
+        if let Some(work) = work.as_str()
+            && owner.work.holds_outside_text(work).await
+        {
+            result["outside_content"] = Value::Bool(true);
+        }
+    }
     encoded(&result)
 }

@@ -227,6 +227,43 @@ impl GuidedWorkTools {
         Ok(current.then(|| json!({"ok":true,"already_settled":true,"work":view::success(work)})))
     }
 
+    pub(crate) async fn users_work_open(&self) -> Result<bool, BtccError> {
+        self.canon
+            .users_work_open(self.scope.session_id.clone(), self.scope.turn_id.clone())
+            .await
+    }
+
+    /// The card looks at the Work the record goes to.
+    pub(crate) async fn records_own_work(
+        &self,
+        name: &str,
+        named: Option<&str>,
+    ) -> Result<bool, BtccError> {
+        let work = if name == ToolName::StartWork {
+            // The gate before the card keeps the user's Work open.
+            None
+        } else {
+            let Ok(context) = self.service.load_context(self.scope.clone()).await else {
+                return Ok(false);
+            };
+            let work = context.map(|context| context.work.work_id);
+            if named.is_some_and(|id| Some(id) != work.as_deref()) {
+                return Ok(false);
+            }
+            work
+        };
+        self.canon
+            .records_own_work(self.scope.turn_id.clone(), work)
+            .await
+    }
+
+    pub(crate) async fn holds_outside_text(&self, work: &str) -> bool {
+        self.canon
+            .work_holds_outside(self.scope.turn_id.clone(), work.to_owned())
+            .await
+            .unwrap_or(true)
+    }
+
     pub(crate) async fn bound_work(&self) -> Result<Option<WorkView>, BtccError> {
         self.service
             .bound_work_for_turn(self.scope.turn_id.clone())

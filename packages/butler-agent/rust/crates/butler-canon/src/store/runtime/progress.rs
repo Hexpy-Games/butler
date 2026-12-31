@@ -314,7 +314,7 @@ pub(crate) fn closing_summary(db: &Connection, work: &str) -> Result<Option<Stri
         }));
     }
     let delegated = Query::DelegatedSummary.sql();
-    let opened = opened_below_sql("x.child_session_id");
+    let opened = opened_below_sql("x.child_session_id", "openedOutside");
     Ok(db
         .query_row(
             &format!(

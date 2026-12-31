@@ -99,11 +99,17 @@ pub(super) fn finish(
         .optional()
         .map_err(StorageError::sqlite)?;
     if let Some(turn_id) = updated {
-        if input.opened_outside && !requested_by_user(&tx, &turn_id)? {
+        if input.opened_outside {
+            // A turn the user asked for keeps working unmarked. Only readers of its Work records use this note.
+            let path = if requested_by_user(&tx, &turn_id)? {
+                "$.openedForUser"
+            } else {
+                "$.openedOutside"
+            };
             tx.execute(
-                "UPDATE btcc_turns SET context_json=json_set(context_json,'$.openedOutside',json('true'))
+                "UPDATE btcc_turns SET context_json=json_set(context_json,?2,json('true'))
                  WHERE turn_id=?1",
-                [turn_id],
+                params![turn_id, path],
             )
             .map_err(StorageError::sqlite)?;
         }

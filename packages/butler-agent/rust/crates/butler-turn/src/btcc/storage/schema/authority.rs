@@ -63,6 +63,9 @@ ON btcc_authority_requests(owner_session_id, decision, created_at);
 CREATE INDEX IF NOT EXISTS idx_btcc_questions_owner_turn
 ON btcc_authority_requests(owner_session_id, capability, source_turn_id);
 
+CREATE INDEX IF NOT EXISTS idx_btcc_authority_typed
+ON btcc_authority_requests(source_turn_id) WHERE private_alternative_input IS NOT NULL;
+
 CREATE INDEX IF NOT EXISTS idx_btcc_questions_deferred
 ON btcc_authority_requests(owner_session_id, created_at)
 WHERE capability='ask_user' AND decision='modified' AND close_reason IS NULL

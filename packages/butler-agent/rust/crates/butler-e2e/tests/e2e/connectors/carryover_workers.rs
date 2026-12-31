@@ -231,11 +231,8 @@ async fn asks(
         if let Some(card) = outward.first() {
             break card["request_ref"].as_str().unwrap().to_owned();
         }
-        // A directed steward starts marked, so its own plan and review need no card.
-        assert!(!directs || !directed || others.is_empty(), "{others:?}");
-        for card in others {
-            answer(card["request_ref"].as_str().unwrap(), "allow").await?;
-        }
+        // Butler records its own Work without a card.
+        assert!(others.is_empty(), "{others:?}");
         if !directed {
             directed = direct(&s).await?;
         }
@@ -312,7 +309,7 @@ async fn what_the_user_types_after_that_work_runs_without_a_card() -> Result<(),
     let s = setup.start().await?;
     arrive(&s).await?;
     super::carryover::accept_step(&s).await?;
-    super::carryover_memory::reported(&s, true).await?;
+    super::carryover_memory::reported(&s).await?;
     invoke(
         &s,
         "run_command",
@@ -328,9 +325,9 @@ async fn what_the_user_types_after_that_work_runs_without_a_card() -> Result<(),
     s.finish().await
 }
 
-/// Nobody handed this steward outside text, so what it opened itself still asks before it goes on record.
+/// Nobody handed this steward outside text; what it opened itself goes on its own record without a card.
 #[tokio::test]
-async fn a_steward_butler_started_asks_to_record_what_it_opened() -> Result<(), HarnessError> {
+async fn a_steward_butler_started_records_what_it_opened() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let setup = setup("CARRYOVER-OWN-RECORD")?
         .access(butler_e2e::e2e::scenario::Access::FullAccess)
@@ -339,14 +336,10 @@ async fn a_steward_butler_started_asks_to_record_what_it_opened() -> Result<(), 
     let s = setup.start().await?;
     arrive(&s).await?;
     super::carryover::accept_step(&s).await?;
-    let deadline = Instant::now() + Duration::from_secs(30);
-    loop {
-        let cards = json!(s.gw.approval_requests("general").await?).to_string();
-        if cards.contains("record_work_disposition") {
-            break;
-        }
-        assert!(Instant::now() < deadline, "no card: {cards}");
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    super::carryover_memory::reported(&s).await?;
+    assert_eq!(
+        s.gw.approval_requests("general").await?,
+        Vec::<Value>::new()
+    );
     s.finish().await
 }

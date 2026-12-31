@@ -166,13 +166,10 @@ fn memory_text(s: &Scenario) -> String {
     text
 }
 
-/// Waits for the second report, allowing what a steward `records`; no other card may hold it up.
-pub(super) async fn reported(s: &Scenario, records: bool) -> Result<(), HarnessError> {
+/// Waits for the second report; no card may hold it up.
+pub(super) async fn reported(s: &Scenario) -> Result<(), HarnessError> {
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
-        if records {
-            crate::access_tiers::authority::approve(s, "general", "allow", Some("once")).await?;
-        }
         let reports: i64 = db(s).query_row(
             "SELECT count(*) FROM messages WHERE role='assistant' AND text LIKE 'It says:%'",
             [],
@@ -234,7 +231,7 @@ async fn carried(
             crate::plan_mode::accept_ok(&s, "general", &proposal).await?;
         }
     }
-    reported(&s, request != READS).await?;
+    reported(&s).await?;
     let begin = s.provider()?.request_count();
     s.turn("general", AUTHORED).await?;
     let seen: String = s

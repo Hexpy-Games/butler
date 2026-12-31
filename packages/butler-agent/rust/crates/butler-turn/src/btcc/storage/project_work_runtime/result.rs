@@ -10,7 +10,7 @@ use crate::btcc::work::{
     ToolResultRef, WorkScope,
 };
 
-use super::super::work::relation::abandon;
+use super::super::work::{may_close, relation::abandon};
 use super::super::{StorageError, StorageResult};
 use ownership::assert_projection_ownership;
 
@@ -124,7 +124,9 @@ pub(super) fn observe_works(
         )
         .optional()
         .map_err(StorageError::sqlite)?;
-    if let Some(work_id) = session_work {
+    if let Some(work_id) = session_work
+        && may_close(db, &head.work.origin.turn_id, &work_id)?
+    {
         abandon(db, &work_id, clock)?;
     }
     db.execute(

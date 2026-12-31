@@ -14,12 +14,12 @@ pub fn below_sql(session: &str) -> String {
     )
 }
 
-/// Whether a turn of the child session or one delegated below it opened outside content.
-pub fn opened_below_sql(session: &str) -> String {
+/// Whether a turn of the child session or one delegated below it has the given context note.
+pub fn opened_below_sql(session: &str, note: &str) -> String {
     format!(
         "EXISTS({}
          SELECT 1 FROM below JOIN btcc_turns o ON o.session_id=below.id
-         WHERE COALESCE(json_extract(o.context_json,'$.openedOutside'),0)=1)",
+         WHERE COALESCE(json_extract(o.context_json,'$.{note}'),0)=1)",
         below_sql(session)
     )
 }
