@@ -470,7 +470,9 @@ fn render_cached(
                     .unwrap_or_default()
             )
         );
-        rendered.push(cached(&version, || render_condensed(turn, window, imported))?);
+        rendered.push(cached(&version, || {
+            render_condensed(turn, window, imported)
+        })?);
     }
     Ok(rendered)
 }

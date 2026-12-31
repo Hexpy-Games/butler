@@ -49,7 +49,10 @@ pub(super) fn select(
         window.shows_imported_turn(turn.turn_id.as_deref())
     };
     let mut imported = window.omitted_imported_turns
-        + turns[..dropped].iter().filter(|turn| is_imported(turn)).count();
+        + turns[..dropped]
+            .iter()
+            .filter(|turn| is_imported(turn))
+            .count();
     let digest_cap = (cap / 20).min(1_000);
     let mut digest = bounded_digest(&window.digest, digest_cap, charge)?;
     let mut prefix = if let Some(old) = previous.filter(|old| {
@@ -74,8 +77,13 @@ pub(super) fn select(
     loop {
         while used + charge(&prefix)? > cap * 3 / 5 && rendered.len() - dropped > VERBATIM_TURNS {
             let dropped_imported = is_imported(turns[dropped]);
-            digest =
-                extend_digest(&digest, turns[dropped], digest_cap, charge, dropped_imported)?;
+            digest = extend_digest(
+                &digest,
+                turns[dropped],
+                digest_cap,
+                charge,
+                dropped_imported,
+            )?;
             used = used.saturating_sub(costs[dropped]);
             imported += usize::from(dropped_imported);
             dropped += 1;
@@ -87,7 +95,13 @@ pub(super) fn select(
             break;
         }
         let dropped_imported = is_imported(turns[dropped]);
-        digest = extend_digest(&digest, turns[dropped], digest_cap, charge, dropped_imported)?;
+        digest = extend_digest(
+            &digest,
+            turns[dropped],
+            digest_cap,
+            charge,
+            dropped_imported,
+        )?;
         used = used.saturating_sub(costs[dropped]);
         imported += usize::from(dropped_imported);
         dropped += 1;

@@ -6,7 +6,7 @@ use std::{
 };
 
 use butler_platform::agent_sessions::{self, SessionFile};
-use butler_runtime::agent_import::claude_sessions::Record;
+use butler_runtime::agent_import::Record;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 

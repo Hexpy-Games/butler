@@ -37,9 +37,10 @@ async fn chat_stays_responsive_during_import() -> Result<(), HarnessError> {
         accepted.len(),
         largest.as_secs_f64() * 1_000.0
     );
-    assert!(
-        largest <= Duration::from_secs(1),
-        "slowest send: {largest:?}"
+    butler_e2e::assert_wall_clock_budget!(
+        largest,
+        Duration::from_secs(1),
+        "slowest send during import"
     );
 
     for (_, reply) in &accepted {

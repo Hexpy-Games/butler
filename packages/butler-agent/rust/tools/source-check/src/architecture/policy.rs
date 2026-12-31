@@ -139,6 +139,8 @@ fn platform_dependencies(domain: &str) -> Option<&'static [&'static str]> {
         "browser_profiles" => &["account_dirs", "user_dirs"],
         // Other AI agents' setup files live in the same account folders.
         "agent_homes" => &["account_dirs"],
+        // Their conversation files are found in the same folders.
+        "agent_sessions" => &["agent_homes"],
         // The `butler` command launcher is a runnable file under the user's
         // command directory; the Agent home's pointers are replaced atomically
         // with secure_fs; login-start definitions live under the user's home.

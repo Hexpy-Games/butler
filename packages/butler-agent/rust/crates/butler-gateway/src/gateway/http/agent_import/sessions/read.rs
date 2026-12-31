@@ -11,8 +11,7 @@ use butler_platform::{
     agent_sessions::{self, SessionFile},
 };
 use butler_runtime::agent_import::{
-    MAX_CONFIG_BYTES,
-    claude_sessions::{self, Description, Record, Turn},
+    Description, MAX_CONFIG_BYTES, Record, Turn, describe_claude_session, read_claude_session,
 };
 use butler_turn::conversation::OutsideTurn;
 use serde_json::{Value, json};
@@ -85,7 +84,7 @@ pub(super) fn describe(file: &SessionFile) -> Option<(File, u64, Description)> {
     if !metadata.is_file() || len > MAX_FILE_BYTES {
         return None;
     }
-    let desc = claude_sessions::describe(&source, len).ok()??;
+    let desc = describe_claude_session(&source, len).ok()??;
     Some((source, len, desc))
 }
 
@@ -97,25 +96,24 @@ pub(super) fn batches(
 ) -> io::Result<Record> {
     let mut batch = Vec::new();
     let mut bytes = 0;
-    let record =
-        claude_sessions::read(StoppableFile(file, stop.clone()), len, &mut |turn: Turn| {
-            let size = turn.user.len() + turn.assistant.len();
-            if !batch.is_empty() && (batch.len() == 16 || bytes + size > 64 * 1024) {
-                if sender.blocking_send(std::mem::take(&mut batch)).is_err() {
-                    return ControlFlow::Break(());
-                }
-                bytes = 0;
+    let record = read_claude_session(StoppableFile(file, stop.clone()), len, &mut |turn: Turn| {
+        let size = turn.user.len() + turn.assistant.len();
+        if !batch.is_empty() && (batch.len() == 16 || bytes + size > 64 * 1024) {
+            if sender.blocking_send(std::mem::take(&mut batch)).is_err() {
+                return ControlFlow::Break(());
             }
-            bytes += size;
-            batch.push(OutsideTurn {
-                id: format!("turn-{}", uuid::Uuid::new_v4()),
-                user: turn.user,
-                assistant: turn.assistant,
-                started_at: turn.started_at,
-                completed_at: turn.completed_at,
-            });
-            ControlFlow::Continue(())
-        })?;
+            bytes = 0;
+        }
+        bytes += size;
+        batch.push(OutsideTurn {
+            id: format!("turn-{}", uuid::Uuid::new_v4()),
+            user: turn.user,
+            assistant: turn.assistant,
+            started_at: turn.started_at,
+            completed_at: turn.completed_at,
+        });
+        ControlFlow::Continue(())
+    })?;
     if !batch.is_empty() && !stop.is_cancelled() {
         let _ = sender.blocking_send(batch);
     }
