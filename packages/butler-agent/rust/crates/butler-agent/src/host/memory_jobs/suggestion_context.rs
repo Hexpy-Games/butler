@@ -14,9 +14,10 @@ use butler_gateway::gateway::{AppSuggestionChat, read_suggestion_context};
 use butler_ledger::project_ledger::ProjectLedger;
 use butler_memory::cognition::{
     BriefingScope, CognitionPathEnvironment, PatternRepository, active_memory_descriptor_exists,
-    resolve_active_generation,
+    may_read_turn_message, resolve_active_generation,
 };
 use butler_memory::profile::{ProfileService, ProfilingMode};
+use butler_turn::conversation::{ConversationSourceReader, conversation_store_path};
 
 const SUMMARY_CHARS: usize = 800;
 
@@ -132,8 +133,21 @@ fn read_local(
     learning: bool,
     locale: &str,
 ) -> std::io::Result<Value> {
+    let store_path = conversation_store_path(data);
+    let reader = (learning && store_path.try_exists()?)
+        .then(|| ConversationSourceReader::open(&store_path))
+        .transpose()
+        .map_err(std::io::Error::other)?;
     let app_context =
-        read_suggestion_context(app, since, learning).map_err(std::io::Error::other)?;
+        read_suggestion_context(app, since, learning, |turn_id, role| match &reader {
+            Some(reader) => may_read_turn_message(reader, turn_id, role).map_err(Into::into),
+            None => Ok(false),
+        })
+        .map_err(std::io::Error::other);
+    if let Some(reader) = reader {
+        reader.close().map_err(std::io::Error::other)?;
+    }
+    let app_context = app_context?;
     let summaries = if learning {
         summaries(data, paths, &app_context.chats, since)?
     } else {
@@ -163,7 +177,7 @@ fn read_local(
     })
     .unwrap_or_default();
     Ok(
-        json!({"conversations":app_context.chats.iter().map(|c| conversation(c, summaries.get(&c.runtime_session_id))).collect::<Vec<_>>(),
+        json!({"conversations":app_context.chats.iter().filter_map(|c| conversation(c, summaries.get(&c.runtime_session_id))).collect::<Vec<_>>(),
         "groups":app_context.groups,"projects":app_context.projects,
         "schedules":app_context.schedules,"drawer":{"groups":app_context.drawer_groups,"items":app_context.drawer_items},
         "instructions":instructions,"earlier_cards":earlier_cards}),
@@ -176,7 +190,7 @@ fn summaries(
     chats: &[AppSuggestionChat],
     since: &str,
 ) -> std::io::Result<HashMap<String, String>> {
-    let store_path = butler_turn::conversation::conversation_store_path(data);
+    let store_path = conversation_store_path(data);
     if chats.is_empty()
         || !store_path.exists()
         || !active_memory_descriptor_exists(data, paths).map_err(std::io::Error::other)?
@@ -222,13 +236,16 @@ fn summaries(
         .collect())
 }
 
-fn conversation(chat: &AppSuggestionChat, summary: Option<&String>) -> Value {
+fn conversation(chat: &AppSuggestionChat, summary: Option<&String>) -> Option<Value> {
     let mut value = json!({"id":chat.id,"title":chat.title,"project":chat.project,"last_active":chat.last_active});
     if let Some(summary) = summary {
         value["summary"] = summary.clone().into();
     } else {
+        if chat.has_messages && chat.first_request.is_none() && chat.last_reply.is_none() {
+            return None;
+        }
         value["first_request"] = json!(chat.first_request);
         value["last_reply"] = json!(chat.last_reply);
     }
-    value
+    Some(value)
 }
