@@ -71,7 +71,7 @@ export function SessionImportDialog({ flow, program, onClose }: {
           {flow.undoableId && <ButtonContainer size="default">
             <Button variant="ghost" disabled={flow.busy} onClick={flow.undo}>{sessions.undoLast}</Button>
           </ButtonContainer>}
-          <ButtonContainer size="default" justify="end">
+          <ButtonContainer size="default" justify="end" grow>
             <Button variant="outline" onClick={onClose}>{appCopy.common.cancel}</Button>
             <Button disabled={!count || flow.busy} onClick={() => void flow.start()}>
               {count ? sessions.startCount(count) : sessions.start}
