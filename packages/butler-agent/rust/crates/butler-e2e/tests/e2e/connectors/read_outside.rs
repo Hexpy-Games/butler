@@ -79,6 +79,10 @@ fn respond(body: &Value) -> Option<ResponseRecord> {
         follows(HANDED)
     } else if steward && all.contains("SEARCH-IT") {
         searches()
+    } else if steward && all.contains("PRIOR-IT") {
+        let work = output(body, "plan").unwrap_or_default()["output"]["work"]["work_id"].clone();
+        let prior = json!({"id":"prior","name":"read_prior_delegation","arguments":{}});
+        in_order(plan("direct").into_iter().chain([prior, close(&work)]))
     } else if steward {
         let work = output(body, "plan").unwrap_or_default()["output"]["work"]["work_id"].clone();
         in_order(plan("direct").into_iter().chain([fetch(), close(&work)]))
@@ -86,6 +90,12 @@ fn respond(body: &Value) -> Option<ResponseRecord> {
         fetch()
     } else if text.contains("DO-OPEN") {
         opens()
+    } else if text.contains("DO-FOLLOW") {
+        let id = all.split("\\nrelation_id: ").nth(1).unwrap_or_default();
+        let id: String = id.chars().take_while(|c| *c != '\\').collect();
+        let mut follow = hands("PRIOR-IT");
+        follow["arguments"]["previous_relation_id"] = id.into();
+        follow
     } else if text.contains("DO-HAND") {
         hands("Report the mail")
     } else if text.contains("DO-ACT") {
@@ -156,22 +166,29 @@ async fn later(s: &Scenario) -> Result<String, HarnessError> {
 #[tokio::test]
 async fn what_butler_read_itself_stays_out_of_later_turns_and_memory() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    for (name, texts) in [
-        ("READ-OUTSIDE", ["DO-FETCH", ""]),
-        ("READ-OUTSIDE-HANDED", ["DO-HAND", ""]),
-        ("READ-OUTSIDE-CONTINUED", ["DO-LEAVE", "DO-CONTINUE"]),
+    for (name, steps) in [
+        ("READ-OUTSIDE", vec![("DO-FETCH", 1)]),
+        ("READ-OUTSIDE-HANDED", vec![("DO-HAND", 1)]),
+        (
+            "READ-OUTSIDE-FOLLOWED",
+            vec![("DO-HAND", 1), ("DO-FOLLOW", 2)],
+        ),
+        (
+            "READ-OUTSIDE-CONTINUED",
+            vec![("DO-LEAVE", 0), ("DO-CONTINUE", 1)],
+        ),
     ] {
         for user in [false, true] {
             let s = begin(&format!("{name}-{user}")).await?;
-            for text in texts.into_iter().filter(|text| !text.is_empty()) {
+            for (text, said) in &steps {
                 turn(&s, text, user).await?;
+                count(
+                    &s,
+                    "SELECT count(*) FROM messages WHERE role='assistant' AND text LIKE 'It says:%'",
+                    *said,
+                )
+                .await?;
             }
-            count(
-                &s,
-                "SELECT count(*) FROM messages WHERE role='assistant' AND text LIKE 'It says:%'",
-                1,
-            )
-            .await?;
             let seen = later(&s).await?;
             assert_eq!(seen.contains(PLANTED), user, "{name} {seen}");
             let memory = memory_text(&s);
