@@ -247,11 +247,11 @@ pub(super) fn read_source(
     collation: &LocaleCollation,
 ) -> Result<DashboardLedgerSource, ProjectLedgerReadError> {
     let root = binding::resolve(root, binding).map_err(|source| {
-        ProjectLedgerReadError::dashboard_internal("dashboard_binding_unavailable")
+        ProjectLedgerReadError::dashboard_unavailable("dashboard_binding_unavailable")
             .with_source(source)
     })?;
     let snapshot = snapshot::read(&root, binding, collation).map_err(|source| {
-        ProjectLedgerReadError::dashboard_internal("dashboard_snapshot_unavailable")
+        ProjectLedgerReadError::dashboard_unavailable("dashboard_snapshot_unavailable")
             .with_source(source)
     })?;
     if kind == "reference" {

@@ -26,7 +26,7 @@ pub(super) fn read_reference(
         ))?;
     let entry = list(root, binding, snapshot, Some(work_id), collation)
         .map_err(|source| {
-            ProjectLedgerReadError::dashboard_internal("dashboard_history_unavailable")
+            ProjectLedgerReadError::dashboard_unavailable("dashboard_history_unavailable")
                 .with_source(source)
         })?
         .into_iter()

@@ -182,7 +182,7 @@ pub(super) fn apply(
             let updates = updates.ok_or(ProjectWorkPublicationError::Uncertain { source: None })?;
             commit::prepare(scope, occurrence, attempt, &paths, updates, collation)?
         };
-        let _replace = replacing::replace();
+        let replace = replacing::replace();
         let active = commit::promote(&mut journal, &paths)?;
         let candidate = journal
             .candidate_head
@@ -200,7 +200,10 @@ pub(super) fn apply(
             ReceiptStatus::Observed,
             Some(candidate),
         )?;
-        cleanup(&journal, &paths)?;
+        let _phase = crate::project_ledger::publication::timing::Phase::new("publication_cleanup");
+        release_claim(&journal)?;
+        drop(replace);
+        remove_copies(&journal, &paths)?;
         Ok(attempt.target_preconditions.clone())
     })();
     match result {
@@ -365,12 +368,20 @@ fn write_receipt(
 
 fn cleanup(journal: &Journal, paths: &Paths) -> Result<(), ProjectWorkPublicationError> {
     let _phase = crate::project_ledger::publication::timing::Phase::new("publication_cleanup");
+    release_claim(journal)?;
+    remove_copies(journal, paths)
+}
+
+fn release_claim(journal: &Journal) -> Result<(), ProjectWorkPublicationError> {
     claim::release_if_owned(
         Path::new(&journal.claim_path),
         Path::new(&journal.canonical_root),
         &journal.publication_id,
         &journal.base.source_sha256,
-    )?;
+    )
+}
+
+fn remove_copies(journal: &Journal, paths: &Paths) -> Result<(), ProjectWorkPublicationError> {
     fs::remove_dir_all(&paths.candidate)
         .or_else(ignore_missing)
         .map_err(|source| io().with_source(source))?;

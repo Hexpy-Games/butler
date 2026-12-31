@@ -77,11 +77,7 @@ pub(super) async fn get(
         butler_data: &application.butler_data.to_string_lossy(),
         id: &query.id,
         kind: &query.kind,
-        document_type: if query.kind == "reference" {
-            &query.kind
-        } else {
-            &source.document_type
-        },
+        document_type: &source.document_type,
         revision: source.revision,
         title: source.title,
         body: source.body,

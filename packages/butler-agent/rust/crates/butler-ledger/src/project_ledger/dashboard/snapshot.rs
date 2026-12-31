@@ -32,11 +32,15 @@ pub(super) fn read(
 }
 
 /// One attempt. Returns `None` when the index or source metadata changes.
+/// The revision includes the replacement version because releasing a save's
+/// claim switches reads from before-copies to the new files without changing
+/// the index or file metadata.
 fn observe(
     root: &Path,
     binding: &ProjectLedgerBinding,
     collation: &LocaleCollation,
 ) -> Result<Option<DashboardLedgerSnapshot>, ProjectLedgerReadError> {
+    let replacement_version = committed::replacement_version(root)?;
     let raw_index = fs::read_to_string(root.join("index/project.json"))
         .map_err(|source| invalid_index().with_source(source))?;
     let mut records = indexed_records(&raw_index, &binding.ledger_project_id)?;
@@ -44,8 +48,12 @@ fn observe(
     let revision = format!(
         "{:x}",
         Sha256::digest(format!(
-            "{}\0{}\0{}\0{}",
-            binding.app_project_id, binding.ledger_project_id, raw_index, metadata
+            "{}\0{}\0{}\0{}\0{}",
+            binding.app_project_id,
+            binding.ledger_project_id,
+            replacement_version,
+            raw_index,
+            metadata
         ))
     );
     add_unindexed_works(root, binding, &mut records)?;
