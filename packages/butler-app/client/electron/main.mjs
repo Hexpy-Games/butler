@@ -138,6 +138,7 @@ import { createSessionFolderLauncher } from "./session-folder-launch.mjs";
 import { registerLogsExport } from "./logs-export.mjs";
 import { registerOpenMessageFile } from "./open-message-file.mjs";
 import { createBrowserHost } from "./browser/host-channel.mjs";
+import { installMicrophonePermission } from "./microphone-permission.mjs";
 import { isSecuritySenderOrigin, readAppLocalAdmin, requestSecurityRoute } from "./app-security-admin.mjs";
 import { clearAppOwnedData, relaunchAfterFullReset, requestFullReset } from "./app-full-reset.mjs";
 import { readRecordedDataGeneration, reconcileAppDataGeneration } from "./app-data-generation.mjs";
@@ -2839,6 +2840,8 @@ if (appSingleInstanceLock) {
           refresh: () => appLogging.refresh() });
         app.once("will-quit", unwatchLogs);
       }
+      installMicrophonePermission(session.defaultSession, contents => contents === mainWindow?.webContents,
+        { appOrigin: APP_RENDERER_ORIGIN, devOrigin: explicitUiUrl ? rendererOrigin : null });
       void installDevtools().catch(() => undefined);
       await ensurePowerStateMonitor();
       await createWindow();

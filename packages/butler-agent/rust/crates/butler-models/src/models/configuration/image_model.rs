@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// Account credentials have a stable identity distinct from saved API keys.
-const CHATGPT_IMAGE_CREDENTIAL: &str = "chatgpt_oauth";
+pub(super) const CHATGPT_IMAGE_CREDENTIAL: &str = "chatgpt_oauth";
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]

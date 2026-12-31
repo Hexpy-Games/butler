@@ -8,6 +8,9 @@ mod metadata;
 pub use metadata::ModelContextMetadataRead;
 
 mod custom_image_models;
+mod custom_voice_models;
+mod voice_model;
+pub use voice_model::VoiceSelection;
 mod image_model;
 pub use image_model::{ImageModelError, ImageModelSelection, ResolvedImageModel};
 mod admission;

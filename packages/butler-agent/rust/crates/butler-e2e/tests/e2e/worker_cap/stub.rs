@@ -29,6 +29,19 @@ impl Gate {
     }
 }
 
+/// How a Steward repeats itself while its Worker runs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Repeat {
+    /// It asks for the same delegation again.
+    Request,
+    /// It does so once its Work is closed.
+    Closed,
+    /// It answers without closing its Work; the first answer is held.
+    Answer,
+    /// It also does so in the turn that brings the result.
+    Always,
+}
+
 pub(crate) struct Script {
     count: usize,
     pub(crate) requests: Mutex<Vec<(String, Value)>>,
@@ -59,6 +72,8 @@ pub(crate) struct Script {
     pub(crate) worker_report_release: Gate,
     /// The parent only reports a delegated result instead of delegating again.
     pub(crate) delegate_once: AtomicBool,
+    /// What the Steward keeps sending once its Worker runs, instead of waiting.
+    pub(super) repeats: Mutex<Option<Repeat>>,
     pub(super) own_steps: AtomicUsize,
     pub(super) own_step_pad: AtomicUsize,
 }
@@ -101,6 +116,7 @@ pub(crate) async fn start(
         worker_reporting: Gate::new(),
         worker_report_release: Gate::new(),
         delegate_once: AtomicBool::new(false),
+        repeats: Default::default(),
         own_steps: AtomicUsize::new(0),
         own_step_pad: AtomicUsize::new(0),
     });
@@ -238,7 +254,23 @@ async fn reply(
         script.fourth.wait().await;
     }
     let own_steps = script.own_steps.load(Ordering::SeqCst);
-    let item = if script.wait_regression.load(Ordering::SeqCst) {
+    let repeats = *script.repeats.lock().unwrap();
+    let result_turn = key.user_request.starts_with("Delegated result");
+    let repeats = repeats.filter(|repeat| {
+        role == "steward"
+            && (*repeat == Repeat::Always && result_turn
+                || !result_turn
+                    && step >= script.count + if *repeat == Repeat::Closed { 4 } else { 2 })
+    });
+    let item = if let Some(repeat) = repeats {
+        if matches!(repeat, Repeat::Request | Repeat::Closed) {
+            steward(2, group, script.count, &body)
+        } else {
+            script.steward_closing.add_permits(1);
+            script.steward_close_release.wait().await;
+            message("Verification is still going on.")
+        }
+    } else if script.wait_regression.load(Ordering::SeqCst) {
         super::requires_e2e_fixtures::response(role, &key.user_request, step, script.count, &body)
     } else {
         match role {

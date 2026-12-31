@@ -322,7 +322,8 @@ if __name__ == '__main__':
         importlib.import_module('cargo-target-release').restore(expected)
     elif command == 'target':
         import importlib
-        print(importlib.import_module('cargo-target-release').persistent_target(expected))
+        release = importlib.import_module('cargo-target-release')
+        print(release.build_directory(release.persistent_target(expected)))
     elif command == 'save-local':
         import importlib
         local = importlib.import_module('cargo-target-release')

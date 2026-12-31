@@ -1311,6 +1311,16 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       original: "Original", compare: "Hold to compare", versions: "Versions", version: (n) => `Version ${n}`,
       instruction: "What should change?", send: "Send", readOnly: "Read-only", noModel: "No image model", editUnsupported: "Model can't edit images", failed: "Couldn't edit", unavailable: "Image request details unavailable.",
     },
+    voice: {
+      title: "Voice", input: "Voice input", off: "Off",
+      localDescription: "Turns speech into text on this computer.",
+      chooseModel: "Choose model", download: (size) => `Download ${size} MB`,
+      downloading: (name) => `Downloading ${name}`, downloadFailed: "Download failed", retry: "Retry",
+      done: "Finish recording", failed: "Transcription failed",
+      keyRejected: "Check the API key", empty: "No speech detected", permission: "Microphone permission required",
+      noDevice: "Microphone not found", local: "This computer", recommended: "Recommended", light: "Lightweight",
+      recording: "Recording", transcribing: "Transcribing", size: (size) => `${size} MB`,
+    },
     imageViewer: {
       zoomIn: "Zoom in", zoomOut: "Zoom out",
       viewImage: (name) => `View image: ${name}`,

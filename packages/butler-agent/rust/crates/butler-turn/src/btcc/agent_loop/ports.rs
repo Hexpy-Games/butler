@@ -290,6 +290,8 @@ pub(crate) trait GuidedPolicyPort: Send + Sync {
         iteration: u32,
     ) -> PortFuture<'a, BatchDisposition>;
 
+    fn awaits_children<'a>(&'a self, invocation: GuidedInvocation<'a>) -> PortFuture<'a, bool>;
+
     fn outcome_from_tool_result<'a>(
         &'a self,
         invocation: GuidedInvocation<'a>,

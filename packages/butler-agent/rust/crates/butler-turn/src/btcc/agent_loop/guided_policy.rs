@@ -194,6 +194,10 @@ impl GuidedPolicyPort for GuidedPolicy {
             .after_batch(invocation, calls, results, iteration)
     }
 
+    fn awaits_children<'a>(&'a self, invocation: GuidedInvocation<'a>) -> PortFuture<'a, bool> {
+        self.dependencies.work.awaits_children(invocation)
+    }
+
     fn outcome_from_tool_result<'a>(
         &'a self,
         invocation: GuidedInvocation<'a>,

@@ -8,6 +8,9 @@ const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 /// sandbox-exec refuses more than 64 KiB of constants (1,500 ids already exceed it).
 /// Keep the newest attachments first.
 const MAX_ATTACHMENTS: usize = 1_000;
+/// macOS counts a command as part of the app that started Butler, so the
+/// app's microphone consent would let it record without a prompt.
+const DENY_MICROPHONE: &str = "(deny device-microphone)";
 
 pub(super) fn read_only_contained(
     invocation: Invocation,
@@ -18,6 +21,7 @@ pub(super) fn read_only_contained(
     let mut profile = [
         "(version 1)",
         "(allow default)",
+        DENY_MICROPHONE,
         "(deny file-write*)",
         "(allow file-write-data (literal \"/dev/null\"))",
     ]
@@ -66,7 +70,13 @@ pub(super) fn project_write(
     denied: &[&Path],
     _toolchain_roots: Option<&crate::command_sandbox::ToolchainRoots>,
 ) -> Result<Invocation, SandboxError> {
-    let mut profile = ["(version 1)", "(allow default)", "(deny file-write*)"].join("\n");
+    let mut profile = [
+        "(version 1)",
+        "(allow default)",
+        DENY_MICROPHONE,
+        "(deny file-write*)",
+    ]
+    .join("\n");
     let rule = |profile: &mut String, rule: &str, paths: &[&Path]| {
         for path in paths {
             let real = crate::secure_fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
@@ -338,7 +348,7 @@ pub(super) fn deny_secret_reads(
     environment: &std::collections::HashMap<String, String>,
     write_protected: Option<&Path>,
 ) -> Result<Invocation, SandboxError> {
-    let mut profile = ["(version 1)", "(allow default)"].join("\n");
+    let mut profile = ["(version 1)", "(allow default)", DENY_MICROPHONE].join("\n");
     let both = |path: &Path| {
         let real = crate::secure_fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         [path.to_path_buf(), real]
