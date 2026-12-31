@@ -40,7 +40,7 @@ pub use storage::{
 };
 pub use task_graph_identity::{decode as decode_task_graph_id, encode as encode_task_graph_id};
 mod turn;
-pub use turn::{outside_run, runtime_failure_message};
+pub use turn::{opened_outside, outside_run, runtime_failure_message, user_schedule, user_typed};
 mod work;
 
 use std::sync::Arc;

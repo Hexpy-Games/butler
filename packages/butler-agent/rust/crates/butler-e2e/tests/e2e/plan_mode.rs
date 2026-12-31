@@ -44,7 +44,7 @@ async fn new_chat(s: &Scenario, title: &str) -> Result<String, HarnessError> {
     Ok(reply.data()["session"]["id"].as_str().unwrap().into())
 }
 
-async fn plan_mode(s: &Scenario, chat: &str, on: bool) -> Result<(), HarnessError> {
+pub(crate) async fn plan_mode(s: &Scenario, chat: &str, on: bool) -> Result<(), HarnessError> {
     let path = format!("/sessions/{chat}/controls");
     let reply = s.gw.patch(&path, json!({"plan_mode":on})).await?;
     assert_eq!(reply.status, 200, "{}", reply.text);
@@ -80,7 +80,12 @@ async fn planned(s: &Scenario, chat: &str, spec: Value) -> Result<Value, Harness
 }
 
 /// A reply stored as a pending proposal.
-async fn propose(s: &Scenario, chat: &str, title: &str, text: &str) -> Result<Value, HarnessError> {
+pub(crate) async fn propose(
+    s: &Scenario,
+    chat: &str,
+    title: &str,
+    text: &str,
+) -> Result<Value, HarnessError> {
     let reply = planned(s, chat, json!({"title":title,"text":text})).await?;
     assert_eq!(
         reply["plan_proposal"],
@@ -95,7 +100,11 @@ async fn accept(s: &Scenario, chat: &str, message: &str) -> Result<Reply, Harnes
     s.gw.post(&path, json!({})).await
 }
 
-async fn accept_ok(s: &Scenario, chat: &str, proposal: &Value) -> Result<Value, HarnessError> {
+pub(crate) async fn accept_ok(
+    s: &Scenario,
+    chat: &str,
+    proposal: &Value,
+) -> Result<Value, HarnessError> {
     let reply = accept(s, chat, proposal["id"].as_str().unwrap()).await?;
     assert_eq!(reply.status, 200, "{}", reply.text);
     Ok(reply.data().clone())

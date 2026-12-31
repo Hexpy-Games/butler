@@ -3,10 +3,10 @@ use super::*;
 use crate::btcc::ScheduleRunContext;
 
 impl SubsessionService {
-    /// Whether this child's work began with content from outside Butler.
-    pub(super) async fn began_outside(&self, child_session: &str) -> Result<bool, BtccError> {
+    /// Whether this child's work began with or opened content from outside Butler.
+    pub async fn began_outside(&self, child_session: &str) -> Result<bool, BtccError> {
         Ok(self
-            .instruction_run_context(child_session)
+            .next_run_context(child_session)
             .await?
             .is_some_and(|run| run.connector_event))
     }
@@ -36,5 +36,21 @@ impl SubsessionService {
             }
             (run, initial) => run.or(initial),
         })
+    }
+
+    /// The run the next turn of a delegated session starts with.
+    /// Outside text opened in the session or below it marks the run.
+    /// A session nobody delegated has no such run.
+    pub(super) async fn next_run_context(
+        &self,
+        session: &str,
+    ) -> Result<Option<ScheduleRunContext>, BtccError> {
+        let Some(relation) = self.repository.by_child(session.into()).await? else {
+            return Ok(None);
+        };
+        self.repository
+            .next_run_context(session.into(), relation.packet.schedule_run)
+            .await
+            .map_err(BtccError::from)
     }
 }

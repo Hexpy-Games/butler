@@ -60,6 +60,7 @@ pub(super) async fn record_unexecuted(
             changed_files: None,
             error_code: None,
             external_content: false,
+            opened_outside: false,
         })
         .await
         .map_err(BtccError::from)
