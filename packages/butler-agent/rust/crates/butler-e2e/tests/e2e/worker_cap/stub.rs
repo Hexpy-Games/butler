@@ -11,23 +11,9 @@ use std::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
-use tokio::sync::watch;
 
-pub(crate) struct Gate(watch::Sender<bool>);
-impl Gate {
-    fn new() -> Self {
-        Self(watch::channel(false).0)
-    }
-    pub(crate) fn add_permits(&self, _: usize) {
-        self.0.send_replace(true);
-    }
-    pub(crate) async fn wait(&self) {
-        let mut state = self.0.subscribe();
-        while !*state.borrow_and_update() {
-            state.changed().await.unwrap();
-        }
-    }
-}
+mod gate;
+pub(crate) use gate::Gate;
 
 /// How a Steward repeats itself while its Worker runs.
 #[derive(Clone, Copy, Debug, PartialEq)]
