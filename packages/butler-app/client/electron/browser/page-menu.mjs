@@ -10,7 +10,7 @@ import { tabInUse } from "./usage.mjs";
 import { askPrint } from "./user-dialogs.mjs";
 
 const editCommands = ["undo", "redo", "cut", "copy", "paste", "pasteAndMatchStyle", "selectAll"];
-const attachedCommands = [...editCommands, "copy-image", "attach-view", "attach-image", "inspect"];
+const attachedCommands = [...editCommands, "copy-image", "attach-view", "attach-image", "inspect", "quote"];
 
 export async function openPageMenu(browser, tab, params) {
   const contents = tab.view?.webContents;
