@@ -412,7 +412,8 @@ impl SubsessionService {
                     .ledger_project_id
                     .clone()
                     .map_or(OwnOptional::Null, OwnOptional::Value),
-                provider_thread_ref: self.continued_session(stored, &workspace_path).await?,
+                provider_thread_ref: Box::pin(self.continued_session(stored, &workspace_path))
+                    .await?,
                 workspace_path,
                 runtime_adapter_id: "btcc-turn-runtime".into(),
                 model_provider_id: stored
