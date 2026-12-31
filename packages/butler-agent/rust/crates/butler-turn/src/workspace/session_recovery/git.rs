@@ -43,6 +43,11 @@ impl GitProbe<'_> {
         )
         .await
     }
+
+    /// Git that never touches the work tree's files.
+    async fn read(&self, cwd: &str, args: &[&str]) -> WorkspaceResult<StructuredCommandOutput> {
+        self.run(cwd, args, GitFiles::Untouched).await
+    }
 }
 
 /// Classifies a project workspace as a plain folder, a git checkout (with
@@ -72,18 +77,12 @@ pub(super) async fn inspect_project_workspace(
         host_environment,
         abort,
     };
-    let version = probe
-        .run(workspace_path, &["--version"], GitFiles::Untouched)
-        .await?;
+    let version = probe.read(workspace_path, &["--version"]).await?;
     if let Some(code) = command_failure_code(&version, WorkspaceCode::GitWorkspaceUnavailable) {
         return Ok(unavailable(code.as_str()));
     }
     let inside = probe
-        .run(
-            workspace_path,
-            &["rev-parse", "--is-inside-work-tree"],
-            GitFiles::Untouched,
-        )
+        .read(workspace_path, &["rev-parse", "--is-inside-work-tree"])
         .await?;
     if inside.error.is_none()
         && (inside.exit_code != Some(0)
@@ -95,11 +94,7 @@ pub(super) async fn inspect_project_workspace(
         return Ok(unavailable(code.as_str()));
     }
     let branch = probe
-        .run(
-            workspace_path,
-            &["branch", "--show-current"],
-            GitFiles::Untouched,
-        )
+        .read(workspace_path, &["branch", "--show-current"])
         .await?;
     if command_failure(&branch, WorkspaceCode::GitWorkspaceUnavailable).is_some() {
         return Ok(unavailable("git_workspace_unavailable"));
@@ -158,21 +153,13 @@ pub(super) async fn validate_linked_worktree(
     };
     let unavailable = WorkspaceCode::SessionWorkspaceUnavailable;
     let top = probe
-        .run(
-            target,
-            &["rev-parse", "--show-toplevel"],
-            GitFiles::Untouched,
-        )
+        .read(target, &["rev-parse", "--show-toplevel"])
         .await?;
     if let Some(validation) = command_failure(&top, unavailable) {
         return Ok(validation);
     }
     let worktrees = probe
-        .run(
-            anchor,
-            &["worktree", "list", "--porcelain", "-z"],
-            GitFiles::Untouched,
-        )
+        .read(anchor, &["worktree", "list", "--porcelain", "-z"])
         .await?;
     if let Some(validation) = command_failure(&worktrees, unavailable) {
         return Ok(validation);
@@ -187,11 +174,7 @@ pub(super) async fn validate_linked_worktree(
         return Ok(invalid("session_workspace_unavailable"));
     }
     let symbolic = probe
-        .run(
-            target,
-            &["symbolic-ref", "--quiet", "--short", "HEAD"],
-            GitFiles::Untouched,
-        )
+        .read(target, &["symbolic-ref", "--quiet", "--short", "HEAD"])
         .await?;
     if let Some(validation) = command_failure(&symbolic, unavailable) {
         return Ok(validation);
