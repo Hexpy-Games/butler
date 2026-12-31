@@ -12,6 +12,8 @@ use std::time::Duration;
 
 #[path = "support/paused_transcript.rs"]
 mod paused_transcript;
+#[path = "turn_continuation/stalled.rs"]
+mod stalled;
 #[path = "turn_continuation/text_arguments.rs"]
 mod text_arguments;
 
