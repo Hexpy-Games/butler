@@ -103,70 +103,69 @@ fn nested_shell_diagnosis() -> Result<(), HarnessError> {
     butler_e2e::skip_unless!(desktop(), "interactive Windows desktop required");
     let mut f = Fixture::new("WIN-NESTED")?;
     f.env
-        .insert("BUTLER_COMMAND_TIMEOUT_MS".into(), "14000".into());
-    let ps = "powershell.exe -NoLogo -NoProfile -NonInteractive -Command \"'ok'\"";
+        .insert("BUTLER_COMMAND_TIMEOUT_MS".into(), "110000".into());
+    let ps = "powershell.exe -NoLogo -NoProfile -NonInteractive -Command";
+    let write = "\"$PID | Set-Content -Encoding ASCII child.pid\"";
+    let system = "%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\Modules";
     for (name, body) in [
-        ("plain", format!("@echo off\r\n{ps}\r\n")),
-        ("nul", format!("@echo off\r\n{ps} <nul\r\n")),
-        ("cp437", format!("@echo off\r\nchcp 437>nul\r\n{ps}\r\n")),
+        ("constant", format!("{ps} \"'ok'\"")),
+        ("cmdlet", format!("{ps} {write}")),
+        ("again", format!("{ps} {write}\r\n{ps} {write}")),
         (
-            "sysdir",
-            format!("@echo off\r\ncd /d %SystemRoot%\r\n{ps}\r\n"),
+            "system",
+            format!("set PSModulePath={system}\r\n{ps} {write}"),
         ),
         (
-            "nomodules",
-            format!("@echo off\r\nset PSModulePath=\r\n{ps}\r\n"),
-        ),
-        (
-            "stock",
+            "import",
             format!(
-                "@echo off\r\nset PSModulePath=%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\Modules\r\nset TEMP=%SystemRoot%\\Temp\r\nset TMP=%SystemRoot%\\Temp\r\ncd /d %SystemRoot%\r\n{ps}\r\n"
+                "{ps} \"Import-Module ($PSHOME + '\\Modules\\Microsoft.PowerShell.Management\\Microsoft.PowerShell.Management.psd1'); $PID | Set-Content -Encoding ASCII child.pid\""
             ),
         ),
+        (
+            "path",
+            format!("{ps} \"[Console]::WriteLine($env:PSModulePath)\""),
+        ),
     ] {
-        std::fs::write(f.root.join(format!("{name}.cmd")), body)?;
+        std::fs::write(
+            f.root.join(format!("{name}.cmd")),
+            format!("@echo off\r\n{body}\r\n"),
+        )?;
     }
-    for script in [
-        "cmd /c echo ok",
-        "cmd /c where powershell.exe",
-        "cmd /c set",
-        "powershell.exe -NoLogo -NoProfile -NonInteractive -Command \"'ok'\"",
-        "cmd /c plain.cmd",
-        "cmd /c nul.cmd",
-        "cmd /c cp437.cmd",
-        "cmd /c sysdir.cmd",
-        "cmd /c nomodules.cmd",
-        "cmd /c stock.cmd",
-        "cmd /c %SystemRoot%\\SysWOW64\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -NonInteractive -Command 1",
-        "cmd /c pwsh.exe -NoLogo -NoProfile -NonInteractive -Command 1",
-        "cmd /c powershell.exe -NoProfile -NonInteractive -Version 5.1 -Command 1",
+    for name in [
+        "path", "constant", "cmdlet", "again", "system", "import", "cmdlet", "system",
     ] {
-        let snapshot = std::thread::spawn(|| {
-            std::thread::sleep(std::time::Duration::from_secs(9));
-            Command::new("powershell.exe")
-                .args(["-NoProfile", "-NonInteractive", "-Command",
-                    "Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(powershell|pwsh|cmd|conhost|openconsole|butler-sandbox|werfault)' -and $_.CommandLine -notmatch 'Get-CimInstance|cargo|nextest' } | ForEach-Object { $t = (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).Threads | ForEach-Object { \"$($_.ThreadState)/$($_.WaitReason)\" } | Group-Object | ForEach-Object { \"$($_.Name)x$($_.Count)\" }; $m = (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).Modules.Count; \"SNAP pid=$($_.ProcessId) parent=$($_.ParentProcessId) $($_.Name) cpu_ms=$([int](($_.KernelModeTime + $_.UserModeTime) / 10000)) modules=$m threads=[$($t -join ',')] :: $($_.CommandLine)\" }"])
-                .output()
-        });
+        let script = format!("cmd /c {name}.cmd");
         let start = std::time::Instant::now();
-        let output = f.run(script);
-        let elapsed = start.elapsed();
+        let output = f.run(&script);
         eprintln!(
-            "NESTED exit={:?} ms={} script={script}\n  out={:?}\n  err={:?}",
+            "NESTED contained {name} exit={:?} ms={} out={:?} err={:?}",
             output.status.code(),
-            elapsed.as_millis(),
+            start.elapsed().as_millis(),
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
         );
-        if elapsed.as_secs() >= 12
-            && let Ok(Ok(snap)) = snapshot.join()
-        {
-            eprintln!(
-                "{}{}",
-                String::from_utf8_lossy(&snap.stdout),
-                String::from_utf8_lossy(&snap.stderr)
-            );
-        }
+    }
+    // The same batch files without the container: a profile never used before,
+    // and no inherited module path, as inside it.
+    for name in ["path", "cmdlet", "system", "cmdlet"] {
+        let home = f.root.join(format!("home-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("local"))?;
+        let start = std::time::Instant::now();
+        let output = Command::new("cmd.exe")
+            .args(["/d", "/c", &format!("{name}.cmd")])
+            .current_dir(&f.root)
+            .env_remove("PSModulePath")
+            .env("USERPROFILE", &home)
+            .env("LOCALAPPDATA", home.join("local"))
+            .output()?;
+        eprintln!(
+            "NESTED host {name} exit={:?} ms={} out={:?} err={:?}",
+            output.status.code(),
+            start.elapsed().as_millis(),
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
     }
     f.finish();
     Ok(())
