@@ -16,6 +16,7 @@ import type { ComposerAttachment } from "./useFileAttachments";
 import { useComposerStore } from "../composerStore";
 import { useVoiceStore } from "../../voice/voiceStore";
 import { useButlerStore } from "@/app/store.ts";
+import { useMessageNavigation } from "@/app/messageNavigation";
 import { activeComputerUnreachable } from "./useActiveComputerUnreachable";
 import { recordSendOrigin } from "@/butler-ds";
 import { readLocalComposerDraft, writeCachedComposerDraft } from "@/app/composerDraftCache";
@@ -105,6 +106,8 @@ export function useComposerSubmit({
       setModelMenuOpen(false);
       setAccessMenuOpen(false);
       // The sent bubble flies from where the text sat (DS send flight).
+      // A sent message appears in the latest conversation.
+      useMessageNavigation.setState({ page: null });
       recordSendOrigin(submitted.textAreaRef?.current);
       const token = {};
       inFlight.current = token;

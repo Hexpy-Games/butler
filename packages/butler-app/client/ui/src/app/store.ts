@@ -132,7 +132,6 @@ type SessionAction = "rename" | "archive";
 export interface SessionViewRefreshOptions {
   isCurrent?: () => boolean;
   snapshot?: boolean;
-  replaceMessages?: boolean;
 }
 
 export interface NavigationSetOptions {
@@ -1370,7 +1369,7 @@ export const useButlerStore = create<ButlerStore>()((set, get) => ({
         `/session-view?${query.toString()}`,
       );
       if (!isCurrentRequest()) return false;
-      set((state) => applySessionView(options?.replaceMessages ? { ...state, messages: [] } : state, data));
+      set((state) => applySessionView(state, data));
       pendingSessionViewSnapshots.delete(chatId);
       void writeCachedMessageList(chatId, messageListViewFromSessionView(data));
       // The durable authority projection rides the existing session-view

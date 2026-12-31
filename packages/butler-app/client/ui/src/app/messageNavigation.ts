@@ -2,13 +2,13 @@ import { create } from "zustand";
 import { appCopy } from "./copy";
 import { notifyError } from "./notifications";
 import { api } from "./api";
-import { useButlerStore } from "./store";
-import type { SessionView } from "./types";
+import { messageListViewFromSessionView, useButlerStore } from "./store";
+import type { MessageRecord, SessionView } from "./types";
 
 export const useMessageNavigation = create<{
   target: { sessionId: string; messageId: string } | null;
-  detachedSessionId: string | null;
-}>(() => ({ target: null, detachedSessionId: null }));
+  page: { sessionId: string; messages: MessageRecord[] } | null;
+}>(() => ({ target: null, page: null }));
 
 export async function openBranchSource(sessionId: string): Promise<void> {
   const result = await api<{ view: SessionView; messageId: string }>("/space/branch-source", {
@@ -23,20 +23,25 @@ export async function openBranchSource(sessionId: string): Promise<void> {
 
 export async function openMessage(sessionId: string, messageId: string): Promise<void> {
   const state = useButlerStore.getState();
-  if (state.activeChatId === sessionId && state.messages.some(message => message.id === messageId)) {
-    useMessageNavigation.setState({ target: { sessionId, messageId } });
-    return;
+  if (state.activeChatId === sessionId) {
+    const { page } = useMessageNavigation.getState();
+    if (page?.sessionId === sessionId && page.messages.some(message => message.id === messageId)) {
+      useMessageNavigation.setState({ target: { sessionId, messageId } });
+      return;
+    }
+    if (state.messages.some(message => message.id === messageId)) {
+      useMessageNavigation.setState({ page: null, target: { sessionId, messageId } });
+      return;
+    }
   }
   try {
     const result = await api<{ view: SessionView; messageId: string }>("/space/branch-source", {
       method: "POST", body: JSON.stringify({ sessionId, messageId }),
     });
     if (useButlerStore.getState().activeChatId !== sessionId) return;
-    useButlerStore.setState({ messages: [] });
-    useButlerStore.getState().setSessionView(result.view);
     useMessageNavigation.setState({
+      page: { sessionId, messages: messageListViewFromSessionView(result.view).messages },
       target: { sessionId, messageId: result.messageId },
-      detachedSessionId: sessionId,
     });
   } catch {
     if (useButlerStore.getState().activeChatId === sessionId) {
