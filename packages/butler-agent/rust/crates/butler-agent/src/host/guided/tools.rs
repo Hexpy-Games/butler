@@ -62,7 +62,7 @@ use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use crate::host::{GuidedActivity, GuidedWorkTools};
 use butler_memory::cognition::{ExactMemoryQuery, MemoryRecall};
@@ -197,8 +197,7 @@ pub(crate) struct GuidedTools {
     resume: OnceCell<Mutex<ResumePool>>,
     authority_consumed: Mutex<bool>,
     turn_taint: Mutex<butler_turn::btcc::TurnTaint>,
-    exact_addresses:
-        OnceLock<futures_util::future::Shared<futures_util::future::BoxFuture<'static, bool>>>,
+    exact_addresses: OnceCell<bool>,
     attention_sent: Mutex<std::collections::HashSet<String>>,
     instruction_run: Mutex<Option<butler_turn::btcc::ScheduleRunContext>>,
 }
@@ -336,7 +335,7 @@ impl GuidedTools {
             handed: Mutex::new(HandedIn::new(binding.turn_guard.inherited.clone())),
             app_endpoint,
             turn_taint: Mutex::new(binding.turn_guard.initial_taint),
-            exact_addresses: OnceLock::new(),
+            exact_addresses: OnceCell::new(),
             attention_sent: Mutex::new(Default::default()),
             instruction_run: Mutex::new(None),
             binding,

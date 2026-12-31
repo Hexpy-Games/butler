@@ -8,7 +8,6 @@ use butler_turn::btcc::{
     InheritedReading, PolicyRole, ScheduleRunContext, ToolExecutionError, TurnTaint, outside_run,
     user_schedule, user_typed,
 };
-use futures_util::FutureExt;
 use parking_lot::Mutex;
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
@@ -246,25 +245,20 @@ impl GuidedTools {
         }
     }
 
-    /// Apply the address rule after raising the connector mark. Keep the query
-    /// for the binding even if a caller is cancelled while waiting for it.
+    /// Apply the address rule after raising the connector mark.
     async fn restrict_addresses_after_connector_mark(&self) {
         self.exact_addresses
-            .get_or_init(|| {
-                let journal = self.journal.clone();
-                let turn_id = self.binding.turn_id.clone();
-                let web_session = self.web_session.clone();
-                async move {
-                    let exact = !journal.requested_by_user(turn_id).await.unwrap_or(false);
-                    if exact {
-                        web_session.exact_results();
-                    }
-                    exact
+            .get_or_init(|| async {
+                let exact = !self
+                    .journal
+                    .requested_by_user(self.binding.turn_id.clone())
+                    .await
+                    .unwrap_or(false);
+                if exact {
+                    self.web_session.exact_results();
                 }
-                .boxed()
-                .shared()
+                exact
             })
-            .clone()
             .await;
     }
 
@@ -379,8 +373,7 @@ impl GuidedTools {
 
     /// The run's attendance, browser options and connector provenance pass to the turns it causes. Its due time does not: only the turn the scheduler started can be late.
     pub(super) fn inherited_run(&self) -> Option<butler_turn::btcc::ScheduleRunContext> {
-        let exact_addresses =
-            self.exact_addresses.get().and_then(|query| query.peek()) == Some(&true);
+        let exact_addresses = self.exact_addresses.get() == Some(&true);
         let connector_event = self.taint() == TurnTaint::ConnectorEvent;
         let mut result = self
             .current_run()
