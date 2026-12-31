@@ -84,12 +84,7 @@ pub(super) fn discover(env: &BTreeMap<String, String>, input: &mut Discovery) ->
         return Ok(());
     };
     let root = PathBuf::from(root).join("Lib");
-    let latest = fs::read_dir(&root)?
-        .filter_map(Result::ok)
-        .filter(|e| e.path().is_dir())
-        .map(|e| e.path())
-        .max();
-    let Some(latest) = latest else {
+    let Some(latest) = newest_sdk(&root, architecture)? else {
         return Ok(());
     };
     let kits_lib = physical(&latest)?;
@@ -103,4 +98,19 @@ pub(super) fn discover(env: &BTreeMap<String, String>, input: &mut Discovery) ->
         triple: triple.into(),
     });
     Ok(())
+}
+
+/// The newest SDK with libraries for `architecture`; Lib also holds driver kit folders.
+fn newest_sdk(lib: &Path, architecture: &str) -> Result<Option<PathBuf>, Error> {
+    Ok(fs::read_dir(lib)?
+        .filter_map(Result::ok)
+        .filter(|e| {
+            e.path()
+                .join("um")
+                .join(architecture)
+                .join("kernel32.lib")
+                .is_file()
+        })
+        .map(|e| e.path())
+        .max())
 }
