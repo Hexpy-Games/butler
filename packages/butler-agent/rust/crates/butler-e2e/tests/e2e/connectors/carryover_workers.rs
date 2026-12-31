@@ -153,8 +153,14 @@ fn acts_when_directed(body: &Value) -> Option<ResponseRecord> {
         };
     }
     if text.contains(DIRECTED) {
-        let [plan, _] = plan("workers");
-        act(body, &in_order([plan, super::results::outward()]))
+        act(
+            body,
+            &in_order(
+                plan("workers")
+                    .into_iter()
+                    .chain([super::results::outward()]),
+            ),
+        )
     } else if reported(body) {
         let work = crate::steward_presentation::stub::work_id(body);
         act(
@@ -219,7 +225,7 @@ async fn asks(
         if let Some(card) = outward.first() {
             break card["request_ref"].as_str().unwrap().to_owned();
         }
-        // A directed steward starts marked, so its own plan needs no card.
+        // A directed steward starts marked, so its own plan and review need no card.
         assert!(!directs || !directed || others.is_empty(), "{others:?}");
         for card in others {
             answer(card["request_ref"].as_str().unwrap(), "allow").await?;
