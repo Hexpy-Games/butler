@@ -42,7 +42,16 @@ async fn child_repetition_and_parent_redelegation_have_separate_feedback()
         assert!(Instant::now() < deadline);
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    let requests = script.requests.lock().unwrap().clone();
+    // A child shows its result just before the parent's request about it arrives.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let requests = loop {
+        let requests = script.requests.lock().unwrap().clone();
+        if requests.iter().filter(|r| reports_blocker(r)).count() >= 2 {
+            break requests;
+        }
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
     let child_requests: Vec<_> = requests
         .iter()
         .filter(|r| {
@@ -60,15 +69,7 @@ async fn child_repetition_and_parent_redelegation_have_separate_feedback()
     );
     // The direction sent to the first child ends on its own; only the two blocked
     // assignments are compared here.
-    let parent_results: Vec<_> = requests
-        .iter()
-        .filter(|r| {
-            let request = butler_e2e::e2e::matching::key("/v1/responses", r, &Default::default())
-                .user_request;
-            request.contains("Delegated result")
-                && request.contains("Source requires owner credentials")
-        })
-        .collect();
+    let parent_results: Vec<_> = requests.iter().filter(|r| reports_blocker(r)).collect();
     assert_eq!(parent_results.len(), 2);
     assert!(
         parent_results
@@ -101,6 +102,13 @@ async fn child_repetition_and_parent_redelegation_have_separate_feedback()
     s.finish().await?;
     server.abort();
     Ok(())
+}
+
+/// The parent is told that a child's source needs credentials.
+fn reports_blocker(body: &Value) -> bool {
+    let request =
+        butler_e2e::e2e::matching::key("/v1/responses", body, &Default::default()).user_request;
+    request.contains("Delegated result") && request.contains("Source requires owner credentials")
 }
 
 async fn wait_blocked(s: &Scenario, relation: &str) -> Result<Value, HarnessError> {
