@@ -255,7 +255,7 @@ fn update_attempt(root: &Path, options: &Value, target: &str) -> Result<Value, C
 }
 
 fn read_back(root: &Path, path: &Path) -> Result<Value, CliFailure> {
-    super::show::read_record_path(root, path)?
+    super::show::read_record_path(root, &super::ledger_id(root), path)?
         .map(|record| record.record)
         .ok_or_else(super::io_failure)
 }

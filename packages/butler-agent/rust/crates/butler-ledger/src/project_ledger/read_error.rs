@@ -1,6 +1,6 @@
 //! Failures of Project Ledger reads.
 
-use std::sync::Arc;
+use std::{error::Error, io, sync::Arc};
 
 /// Failures of Project Ledger reads. `code()` is the wire code; `source`
 /// keeps the file, JSON or task error behind the failure when there was one.
@@ -57,6 +57,24 @@ pub enum ProjectLedgerReadError {
 }
 
 impl ProjectLedgerReadError {
+    /// Reports only Ledger codes and I/O error kinds, since parser messages can quote record content.
+    pub fn reason(&self) -> String {
+        let mut parts = Vec::new();
+        let mut current: Option<&(dyn Error + 'static)> = Some(self);
+        while let Some(error) = current {
+            let error = error
+                .downcast_ref::<Arc<dyn Error + Send + Sync>>()
+                .map_or(error, |source| source.as_ref());
+            if let Some(error) = error.downcast_ref::<Self>() {
+                parts.push(error.to_string());
+            } else if let Some(error) = error.downcast_ref::<io::Error>() {
+                parts.push(error.kind().to_string());
+            }
+            current = error.source();
+        }
+        parts.join(": ")
+    }
+
     /// A resolution failure with this code.
     pub fn resolution(code: &'static str) -> Self {
         Self::Resolution { code, source: None }
