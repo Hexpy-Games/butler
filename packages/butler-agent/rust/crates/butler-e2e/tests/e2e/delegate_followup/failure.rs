@@ -19,7 +19,7 @@ async fn child_repetition_and_parent_redelegation_have_separate_feedback()
         if let Some(child) = children(&s).await?.first()
             && let Some(relation) = child["relation"]["relation_id"].as_str()
         {
-            break wait_blocked(&s, relation).await?;
+            break wait_blocked(&s, &script, relation).await?;
         }
         assert!(Instant::now() < deadline);
         tokio::time::sleep(Duration::from_millis(20)).await;
@@ -36,7 +36,12 @@ async fn child_repetition_and_parent_redelegation_have_separate_feedback()
             .iter()
             .find(|c| c["relation"]["relation_id"] != relation)
         {
-            wait_blocked(&s, second["relation"]["relation_id"].as_str().unwrap()).await?;
+            wait_blocked(
+                &s,
+                &script,
+                second["relation"]["relation_id"].as_str().unwrap(),
+            )
+            .await?;
             break;
         }
         assert!(Instant::now() < deadline);
@@ -60,15 +65,7 @@ async fn child_repetition_and_parent_redelegation_have_separate_feedback()
     );
     // The direction sent to the first child ends on its own; only the two blocked
     // assignments are compared here.
-    let parent_results: Vec<_> = requests
-        .iter()
-        .filter(|r| {
-            let request = butler_e2e::e2e::matching::key("/v1/responses", r, &Default::default())
-                .user_request;
-            request.contains("Delegated result")
-                && request.contains("Source requires owner credentials")
-        })
-        .collect();
+    let parent_results: Vec<_> = requests.iter().filter(|r| reports_blocker(r)).collect();
     assert_eq!(parent_results.len(), 2);
     assert!(
         parent_results
@@ -103,9 +100,28 @@ async fn child_repetition_and_parent_redelegation_have_separate_feedback()
     Ok(())
 }
 
-async fn wait_blocked(s: &Scenario, relation: &str) -> Result<Value, HarnessError> {
+/// The parent's turn that receives a blocked assignment's result.
+fn reports_blocker(request: &Value) -> bool {
+    let request =
+        butler_e2e::e2e::matching::key("/v1/responses", request, &Default::default()).user_request;
+    request.contains("Delegated result") && request.contains("Source requires owner credentials")
+}
+
+async fn wait_blocked(
+    s: &Scenario,
+    script: &stub::Script,
+    relation: &str,
+) -> Result<Value, HarnessError> {
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
+        // Counted before the view, so a settled view is after the parent's turn began.
+        let reported = script
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| reports_blocker(r))
+            .count() as u64;
         let view = s.gw.get("/session-view?session_id=general").await?;
         let parent = view.data();
         let all = parent["steward_children"].as_array().unwrap();
@@ -116,12 +132,7 @@ async fn wait_blocked(s: &Scenario, relation: &str) -> Result<Value, HarnessErro
         if child["result"].is_object() {
             assert_eq!(child["result"]["status"], "blocked", "{}", child["result"]);
             assert_eq!(child["result"]["work_status"], "blocked");
-            let messages = s.gw.messages("general").await?;
-            if messages
-                .iter()
-                .filter(|m| m["text"] == "원문 확인 결과를 정리했습니다.")
-                .count() as u64
-                >= child["relation"]["ordinal"].as_u64().unwrap()
+            if reported >= child["relation"]["ordinal"].as_u64().unwrap()
                 && parent["active_turn"].is_null()
                 && parent["latest_turn"]["state"] == "delivered"
             {
