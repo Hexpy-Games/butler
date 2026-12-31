@@ -68,8 +68,7 @@ impl GuidedTurnFactoryAdapter {
                 open_asks: input.open_asks,
                 app_session_id: app_session_id(&turn.context),
                 access_mode: policy.access_mode.clone(),
-                ledger_tracking: policy.tracking_mode == "ledger"
-                    && policy.project_id.is_some(),
+                ledger_tracking: policy.tracking_mode == "ledger" && policy.project_id.is_some(),
                 plan_mode: plan_mode(turn, &policy.role),
                 owner_session_id: input.authority_owner,
                 source_session_id: turn.session_id.clone(),

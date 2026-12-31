@@ -23,8 +23,7 @@ use butler_turn::conversation::CanonicalMemoryReadBinding;
 
 use crate::host::{
     GuidedActivity, GuidedJournal, GuidedPreparation, GuidedTools, GuidedWorkAdapter,
-    GuidedWorkTools, PreparedNativeGuidedTurn,
-    resolve_guided_response_language,
+    GuidedWorkTools, PreparedNativeGuidedTurn, resolve_guided_response_language,
 };
 
 /// All fields are process services or immutable host configuration, never Turn state.
@@ -182,11 +181,9 @@ impl GuidedTurnFactory for GuidedTurnFactoryAdapter {
                 self.work_adapters(start.turn, phase, &prepared.work_scope, language.clone())?;
             let activity = restore_activity(start.turn, &prepared)?;
             let hooks = self.hook_binding(start.turn, phase).await?.map(Arc::new);
-            let turn_guard = self.guard(start.turn, &prepared.semantic, &policy.role).await?;
-            let trusted_user_message = match turn_guard.ordered_by() {
-                Some(words) => words.to_owned(),
-                None => self.trusted_user_message(start.turn, &policy.role).await?,
-            };
+            let (turn_guard, trusted_user_message) = self
+                .guarded(start.turn, &prepared.semantic, &policy.role)
+                .await?;
             let tools = self
                 .bind_tools(tool_binding::Input {
                     turn: start.turn,

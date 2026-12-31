@@ -330,7 +330,9 @@ impl GuidedTools {
             attachment_context,
             session_worktrees,
             web_session,
-            handed: Mutex::new(dispatch::HandedIn::new(binding.turn_guard.inherited.clone())),
+            handed: Mutex::new(dispatch::HandedIn::new(
+                binding.turn_guard.inherited.clone(),
+            )),
             app_endpoint,
             turn_taint: Mutex::new(binding.turn_guard.initial_taint),
             attention_sent: Mutex::new(Default::default()),

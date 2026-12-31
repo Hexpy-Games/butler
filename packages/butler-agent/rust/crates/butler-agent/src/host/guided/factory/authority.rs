@@ -8,6 +8,17 @@ use butler_turn::btcc::{
 };
 
 impl GuidedTurnFactoryAdapter {
+    pub(super) async fn guarded(
+        &self,
+        turn: &TurnRecord,
+        semantic: &SemanticTurn,
+        role: &PolicyRole,
+    ) -> Result<(TurnGuard, String), BtccError> {
+        let guard = self.guard(turn, semantic, role).await?;
+        let words = self.ordering_words(&guard, turn, role).await?;
+        Ok((guard, words))
+    }
+
     /// What the turn starts with, including the schedule that owns it.
     pub(super) async fn guard(
         &self,
@@ -26,6 +37,18 @@ impl GuidedTurnFactoryAdapter {
             guard.inherit(reading);
         }
         Ok(guard)
+    }
+
+    pub(super) async fn ordering_words(
+        &self,
+        turn_guard: &TurnGuard,
+        turn: &TurnRecord,
+        role: &PolicyRole,
+    ) -> Result<String, BtccError> {
+        Ok(match turn_guard.ordered_by() {
+            Some(words) => words.to_owned(),
+            None => self.trusted_user_message(turn, role).await?,
+        })
     }
 
     pub(super) async fn trusted_user_message(

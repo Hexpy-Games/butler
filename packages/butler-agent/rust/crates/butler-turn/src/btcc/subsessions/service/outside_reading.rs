@@ -28,7 +28,10 @@ impl SubsessionService {
         let id = result
             .and_then(|result| result.get("result_id"))
             .and_then(Value::as_str)
-            .or_else(|| turn.original_message_id.strip_prefix("worker-result-message:"));
+            .or_else(|| {
+                turn.original_message_id
+                    .strip_prefix("worker-result-message:")
+            });
         let mut starts = Vec::new();
         if let Some(id) = id {
             let child = self.repository.result_child(id.into()).await?;
