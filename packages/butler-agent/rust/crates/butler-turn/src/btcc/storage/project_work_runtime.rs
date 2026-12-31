@@ -105,11 +105,7 @@ impl ProjectWorkRuntimeProjection for SqliteProjectWorkRuntime {
                          WHERE w.session_id=?1 AND w.status IN ('open','blocked')
                          AND w.scope_kind='project' AND w.scope_ref=?2 AND w.ledger_project_id=?3
                          AND w.canonical_head_sha256 IS NOT NULL
-                         AND w.work_id NOT IN (
-                             SELECT json_extract(d.packet_json,'$.parent_work_ref.work_id')
-                             {STEWARD_OWNED_WORKS_SQL}
-                             AND json_extract(d.packet_json,'$.parent_work_ref.work_id') IS NOT NULL
-                         )"
+                         AND w.work_id NOT IN ({STEWARD_OWNED_WORKS_SQL})"
                     ))
                     .map_err(StorageError::sqlite)?;
                 let works = statement

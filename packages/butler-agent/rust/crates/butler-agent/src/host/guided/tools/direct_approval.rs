@@ -116,7 +116,7 @@ async fn records_own_work(
     };
     if owner
         .work
-        .records_own_work(work)
+        .records_own_work(&call.name, work)
         .await
         .map_err(ToolExecutionError::Integrity)?
     {

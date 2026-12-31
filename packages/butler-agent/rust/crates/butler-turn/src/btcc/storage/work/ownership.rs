@@ -5,7 +5,7 @@ use rusqlite::Connection;
 use crate::btcc::BtccError;
 use crate::btcc::storage::tool_journal::{AskedBy, asked_by};
 
-use super::{BtccStorage, StorageError, StorageResult, common, read};
+use super::{BtccStorage, STEWARD_OWNED_WORKS_SQL, StorageError, StorageResult, common, read};
 
 fn users(db: &Connection, work_id: &str) -> StorageResult<bool> {
     let mut statement = db
@@ -38,17 +38,19 @@ pub(in crate::btcc::storage) fn may_close(
 }
 
 impl BtccStorage {
-    /// Whether opening Work would displace open Work the user asked for.
+    /// Whether opening Work would close open Work the user asked for.
+    /// A project keeps a Work open while a Steward works on it; a general chat does not.
     pub async fn users_work_open(&self, session: String, turn: String) -> Result<bool, BtccError> {
         self.read(move |db| {
             if common::bound(db, &turn)?.is_some() {
                 return Ok(false);
             }
             let mut statement = db
-                .prepare(
+                .prepare(&format!(
                     "SELECT work_id FROM btcc_guided_works
-                     WHERE session_id=?1 AND status IN ('open','blocked')",
-                )
+                     WHERE session_id=?1 AND status IN ('open','blocked')
+                     AND NOT (scope_kind='project' AND work_id IN ({STEWARD_OWNED_WORKS_SQL}))"
+                ))
                 .map_err(StorageError::sqlite)?;
             let works = statement
                 .query_map([session], |row| row.get::<_, String>(0))
