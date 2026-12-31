@@ -284,12 +284,18 @@ pub(super) fn accepted_proposal(
     queued_id: &str,
 ) -> Result<Option<Value>, AppStorageError> {
     db.query_row(
-        "SELECT json_extract(m.plan_json,'$.title'),m.text FROM session_queued_messages q \
+        "SELECT json_extract(m.plan_json,'$.title'),m.text,m.turn_id FROM session_queued_messages q \
          JOIN messages m ON m.id=CASE WHEN json_valid(q.control_resolution_json) \
          THEN json_extract(q.control_resolution_json,'$.proposal_message_id') END \
          WHERE q.id=?1",
         [queued_id],
-        |row| Ok(json!({"title":row.get::<_, String>(0)?,"text":row.get::<_, String>(1)?})),
+        |row| {
+            Ok(json!({
+                "title": row.get::<_, String>(0)?,
+                "text": row.get::<_, String>(1)?,
+                "turn_id": row.get::<_, Option<String>>(2)?,
+            }))
+        },
     )
     .optional()
     .map_err(AppStorageError::sqlite)

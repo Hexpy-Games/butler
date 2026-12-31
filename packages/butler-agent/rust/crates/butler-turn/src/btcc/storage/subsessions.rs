@@ -11,6 +11,7 @@ mod files;
 mod handoff;
 mod handoff_context;
 mod instruction_context;
+pub(super) use instruction_context::opened_below;
 mod parents;
 mod prompt_result;
 mod records;

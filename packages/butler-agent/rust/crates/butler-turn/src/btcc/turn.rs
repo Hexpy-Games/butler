@@ -4,6 +4,9 @@ mod conversation;
 mod failure;
 pub use failure::runtime_failure_message;
 mod host;
+mod outside;
+pub(in crate::btcc) use outside::user_requested;
+pub use outside::{opened_outside, outside_run, user_schedule, user_typed};
 mod ports;
 mod preparation;
 mod progress;
@@ -33,7 +36,6 @@ pub use contracts::{
     ModelRouteEventKind, ModelRouteEventWrite, ModelRouteWrite, PreparedTurn, ProgressEvent,
     ProgressWrite, RouteEventStatus, StateExecutionClaim, StopPersistenceOutcome, SuspensionReason,
     TerminalOutcome, TurnCheckpoint, TurnRecord, TurnSemanticState, TurnTransition, WakeIdentity,
-    outside_run,
 };
 pub use ports::{
     AgentLoop, AgentLoopError, AgentLoopProgress, CanonicalMessageStore, HostDependencies,
@@ -108,6 +110,14 @@ impl TurnFacade {
         } else {
             AdmissionKind::Replay
         });
+        let outside = self
+            .store
+            .find_turn(&prepared.request.turn_id)
+            .await?
+            .is_some_and(|turn| opened_outside(&turn.context));
+        if outside {
+            execution.conversation.mark_outside().await?;
+        }
         match &outcome.result {
             TurnOutcomeKind::Delivered(_) | TurnOutcomeKind::AlreadyDelivered(_) => {
                 if let TurnOutcomeKind::Delivered(value) = &outcome.result
@@ -120,7 +130,10 @@ impl TurnFacade {
                         "Turn execution failed"
                     );
                 }
-                execution.conversation.complete(outcome.clone()).await?;
+                execution
+                    .conversation
+                    .complete(outcome.clone(), outside)
+                    .await?;
                 if let Err(e) = self.close_settled(&prepared.request.session_id).await {
                     log_close(&prepared.request.turn_id, &e);
                 }
@@ -208,6 +221,7 @@ impl TurnFacade {
                         &[SettledTurn {
                             turn_id: turn_id.to_owned(),
                             answer_turn_id: None,
+                            outside: opened_outside(&turn.context),
                         }],
                     )
                     .await

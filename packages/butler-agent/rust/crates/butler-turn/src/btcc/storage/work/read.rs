@@ -5,6 +5,7 @@ mod plan_steps;
 pub(super) use plan_steps::read as plan_steps;
 mod view;
 
+use butler_canon::store::opened_below_sql;
 use rusqlite::Connection;
 
 use crate::btcc::work::{WorkContext, WorkTurnScope, WorkView};
@@ -65,13 +66,16 @@ pub(super) fn withheld(db: &Connection, viewer: &str, work: &WorkView) -> Storag
 /// Whether `viewer` did not begin outside while a delegation of this Work took outside content.
 fn outside_delegation(db: &Connection, viewer: &str, work_id: &str) -> StorageResult<bool> {
     let viewer_outside = steps::outside_turn_sql("viewer");
+    let opened = opened_below_sql("r.child_session_id");
     db.query_row(
         &format!(
             "SELECT NOT {viewer_outside} AND EXISTS(
                SELECT 1 FROM btcc_subsession_delegations INDEXED BY idx_btcc_graph_work
+               JOIN btcc_session_relations r USING(relation_id)
                WHERE json_extract(packet_json,'$.parent_work_ref.work_id') = ?2
                  AND (COALESCE(json_extract(packet_json,'$.schedule_run.connector_event'),0) = 1
-                   OR COALESCE(json_extract(instruction_run_context_json,'$.connector_event'),0) = 1)
+                   OR COALESCE(json_extract(instruction_run_context_json,'$.connector_event'),0) = 1
+                   OR {opened})
              ) FROM btcc_turns viewer WHERE viewer.turn_id = ?1"
         ),
         [viewer, work_id],

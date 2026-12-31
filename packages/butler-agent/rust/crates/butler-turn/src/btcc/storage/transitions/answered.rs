@@ -18,11 +18,14 @@ pub(in crate::btcc::storage) fn settled_turns(
     session_id: &str,
 ) -> StorageResult<Vec<SettledTurn>> {
     let mut waiting = db.prepare(
-        "SELECT turn_id, rowid FROM btcc_turns INDEXED BY idx_btcc_turns_worker_waiting
+        "SELECT turn_id, rowid, COALESCE(json_extract(context_json,'$.openedOutside'),0)=1
+         FROM btcc_turns INDEXED BY idx_btcc_turns_worker_waiting
          WHERE session_id=?1 AND semantic_state='admitted' AND suspension_reason='waiting_for_worker' ORDER BY rowid",
     ).map_err(StorageError::sqlite)?;
     let waiting = waiting
-        .query_map([session_id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .query_map([session_id], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
         .map_err(StorageError::sqlite)?;
     let mut own = db
         .prepare(concat!(
@@ -40,7 +43,8 @@ pub(in crate::btcc::storage) fn settled_turns(
         .map_err(StorageError::sqlite)?;
     let mut turns = Vec::new();
     for parent in waiting {
-        let (turn_id, parent_rowid): (String, i64) = parent.map_err(StorageError::sqlite)?;
+        let (turn_id, parent_rowid, outside): (String, i64, bool) =
+            parent.map_err(StorageError::sqlite)?;
         let relations =
             parent_relations(&mut own, &mut earlier, session_id, &turn_id, parent_rowid)?;
         if relations.iter().any(|(_, owes, _)| *owes) {
@@ -75,6 +79,7 @@ pub(in crate::btcc::storage) fn settled_turns(
         if settled {
             turns.push(SettledTurn {
                 turn_id,
+                outside,
                 answer_turn_id: last
                     .filter(|(_, _, state)| state == "delivered")
                     .map(|(_, id, _)| id),

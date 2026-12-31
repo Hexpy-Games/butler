@@ -430,14 +430,21 @@ impl SubsessionService {
         &self,
         stored: &crate::btcc::StoredSubsessionDelegation,
     ) -> Result<Option<Value>, BtccError> {
-        let result = self
+        let Some(result) = self
             .repository
             .result_for_relation(stored.relation_id.clone())
             .await
-            .map_err(BtccError::from)?;
-        Ok(result.map(|result| {
-            json!({"ok":false,"relation_id":stored.relation_id,"result":result,
-                "error":{"code":"delegation_already_finished","message":"This child has already returned its outcome. Resolve the reported blocker or revise the Plan/action and implementation approach before starting a new attempt. Do not wait for a terminal child."}})
-        }))
+            .map_err(BtccError::from)?
+        else {
+            return Ok(None);
+        };
+        let mut output = json!({"ok":false,"relation_id":stored.relation_id,"result":result,
+            "error":{"code":"delegation_already_finished","message":"This child has already returned its outcome. Resolve the reported blocker or revise the Plan/action and implementation approach before starting a new attempt. Do not wait for a terminal child."}});
+        if self.began_outside(&stored.child_session_id).await?
+            && let Some(object) = output.as_object_mut()
+        {
+            object.insert("outside_content".into(), Value::Bool(true));
+        }
+        Ok(Some(output))
     }
 }
