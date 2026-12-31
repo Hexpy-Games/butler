@@ -18,7 +18,7 @@ const fixture = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(request) {
   if (path === "/next") return new Response("<!doctype html><title>Next page</title><h1>Next page</h1>", { headers: { "content-type": "text/html" } });
   return new Response(`<!doctype html><meta charset="utf-8"><title>Menu page</title>
     <style>body{margin:24px;font:18px system-ui} img{width:64px;height:64px;background:#ddd} video{display:block;width:240px;height:135px}</style>
-    <h1 id="page">Menu page</h1><a id="link" href="/next">Next page</a>
+    <h1>Menu page</h1><div id="page" style="height:48px"></div><a id="link" href="/next">Next page</a>
     <p><img id="image" src="/image.png" alt="Image"> <a href="/next"><img id="linked-image" src="/image.png" alt="Linked image"></a></p>
     <p id="selection">https://example.test/selected</p><p><input id="editable" value="Editable text"></p>
     <video id="video" src="/clip.webm" controls muted></video>`, { headers: { "content-type": "text/html" } });

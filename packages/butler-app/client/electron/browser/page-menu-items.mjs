@@ -31,7 +31,7 @@ export function pageMenuItems(tab, params, copy, browserName) {
       item("cut", copy.cut, edit.canCut, shortcut("X")), item("copy", copy.copy, edit.canCopy, shortcut("C")),
       item("paste", copy.paste, edit.canPaste, shortcut("V")), item("pasteAndMatchStyle", copy.pasteAndMatchStyle, edit.canPaste), separator,
       item("selectAll", copy.selectAll, edit.canSelectAll, shortcut("A")));
-  } else if (params.selectionText) {
+  } else if (params.selectionText?.trim()) {
     if (items.length) items.push(separator);
     const text = Array.from(params.selectionText.trim().replace(/\s+/gu, " ")).slice(0, 24).join("");
     items.push(item("copy", copy.copy, true, shortcut("C")), item("search", copy.search(text)));

@@ -55,11 +55,11 @@ export async function openPageMenu(browser, tab, params) {
   } catch { closePageMenu(browser, id); }
 }
 
-export function closePageMenu(browser, menuId, running = false) {
+export function closePageMenu(browser, menuId) {
   const menu = browser.pageMenu;
   if (!menu || (menuId !== undefined && menu.id !== menuId)) return;
   browser.pageMenu = null;
-  if (!running) menu.tab.takesFocus = true;
+  menu.tab.takesFocus = true;
   if (menu.native && !menu.win.isDestroyed()) menu.native.closePopup(menu.win);
   menu.release();
 }
@@ -88,7 +88,7 @@ export async function runPageMenu(browser, menuId, itemId) {
       tab.pageMenuAttached = ready;
     });
   }
-  closePageMenu(browser, menuId, true);
+  closePageMenu(browser, menuId);
   try {
     if (attached && !await attached) throw new Error("page_not_attached");
     if (!current()) return;

@@ -49,7 +49,6 @@ class UserBrowser {
   nativeCovers = 0;
   initialization = null;
   metadataTimer = null;
-
   constructor(app, getWindow, getLanguage) {
     startMarkingHost();
     this.getWindow = getWindow;
@@ -323,14 +322,16 @@ class UserBrowser {
     if (active && input.type === "keyDown") active.takesFocus = false;
     if (isHistoryShortcut(input)) { this.getWindow()?.webContents.focus(); this.getWindow()?.webContents.send("butler-browser:history"); return true; }
     if ((!this.areaVisible && !source?.popupWindow) || input.type !== "keyDown") return false;
-    if (this.selection.shortcut(input)) return true;
-    if (!nativePage && !this.keyboardFocused) return false;
-    if (input.key === "Escape" && active?.picking) { this.selection.mode(this.activeId, false); return true; }
-    if (active?.picking && ["ArrowUp", "ArrowDown"].includes(input.key) && !input.meta && !input.control && !input.alt) {
-      this.selection.step(active, input.key === "ArrowUp" ? 1 : -1); return true;
-    }
     const command = input.meta || input.control;
     const key = input.key.toLowerCase();
+    if (!source?.popupWindow) {
+      if (this.selection.shortcut(input)) return true;
+      if (!nativePage && !this.keyboardFocused) return false;
+      if (input.key === "Escape" && active?.picking) { this.selection.mode(this.activeId, false); return true; }
+      if (active?.picking && ["ArrowUp", "ArrowDown"].includes(input.key) && !command && !input.alt) {
+        this.selection.step(active, input.key === "ArrowUp" ? 1 : -1); return true;
+      }
+    } else if (!command || (key !== "r" && key !== "p")) return false;
     if (command && key === "l") {
       this.getWindow()?.webContents.focus(); this.getWindow()?.webContents.send("butler-browser:address");
     } else if (command && key === "t") {
@@ -496,5 +497,4 @@ class UserBrowser {
     this.agentWindow?.destroy(); this.agentWindow = null;
   }
 }
-
 export function createUserBrowser(app, getWindow, getLanguage = async () => "en") { return new UserBrowser(app, getWindow, getLanguage); }

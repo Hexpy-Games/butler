@@ -54,9 +54,9 @@ export async function closeByUser(browser, id) {
 
 export function rememberClosed(browser, tab) {
   if (!tab.closedByUser || !tab.url || tab.popup) return;
-  const { url, owner, profile } = tab;
+  const { url, owner, profile, policy } = tab;
   const index = [...browser.tabs.values()].filter(item => item.owner === owner).indexOf(tab);
-  browser.closedTabs.unshift({ url, owner, profile, index });
+  browser.closedTabs.unshift({ url, owner, profile, policy, index });
   if (browser.closedTabs.length > 25) browser.closedTabs.pop();
 }
 
