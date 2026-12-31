@@ -97,6 +97,12 @@ try {
   await rightTab(2);
   await app.shot("tab-empty", true);
   await dismiss();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await rightTab(0);
+    await Bun.sleep(300);
+    assert.ok((await labels()).length > 0);
+    await dismiss();
+  }
   await app.call("close", { id: empty });
   const chat = await app.call<string>("create", { owner: "conversation:general", url: local });
   await rightTab(2);
@@ -114,6 +120,14 @@ try {
   await waitBrowser(async () => !(await state()).pageMenu && await app.page.expression(`!document.querySelector('${menu}')`), "address click dismissed the page menu");
   assert.equal(await app.page.expression("document.activeElement === document.querySelector('[data-slot=address-field] input')"), true);
   assert.equal(await app.main(`${app.win}.webContents.isFocused() && !${contents(first)}.isFocused()`), true);
+  await rightPage(first, "#page");
+  const pagePoint = await app.page.expression<{ x: number; y: number }>(`(() => {
+    const { left, top } = document.querySelector("#browser-page").getBoundingClientRect();
+    return { x: left + 8, y: top + 8 };
+  })()`);
+  await app.page.pointerDown(pagePoint.x, pagePoint.y);
+  await app.page.pointerUp(pagePoint.x, pagePoint.y);
+  await waitBrowser(() => app.main(`${contents(first)}.isFocused()`), "page click restored focus");
   await app.call("activate", { id: chat });
   await app.page.clickSelector('[data-slot="titlebar-leading"] button');
   await rightPage(chat, "#page");

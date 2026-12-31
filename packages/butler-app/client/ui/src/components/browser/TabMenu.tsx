@@ -17,7 +17,7 @@ export function TabMenu({ tab, tabs, closedOwners, x, y, element, onClose }: {
   const closable = (item: BrowserTab) => !item.busy && !item.inUse;
   const modifier = nativeShortcutModifier(), mac = modifier === "⌘";
   const call = (op: string, value?: unknown) => void browserCall(op, { id: tab.id, value });
-  return <PointMenu x={x} y={y} onClose={onClose} onClosed={() => { if (element.isConnected) element.focus({ preventScroll: true }); }}>
+  return <PointMenu x={x} y={y} onClose={onClose} onClosed={() => { if (element.isConnected && document.activeElement === document.body) element.focus({ preventScroll: true }); }}>
     <DropdownMenuItem disabled={!tab.url || tab.busy || tab.inUse} onSelect={() => call("reload")}>
       {copy.reload}<DropdownMenuShortcut>{mac ? "⌘R" : "Ctrl+R"}</DropdownMenuShortcut>
     </DropdownMenuItem>
