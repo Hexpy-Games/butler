@@ -46,6 +46,8 @@ struct QueryHit {
     speaker: &'static str,
     excerpt: String,
     source: &'static str,
+    #[serde(skip)]
+    outside: bool,
 }
 
 /// `read_memory_source` arguments that reopen a hit in the same scope.
@@ -75,6 +77,8 @@ struct QueryResponse<'a> {
     count_status: &'static str,
     next_cursor: Option<&'a str>,
     diagnostics: &'a [&'static str],
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    outside_content: bool,
 }
 
 /// A tool failure.
@@ -332,6 +336,7 @@ fn hit(
             .take(240)
             .collect(),
         source: "conversation-store",
+        outside: row.message.from_outside(),
     }
 }
 
@@ -354,6 +359,7 @@ fn response<'a>(
         count_status: if partial { "partial" } else { "complete" },
         next_cursor: next,
         diagnostics,
+        outside_content: results.iter().any(|hit| hit.outside),
     }
 }
 

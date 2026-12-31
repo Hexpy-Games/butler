@@ -15,8 +15,6 @@ pub struct SessionFile {
     pub path: PathBuf,
     /// Time the file was last modified.
     pub modified: SystemTime,
-    /// Length in bytes at discovery time.
-    pub bytes: u64,
 }
 
 /// Lists sessions one folder below `.claude/projects`, newest per identifier.
@@ -35,7 +33,7 @@ pub fn list() -> Vec<SessionFile> {
         let Ok(files) = fs::read_dir(project.path()) else {
             continue;
         };
-        for file in files.flatten().filter_map(session_file) {
+        for file in files.flatten().filter_map(|entry| session_file(&entry)) {
             if sessions
                 .get(&file.id)
                 .is_none_or(|known| known.modified < file.modified)
@@ -52,7 +50,7 @@ pub fn find(id: &str) -> Option<SessionFile> {
     list().into_iter().find(|file| file.id == id)
 }
 
-fn session_file(entry: DirEntry) -> Option<SessionFile> {
+fn session_file(entry: &DirEntry) -> Option<SessionFile> {
     if !entry.file_type().ok()?.is_file() {
         return None;
     }
@@ -70,6 +68,5 @@ fn session_file(entry: DirEntry) -> Option<SessionFile> {
         id: id.to_owned(),
         path: entry.path(),
         modified: metadata.modified().ok()?,
-        bytes: metadata.len(),
     })
 }

@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use indexmap::IndexMap;
 use unicode_normalization::UnicodeNormalization;
 
@@ -99,10 +101,13 @@ pub(crate) async fn read_conversation_context(
         .iter()
         .map(|v| to_context_message(v, input.include_tools))
         .collect::<Vec<_>>();
-    let rendered_count = rendered.len();
-    let (messages, truncated) = apply_char_budget(rendered, max_chars);
+    let (mut messages, truncated) = apply_char_budget(rendered, max_chars);
     // This reader is given the caller's bound session by ConversationTools.
-    let outside_content = outside_content(store, &selected[..messages.len()]).await?;
+    let (outside_content, imported) = outside_content(store, &selected[..messages.len()]).await?;
+    for message in &mut messages {
+        let turn = message.turn_id.as_ref();
+        message.imported = turn.is_some_and(|id| imported.contains(id));
+    }
     let requested_anchor = input
         .anchor_message_id
         .as_deref()
@@ -118,7 +123,7 @@ pub(crate) async fn read_conversation_context(
         anchor_event_id: trim_option(input.anchor_event_id),
         direction,
         returned: messages.len(),
-        truncated: truncated || rendered_count > messages.len(),
+        truncated: truncated || selected.len() > messages.len(),
         messages,
         summaries,
         outside_content,
@@ -128,8 +133,9 @@ pub(crate) async fn read_conversation_context(
 async fn outside_content(
     store: &AgentConversationStore,
     messages: &[ConversationMessageWithParts],
-) -> ContextResult<bool> {
+) -> ContextResult<(bool, HashSet<String>)> {
     let mut turns = Vec::new();
+    let mut outside = false;
     for message in messages
         .iter()
         .map(|m| &m.message)
@@ -140,17 +146,20 @@ async fn outside_content(
         {
             turns.push(id.clone());
         } else {
-            return Ok(true);
+            outside = true;
         }
     }
     if turns.is_empty() {
-        return Ok(false);
+        return Ok((outside, HashSet::new()));
     }
     let imported = store
         .read_imported_turns(&turns)
         .await
         .map_err(store_error)?;
-    Ok(turns.iter().any(|id| !imported.contains(id)))
+    Ok((
+        outside || turns.iter().any(|id| !imported.contains(id)),
+        imported,
+    ))
 }
 
 fn visible(

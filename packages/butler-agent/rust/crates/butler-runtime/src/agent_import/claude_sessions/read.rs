@@ -8,6 +8,8 @@ use super::describe::Metadata;
 use super::rows::{IndexRow, Message, Row, is_conversation, object};
 use super::user_text::visible_user_text;
 
+const MAX_ROW_BYTES: u64 = 64 * 1024 * 1024;
+
 /// One conversation turn on the selected session path.
 pub struct Turn {
     /// Visible user text.
@@ -97,8 +99,12 @@ fn index(mut input: impl BufRead, line: &mut Vec<u8>) -> io::Result<(Metadata, V
     let mut offset = 0;
     loop {
         line.clear();
-        let size = input.read_until(b'\n', line)?;
+        let size = (&mut input).take(MAX_ROW_BYTES).read_until(b'\n', line)?;
         if line.last() != Some(&b'\n') {
+            if size as u64 == MAX_ROW_BYTES {
+                offset += size as u64 + input.skip_until(b'\n')? as u64;
+                continue;
+            }
             break;
         }
         let position = (offset, size);

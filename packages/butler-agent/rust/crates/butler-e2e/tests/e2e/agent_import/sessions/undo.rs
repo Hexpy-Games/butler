@@ -28,11 +28,6 @@ async fn import_works_on_an_existing_database() -> Result<(), HarnessError> {
          DROP TABLE app_agent_session_imports;
          DROP TABLE app_agent_import_runs;",
     )?;
-    conversation(&s)?.execute_batch(
-        "DROP INDEX conversation_messages_imported_seq_idx;
-         DELETE FROM conversation_schema_migrations WHERE version>11;
-         UPDATE conversation_sessions SET schema_version=11;",
-    )?;
     s.gw = s.agent.start_again().await?;
     undo_race(s, &ids, true).await
 }

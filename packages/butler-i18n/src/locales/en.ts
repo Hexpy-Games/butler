@@ -3096,7 +3096,7 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
         skippedWithProject: "Skipped because the project was removed",
         createdProjects: "New projects",
         excluded: "Not imported",
-        excludedItems: "Tool results, thinking, images",
+        excludedItems: "Tool results, thinking, images, sign-in data",
         hooks: count => `${count} hook${count === 1 ? "" : "s"}`,
         permissionRules: count => `${count} permission rule${count === 1 ? "" : "s"}`,
         undo: "Undo import",

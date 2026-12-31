@@ -19,6 +19,8 @@ pub(crate) struct ConversationContextPart {
 pub(crate) struct ConversationContextMessage {
     pub conversation_message_id: String,
     pub turn_id: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub imported: bool,
     pub seq: u64,
     pub created_at: String,
     pub speaker: &'static str,

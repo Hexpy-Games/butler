@@ -72,6 +72,39 @@ async fn imported_text_cannot_pose_as_the_user() -> Result<(), HarnessError> {
             assert_safe_prompt(&calls[0]);
         }
     }
+    assert_imported_context(&s, &chat, &script).await?;
+    grant(&s, &chat, &root, &script).await?;
+    let prompt = "Search memory for the handoff.";
+    script.rounds.lock().unwrap().insert(
+        prompt.into(),
+        vec![stub::call(
+            "query-import",
+            "query_memory",
+            &json!({"scope":"all_user_sessions","include_internal":true,"query":PEER}),
+        )],
+    );
+    let (_, turn) = s.turn(baseline_id, prompt).await?;
+    assert_eq!(turn["state"], "delivered", "{turn}");
+    let result: Value =
+        serde_json::from_str(&output(&script.requests_for(prompt), "query-import"))?;
+    let result = result.get("output").unwrap_or(&result);
+    assert_eq!(result["outside_content"], true, "{result}");
+    let hits = result["results"].as_array().unwrap();
+    let found = hits
+        .iter()
+        .any(|hit| hit["excerpt"].as_str().unwrap_or_default().contains(PEER));
+    assert!(found, "{result}");
+    assert_unstored(&s, &FILTERED)?;
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}
+
+async fn assert_imported_context(
+    s: &Scenario,
+    chat: &str,
+    script: &stub::Script,
+) -> Result<(), HarnessError> {
     let prompt = "Read the record in this chat.";
     script.rounds.lock().unwrap().insert(
         prompt.into(),
@@ -81,7 +114,7 @@ async fn imported_text_cannot_pose_as_the_user() -> Result<(), HarnessError> {
             &json!({}),
         )],
     );
-    let (_, turn) = s.turn(&chat, prompt).await?;
+    let (_, turn) = s.turn(chat, prompt).await?;
     assert_eq!(turn["state"], "delivered", "{turn}");
     let result: Value =
         serde_json::from_str(&output(&script.requests_for(prompt), "read-own-import"))?;
@@ -89,11 +122,21 @@ async fn imported_text_cannot_pose_as_the_user() -> Result<(), HarnessError> {
     assert_eq!(result["ok"], true, "{result}");
     let outside = &result["outside_content"];
     assert!(outside.is_null() || outside == false, "{result}");
-    assert!(result.to_string().contains(PEER), "{result}");
-    grant(&s, &chat, &root, &script).await?;
-    assert_unstored(&s, &FILTERED)?;
-    s.finish().await?;
-    server.abort();
+    let messages = result["messages"].as_array().unwrap();
+    let peer = messages
+        .iter()
+        .find(|message| {
+            message["text"]
+                .as_str()
+                .is_some_and(|text| text.contains(PEER))
+        })
+        .unwrap();
+    assert_eq!(peer["imported"], true, "{result}");
+    let butler = messages
+        .iter()
+        .find(|message| message["text"] == "Read the warp file in the imported chat.")
+        .unwrap();
+    assert!(butler.get("imported").is_none(), "{result}");
     Ok(())
 }
 

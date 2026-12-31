@@ -24,6 +24,8 @@ use crate::gateway::AppApplication;
 use super::super::blocking;
 use super::{HttpError, SOURCE};
 
+const MAX_FILE_BYTES: u64 = 1024 * 1024 * 1024;
+
 pub(super) async fn list(app: &AppApplication, days: u64) -> Result<Value, HttpError> {
     let known: HashSet<_> = app
         .known_session_import_ids(SOURCE.key().into())
@@ -79,10 +81,10 @@ pub(super) async fn list(app: &AppApplication, days: u64) -> Result<Value, HttpE
 pub(super) fn describe(file: &SessionFile) -> Option<(File, u64, Description)> {
     let source = butler_platform::secure_fs::open_read_no_follow(&file.path).ok()?;
     let metadata = source.metadata().ok()?;
-    if !metadata.is_file() {
+    let len = metadata.len();
+    if !metadata.is_file() || len > MAX_FILE_BYTES {
         return None;
     }
-    let len = metadata.len();
     let desc = claude_sessions::describe(&source, len).ok()??;
     Some((source, len, desc))
 }

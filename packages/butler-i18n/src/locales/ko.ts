@@ -3101,7 +3101,7 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
         skippedWithProject: "프로젝트가 없어져 건너뛴 대화",
         createdProjects: "새 프로젝트",
         excluded: "가져오지 않은 것",
-        excludedItems: "도구 결과, 생각 과정, 이미지",
+        excludedItems: "도구 결과, 생각 과정, 이미지, 로그인 정보",
         hooks: count => `훅 ${count}개`,
         permissionRules: count => `권한 규칙 ${count}개`,
         undo: "가져오기 취소",

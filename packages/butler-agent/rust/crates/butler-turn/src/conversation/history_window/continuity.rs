@@ -52,14 +52,8 @@ fn batch(
     if deleted {
         return Ok(None);
     }
-    let last_imported: Option<u64> = db.query_row(
-        "SELECT MAX(seq) FROM conversation_messages INDEXED BY conversation_messages_imported_seq_idx
-         WHERE session_id=?1 AND provenance='imported'",
-        [session],
-        |row| row.get(0),
-    ).map_err(ConversationError::sqlite)?;
-    let through = through.max(last_imported.unwrap_or_default());
-    let sizes = completed_sizes(db, session, through as f64)?;
+    let mut sizes = completed_sizes(db, session, through as f64)?;
+    sizes.retain(|size| !size.imported);
     let mut keep = sizes.len();
     let mut used = 0;
     for size in sizes.iter().rev() {
