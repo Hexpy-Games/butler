@@ -88,7 +88,14 @@ async fn records_own_work(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
 ) -> Result<bool, ToolExecutionError> {
-    if !owner.current_run().is_some_and(|run| run.connector_event) {
+    if !owner.current_run().is_some_and(|run| run.connector_event)
+        && !owner
+            .binding
+            .turn_guard
+            .schedule_run
+            .as_ref()
+            .is_some_and(|run| run.connector_event)
+    {
         return Ok(false);
     }
     let args = &call.arguments;

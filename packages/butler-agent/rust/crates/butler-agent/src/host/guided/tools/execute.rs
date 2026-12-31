@@ -444,6 +444,7 @@ pub(super) async fn finish(
             error_code: matches!(status, ToolJournalFinishStatus::Cancelled)
                 .then(|| "cancelled".into()),
             external_content,
+            opened_outside: result.is_some_and(holds_outside),
         })
         .await
         .map_err(|error| ToolExecutionError::Integrity(error.into()))

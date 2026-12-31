@@ -6,6 +6,7 @@
     reason = "test assertions"
 )]
 
+use super::memory_wiring_more::support as rules;
 use butler_e2e::e2e::fake_servers::{ChatBehavior, FakeServer, LOCAL_MODEL};
 use butler_e2e::e2e::faults::{ArgsMutation, mutate_chunk};
 use butler_e2e::e2e::scenario::{Fixture, Scenario, Setup};
@@ -23,6 +24,13 @@ async fn until(mut ready: impl FnMut() -> bool) {
     })
     .await
     .expect("production owner did not publish its completion marker");
+}
+
+/// Waits for the receipt the product writes once the turn's rule is saved.
+async fn saved(s: &Scenario, chat: &str, turn: &str) -> Result<(), HarnessError> {
+    let output = rules::result(s, chat, turn, "update_explicit_memory").await?;
+    rules::committed(&s.sandbox.data, &output).await;
+    Ok(())
 }
 
 pub(super) async fn bootstrap(data: &Path) {
@@ -120,10 +128,11 @@ async fn wiring_status_counts_saved_explicit_memory() -> Result<(), HarnessError
     s.select_model(&s.model).await?;
     bootstrap(&s.sandbox.data).await;
     let before = status_memory_tokens(&s)?;
-    let (_, turn) = s
+    let (id, turn) = s
         .turn("general", &remember.replace("{{NONCE}}", "5317"))
         .await?;
     assert_eq!(turn["state"], "delivered", "{turn}");
+    saved(&s, "general", &id).await?;
     let rules = s.sandbox.data.join("cognition/memory/rules");
     let index = std::fs::read_to_string(rules.join("INDEX.md"))?;
     assert!(index.contains("5317"), "explicit memory was not saved");
@@ -194,13 +203,14 @@ async fn wiring_project_rule_stays_out_of_general_prompt() -> Result<(), Harness
         .await?;
     assert_eq!(reply.status, 201, "{}", reply.text);
     let chat = reply.data()["session"]["id"].as_str().unwrap();
-    let (_, turn) = s.turn(chat, &remember.replace("{{NONCE}}", "5317")).await?;
+    let (id, turn) = s.turn(chat, &remember.replace("{{NONCE}}", "5317")).await?;
     assert_eq!(
         turn["state"],
         "delivered",
         "{turn}; replay misses: {:?}",
         s.provider()?.misses()
     );
+    saved(&s, chat, &id).await?;
     let rules = s.sandbox.data.join("cognition/memory/rules");
     assert!(std::fs::read_to_string(rules.join("INDEX.md"))?.contains("For this project only"));
     let binding_path = std::fs::read_dir(&rules)?

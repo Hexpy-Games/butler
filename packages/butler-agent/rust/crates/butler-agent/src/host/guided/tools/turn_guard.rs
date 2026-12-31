@@ -5,7 +5,8 @@
 use butler_core::json::JsonDocument;
 use butler_turn::btcc::{
     AccessDecision, AccessMode, AuthorityLoopContinuation, BtccError, CapabilityKind, GrantUse,
-    PolicyRole, ScheduleRunContext, ToolExecutionError, TurnTaint, outside_run,
+    PolicyRole, ScheduleRunContext, ToolExecutionError, TurnTaint, outside_run, user_schedule,
+    user_typed,
 };
 use parking_lot::Mutex;
 use serde_json::{Map, Value, json};
@@ -75,14 +76,8 @@ impl TurnGuard {
                 automation_id,
                 last_read: Arc::default(),
             });
-        let user_started = context["appPosted"] != true
-            && context.get("messageOrigin").is_none()
-            && !context["scheduleRun"].is_object();
-        let requested = (user_started && *role == PolicyRole::Butler)
-            || (context["scheduleRun"]["automation_id"]
-                .as_str()
-                .is_some_and(|id| !id.is_empty())
-                && context["scheduleRun"]["connector_event"] != true);
+        let user_started = user_typed(context);
+        let requested = (user_started && *role == PolicyRole::Butler) || user_schedule(context);
         Self {
             owning_schedule,
             schedule_run: context
@@ -281,10 +276,16 @@ impl GuidedTools {
             .instruction_run_context(&self.binding.source_session_id)
             .await
             .map_err(ToolExecutionError::Integrity)?;
+        // Outside text opened in this session or below it makes this turn ask without changing its instructions.
+        if self
+            .subsessions
+            .began_outside(&self.binding.source_session_id)
+            .await
+            .map_err(ToolExecutionError::Integrity)?
+        {
+            *self.turn_taint.lock() = TurnTaint::ConnectorEvent;
+        }
         if let Some(run) = run {
-            if run.connector_event {
-                *self.turn_taint.lock() = TurnTaint::ConnectorEvent;
-            }
             if run.delivered {
                 self.web_session.exact_results();
             }

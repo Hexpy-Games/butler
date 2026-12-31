@@ -1,6 +1,21 @@
 //! Latest instruction attendance and sticky connector origin for a child.
 use super::*;
 use crate::btcc::ScheduleRunContext;
+use butler_canon::store::opened_below_sql;
+use rusqlite::Connection;
+
+use super::super::StorageResult;
+
+pub(in crate::btcc::storage) fn opened_below(
+    db: &Connection,
+    child_session: &str,
+) -> StorageResult<bool> {
+    let opened = opened_below_sql("?1");
+    db.query_row(&format!("SELECT {opened}"), [child_session], |row| {
+        row.get(0)
+    })
+    .map_err(StorageError::sqlite)
+}
 
 impl SqliteSubsessionRepository {
     pub(crate) async fn instruction_run_context(
@@ -14,6 +29,16 @@ impl SqliteSubsessionRepository {
             ).optional().map_err(StorageError::sqlite)?.flatten();
             raw.map(|raw| serde_json::from_str(&raw).map_err(context_error)).transpose()
         }).await
+    }
+
+    pub(crate) async fn next_run_context(
+        &self,
+        session: String,
+        initial: Option<ScheduleRunContext>,
+    ) -> Result<Option<ScheduleRunContext>, StorageError> {
+        self.storage
+            .execute(move |db| current(db, &session, initial))
+            .await
     }
 
     pub(crate) async fn restrict_instruction_context(
@@ -49,6 +74,7 @@ fn context_error(error: serde_json::Error) -> StorageError {
 }
 
 /// Latest attendance, preserving connector provenance from the initial instruction.
+/// Outside text opened in this session or below it also marks the run.
 pub(super) fn current(
     db: &rusqlite::Connection,
     session: &str,
@@ -58,13 +84,19 @@ pub(super) fn current(
         "SELECT c.instruction_run_context_json FROM btcc_subsession_delegations c JOIN btcc_session_relations r USING(relation_id) WHERE r.child_session_id=?1",
         [session], |r| r.get::<_, Option<String>>(0),
     ).optional().map_err(StorageError::sqlite)?.flatten();
-    let Some(raw) = raw else {
-        return Ok(initial);
+    let mut run = if let Some(raw) = raw {
+        let mut run: ScheduleRunContext = serde_json::from_str(&raw).map_err(context_error)?;
+        if let Some(initial) = initial {
+            run.connector_event |= initial.connector_event;
+            run.delivered |= initial.delivered;
+        }
+        Some(run)
+    } else {
+        initial
     };
-    let mut run: ScheduleRunContext = serde_json::from_str(&raw).map_err(context_error)?;
-    if let Some(initial) = initial {
-        run.connector_event |= initial.connector_event;
-        run.delivered |= initial.delivered;
+    if opened_below(db, session)? {
+        run.get_or_insert_with(ScheduleRunContext::attended)
+            .connector_event = true;
     }
-    Ok(Some(run))
+    Ok(run)
 }

@@ -1,4 +1,5 @@
 //! Runtime settlement of parent Work from the terminal Steward result.
+use super::super::subsessions::opened_below;
 use super::{StorageError, StorageResult, common, mutation, read};
 use crate::btcc::{ActionStatus, ChildRole, StoredSubsessionDelegation, WorkStage};
 use rusqlite::{Connection, params};
@@ -91,7 +92,8 @@ fn result_text<'a>(
             [&relation.relation_id],
             |row| row.get(0),
         )
-        .map_err(StorageError::sqlite)?;
+        .map_err(StorageError::sqlite)?
+        || opened_below(db, &relation.child_session_id)?;
     if outside {
         let summary =
             "The steward's result came from content outside Butler, so it is not copied here.";

@@ -1,3 +1,4 @@
+pub(in crate::btcc::storage) use butler_canon::store::outside_turn_sql;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::super::{StorageError, StorageResult};
@@ -33,14 +34,6 @@ WHERE current.turn_id = ?1 AND current.is_current = 1
   AND earlier.is_current = 1 AND earlier.turn_id != current.turn_id
   AND caller.session_id = {session} AND member.session_id = caller.session_id
   AND ({caller} OR NOT {member})"
-    )
-}
-
-/// Whether the turn `alias` began with content from outside Butler, as SQL.
-pub(in crate::btcc::storage) fn outside_turn_sql(alias: &str) -> String {
-    format!(
-        "(COALESCE(json_extract({alias}.context_json,'$.messageOrigin'),'') IN ('connector','outside_step') \
-         OR COALESCE(json_extract({alias}.context_json,'$.scheduleRun.connector_event'),0)=1)"
     )
 }
 

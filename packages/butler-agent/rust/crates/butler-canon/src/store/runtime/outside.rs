@@ -1,0 +1,22 @@
+/// Whether the turn `alias` had content from outside Butler, as SQL.
+pub fn outside_turn_sql(alias: &str) -> String {
+    format!(
+        "(COALESCE(json_extract({alias}.context_json,'$.messageOrigin'),'') IN ('connector','outside_step') \
+         OR COALESCE(json_extract({alias}.context_json,'$.scheduleRun.connector_event'),0)=1 \
+         OR COALESCE(json_extract({alias}.context_json,'$.openedOutside'),0)=1)"
+    )
+}
+
+/// Whether a turn of the child session or one delegated below it opened outside content.
+pub fn opened_below_sql(session: &str) -> String {
+    format!(
+        "EXISTS(WITH RECURSIVE below(id) AS (
+           SELECT {session}
+           UNION
+           SELECT r.child_session_id FROM below
+           JOIN btcc_session_relations r ON r.parent_session_id=below.id
+         )
+         SELECT 1 FROM below JOIN btcc_turns o ON o.session_id=below.id
+         WHERE COALESCE(json_extract(o.context_json,'$.openedOutside'),0)=1)"
+    )
+}

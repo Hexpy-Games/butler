@@ -28,6 +28,8 @@ pub(crate) struct Script {
     pub held: Notify,
     pub release: Notify,
     pub failing: AtomicBool,
+    /// The child's closing record is refused, then it only talks.
+    pub unfinished: AtomicBool,
     pub duplicate: AtomicBool,
     pub parallel_files: AtomicBool,
     pub terminal_fault: AtomicBool,
@@ -184,6 +186,15 @@ async fn reply(
         } else if kind == "followup" && template["name"] == "delegate_to_steward" {
             template["arguments"]["request"] = OWNER.into();
         }
+    }
+    if script.unfinished.load(Ordering::SeqCst) && child && step >= 2 {
+        template = if step == 2 {
+            json!({"type":"function_call","name":"record_work_disposition","arguments":{
+                "work_id":"{{WORK}}","disposition":"completed","summary":"Done",
+                "action_updates":[{"action_key":"missing","status":"done"}],"remaining_actions":[],"followups":[]}})
+        } else {
+            json!({"type":"message","text":"The research is still open."})
+        };
     }
     if kind == "followup"
         && template["name"] == "steer_steward"
