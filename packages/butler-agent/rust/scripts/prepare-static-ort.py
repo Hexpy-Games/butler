@@ -32,7 +32,7 @@ MIN_FREE_BYTES = 8 * 1024**3
 MAX_DOWNLOAD_SECONDS = 20 * 60
 MAX_ARCHIVE_BYTES = 512 * 1024**2
 
-from static_ort_targets import TARGETS
+from static_ort_registry import TARGETS
 from static_ort_host import command, fail, sha256
 
 
@@ -327,7 +327,7 @@ def prepare(stage, lock, target):
     command([str(cmake), "--version"])
     command([str(ninja), "--version"])
     command([str(protoc), "--version"])
-    lib_path = run_build(stage, ort, cmake, ninja, eigen, target, lock)
+    lib_path = run_build(stage, ort, cmake, ninja, eigen, spec.get("build_as", target), lock)
     prebuilt.create_deps_alias(stage / "build")
     return lib_path, protoc
 

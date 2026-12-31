@@ -8,8 +8,6 @@ import re
 import shutil
 import sys
 
-from static_ort_targets import TARGETS
-
 RUST_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
@@ -87,7 +85,8 @@ def toolset_version(tools):
 
 def visual_studio_identity(target):
     """Fingerprint the selected developer environment, never a newer installation."""
-    msvc_lib = TARGETS[target]["msvc_lib"]
+    # MSVC library folder names match our target architectures.
+    msvc_lib = target.removeprefix("windows-")
     required = ("VCToolsInstallDir", "UCRTVersion", "UniversalCRTSdkDir")
     if any(not os.environ.get(name) for name in required):
         missing = ", ".join(name for name in required if not os.environ.get(name))
