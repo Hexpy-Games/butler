@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Clickable } from "../../components/Clickable";
 import { Collapsible } from "../../components/Collapsible";
 import { ChevronDown, ChevronRight } from "../../components/Icons";
@@ -18,13 +18,12 @@ export interface NavListSectionProps {
   onToggle: () => void;
   /** Trailing NavRowSwap: a count or due date at rest, + and the menu on hover. */
   actions?: ReactNode;
-  onContextMenu?: (event: MouseEvent) => void;
   dataTestClass?: string;
   children: ReactNode;
 }
 
 /** A foldable part of a NavListGroup: its title row stays in view while its rows scroll, joined to it by a line from its icon to the last of them. */
-export function NavListSection({ icon, title, indent = 0, expanded, description, onToggle, actions, onContextMenu, dataTestClass, children }: NavListSectionProps) {
+export function NavListSection({ icon, title, indent = 0, expanded, description, onToggle, actions, dataTestClass, children }: NavListSectionProps) {
   return (
     <section className={styles.section} data-expanded={expanded}>
       <Clickable
@@ -35,7 +34,6 @@ export function NavListSection({ icon, title, indent = 0, expanded, description,
         aria-expanded={expanded}
         aria-description={description}
         onClick={onToggle}
-        onContextMenu={onContextMenu}
       >
         <span className={styles.icon}>{icon}</span>
         <span className={styles.name}>{title}</span>

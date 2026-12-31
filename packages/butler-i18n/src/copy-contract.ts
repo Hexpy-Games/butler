@@ -2230,20 +2230,6 @@ export interface AppCopy {
       invalidHost: string;
       sameHost: string;
     };
-    workStatus: {
-      title: string;
-      description: string;
-      loading: string;
-      empty: string;
-      unavailable: string;
-      details: string;
-      latestReport: string;
-      recentArtifacts: string;
-      actions: (completed: number, total: number) => string;
-      effects: (count: number) => string;
-      states: Record<"running" | "completed" | "attention" | "operational_action" | "operational_interruption", string>;
-      stages: Record<"conception" | "planning" | "execution" | "review" | "validation" | "reporting", string>;
-    };
     systemEventLabels: {
       titles: {
         consolidation: string;

@@ -32,6 +32,7 @@ import {
 import { openExternalLink, openExternalSignIn, openLink, installAppLinks } from "./browser/links.mjs";
 import { createSettingsWindow } from "./settings-window.mjs";
 import { installUserBrowser } from "./browser/ipc.mjs";
+import { holdBrowser } from "./browser/page-menu.mjs";
 import { saveBrowserForQuit } from "./browser/quit.mjs";
 import { prepareAppPackageUpdate } from "./app-package-update.mjs";
 import { appDataRoots } from "./app-legacy-data.mjs";
@@ -2066,6 +2067,7 @@ function appWindowOptions() {
 const settingsWindow = createSettingsWindow({
   ipcMain, BrowserWindow, getMain: () => mainWindow, isAppSender: event => event.sender === mainWindow?.webContents,
   options: appWindowOptions, zoom: appZoomFactor, url: () => rendererUrl, openExternal: openExternalLink,
+  onHold: held => { if (userBrowser) holdBrowser(userBrowser, held); },
   prepare: (win, sizing) => {
     registerTextSizeWindow(win, sizing);
     win.setMenu(null);

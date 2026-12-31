@@ -32,7 +32,7 @@ try {
     const electron = {
       contextBridge: { exposeInMainWorld: (name: string, value: unknown) => Reflect.set(window, name, value) },
       ipcRenderer: {
-        on: () => {}, removeListener: () => {},
+        on: () => {}, removeListener: () => {}, send: () => {},
         invoke: async (channel: string, input?: { openAtLogin: boolean }) => {
           if (channel === "butler:get-server-url") return url;
           if (channel === "butler:get-local-auth-headers") return {};

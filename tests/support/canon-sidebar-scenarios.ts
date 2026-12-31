@@ -170,7 +170,8 @@ export async function verifySidebarLongPress(page: Page, planId: string) {
 export async function verifySidebarRightClick(page: Page, planId: string) {
   const group = page.locator(`[data-canon-group="${planId}"]`);
   const overview = page.getByRole("menuitem", { name: "계획 개요", exact: true });
-  // A phone has no hover to bring the plan's own buttons up.
+  // The pointer over the plan brings its own buttons up; a phone has none.
+  await group.locator('[data-test-class="canon-sidebar-group"]').hover();
   await (page.viewportSize()!.width > 640 ? group.getByRole("button", { name: "프리뷰 14에 새 과제", exact: true })
     : group.locator('[data-test-class="canon-sidebar-group"]')).click({ button: "right" });
   await overview.waitFor();

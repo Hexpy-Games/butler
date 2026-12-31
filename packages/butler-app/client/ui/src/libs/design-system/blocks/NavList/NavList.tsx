@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Clickable } from "../../components/Clickable";
 import { Plus } from "../../components/Icons";
 import { dsClass } from "../../lib/internal";
@@ -24,12 +24,11 @@ export interface NavListRowProps {
   /** Trailing NavRowSwap: a time or status at rest, the row menu on hover. */
   actions?: ReactNode;
   onClick?: () => void;
-  onContextMenu?: (event: MouseEvent) => void;
   dataTestClass?: string;
 }
 
 /** A row of a list column: one line, two with a `detail`. */
-export function NavListRow({ title, detail, mark, adornment, indent = 0, active = false, unread, description, actions, onClick, onContextMenu, dataTestClass }: NavListRowProps) {
+export function NavListRow({ title, detail, mark, adornment, indent = 0, active = false, unread, description, actions, onClick, dataTestClass }: NavListRowProps) {
   return (
     <Clickable
       className={dsClass(cn(rowStyles.row, rowStyles.interactive, active && rowStyles.active, styles.row))}
@@ -41,7 +40,6 @@ export function NavListRow({ title, detail, mark, adornment, indent = 0, active 
       aria-description={[description, unread].filter(Boolean).join(", ") || undefined}
       aria-current={active ? "page" : undefined}
       onClick={onClick}
-      onContextMenu={onContextMenu}
     >
       {mark ? <span className={styles.mark}>{mark}</span> : null}
       {unread ? <span className={styles.dot} data-slot="unread-dot" aria-hidden="true" /> : null}

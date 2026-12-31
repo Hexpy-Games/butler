@@ -1,6 +1,6 @@
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
-/** Real App link ingress and both native menus; external opens are stubbed. */
+/** Real App link ingress and the App's native link menu; external opens are stubbed. A page's own menu: browser-menus-electron. */
 import { strict as assert } from "node:assert";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -50,10 +50,8 @@ try {
   assert.deepEqual(await a.main("globalThis.externalLinks"), []);
   facts.push({ chatClick: "passed", tab, owner: "conversation:general" });
 
-  async function linkPoint(context: "app" | "page", selector: string) {
-    const read = <T>(code: string) => context === "app"
-      ? a.page.expression<T>(code)
-      : a.main<T>(`${contents}.executeJavaScript(${JSON.stringify(code)})`);
+  async function linkPoint(selector: string) {
+    const read = <T>(code: string) => a.page.expression<T>(code);
     const measure = `(()=>{const link=document.querySelector(${JSON.stringify(selector)});
       if(!link)return null;
       const rect=link.getBoundingClientRect(),point={x:rect.right-2,y:rect.y+rect.height/2};
@@ -81,51 +79,25 @@ try {
     assert.ok(point.x >= area.x && point.y >= area.y && point.x < area.x+area.width && point.y < area.y+area.height,
       `click off-screen: ${JSON.stringify({ point, workArea:area })}`);
   }
-  async function menu(context: "app" | "page", theme: "light" | "dark", zoom = 1, edge = false) {
+  async function menu(theme: "light" | "dark", zoom = 1, edge = false) {
     const suffix = zoom === 1 && !edge ? "" : `-${edge ? "edge" : "zoom"}`;
     await a.main(`${electron}.app.focus({steal:true});${a.win}.show();${a.win}.focus();${a.win}.moveTop();${electron}.nativeTheme.themeSource=${JSON.stringify(theme)};globalThis.linkMenus=[]`);
     await a.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ appearance_theme: theme }) });
-    let click: { x:number;y:number };
-    if (context === "app") {
-      await a.click(getAppCopy("ko-KR").lists.butler);
-      await waitBrowser(() => a.page.expression(`Boolean(document.querySelector(${JSON.stringify(chatLink)}))`), "chat link visible");
-      await a.main(`${a.win}.webContents.setZoomFactor(${zoom})`);
-      await waitBrowser(() => a.page.expression(`Math.abs(devicePixelRatio-${display.scaleFactor*zoom})<0.01`), "App zoom applied");
-      if (edge) await a.page.expression(`Object.assign(document.querySelector(${JSON.stringify(chatLink)}).style,{position:'fixed',right:'16px',bottom:'16px',zIndex:'9999'})`);
-      const point = await linkPoint(context, chatLink);
-      click = { x:point.x*zoom, y:point.y*zoom };
-      await assertOnScreen(click);
-      // CDP input uses page CSS pixels; native menu geometry uses window DIPs.
-      await a.page.rightClick(point.x, point.y);
-    } else {
-      await a.click("브라우저"); await a.call("activate", { id: tab });
-      await pageShownBeforeNativeInput(a, contents);
-      await a.main(`${contents}.setZoomFactor(${zoom})`);
-      await waitBrowser(() => a.main(`${contents}.executeJavaScript('Math.abs(devicePixelRatio-${display.scaleFactor*zoom})<0.01')`), "page zoom applied");
-      if (edge) await a.main(`${contents}.executeJavaScript("Object.assign(document.querySelector('#plain').style,{position:'fixed',right:'16px',bottom:'16px'})")`);
-      const point = await linkPoint(context, "#plain");
-      const offset = await a.main<{ x:number;y:number }>(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(tab)}).view.getBounds()`);
-      click = { x:offset.x+point.x*zoom, y:offset.y+point.y*zoom };
-      await assertOnScreen(click);
-      // Reuse the App's attached CDP debugger instead of competing for a second session.
-      await a.main(`(()=>{const c=${contents};if(!c.debugger.isAttached())c.debugger.attach('1.3');
-        globalThis.linkInputError=null;
-        globalThis.linkInput=Promise.all(['mouseMoved','mousePressed','mouseReleased'].map(type=>c.debugger.sendCommand('Input.dispatchMouseEvent',
-          {type,x:${point.x},y:${point.y},button:type==='mouseMoved'?'none':'right',buttons:type==='mousePressed'?2:0,clickCount:1})))
-          .catch(error=>{globalThis.linkInputError=String(error)})})()`);
-    }
+    await a.click(getAppCopy("ko-KR").lists.butler);
+    await waitBrowser(() => a.page.expression(`Boolean(document.querySelector(${JSON.stringify(chatLink)}))`), "chat link visible");
+    await a.main(`${a.win}.webContents.setZoomFactor(${zoom})`);
+    await waitBrowser(() => a.page.expression(`Math.abs(devicePixelRatio-${display.scaleFactor*zoom})<0.01`), "App zoom applied");
+    if (edge) await a.page.expression(`Object.assign(document.querySelector(${JSON.stringify(chatLink)}).style,{position:'fixed',right:'16px',bottom:'16px',zIndex:'9999'})`);
+    const point = await linkPoint(chatLink);
+    const click = { x:point.x*zoom, y:point.y*zoom };
+    await assertOnScreen(click);
+    // CDP input uses page CSS pixels; native menu geometry uses window DIPs.
+    await a.page.rightClick(point.x, point.y);
     await waitBrowser(() => a.main("globalThis.linkMenus.length>0"), "native link menu");
     const labels = await a.main<string[]>("globalThis.linkMenus.at(-1).items.map(i=>i.label)");
     assert.ok(labels.includes(label), JSON.stringify(labels));
     assert.ok(labels.includes("링크 복사"));
-    assert.ok(labels.includes(context === "app" ? "버틀러에서 열기" : "새 탭에서 열기"), JSON.stringify(labels));
-    if (context === "page") {
-      assert.ok(labels.includes("복사") && labels.includes("모두 선택"), JSON.stringify(labels));
-      // Electron stores roles in lower case (it matches them case-insensitively); the menu passes "selectAll".
-      assert.deepEqual(await a.main("globalThis.linkMenus.at(-1).items.filter(i=>i.role).map(i=>({role:i.role.toLowerCase(),label:i.label}))"), [
-        { role: "copy", label: "복사" }, { role: "selectall", label: "모두 선택" },
-      ]);
-    }
+    assert.ok(labels.includes("버틀러에서 열기"), JSON.stringify(labels));
     const bounds = await a.main<{ x: number; y: number; width: number; height: number }>(`${a.win}.getBounds()`);
     const pid = await a.main<number>("process.pid");
     let menuBounds!: { x:number;y:number;width:number;height:number };
@@ -133,35 +105,32 @@ try {
       try { menuBounds = nativeMenuBounds(pid, inspector); return true; } catch { return false; }
     }, "native menu painted");
     const local = { x:menuBounds.x-bounds.x, y:menuBounds.y-bounds.y, width:menuBounds.width, height:menuBounds.height };
-    const distance = Math.hypot(Math.max(local.x-click!.x, click!.x-local.x-local.width, 0), Math.max(local.y-click!.y, click!.y-local.y-local.height, 0));
+    const distance = Math.hypot(Math.max(local.x-click.x, click.x-local.x-local.width, 0), Math.max(local.y-click.y, click.y-local.y-local.height, 0));
     assert.ok(distance <= 24, `Menu is ${distance}px from right-click: ${JSON.stringify({ click, local })}`);
     assert.ok(local.x >= 0 && local.y >= 0 && local.x+local.width <= bounds.width && local.y+local.height <= bounds.height, JSON.stringify({ local, bounds }));
-    writeFileSync(join(evidence, `ko-${theme}-${context}${suffix}-geometry.json`), JSON.stringify({ click, menu:local, distance, window:bounds, zoom, edge }));
-    const path = join(evidence, `ko-${theme}-${context}${suffix}-menu.png`);
+    writeFileSync(join(evidence, `ko-${theme}-app${suffix}-geometry.json`), JSON.stringify({ click, menu:local, distance, window:bounds, zoom, edge }));
+    const path = join(evidence, `ko-${theme}-app${suffix}-menu.png`);
     if (smokeCapture && !captureErrors.length) try { captureLinkMenu(bounds, path); }
     catch (error) { captureErrors.push(String(error)); }
     await a.main(`(()=>{const m=globalThis.linkMenus.at(-1);m.items.find(i=>i.label===${JSON.stringify(label)}).click();m.closePopup(${a.win})})()`);
     await waitBrowser(async () => {
       try { nativeMenuBounds(pid, inspector); return false; } catch { return true; }
     }, "native menu closed");
-    if (context === "page") assert.equal(await a.main("globalThis.linkInput.then(()=>globalThis.linkInputError)"), null, "CDP right-click completed");
     await waitBrowser(() => a.main("globalThis.externalLinks.length>0"), "stub external path invoked");
     const opened = await a.main<string>("globalThis.externalLinks.pop()");
-    assert.equal(opened, context === "app" ? fixture.url.href : new URL("/next", fixture.url).href);
-    await a.main(`${a.win}.webContents.setZoomFactor(1);${contents}.setZoomFactor(1)`);
-    if (edge) await (context === "app" ? a.page.expression(`document.querySelector(${JSON.stringify(chatLink)}).removeAttribute('style')`) : a.main(`${contents}.executeJavaScript("document.querySelector('#plain').removeAttribute('style')")`));
-    facts.push({ context, theme, zoom, edge, labels, distance, externalOpen: "stubbed" });
+    assert.equal(opened, fixture.url.href);
+    await a.main(`${a.win}.webContents.setZoomFactor(1)`);
+    if (edge) await a.page.expression(`document.querySelector(${JSON.stringify(chatLink)}).removeAttribute('style')`);
+    facts.push({ context: "app", theme, zoom, edge, labels, distance, externalOpen: "stubbed" });
   }
   async function nativeClick(selector: string, button = "left", modifiers: string[] = []) {
     await pageShownBeforeNativeInput(a, contents);
     const point = await a.main<{ x: number; y: number }>(`${contents}.executeJavaScript(${JSON.stringify(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`)})`);
     await a.main(`${contents}.sendInputEvent(${JSON.stringify({ type: "mouseDown", ...point, button, clickCount: 1, modifiers })});${contents}.sendInputEvent(${JSON.stringify({ type: "mouseUp", ...point, button, clickCount: 1, modifiers })})`);
   }
-  for (const theme of captureCells(["light", "dark"] as const)) for (const context of ["app", "page"] as const) await menu(context, theme);
-  for (const context of ["app", "page"] as const) {
-    await menu(context, "light", 1.25);
-    await menu(context, "dark", 1.25, true);
-  }
+  for (const theme of captureCells(["light", "dark"] as const)) await menu(theme);
+  await menu("light", 1.25);
+  await menu("dark", 1.25, true);
   const modifier = process.platform === "darwin" ? "meta" : "control";
   for (const [selector, button, modifiers] of [["#blank", "left", []], ["#plain", "middle", []], ["#plain", "left", [modifier]]] as const) {
     await a.call("activate", { id: tab });

@@ -26,7 +26,7 @@ export function useSettingsWindowHost(): void {
       if (!held && focused instanceof HTMLElement) focused.focus({ preventScroll: true });
     };
     const offHeld = bridge.onHeld(hold);
-    void bridge.held().then((held) => { if (held) hold(true); });
+    void bridge.held().then((held) => { if (held === true) hold(true); });
     const offLeft = bridge.onLeft(goTo);
     return () => { offHeld(); offLeft(); document.body.inert = false; };
   }, []);

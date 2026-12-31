@@ -7,7 +7,6 @@ import { useButlerStore } from "@/app/store.ts";
 import { AdaptiveShell } from "@/butler-ds";
 import { AppToaster } from "@/components/common/AppToaster.tsx";
 import { ErrorBoundary } from "@/components/common/ErrorBoundary.tsx";
-import { ButlerVaultPrompt } from "@/components/vault/ButlerVaultPrompt.tsx";
 import { useAppBootstrap } from "@/hooks/useAppBootstrap.ts";
 import { useAgentRuntimeState } from "@/hooks/useAgentRuntimeState.ts";
 import { useTextSize } from "@/hooks/useTextSize";
@@ -51,7 +50,6 @@ export function SettingsWindow() {
     <AdaptiveShell frame="cards" theme={theme} chromeEnvironment={chromeEnvironment()} platform={nativePlatform()}
       leftOpen={false} rightOpen={false} settingsActive data-test-class="settings-window">
       {ready ? <ErrorBoundary scope="settings"><SettingsView isActive windowed /></ErrorBoundary> : null}
-      <ButlerVaultPrompt />
       <AppToaster />
     </AdaptiveShell>
   );

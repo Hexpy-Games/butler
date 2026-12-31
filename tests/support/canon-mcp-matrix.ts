@@ -39,5 +39,7 @@ export async function assertAssigneeLayout(detail: Locator) {
   assert(avatar && control && caption);
   assert(Math.abs(avatar.y + avatar.height / 2 - control.y - control.height / 2) < 1, "Avatar and select are vertically centered");
   assert(caption.y >= control.y + control.height, "Agent caption is below the select");
-  assert(Math.abs(caption.x + caption.width - control.x - control.width) < 1, "Agent caption is right aligned under the select");
+  // The select's hover fill reaches past the row; its chevron ends where the caption does.
+  const chevron = await row.locator('[data-slot="native-select-icon"]').boundingBox();
+  assert(chevron && Math.abs(caption.x + caption.width - chevron.x - chevron.width) < 1, "Agent caption is right aligned under the select");
 }

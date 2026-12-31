@@ -11,7 +11,7 @@ const browserOperations = new Set(["clear-site-data", "signout", "open-external-
  * The main window can't take focus, close or minimize until settings close,
  * and its page is inert (`butler:settings-window-state`).
  */
-export function createSettingsWindow({ ipcMain, BrowserWindow, getMain, isAppSender, options, zoom, prepare, url, openExternal }) {
+export function createSettingsWindow({ ipcMain, BrowserWindow, getMain, isAppSender, options, zoom, prepare, url, openExternal, onHold }) {
   let win = null;
   let request = null;
   const alive = value => value && !value.isDestroyed();
@@ -25,6 +25,7 @@ export function createSettingsWindow({ ipcMain, BrowserWindow, getMain, isAppSen
     main.removeListener("focus", giveFocusBack);
     if (held) main.on("focus", giveFocusBack);
     main.webContents.send("butler:settings-window-state", held);
+    onHold(held);
   }
 
   async function open(next) {
@@ -54,6 +55,8 @@ export function createSettingsWindow({ ipcMain, BrowserWindow, getMain, isAppSen
     });
     prepare(child, { minimum, buttons, scaled: true });
     child.webContents.setWindowOpenHandler(({ url: target }) => { openExternal(target); return { action: "deny" }; });
+    // A dead page draws no close button, and the main window would stay held.
+    child.webContents.once("render-process-gone", () => { if (alive(child)) child.destroy(); });
     child.once("ready-to-show", () => { hold(main, true); child.show(); });
     child.once("closed", () => {
       if (win === child) win = null;

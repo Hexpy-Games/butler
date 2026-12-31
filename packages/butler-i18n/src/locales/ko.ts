@@ -2625,33 +2625,6 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
       invalidHost: "호스트 이름이나 IP를 입력하세요",
       sameHost: "호스트 이름과 아티팩트 호스트는 달라야 합니다.",
     },
-    workStatus: {
-      title: "작업 상태",
-      description: "현재 실행, 완료, 주의가 필요한 작업을 표시합니다.",
-      loading: "작업 상태를 확인 중입니다.",
-      empty: "표시할 작업이 없습니다.",
-      unavailable: "작업 상태를 불러올 수 없습니다.",
-      details: "대화 열기",
-      latestReport: "최근 보고",
-      recentArtifacts: "최근 아티팩트",
-      actions: (completed, total) => `단계 ${completed}/${total}`,
-      effects: (count) => `효과 ${count}건`,
-      states: {
-        running: "진행 중",
-        completed: "완료",
-        attention: "확인 필요",
-        operational_action: "복구 중",
-        operational_interruption: "운영 중단",
-      },
-      stages: {
-        conception: "구상",
-        planning: "계획",
-        execution: "실행",
-        review: "리뷰",
-        validation: "검증",
-        reporting: "보고",
-      },
-    },
     systemEventLabels: {
       titles: {
         consolidation: "대화 기억 정리",

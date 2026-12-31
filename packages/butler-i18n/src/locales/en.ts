@@ -2620,33 +2620,6 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       invalidHost: "Enter a host name or IP",
       sameHost: "Host names and artifact hosts must differ.",
     },
-    workStatus: {
-      title: "Work status",
-      description: "Shows running, completed, and attention-needed work.",
-      loading: "Checking work status.",
-      empty: "No work to show.",
-      unavailable: "Work status is unavailable.",
-      details: "Open conversation",
-      latestReport: "Latest report",
-      recentArtifacts: "Recent artifacts",
-      actions: (completed, total) => `${completed}/${total} steps`,
-      effects: (count) => `${count} effects`,
-      states: {
-        running: "Running",
-        completed: "Completed",
-        attention: "Needs attention",
-        operational_action: "Recovering",
-        operational_interruption: "Interrupted",
-      },
-      stages: {
-        conception: "Conception",
-        planning: "Planning",
-        execution: "Execution",
-        review: "Review",
-        validation: "Validation",
-        reporting: "Reporting",
-      },
-    },
     systemEventLabels: {
       titles: {
         consolidation: "Chat memory consolidation",
