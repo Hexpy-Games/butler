@@ -33,8 +33,7 @@ export function localModelPayload(
     server_url: serverUrl || sourceModel?.server_url || "",
     model_id: manualModelId || sourceModel?.model_id || "",
     display_name: manualDisplayName || sourceModel?.display_name,
-    context_window_tokens:
-      Number(manualContext) || sourceModel?.context_window_tokens || 16_384,
+    context_window_tokens: Number(manualContext) || undefined,
     max_output_tokens: sourceModel?.max_output_tokens,
     reasoning_budget_ratio: reasoningBudgetRatio,
     source: sourceModel ? "discovered" : "manual",

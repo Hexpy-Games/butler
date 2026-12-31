@@ -20,11 +20,13 @@ pub(super) fn serves_ui(request: &Request<Body>) -> bool {
 pub(super) enum Handler {
     NotFound,
     ImageModels,
+    Voice,
     #[cfg(feature = "e2e-fixtures")]
     ImageFixtures,
     DataReset,
     Authority,
     PendingAsks,
+    Places,
     Automations,
     Browser,
     BrowserLive,

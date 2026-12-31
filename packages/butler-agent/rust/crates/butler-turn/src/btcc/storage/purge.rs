@@ -11,8 +11,10 @@ mod works;
 
 use std::collections::BTreeSet;
 
-use butler_platform::sqlite::{retry_truncate_wal, secure_delete, truncate_wal};
+use butler_platform::fs_space;
+use butler_platform::sqlite::{self, retry_truncate_wal, secure_delete, truncate_wal};
 use rusqlite::{Connection, Transaction, params_from_iter, types::Value};
+use tokio_util::sync::CancellationToken;
 
 use super::{BtccStorage, StorageCode, StorageError, StorageResult};
 
@@ -139,6 +141,45 @@ impl SqlitePurgeRepository {
             turns::delete_turns(self, &sessions, chunk).await?;
         }
         self.empty_wal().await
+    }
+
+    /// Rewrites the file once, see [`sqlite::rewrite`]. False when `hold` cannot keep replies waiting.
+    pub async fn rewrite<H: Send>(
+        &self,
+        hold: impl Fn() -> Option<H> + Send,
+        stop: &CancellationToken,
+    ) -> Result<bool, StorageError> {
+        if self
+            .storage
+            .execute(|db| sqlite::is_rewritten(db).map_err(StorageError::sqlite))
+            .await?
+        {
+            return Ok(true);
+        }
+        let Some(held) = hold() else {
+            return Ok(false);
+        };
+        let stopped = stop.clone();
+        let path = self
+            .storage
+            .execute(move |db| {
+                sqlite::rewrite(
+                    db.path().unwrap_or_default(),
+                    fs_space::available_bytes,
+                    &stopped,
+                )
+                .map_err(StorageError::sqlite)
+            })
+            .await?;
+        // The first write may copy the log itself: no reply runs until that is over.
+        let copied = sqlite::copy_back(path, stop)
+            .await
+            .map_err(StorageError::sqlite)?;
+        drop(held);
+        if copied {
+            self.empty_wal().await?;
+        }
+        Ok(true)
     }
 
     /// Empties the write-ahead log, unless other connections keep reading it.

@@ -1,11 +1,26 @@
 //! Immutable context documents use the existing BTCC SQLite owner and table.
 
 use crate::btcc::BtccError;
+use butler_platform::sqlite::secure_delete;
 use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::Value;
 
 use super::{BtccRepositories, StorageError, StorageResult};
 use crate::btcc::identity::digest;
 use crate::btcc::{PortFuture, StorageCode};
+
+/// Every context reference the turn `t` names.
+pub(super) const NAMED_REFS: &str = "\
+    SELECT value FROM json_each(t.context_json,'$.profileRefs') \
+    UNION ALL SELECT value FROM json_each(t.context_json,'$.recentFeedbackRefs') \
+    UNION ALL SELECT value FROM json_each(t.context_json,'$.mandatoryHotCacheRefs') \
+    UNION ALL SELECT value FROM json_each(t.context_json,'$.optionalHotCacheRefs')";
+
+/// An authority continuation without the prompt, its instructions and the
+/// provider's handle to them. The transcript after the prompt stays.
+pub(super) const WITHOUT_PROMPT: &str = "json_remove(\
+    json_replace(authority_continuation_json,'$.messages[0].content',''),\
+    '$.instructions','$.providerContinuation')";
 
 /// A context document to persist, content-addressed by scope and revision.
 #[derive(Clone, Debug)]
@@ -62,6 +77,113 @@ impl BtccRepositories {
                 .map_err(BtccError::from)
         })
     }
+
+    /// Whether a document the turn names is gone.
+    pub(in crate::btcc) fn context_documents_missing(
+        &self,
+        turn_id: String,
+    ) -> PortFuture<'_, bool> {
+        Box::pin(async move {
+            self.storage
+                .execute(move |db| {
+                    db.query_row(
+                        &format!(
+                            "SELECT EXISTS(SELECT 1 FROM btcc_turns t WHERE t.turn_id=?1 \
+                             AND EXISTS(SELECT 1 FROM ({NAMED_REFS}) named WHERE NOT EXISTS(\
+                             SELECT 1 FROM btcc_context_documents d \
+                             WHERE d.context_ref=named.value)))"
+                        ),
+                        [turn_id],
+                        |row| row.get(0),
+                    )
+                    .map_err(StorageError::sqlite)
+                })
+                .await
+                .map_err(BtccError::from)
+        })
+    }
+
+    /// Points an admitted turn at renewed user and project documents. Its
+    /// session documents stay; the prompt of a stored continuation goes.
+    pub(in crate::btcc) fn replace_shared_references(
+        &self,
+        turn_id: String,
+        references: Vec<(&'static str, Vec<String>)>,
+        rules: Option<Value>,
+    ) -> PortFuture<'_, ()> {
+        Box::pin(async move {
+            self.storage
+                .execute(move |db| {
+                    secure_delete(db, StorageError::sqlite, |db| {
+                        replace_shared(db, &turn_id, references, rules)
+                    })
+                })
+                .await
+                .map_err(BtccError::from)
+        })
+    }
+}
+
+fn replace_shared(
+    db: &mut Connection,
+    turn_id: &str,
+    references: Vec<(&'static str, Vec<String>)>,
+    rules: Option<Value>,
+) -> StorageResult<()> {
+    let tx = db.transaction().map_err(StorageError::sqlite)?;
+    let stored: Option<String> = tx
+        .query_row(
+            "SELECT context_json FROM btcc_turns WHERE turn_id=?1 AND semantic_state='admitted'",
+            [turn_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(StorageError::sqlite)?;
+    let Some(text) = stored else {
+        return Ok(());
+    };
+    let mut context = super::common::json(&text, StorageCode::InvalidTurnContext)?;
+    let object = context.as_object_mut().ok_or_else(|| {
+        super::common::error(
+            StorageCode::InvalidTurnContext,
+            "BTCC Turn context must be an object",
+        )
+    })?;
+    for (field, mut refs) in references {
+        for current in object
+            .get(field)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            let session: bool = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM btcc_context_documents \
+                     WHERE context_ref=?1 AND scope_kind='session')",
+                    [current],
+                    |row| row.get(0),
+                )
+                .map_err(StorageError::sqlite)?;
+            if session {
+                refs.push(current.to_owned());
+            }
+        }
+        object.insert(field.to_owned(), refs.into());
+    }
+    match rules {
+        Some(rules) => object.insert("rememberedRuleSnapshot".to_owned(), rules),
+        None => object.remove("rememberedRuleSnapshot"),
+    };
+    tx.execute(
+        &format!(
+            "UPDATE btcc_turns SET context_json=?2, \
+             authority_continuation_json={WITHOUT_PROMPT} WHERE turn_id=?1"
+        ),
+        params![turn_id, super::common::stringify(&context)?],
+    )
+    .map_err(StorageError::sqlite)?;
+    tx.commit().map_err(StorageError::sqlite)
 }
 
 fn persist(db: &Connection, input: &ContextDocumentInput) -> StorageResult<String> {

@@ -100,7 +100,7 @@ pub trait GatewayApplication:
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }
     /// Where a branch conversation's source answer is shown now.
-    fn branch_source(&self, _session_id: String) -> ApplicationFuture<AppBranchSourceLocation> {
+    fn branch_source(&self, _query: AppSourceQuery) -> ApplicationFuture<AppBranchSourceLocation> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }
     fn list_chats(&self, page: Option<AppListPage>) -> ApplicationFuture<Vec<AppChatSummary>>;
@@ -137,6 +137,7 @@ pub trait GatewayApplication:
     ) -> ApplicationFuture<AppWorkStatusConversationFact>;
     fn list_system_events(&self, page: AppMonitorPage) -> ApplicationFuture<serde_json::Value>;
     fn read_app_info(&self) -> ApplicationFuture<serde_json::Value>;
+    fn voice(&self, command: AppVoiceCommand) -> ApplicationFuture<serde_json::Value>;
     fn model_catalog(
         &self,
         command: AppModelCatalogCommand,
@@ -204,6 +205,7 @@ pub trait GatewayApplication:
             "Route not found.",
         ))
     }
+    fn search_places(&self, query: String) -> ApplicationFuture<serde_json::Value>;
     fn read_settings(&self) -> ApplicationFuture<serde_json::Value>;
     fn update_settings(&self, input: serde_json::Value) -> ApplicationFuture<serde_json::Value> {
         let _ = input;

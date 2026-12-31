@@ -125,6 +125,7 @@ export function createLiveSessionReconciliation(
     if (!isCurrentSession()) {
       if (!disposed && store.getState().activeChatId === sessionId()) {
         pendingSessionId = sessionId();
+        snapshotPending ||= snapshot;
       }
       return;
     }
@@ -145,6 +146,7 @@ export function createLiveSessionReconciliation(
       if (pendingSessionId === undefined) return;
       if (pendingSessionId !== sessionId()) {
         pendingSessionId = undefined;
+        snapshotPending = false;
         return;
       }
       if (isCurrentSession()) {

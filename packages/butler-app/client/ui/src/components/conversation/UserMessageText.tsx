@@ -2,13 +2,17 @@ import { useAppLocale } from "@/app/copy.ts";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Button, FileText, InlineReference, Typo } from "@/butler-ds";
 import { appCopy } from "@/app/copy.ts";
-import type { MessageContent } from "@/app/messageContent";
+import type { MessageRecord } from "@/app/types";
+import { MessageQuotes } from "./MessageQuotes";
+import { useQuoteSource } from "./quotes";
 import { SessionReferenceText } from "./SessionReferenceText";
 import { ProjectReferenceText } from "./editor/ProjectReferenceNode";
 
 const COLLAPSED_LINES = 5 as const;
 
-export function UserMessageText({ text, contentParts }: { text: string; contentParts?: MessageContent }) {
+export function UserMessageText({ message }: { message: MessageRecord }) {
+  const { text, content_parts: contentParts, chat_id: sessionId } = message;
+  const quoteSource = useQuoteSource(message);
   useAppLocale();
   const [expanded, setExpanded] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
@@ -30,6 +34,7 @@ export function UserMessageText({ text, contentParts }: { text: string; contentP
 
   return (
     <>
+      {sessionId && <MessageQuotes quotes={contentParts?.quotes} sessionId={sessionId} lines={3} />}
       <Typo.Text
         as="div"
         id={id}
@@ -37,6 +42,7 @@ export function UserMessageText({ text, contentParts }: { text: string; contentP
         wrap="pre"
         lineClamp={expanded ? undefined : COLLAPSED_LINES}
         data-test-class="user-message-text"
+        data-quote-source={quoteSource}
       >
         {contentParts ? contentParts.parts.map((part, index) => part.type === "text" ? part.text : part.type === "session_ref" ?
           <SessionReferenceText key={index} sessionId={part.sessionId} title={part.titleSnapshot} /> : part.type === "project_ref" ?

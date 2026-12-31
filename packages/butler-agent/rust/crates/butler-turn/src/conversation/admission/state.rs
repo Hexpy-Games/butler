@@ -340,7 +340,8 @@ impl ConversationAdmissionTurn {
             event_kind,
         } = input;
         let existing = self.state.lock().await.tool_message_id.clone();
-        let origin = connector_origin(&self.input.origin).then_some(&self.input.origin);
+        let recorded = &self.input.origin;
+        let origin = recorded.from_outside().then_some(recorded);
         let message_id = if let Some(message) = existing {
             self.input
                 .store
@@ -372,7 +373,8 @@ impl ConversationAdmissionTurn {
                         "{}:{event_kind}:{tool_call_id}",
                         self.input.turn_id
                     )),
-                    origin_kind: origin.map(|_| ConversationOriginKind::Connector),
+                    origin_kind: connector_origin(recorded)
+                        .then_some(ConversationOriginKind::Connector),
                     origin_ref: origin.and_then(|o| o.reference.clone()),
                     origin_reason: origin.map(|o| o.reason.clone()),
                     origin_version: origin.map(|o| o.version.clone()),

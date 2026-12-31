@@ -129,7 +129,7 @@ pub use briefing_snapshot::{read_new_chat_briefing_projects, read_new_chat_brief
 pub use contracts::*;
 use events::{EventSubscribers, latest_event_cursor};
 use keyed_locks::KeyedLocks;
-pub use model_catalog::{AppModelCatalogCommand, AppModelCatalogPort};
+pub use model_catalog::*;
 pub use monitoring::{
     AppBoundWorkStatusFact, AppMonitorPage, AppMonitoringPort, AppUsageMonitorQuery,
     AppUsageMonitorView, AppWorkOperationalNoticeFact, AppWorkStatusConversationFact,
@@ -149,10 +149,10 @@ pub use projects::{
     AppCreateProjectRequest, AppCreateProjectResult, AppProjectActionResult,
     AppProjectDashboardActionProgress, AppProjectDashboardBriefingPort,
     AppProjectDashboardBriefingPrompt, AppProjectDashboardBriefingRequest,
-    AppProjectDashboardCheckpoint, AppProjectDashboardDisposition, AppProjectDashboardLedgerError,
-    AppProjectDashboardLedgerEvent, AppProjectDashboardLedgerFuture,
-    AppProjectDashboardLedgerHistory, AppProjectDashboardLedgerPort,
-    AppProjectDashboardLedgerRecord, AppProjectDashboardManagedPlan,
+    AppProjectDashboardCheckpoint, AppProjectDashboardDisposition, AppProjectDashboardHistory,
+    AppProjectDashboardLedgerError, AppProjectDashboardLedgerEvent,
+    AppProjectDashboardLedgerFuture, AppProjectDashboardLedgerHistory,
+    AppProjectDashboardLedgerPort, AppProjectDashboardLedgerRecord, AppProjectDashboardManagedPlan,
     AppProjectDashboardManagedWork, AppProjectDashboardPageQuery, AppProjectDashboardPinRef,
     AppProjectDashboardPreferencesUpdate, AppProjectDashboardRecordsQuery,
     AppProjectDashboardReview, AppProjectDashboardSnapshot, AppProjectDashboardSource,
@@ -167,7 +167,7 @@ pub use relocation_port::{
     AppRelocationHost, AppRelocationSnapshot, AppRelocationTransportBinding,
     AppRelocationWorkspaceMarker, AppRelocationWorkspacePlan, AppRelocationWorkspaceRequest,
 };
-pub use session_branches::AppBranchSourceLocation;
+pub use session_branches::{AppBranchSourceLocation, AppSourceQuery};
 pub(crate) use session_branches::{AppSessionBranchDestination, AppSessionBranchRequest};
 pub use session_branches::{AppSessionBranchResult, AppStartTopicConversationRequest};
 pub use session_controls::{AppSessionControlUpdate, AppSessionControlsView};
@@ -219,6 +219,7 @@ pub struct AppApplication {
     deferred_wake: Arc<tokio::sync::Notify>,
     automation_scheduler: Option<automations::AutomationScheduler>,
     automation_wake: Arc<tokio::sync::Notify>,
+    briefing_writing: Arc<std::sync::atomic::AtomicBool>,
     automation_queued: Arc<std::sync::atomic::AtomicBool>,
     automation_runs: automations::AutomationRunOwner,
     composing: initiated::Composing,
@@ -243,7 +244,7 @@ pub struct AppApplication {
     canon_projection_locks: KeyedLocks,
     session_cleanup_locks: KeyedLocks,
     setup_readiness: setup::ReadinessRelay,
-    chatgpt_events: setup_events::AccountRelay,
+    watch_relays: setup_events::WatchRelays,
     quota_events: Arc<quota_events::QuotaEventForwarder>,
     purge_worker: Arc<sessions::purge::PurgeWorker>,
 }
@@ -307,6 +308,7 @@ impl AppApplication {
             composing: Default::default(),
             initiated_decisions: Default::default(),
             automation_wake: automation_wake.clone(),
+            briefing_writing: Default::default(),
             automation_queued,
             automation_runs,
             queue_mutations: SessionQueueMutationOwner::new(),
@@ -331,7 +333,7 @@ impl AppApplication {
             canon_projection_locks: KeyedLocks::default(),
             session_cleanup_locks: KeyedLocks::default(),
             setup_readiness: setup::ReadinessRelay::default(),
-            chatgpt_events: setup_events::AccountRelay::default(),
+            watch_relays: setup_events::WatchRelays::default(),
             quota_events: Arc::default(),
             purge_worker: Arc::default(),
         };
@@ -385,6 +387,8 @@ impl AppApplication {
 
     /// Finish any claimed queue admission while native enqueue is still ready.
     pub async fn stop_queue_dispatch(&self) -> Result<(), GatewayApplicationError> {
+        // The dispatcher may be waiting for the writer lane.
+        self.purge_worker.stop();
         match &self.queue_dispatcher {
             Some(dispatcher) => dispatcher.close().await,
             None => Ok(()),
@@ -393,7 +397,7 @@ impl AppApplication {
 
     pub async fn stop_dispatch(&self) -> Result<(), GatewayApplicationError> {
         self.setup_readiness.close().await;
-        self.chatgpt_events.close().await;
+        self.watch_relays.close().await;
         let automations = match &self.automation_scheduler {
             Some(scheduler) => scheduler.close().await,
             None => Ok(()),
@@ -492,5 +496,5 @@ fn skill_error(error: butler_runtime::skills::SkillError) -> GatewayApplicationE
         _ => GatewayApplicationError::internal(),
     }
 }
-
 mod snapshot_input;
+mod snapshot_references;

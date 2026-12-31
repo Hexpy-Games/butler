@@ -11,7 +11,7 @@ use butler_e2e::e2e::{HarnessError, scenario::Setup, security::AdminClient};
 use reqwest::Method;
 use serde_json::{Value, json};
 
-fn visit(url: &str, time: &str, title: &str) -> Value {
+pub(crate) fn visit(url: &str, time: &str, title: &str) -> Value {
     json!({"url":url,"title":title,"favicon":"https://example.com/icon.png","visitedAt":time,"transition":"link","tabKind":"mine","butlerDriven":false,"source":"butler"})
 }
 async fn items(s: &butler_e2e::e2e::scenario::Scenario, path: &str) -> Result<Value, HarnessError> {

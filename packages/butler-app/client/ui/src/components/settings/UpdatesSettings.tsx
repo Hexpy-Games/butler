@@ -14,7 +14,6 @@ import {
   UpdateComponentRow,
 } from "./UpdateComponentRow";
 import { useUpdateActions } from "./useUpdateActions";
-import { UpdatePreviewSwitch } from "./UpdatePreviewSwitch";
 import { SettingsPage, SettingsSection } from "./SettingsFormComponents";
 
 /** The last status read, so reopening the page shows it at once. */
@@ -58,8 +57,6 @@ export function UpdatesSettings() {
     if (unchecked) void check(true);
   }, [unchecked, check]);
 
-  const storeManaged = view?.components.some((item) => item.updater_owner === "store") ?? false;
-
   const rows = useMemo(
     () =>
       UPDATE_COMPONENTS.map((component) =>
@@ -71,7 +68,6 @@ export function UpdatesSettings() {
 
   return (
     <SettingsPage>
-      {!storeManaged && <UpdatePreviewSwitch disabled={loading || applying !== null} onChanged={check} />}
       <SettingsSection
         id="updates"
         kind="list"

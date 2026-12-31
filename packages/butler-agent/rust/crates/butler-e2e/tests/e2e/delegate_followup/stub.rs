@@ -8,7 +8,7 @@ use std::{
     fmt::Write,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -28,6 +28,8 @@ pub(crate) struct Script {
     pub held: Notify,
     pub release: Notify,
     pub failing: AtomicBool,
+    /// The child's closing record is refused, then it only talks.
+    pub unfinished: AtomicBool,
     pub duplicate: AtomicBool,
     pub parallel_files: AtomicBool,
     pub terminal_fault: AtomicBool,
@@ -38,6 +40,14 @@ pub(crate) struct Script {
     pub blocked: AtomicBool,
     pub hold_revision: AtomicBool,
     pub rejections: AtomicBool,
+    /// How many Ledger records the child creates after its plan is accepted.
+    pub records: AtomicUsize,
+    /// Whether to hold before the last of them.
+    pub hold_records: AtomicBool,
+    /// Whether the last call lists the records instead of creating one.
+    pub list_records: AtomicBool,
+    /// How many of those calls have been answered.
+    pub answered: AtomicUsize,
     pub work: Mutex<String>,
     stopped: bool,
 }
@@ -88,6 +98,36 @@ async fn reply(
         let index = steps.entry(key.user_request.clone()).or_default();
         let step = *index;
         *index += 1;
+        step
+    };
+    let records = script.records.load(Ordering::SeqCst);
+    if child && records > 0 && step >= 2 {
+        script
+            .answered
+            .store((step - 2).min(records), Ordering::SeqCst);
+        if step == 1 + records && script.hold_records.load(Ordering::SeqCst) {
+            script.held.notify_one();
+            script.release.notified().await;
+        }
+        if step < 2 + records {
+            let id = format!("record-{}", step - 2);
+            let (name, arguments) =
+                if step == 1 + records && script.list_records.load(Ordering::SeqCst) {
+                    ("project_ledger_list", json!({"kind":"spec"}))
+                } else {
+                    (
+                        "project_ledger_create",
+                        json!({"kind":"spec","id":id,"title":id}),
+                    )
+                };
+            let item = json!({"type":"function_call","id":id,"call_id":id,"status":"completed",
+                "name":name,"arguments":arguments.to_string()});
+            return ([("content-type", "text/event-stream")], wire(item)).into_response();
+        }
+    }
+    let step = if child && step >= 2 {
+        step - records
+    } else {
         step
     };
     if key.user_request == BUSY && step == 0 {
@@ -146,6 +186,15 @@ async fn reply(
         } else if kind == "followup" && template["name"] == "delegate_to_steward" {
             template["arguments"]["request"] = OWNER.into();
         }
+    }
+    if script.unfinished.load(Ordering::SeqCst) && child && step >= 2 {
+        template = if step == 2 {
+            json!({"type":"function_call","name":"record_work_disposition","arguments":{
+                "work_id":"{{WORK}}","disposition":"completed","summary":"Done",
+                "action_updates":[{"action_key":"missing","status":"done"}],"remaining_actions":[],"followups":[]}})
+        } else {
+            json!({"type":"message","text":"The research is still open."})
+        };
     }
     if kind == "followup"
         && template["name"] == "steer_steward"

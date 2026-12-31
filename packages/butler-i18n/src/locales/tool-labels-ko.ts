@@ -51,6 +51,7 @@ export const additionalToolLabels = {
   list_automations: "예약 작업 목록",
   delete_automation: "예약 작업 삭제",
   run_due_automations: "예약 작업 실행",
+  end_quietly: "메시지 없이 종료",
   update_todo_list: "할 일 변경",
   list_todo_list: "할 일 목록",
   list_work_streams: "작업 흐름 목록",

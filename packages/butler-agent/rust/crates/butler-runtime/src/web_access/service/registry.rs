@@ -24,6 +24,8 @@ pub(super) struct Registry {
     discovered: HashSet<String>,
     /// Exact URLs from the user's message: their origins are trusted, like search results'.
     user: HashSet<String>,
+    /// Search results lend only their own address, not their site.
+    exact_results: bool,
 }
 
 /// One search result as `browser_open` opens it.
@@ -60,7 +62,7 @@ pub(crate) fn page_key(url: &str) -> String {
 
 /// A URL as provenance compares it: normalized with its fragment kept, since
 /// a page script can read the fragment.
-fn exact_key(url: &str) -> String {
+pub fn address_key(url: &str) -> String {
     url::Url::parse(url.trim()).map_or_else(|_| url.trim().to_owned(), |parsed| parsed.to_string())
 }
 
@@ -134,7 +136,7 @@ impl WebSession {
     /// Records `url` as found by this turn (in the user's message, or a page
     /// it read or opened): requesting it again sends nothing new.
     pub fn discover(&self, url: &str) {
-        let key = exact_key(url);
+        let key = address_key(url);
         let mut state = self.state.lock();
         let registry = &mut state.registry;
         if registry.discovered.len() < MAX_DISCOVERED && !registry.is_result(&key) {
@@ -148,26 +150,32 @@ impl WebSession {
         let mut state = self.state.lock();
         let registry = &mut state.registry;
         if registry.user.len() < MAX_DISCOVERED {
-            registry.user.insert(exact_key(url));
+            registry.user.insert(address_key(url));
         }
+    }
+
+    /// Use exact search result addresses for discovery.
+    pub fn exact_results(&self) {
+        self.state.lock().registry.exact_results = true;
     }
 
     /// Whether `url` is on a trusted site: the origin of a URL in the user's
     /// message or of a search result. Pages only opened, landed on, clicked or
     /// reached by popup lend no trust.
     pub fn trusted(&self, url: &str) -> bool {
-        self.state.lock().registry.trusts(url)
+        self.state.lock().registry.trusts(url, true)
     }
 
     /// Whether this turn found `url` itself (a search result, a URL in the user's
-    /// message, or a page it read or opened), or `url` is on a trusted site:
-    /// requesting it sends nothing to an untrusted site.
+    /// message, or a page it read or opened), or an eligible origin matches:
+    /// a user-message origin, or a result origin when exact results are off.
     pub fn discovered(&self, url: &str) -> bool {
-        let key = exact_key(url);
+        let key = address_key(url);
         let state = self.state.lock();
-        state.registry.discovered.contains(&key)
-            || state.registry.is_result(&key)
-            || state.registry.trusts(url)
+        let registry = &state.registry;
+        registry.discovered.contains(&key)
+            || registry.is_result(&key)
+            || registry.trusts(url, !registry.exact_results)
     }
 
     /// The result ids, found URLs, opened tabs and planner state this turn
@@ -264,18 +272,21 @@ impl WebSession {
 
 impl Registry {
     /// Whether `url` shares an origin with a user-message URL or a search result.
-    fn trusts(&self, url: &str) -> bool {
+    fn trusts(&self, url: &str, result_origins: bool) -> bool {
         self.user
             .iter()
-            .map(String::as_str)
-            .chain(self.results.iter().map(|result| result.url.as_str()))
             .any(|found| butler_turn::btcc::same_origin(url, found))
+            || (result_origins
+                && self
+                    .results
+                    .iter()
+                    .any(|result| butler_turn::btcc::same_origin(url, &result.url)))
     }
 
     /// Whether the exact URL `key` is one of this turn's search results.
     fn is_result(&self, key: &str) -> bool {
         self.by_url
             .get(&page_key(key))
-            .is_some_and(|index| exact_key(&self.results[*index].url) == key)
+            .is_some_and(|index| address_key(&self.results[*index].url) == key)
     }
 }

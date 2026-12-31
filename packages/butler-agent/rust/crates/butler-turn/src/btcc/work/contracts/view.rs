@@ -291,6 +291,37 @@ pub struct WorkView {
     pub updated_at: String,
 }
 
+impl WorkView {
+    /// The turns that wrote the text this view shows.
+    pub(crate) fn writers(&self) -> Vec<String> {
+        let mut writers = vec![self.origin.turn_id.clone()];
+        writers.extend(
+            [
+                self.current_plan.as_ref().map(|v| &v.origin_turn_id),
+                self.latest_checkpoint.as_ref().map(|v| &v.origin_turn_id),
+                self.latest_plan_review.as_ref().map(|v| &v.origin_turn_id),
+                self.latest_result_review
+                    .as_ref()
+                    .map(|v| &v.origin_turn_id),
+                self.latest_completion_validation
+                    .as_ref()
+                    .map(|v| &v.origin_turn_id),
+                self.latest_disposition.as_ref().map(|v| &v.origin_turn_id),
+            ]
+            .into_iter()
+            .flatten()
+            .cloned(),
+        );
+        writers.extend(
+            self.effect_blockers
+                .iter()
+                .flatten()
+                .map(|blocker| blocker.source_turn_id.clone()),
+        );
+        writers
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkResultFact {
@@ -317,6 +348,11 @@ pub struct OriginalRequest {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkContext {
+    /// A turn that began outside wrote part of this Work, and the reading turn did not begin outside.
+    #[serde(default)]
+    pub withheld: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub read_outside: bool,
     #[serde(default)]
     pub tasks: Vec<crate::btcc::WorkTask>,
     pub work: WorkView,

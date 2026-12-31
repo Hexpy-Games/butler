@@ -424,8 +424,8 @@ pub enum BatchDisposition {
 pub enum CandidateDisposition {
     /// Accept the answer, optionally replacing its content.
     Accepted(Option<String>),
-    /// Reject it and send this observation to the model.
-    Continue(String),
+    /// Reject with a fixed `reason` used to count repeats, followed by optional current state in `detail`.
+    Continue { reason: String, detail: String },
 }
 
 /// Diagnostic events the loop reports to its observer, in execution order.

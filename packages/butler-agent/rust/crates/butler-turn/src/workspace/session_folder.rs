@@ -15,8 +15,8 @@ use tokio_util::sync::CancellationToken;
 use super::path_guard::{lexical_absolute, looks_sensitive, realpath_or_nearest};
 use super::session_recovery::path::parse_worktrees;
 use super::{
-    CommandStep, Commands, RebindWorkspaceInput, RebindWorkspaceResult, SessionBindingStore,
-    StoredSessionBinding, StructuredCommandInput, WorkspaceFiles, WorkspaceResult,
+    CommandCode, Commands, GitFiles, ProjectGitInput, RebindWorkspaceInput, RebindWorkspaceResult,
+    SessionBindingStore, StoredSessionBinding, WorkspaceFiles, WorkspaceResult, run_project_git,
 };
 
 /// The binding metadata key of the marker.
@@ -336,26 +336,22 @@ impl SessionFolders {
         cwd: &Path,
         abort: CancellationToken,
     ) -> WorkspaceResult<Option<Vec<PathBuf>>> {
-        let output = self
-            .commands
-            .submit_structured(StructuredCommandInput {
-                steps: vec![CommandStep {
-                    executable: "git".into(),
-                    arguments: ["worktree", "list", "--porcelain", "-z"]
-                        .map(str::to_owned)
-                        .to_vec(),
-                }],
-                cwd: Some(cwd.to_path_buf()),
-                environment: HashMap::new(),
-                host_environment: (*self.host_environment).clone(),
-                inherit_environment: true,
-                stdin: String::new(),
-                timeout_ms: Some(30_000.0),
-                abort,
-                legacy: None,
-            })?
-            .await
-            .ok();
+        let input = ProjectGitInput {
+            executable: "git".into(),
+            arguments: ["worktree", "list", "--porcelain", "-z"]
+                .map(str::to_owned)
+                .to_vec(),
+            files: GitFiles::Untouched,
+            cwd: cwd.to_path_buf(),
+            config_from: None,
+            host_environment: (*self.host_environment).clone(),
+            timeout_ms: 30_000.0,
+            abort,
+        };
+        let output = match run_project_git(&self.commands, input).await {
+            Err(error) if error.code() == CommandCode::CommandSettlementLost.as_str() => None,
+            output => Some(output?),
+        };
         let Some(output) = output.filter(|output| output.exit_code == Some(0)) else {
             return Ok(None);
         };

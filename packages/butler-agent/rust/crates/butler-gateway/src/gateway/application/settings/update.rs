@@ -16,25 +16,19 @@ pub(super) struct PreparedSettingsUpdate {
     pub workspace_root: Option<PathBuf>,
 }
 
-pub(super) fn prepare(
+pub(super) async fn prepare(
     input: &Value,
     current: &Value,
     facts: &AppSettingsFacts,
     current_workspace_root: &Path,
-    resolve_workspace: impl FnOnce(&str) -> Result<PathBuf, GatewayApplicationError>,
+    workspace_root: Option<PathBuf>,
 ) -> Result<PreparedSettingsUpdate, GatewayApplicationError> {
     if !validation::is_request(input) {
         return Err(invalid_settings());
     }
     super::proactive::validate_window(input, current)?;
-    let mut patch = patch::sanitize(input, facts)?;
+    let mut patch = patch::sanitize(input, facts).await?;
     onboarding::merge_into_patch(&mut patch, input, current)?;
-    let workspace_root = input
-        .get("default_project_folder_selection_token")
-        .and_then(Value::as_str)
-        .filter(|value| !trim_js_whitespace(value).is_empty())
-        .map(resolve_workspace)
-        .transpose()?;
     let projection = project_after_refresh(
         current,
         &patch,
@@ -59,6 +53,43 @@ pub(super) fn project_after_refresh(
     projection
 }
 
+impl super::super::AppApplication {
+    pub(super) async fn save_briefing_settings(
+        &self,
+        current: &Value,
+        projection: &Value,
+        patch: &Value,
+    ) -> Result<(), GatewayApplicationError> {
+        let enabled = (current["briefing_enabled"] != projection["briefing_enabled"])
+            .then(|| projection["briefing_enabled"].as_bool())
+            .flatten();
+        let times = current["briefing_times"] != projection["briefing_times"];
+        let wake = [
+            "briefing_enabled",
+            "briefing_times",
+            "briefing_place",
+            "timezone",
+            "quiet_hours_start",
+            "quiet_hours_end",
+        ]
+        .iter()
+        .any(|key| patch.get(key).is_some());
+        if enabled.is_some() || times {
+            let now = self.dependencies.identity_clock.now_iso();
+            self.storage
+                .execute(move |db| {
+                    super::super::initiated::briefing::settings_changed(db, &now, enabled, times)
+                })
+                .await
+                .map_err(super::super::app_error)?;
+        }
+        if wake {
+            self.automation_wake.notify_one();
+        }
+        Ok(())
+    }
+}
+
 pub(super) fn invalid_settings() -> GatewayApplicationError {
     GatewayApplicationError::Public {
         status: 400,
@@ -81,6 +112,7 @@ pub(super) fn model_unavailable(field: &str) -> GatewayApplicationError {
 
 pub(super) fn persistence_projection(projection: &Value) -> Value {
     let mut value = projection.as_object().cloned().unwrap_or_default();
+    super::briefing::remove_from_persistence(&mut value);
     value.remove("model_fallback");
     value.remove("command_sandbox_available");
     Value::Object(value)
@@ -115,6 +147,9 @@ pub(super) fn event_payload(projection: &Value) -> Map<String, Value> {
         "proactive_research_browser",
         "quiet_hours_start",
         "quiet_hours_end",
+        "briefing_enabled",
+        "briefing_times",
+        "briefing_place",
         "consolidation_reasoning_effort",
         "effective_consolidation_model",
         "context_window_tokens",

@@ -6,28 +6,6 @@ use super::super::{StorageError, StorageResult};
 use super::contracts::*;
 use crate::btcc::StorageCode;
 
-const OUTCOME: &str = r"CASE
-  WHEN c.status IN ('cancelled', 'failed') THEN c.status
-  WHEN json_type(c.result_json) = 'object' AND (
-    json_type(c.result_json, '$.ok') = 'false'
-    OR json_type(c.result_json, '$.timed_out') = 'true'
-    OR (
-      json_type(c.result_json, '$.exit_code') IN ('integer', 'real')
-      AND json_extract(c.result_json, '$.exit_code') != 0
-    )
-  ) THEN 'failed'
-  ELSE c.status
-END";
-
-const THROUGH_SQL: &str = r"SELECT COALESCE(MAX(c.rowid), 0)
-FROM btcc_guided_tool_calls c
-WHERE c.turn_id = ?1
-  OR EXISTS (
-    SELECT 1 FROM btcc_guided_work_results work_result
-    WHERE work_result.tool_call_id = c.call_id
-      AND work_result.work_id = ?2
-  )";
-
 pub(super) fn discover(
     db: &Connection,
     input: &OperationResultDiscoveryInput,
@@ -35,88 +13,8 @@ pub(super) fn discover(
     if let Some(bundle) = &input.evidence {
         super::evidence::discover(db, input, bundle)
     } else {
-        discover_work(db, input)
+        super::steps::discover_work(db, input)
     }
-}
-
-fn discover_work(
-    db: &Connection,
-    input: &OperationResultDiscoveryInput,
-) -> StorageResult<OperationResultDiscovery> {
-    let work = input.work_id.as_deref().unwrap_or("");
-    let through = input.through.map(Ok).unwrap_or_else(|| {
-        db.query_row(THROUGH_SQL, params![input.turn_id, work], |row| {
-            row.get::<_, f64>(0)
-        })
-        .map_err(StorageError::sqlite)
-    })?;
-    let sql = format!(
-        r"SELECT call_id, turn_id, c.rowid, tool_name, {OUTCOME}, started_at,
-  substr(arguments_json, 1, 240), result_sha256
-FROM btcc_guided_tool_calls c
-WHERE (
-    c.turn_id = ?1
-    OR EXISTS (
-      SELECT 1 FROM btcc_guided_work_results work_result
-      WHERE work_result.tool_call_id = c.call_id
-        AND work_result.work_id = ?2
-    )
-  )
-  AND c.rowid > ?3
-  AND c.rowid <= ?4
-  AND result_json IS NOT NULL
-  AND tool_name NOT IN ('list_operation_results', 'read_operation_results')
-  AND (?5 = '' OR tool_name = ?6)
-  AND (?7 = '' OR {OUTCOME} = ?8)
-  AND (?9 = '' OR instr(lower(arguments_json), lower(?10)) > 0)
-ORDER BY c.rowid
-LIMIT ?11"
-    );
-    let tool = input.tool_name.as_deref().unwrap_or("");
-    let status = input.status.as_deref().unwrap_or("");
-    let mut statement = db.prepare(&sql).map_err(StorageError::sqlite)?;
-    let mut entries = statement
-        .query_map(
-            params![
-                input.turn_id,
-                work,
-                input.cursor,
-                through,
-                tool,
-                tool,
-                status,
-                status,
-                input.query,
-                input.query,
-                input.limit + 1.0
-            ],
-            |row| {
-                Ok(OperationResultDiscoveryEntry {
-                    call_id: row.get(0)?,
-                    origin_turn_id: row.get(1)?,
-                    ordinal: row.get(2)?,
-                    tool_name: row.get(3)?,
-                    status: row.get(4)?,
-                    started_at: row.get(5)?,
-                    request_preview: row.get(6)?,
-                    result_sha256: row.get::<_, Option<String>>(7)?.unwrap_or_default(),
-                })
-            },
-        )
-        .map_err(StorageError::sqlite)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(StorageError::sqlite)?;
-    let limit = butler_core::json::saturating_usize(input.limit.max(0.0));
-    let has_more = entries.len() > limit;
-    entries.truncate(limit);
-    let next_cursor = has_more
-        .then(|| entries.last().map(|entry| entry.ordinal))
-        .flatten();
-    Ok(OperationResultDiscovery {
-        entries,
-        through,
-        next_cursor,
-    })
 }
 
 #[derive(Clone)]
@@ -299,6 +197,7 @@ pub(super) fn resolve(
 }
 
 struct Payload {
+    writer: String,
     tool: String,
     raw: String,
     result: Option<String>,
@@ -316,6 +215,7 @@ WHERE turn_id = ?1 AND call_id = ?2";
 fn payload(db: &Connection, turn: &str, call: &str) -> StorageResult<Option<Payload>> {
     db.query_row(PAYLOAD_SQL, params![turn, call], |row| {
         Ok(Payload {
+            writer: turn.to_owned(),
             tool: row.get(0)?,
             raw: row.get(1)?,
             result: row.get(2)?,
@@ -333,8 +233,9 @@ pub(super) fn read_exact(
     input: &ExactResultRangeInput,
 ) -> StorageResult<ExactResultRange> {
     let authorized;
+    let mut outside_field = None;
     let input = if let Some(bundle) = &input.evidence {
-        authorized = super::evidence::authorize_read(db, input, bundle)?;
+        (authorized, outside_field) = super::evidence::authorize_read(db, input, bundle)?;
         &authorized
     } else {
         input
@@ -346,6 +247,19 @@ pub(super) fn read_exact(
             None => turn_payload(db, authority, input)?,
         },
     };
+    if input.evidence.is_none() {
+        outside_field =
+            super::steps::text_withheld(db, &input.turn_id, std::slice::from_ref(&payload.writer))?
+                .then_some("read_outside");
+    }
+    read_range(input, &payload, outside_field)
+}
+
+fn read_range(
+    input: &ExactResultRangeInput,
+    payload: &Payload,
+    outside_field: Option<&'static str>,
+) -> StorageResult<ExactResultRange> {
     let result = payload
         .result
         .as_deref()
@@ -385,6 +299,7 @@ pub(super) fn read_exact(
             .filter(|end| *end > input.offset)
     {
         return Ok(ExactResultRange {
+            outside_field,
             encoding: "utf8",
             data: text[input.offset..end].to_owned(),
             offset: input.offset,
@@ -396,6 +311,7 @@ pub(super) fn read_exact(
         });
     }
     Ok(ExactResultRange {
+        outside_field,
         encoding: "base64",
         data: base64::engine::general_purpose::STANDARD.encode(range),
         offset: input.offset,
@@ -431,6 +347,13 @@ fn work_payload(
     {
         return Err(error(StorageCode::OperationResultScopeMismatch));
     }
+    if super::steps::withheld(
+        db,
+        &input.turn_id,
+        std::slice::from_ref(&work.origin_turn_id),
+    )? {
+        return Err(error(StorageCode::OperationResultMissingOrScopeMismatch));
+    }
     if managed(work) {
         verify(authority, work, &input.result_sha256)?;
     }
@@ -449,14 +372,21 @@ fn turn_payload(
     authority: Option<&dyn ExactProjectWorkResultAuthority>,
     input: &ExactResultRangeInput,
 ) -> StorageResult<Payload> {
-    let projected = input
-        .project_ref
-        .as_deref()
-        .is_some_and(|value| !value.is_empty())
+    let origin = if input.evidence.is_none() {
+        super::steps::direct_turn(db, input)?
+    } else {
+        input.turn_id.clone()
+    };
+    let earlier = origin != input.turn_id;
+    let projected = (earlier
+        || input
+            .project_ref
+            .as_deref()
+            .is_some_and(|value| !value.is_empty()))
         && authority
             .map(|authority| {
                 authority.resolve(&OperationResultReferenceInput {
-                    turn_id: input.turn_id.clone(),
+                    turn_id: origin.clone(),
                     call_id: input.result_ref.clone(),
                 })
             })
@@ -466,7 +396,10 @@ fn turn_payload(
     if projected {
         return Err(error(StorageCode::OperationResultProjectProjectionMismatch));
     }
-    let payload = payload(db, &input.turn_id, &input.result_ref)?
+    if earlier {
+        super::steps::reject_attachment(db, &input.result_ref)?;
+    }
+    let payload = payload(db, &origin, &input.result_ref)?
         .ok_or_else(|| error(StorageCode::OperationResultMissingOrScopeMismatch))?;
     if input.revision.is_some() {
         return Err(error(StorageCode::OperationResultRevisionMismatch));
@@ -484,7 +417,7 @@ fn evidence_payload(
          UNION ALL SELECT 'delegated_result_summary','',summary
          FROM btcc_steward_results WHERE result_id=?1 LIMIT 1",
         [&input.result_ref], |r| Ok(Payload {
-            tool: r.get(0)?, raw: r.get(1)?, result: r.get(2)?, hash: None,
+            writer: String::new(), tool: r.get(0)?, raw: r.get(1)?, result: r.get(2)?, hash: None,
         }),
     ).optional().map_err(StorageError::sqlite)?;
     match payload {

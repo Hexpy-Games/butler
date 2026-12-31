@@ -1,5 +1,6 @@
 mod external_cli;
 mod image_models;
+mod voice;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -14,7 +15,7 @@ use butler_gateway::gateway::{
 };
 use butler_models::models::{
     HostedModelMutation, LocalModelMutation, ModelCatalogError, ModelConfiguration,
-    ProviderAuthMethod, ProviderCredentialMutation,
+    ModelProviderMetadata, ProviderAuthMethod, ProviderCredentialMutation,
 };
 
 use super::AppSettingsFactsAdapter;
@@ -24,6 +25,7 @@ pub(crate) struct AppModelCatalog {
     settings: Arc<AppSettingsFactsAdapter>,
     installation: ResolvedInstallation,
     data_root: PathBuf,
+    voice: Arc<crate::host::voice::Voice>,
 }
 
 impl AppModelCatalog {
@@ -38,6 +40,7 @@ impl AppModelCatalog {
             settings,
             installation,
             data_root,
+            voice: Arc::new(crate::host::voice::Voice::default()),
         }
     }
 
@@ -308,6 +311,14 @@ impl AppModelCatalog {
 }
 
 impl AppModelCatalogPort for AppModelCatalog {
+    fn image_output_models(&self) -> Vec<ModelProviderMetadata> {
+        self.configuration.image_output_models()
+    }
+
+    fn revision(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.configuration.catalog_revision()
+    }
+
     fn execute(
         &self,
         command: AppModelCatalogCommand,
@@ -325,6 +336,7 @@ impl AppModelCatalog {
             settings: self.settings.clone(),
             installation: self.installation.clone(),
             data_root: self.data_root.clone(),
+            voice: self.voice.clone(),
         }
     }
 }
@@ -364,7 +376,7 @@ struct LocalInput {
     platform: butler_models::models::LocalModelPlatform,
     model_id: String,
     display_name: Option<String>,
-    context_window_tokens: f64,
+    context_window_tokens: Option<f64>,
     max_output_tokens: Option<f64>,
     reasoning_budget_ratio: Option<f64>,
     #[serde(default, deserialize_with = "declaration")]

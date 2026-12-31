@@ -23,7 +23,7 @@ use butler_turn::workspace::{WorkspaceFiles, WorkspaceMutations, WorkspaceRefere
 
 pub use catalog::{
     BridgeCatalogTool, CatalogError, ToolCatalog, answer_blocks, answer_links, describe_native,
-    search_native, validate_native_arguments,
+    report_block, search_native, validate_native_arguments,
 };
 
 #[derive(Clone)]

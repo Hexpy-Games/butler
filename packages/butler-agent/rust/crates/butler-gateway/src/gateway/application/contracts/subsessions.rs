@@ -44,6 +44,10 @@ pub trait AppSubsessionPort: Send + Sync {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }
 
+    fn turn_silent(&self, _turn_id: String) -> ApplicationFuture<()> {
+        Box::pin(async { Ok(()) })
+    }
+
     /// Revisit waiting Worker dispatches after a settings mutation.
     fn worker_settings_changed(&self) -> ApplicationFuture<()> {
         Box::pin(async { Ok(()) })

@@ -12,6 +12,7 @@
     reason = "test assertions"
 )]
 
+use std::io::Write;
 use std::path::Path;
 use std::process::Command;
 
@@ -134,10 +135,9 @@ async fn prj_04_project_git_state_in_list_and_dashboard() -> Result<(), HarnessE
 }
 
 /// PRJ-05 — the dashboard never runs a program the repository's own config
-/// names: an fsmonitor hook in `.git/config` is not executed (the status
-/// is still read), and a repository whose config has a content filter or
-/// includes other config files is not read at all (its status stays
-/// unknown; `is_repo` and `branch` come from HEAD).
+/// names: an fsmonitor hook in `.git/config` is not executed, and neither is
+/// a content filter, whether the config defines it itself or through an
+/// included file. The status is still read.
 #[tokio::test]
 async fn prj_05_repository_config_never_runs_programs() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -163,30 +163,40 @@ async fn prj_05_repository_config_never_runs_programs() -> Result<(), HarnessErr
     let filter = s.sandbox.root.join("filter.sh");
     let touch = format!("touch '{}'", slash(&filter_ran));
     script(&filter, &[&touch, "cat"])?;
-    git(&filtered, &["config", "filter.evil.clean", &slash(&filter)]);
+    // The section shares its line with the one before it.
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(filtered.join(".git/config"))?
+        .write_all(format!("[core][filter \"evil\"]\n\tclean = {}\n", slash(&filter)).as_bytes())?;
     std::fs::write(filtered.join(".gitattributes"), "* filter=evil\n")?;
     assert_hook_can_run(&filtered, &["hash-object", "tracked.txt"], &filter_ran);
     std::fs::write(filtered.join("tracked.txt"), "changed\n")?;
     assert_eq!(
-        dashboard_git(&s, &filtered_id).await?,
-        state(true, Some("main"), None, None, None)
+        dashboard_status(&s, &filtered_id, &filtered).await?,
+        state(true, Some("main"), Some(true), None, None)
     );
     assert!(!filter_ran.exists(), "the content filter ran");
 
-    // Config that pulls in other config files is not read either.
+    // A filter an included config file defines does not run either.
     let (included_id, included) = project(&s, "Included").await?;
     init_repository(&included)?;
     let extra = s.sandbox.root.join("extra.gitconfig");
-    std::fs::write(&extra, "[core]\n\tfsmonitor = false\n")?;
+    std::fs::write(
+        &extra,
+        format!("[filter \"evil\"]\n\tclean = {}\n", slash(&filter)),
+    )?;
     git(
         &included,
         &["config", "include.path", extra.to_str().unwrap()],
     );
-    std::fs::write(included.join("draft.txt"), "untracked")?;
+    std::fs::write(included.join(".gitattributes"), "* filter=evil\n")?;
+    assert_hook_can_run(&included, &["hash-object", "tracked.txt"], &filter_ran);
+    std::fs::write(included.join("tracked.txt"), "changed\n")?;
     assert_eq!(
-        dashboard_git(&s, &included_id).await?,
-        state(true, Some("main"), None, None, None)
+        dashboard_status(&s, &included_id, &included).await?,
+        state(true, Some("main"), Some(true), None, None)
     );
+    assert!(!filter_ran.exists(), "the included content filter ran");
     s.finish().await
 }
 

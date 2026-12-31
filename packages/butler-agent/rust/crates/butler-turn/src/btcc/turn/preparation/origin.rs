@@ -28,10 +28,8 @@ pub(super) fn resolve(
         .and_then(|value| value.get("nativeStewardContext"))
         .is_some_and(js_truthy);
     let wake = matches!(request.trigger, TurnTrigger::AuthorizedWake { .. });
-    let command_event = request
-        .app_turn_context
-        .as_ref()
-        .is_some_and(|c| c["messageOrigin"] == "command_event");
+    let app = request.app_turn_context.as_ref();
+    let command_event = app.is_some_and(|c| c["messageOrigin"] == "command_event");
     let internal = command_event
         || role_internal
         || subsession
@@ -67,17 +65,18 @@ pub(super) fn resolve(
             evidence,
         },
     );
-    if request
-        .app_turn_context
-        .as_ref()
-        .is_some_and(|c| c["messageOrigin"] == "connector")
-    {
+    if app.is_some_and(|c| c["messageOrigin"] == "connector") {
         decision.kind = ConversationOriginKind::Connector;
         decision.reason = "verified_connector_ingress".into();
         decision.evidence.push(item("connector", &reference));
     }
     if connector_taint(request)? {
         decision.evidence.push(item("connector_taint", &reference));
+    }
+    if app.is_some_and(|c| c["messageOrigin"] == crate::btcc::OUTSIDE_STEP_ORIGIN) {
+        decision.kind = ConversationOriginKind::Connector;
+        decision.reason = "outside_step".into();
+        decision.evidence.push(item("outside_step", &reference));
     }
     Ok(decision)
 }

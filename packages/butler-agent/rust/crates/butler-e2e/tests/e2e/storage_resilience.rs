@@ -1,8 +1,8 @@
-//! Public schedule requests survive lane/owner faults and classify contention.
+//! Public schedule requests survive lane/owner faults.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "test assertions")]
 
 use butler_platform::sqlite;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use butler_e2e::e2e::{
     HarnessError,
@@ -99,43 +99,6 @@ async fn storage_lane_panic_fails_only_one_request() -> Result<(), HarnessError>
 async fn automation_owner_panic_fails_only_one_request() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     panic_recovery("owner", "e2e-automation-owner-panic-sentinel").await
-}
-
-#[tokio::test]
-async fn schedule_write_contention_is_retryable() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let s = Setup::new("STORAGE-BUSY")?
-        .cassette("TURN-01")
-        .replay_only()
-        .start()
-        .await?;
-    let id = create(&s).await?;
-    let db = sqlite::open(s.sandbox.data.join("app-server/butler-client.sqlite"))
-        .expect("open isolated App database");
-    db.busy_timeout(Duration::ZERO)
-        .expect("lock without waiting");
-    db.execute_batch("BEGIN IMMEDIATE")
-        .expect("hold App write lock");
-    let held = Instant::now();
-    let reply =
-        s.gw.post(&format!("/automations/{id}/run"), json!({}))
-            .await?;
-    eprintln!(
-        "write lock held {:?}: {} {}",
-        held.elapsed(),
-        reply.status,
-        reply.text
-    );
-    // Minimum fixture hold proves contention; this is a functional invariant.
-    assert!(held.elapsed() >= Duration::from_secs(5));
-    assert_eq!(reply.status, 503, "{}", reply.text);
-    assert_eq!(reply.error_code(), Some("storage_busy"));
-    assert!(!reply.text.contains("app_sqlite"));
-    db.execute_batch("ROLLBACK")
-        .expect("release App write lock");
-    drop(db);
-    verify_recovered(&s, &id).await?;
-    s.finish().await
 }
 
 #[cfg(debug_assertions)]

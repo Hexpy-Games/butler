@@ -1,6 +1,8 @@
 //! Runtime settlement of parent Work from the terminal Steward result.
+use super::super::subsessions::opened_below;
 use super::{StorageError, StorageResult, common, mutation, read};
 use crate::btcc::{ActionStatus, ChildRole, StoredSubsessionDelegation, WorkStage};
+use butler_canon::store::{outside_text_below_sql, outside_text_test_sql};
 use rusqlite::{Connection, params};
 
 pub(in crate::btcc::storage) fn settle(
@@ -42,6 +44,7 @@ pub(in crate::btcc::storage) fn settle(
         "blocked" => "blocked",
         _ => "abandoned",
     };
+    let (summary, condition) = result_text(db, relation, disposition, summary)?;
     let mut actions = work.action_progress.clone();
     for action in &mut actions {
         action.status = match disposition {
@@ -51,17 +54,6 @@ pub(in crate::btcc::storage) fn settle(
         };
         action.note = Some(summary.into());
     }
-    let condition = if disposition == "blocked" {
-        let child = common::work(db, &relation.root_work_id)?
-            .map(|_| read::view(db, &relation.root_work_id))
-            .transpose()?;
-        child
-            .and_then(|work| work.latest_disposition)
-            .and_then(|d| d.next_condition)
-            .or_else(|| Some(summary.into()))
-    } else {
-        None
-    };
     let material = Settlement {
         disposition,
         summary,
@@ -82,6 +74,49 @@ pub(in crate::btcc::storage) fn settle(
         record_disposition(db, &parent.work_id, result_turn, result_id, material)?;
     }
     Ok(())
+}
+
+fn result_text<'a>(
+    db: &Connection,
+    relation: &StoredSubsessionDelegation,
+    disposition: &str,
+    summary: &'a str,
+) -> StorageResult<(&'a str, Option<String>)> {
+    let outside = relation
+        .packet
+        .schedule_run
+        .as_ref()
+        .is_some_and(|run| run.connector_event)
+        || db.query_row(
+            "SELECT COALESCE(json_extract(instruction_run_context_json, '$.connector_event') = 1, 0)
+             FROM btcc_subsession_delegations WHERE relation_id=?1",
+            [&relation.relation_id],
+            |row| row.get(0),
+        )
+        .map_err(StorageError::sqlite)?
+        || opened_below(db, &relation.child_session_id)?;
+    let text = outside_text_test_sql(&outside_text_below_sql("?2"), "viewer");
+    if outside || db.query_row(
+        &format!("SELECT EXISTS(SELECT 1 FROM btcc_turns viewer WHERE viewer.turn_id=?1 AND {text})"),
+        [&relation.parent_turn_id, &relation.child_session_id],
+        |row| row.get::<_, bool>(0),
+    ).map_err(StorageError::sqlite)? {
+        let summary =
+            "The steward's result came from content outside Butler, so it is not copied here.";
+        return Ok((summary, (disposition == "blocked").then(|| summary.into())));
+    }
+    let condition = if disposition == "blocked" {
+        let child = common::work(db, &relation.root_work_id)?
+            .map(|_| read::view(db, &relation.root_work_id))
+            .transpose()?;
+        child
+            .and_then(|work| work.latest_disposition)
+            .and_then(|d| d.next_condition)
+            .or_else(|| Some(summary.into()))
+    } else {
+        None
+    };
+    Ok((summary, condition))
 }
 
 #[derive(Clone, Copy)]

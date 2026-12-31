@@ -96,6 +96,8 @@ impl AppApplication {
             run_id: run_id.into(),
             unattended: trigger == "scheduled",
             connector_event: false,
+            delivered: false,
+            exact_addresses: false,
             scheduled_at: scheduled_at.0,
             browser: Some(scheduled_at.1),
         })

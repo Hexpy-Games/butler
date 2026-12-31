@@ -1,7 +1,8 @@
 import { nativeAppBounds } from "../text-size.mjs";
 import { snapshotApp } from "./app-snapshot.mjs";
 import { openExternalSignIn, openLink } from "./links.mjs";
-import { requestClose } from "./dialogs.mjs";
+import { closeByUser, closeTabs, duplicateTab, newTabBeside, reopenTab, setUserMuted } from "./tab-commands.mjs";
+import { closePageMenu, runPageMenu } from "./page-menu.mjs";
 import { answerUserDialog } from "./user-dialogs.mjs";
 import { ipcMain, session, shell } from "electron";
 import { createUserBrowser } from "./tabs.mjs";
@@ -55,10 +56,17 @@ export function installUserBrowser(app, getWindow, getLanguage, getServerUrl, al
       case "focus-app": return win.webContents.focus();
       case "open": return browser.open();
       case "hide": return browser.hide();
-      case "presentation": return browser.pointer.present(input);
+      case "presentation": browser.pageMenuHasChat = input.hasChat === true; return browser.pointer.present(input);
       case "scope": return browser.focusArea(input.value === true, input.owner);
       case "create": return browser.create(input);
-      case "close": return requestClose(browser, browser.tabs.get(input.id));
+      case "close": return closeByUser(browser, input.id);
+      case "tab.duplicate": return duplicateTab(browser, input.id);
+      case "tab.new-beside": return newTabBeside(browser, input.id);
+      case "tab.mute": return setUserMuted(browser, input.id, input.value);
+      case "tab.close-many": return closeTabs(browser, input.id, input.value);
+      case "tab.reopen": return reopenTab(browser, input.owner);
+      case "page-menu.run": return runPageMenu(browser, input.id, input.item);
+      case "page-menu.close": if (typeof input.id === "string") closePageMenu(browser, input.id, input.outside !== true); return;
       case "popup.show": {
         const popup = browser.tabs.get(input.id)?.popupWindow;
         if (!popup || popup.isDestroyed()) throw new Error("unknown_popup");

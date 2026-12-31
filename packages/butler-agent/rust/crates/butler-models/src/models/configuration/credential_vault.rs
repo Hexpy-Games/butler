@@ -18,6 +18,53 @@ use super::{sealed, secret_store};
 use crate::models::{CredentialView, ModelCatalogError};
 
 impl ModelConfiguration {
+    pub(super) async fn store_custom_endpoint_key(
+        &self,
+        provider: &str,
+        label: &str,
+        key: Option<&str>,
+    ) -> Result<Option<String>, CredentialError> {
+        let Some(key) = key.filter(|key| !key.trim().is_empty()) else {
+            return Ok(None);
+        };
+        let (_lock, mut file) = self.open_credentials(&self.data_root).await?;
+        let draft = CredentialDraft {
+            id: format!("cred_{}", uuid::Uuid::new_v4()),
+            provider_id: provider.into(),
+            label: label.into(),
+            created_at: self.clock.now_iso(),
+        };
+        self.write_credential(&self.data_root, &mut file, draft, key, None)
+            .await
+            .map(|view| Some(view.id))
+    }
+
+    pub(super) async fn remove_custom_endpoint_key(
+        &self,
+        file: &mut CredentialsFile,
+        provider: &str,
+        id: String,
+    ) -> Result<(), CredentialError> {
+        let known = self.registration_catalog();
+        let records = file.records(&known, self.clock.as_ref());
+        if let Some(record) = records
+            .iter()
+            .find(|record| record.id == id && record.provider_id == provider)
+        {
+            file.remove(&id);
+            if let SecretHome::Store(backend) = record.home {
+                file.schedule_removal(&PendingRemoval {
+                    backend,
+                    provider_id: record.provider_id.clone(),
+                    id,
+                });
+            }
+            file.save(&self.data_root.join(CREDENTIALS_FILE))?;
+            self.flush_removals(&self.data_root, file).await;
+        }
+        Ok(())
+    }
+
     /// Stores `secret` for `draft` where the policy puts new keys, then
     /// writes the record (masked, fingerprinted) to `file`. A key moved from
     /// another store is journaled for removal there. The caller holds the
@@ -195,7 +242,8 @@ impl ModelConfiguration {
         if pending.is_empty() {
             return 0;
         }
-        let records = file.records(&self.registration_catalog, self.clock.as_ref());
+        let known = self.registration_catalog();
+        let records = file.records(&known, self.clock.as_ref());
         let mut done = Vec::new();
         for removal in &pending {
             let in_use = records.iter().any(|record| {

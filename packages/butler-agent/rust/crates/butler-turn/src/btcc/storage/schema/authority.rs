@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS btcc_authority_requests (
   composer_root_turn_id TEXT,
   composer_revision INTEGER,
   folder_offer_json TEXT,
+  turn_grant_key TEXT,
   request_ref TEXT NOT NULL UNIQUE,
   identity_sha256 TEXT NOT NULL UNIQUE,
   owner_session_id TEXT NOT NULL,
@@ -62,6 +63,9 @@ ON btcc_authority_requests(owner_session_id, decision, created_at);
 
 CREATE INDEX IF NOT EXISTS idx_btcc_questions_owner_turn
 ON btcc_authority_requests(owner_session_id, capability, source_turn_id);
+
+CREATE INDEX IF NOT EXISTS idx_btcc_authority_typed
+ON btcc_authority_requests(source_turn_id) WHERE private_alternative_input IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_btcc_questions_deferred
 ON btcc_authority_requests(owner_session_id, created_at)

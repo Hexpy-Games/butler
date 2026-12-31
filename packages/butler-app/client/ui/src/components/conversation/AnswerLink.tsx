@@ -1,4 +1,5 @@
 import type { ComponentProps, MouseEvent } from "react";
+import { useMessageNavigation } from "@/app/messageNavigation";
 import { useButlerStore } from "@/app/store.ts";
 import type { MessageFileRef, SessionArtifactSummary } from "@/app/types.ts";
 import { MarkdownLink } from "@/butler-ds";
@@ -14,7 +15,8 @@ export function AnswerLink({ attachments, artifacts, node, href, children, ...pr
   const messages = useButlerStore((state) => state.messages);
   const sessionView = useButlerStore((state) => state.sessionView);
   const activeChatId = useButlerStore((state) => state.activeChatId);
-  const target = answerLinkTarget(href, { attachments, artifacts, messages, sessionArtifacts: sessionView?.artifacts });
+  const pageMessages = useMessageNavigation(({ page }) => page?.sessionId === activeChatId ? page.messages : undefined);
+  const target = answerLinkTarget(href, { attachments, artifacts, messages: pageMessages ?? messages, sessionArtifacts: sessionView?.artifacts });
 
   if (target === "external") return <MarkdownLink {...props} node={node} href={href}>{children}</MarkdownLink>;
   if (!target) return <span>{children}</span>;

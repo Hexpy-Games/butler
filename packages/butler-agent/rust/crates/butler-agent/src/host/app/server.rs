@@ -146,8 +146,7 @@ impl AppServer {
         listener: Option<TcpListener>,
     ) -> Result<Self, BtccError> {
         let listener_ready = Arc::new(AtomicBool::new(false));
-        let settings =
-            Arc::new(open_settings(runtime, data_root, listener.as_ref(), installation).await?);
+        let settings = Arc::new(open_settings(runtime, data_root, listener.as_ref()).await?);
         let account = app_config
             .butler_account_enabled()
             .then(|| ButlerAccount::new(data_root).map(Arc::new))
@@ -366,7 +365,6 @@ async fn open_settings(
     runtime: &AgentRuntime,
     data_root: &std::path::Path,
     listener: Option<&TcpListener>,
-    installation: &ResolvedInstallation,
 ) -> Result<AppSettingsFactsAdapter, BtccError> {
     let address = listener
         .map(TcpListener::local_addr)
@@ -378,7 +376,6 @@ async fn open_settings(
         data_root.to_path_buf(),
         address.map(|address| format!("http://{address}")),
         "local".into(),
-        installation.app_version(),
     )
     .await
     .map_err(app_error)

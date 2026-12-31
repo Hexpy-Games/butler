@@ -71,6 +71,8 @@ pub(super) fn hydrate(db: &Connection, row: &common::WorkRow) -> StorageResult<W
         })
         .collect::<StorageResult<Vec<_>>>()?;
     Ok(WorkContext {
+        withheld: false,
+        read_outside: false,
         tasks: crate::btcc::storage::subsessions::work_tasks::read_tasks(db, &row.id)?,
         work: super::view::hydrate(db, row)?,
         original_request: OriginalRequest {

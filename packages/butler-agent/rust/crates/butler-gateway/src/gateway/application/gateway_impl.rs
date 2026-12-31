@@ -132,9 +132,9 @@ impl GatewayApplication for AppApplication {
                 .await
         })
     }
-    fn branch_source(&self, session_id: String) -> ApplicationFuture<AppBranchSourceLocation> {
+    fn branch_source(&self, query: AppSourceQuery) -> ApplicationFuture<AppBranchSourceLocation> {
         let this = self.clone_handle();
-        Box::pin(async move { this.branch_source_owned(session_id).await })
+        Box::pin(async move { this.branch_source_owned(query).await })
     }
     fn list_chats(&self, page: Option<AppListPage>) -> ApplicationFuture<Vec<AppChatSummary>> {
         self.list_chats_read(page)
@@ -162,6 +162,9 @@ impl GatewayApplication for AppApplication {
     fn read_app_info(&self) -> ApplicationFuture<serde_json::Value> {
         let this = self.clone_handle();
         Box::pin(async move { this.app_info().await })
+    }
+    fn voice(&self, command: AppVoiceCommand) -> ApplicationFuture<Value> {
+        self.dependencies.voice.voice(command)
     }
     fn model_catalog(
         &self,
@@ -274,6 +277,10 @@ impl GatewayApplication for AppApplication {
     }
     fn accept_full_reset(&self, input: Value) -> ApplicationFuture<Value> {
         self.reset_data_owned(input)
+    }
+    fn search_places(&self, query: String) -> ApplicationFuture<Value> {
+        let this = self.clone_handle();
+        Box::pin(async move { this.search_places_owned(query).await })
     }
     fn read_settings(&self) -> ApplicationFuture<serde_json::Value> {
         self.settings_read_owned()

@@ -12,7 +12,7 @@ pub(crate) fn epic_deleted(tx: &Transaction<'_>, ctx: &Context, epic: &str) -> R
             if item["state"] == "removed" {
                 tx.execute(sql::DELETE_ITEM, params![session, epic])?;
             } else {
-                operations::remove(tx, session, epic, false)?;
+                operations::remove(tx, session, epic, false, None)?;
             }
         }
         tx.execute("UPDATE canon_session_queue SET state=CASE WHEN state='held' THEN 'waiting' ELSE state END,hold_reason=NULL,held_by_epic_id=NULL WHERE session_id=?1 AND held_by_epic_id=?2", params![session,epic])?;

@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode, Ref } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { Clickable } from "../../components/Clickable";
 import { Collapsible } from "../../components/Collapsible";
 import { ChevronDown, ChevronRight } from "../../components/Icons";
@@ -12,7 +12,6 @@ export interface NavListSectionProps {
   title: string;
   /** Sections it is inside of. */
   indent?: number;
-  titleRef?: Ref<HTMLSpanElement>;
   expanded: boolean;
   /** Read after the title, e.g. that something inside is unread while it is folded. */
   description?: string;
@@ -25,7 +24,7 @@ export interface NavListSectionProps {
 }
 
 /** A foldable part of a NavListGroup: its title row stays in view while its rows scroll, joined to it by a line from its icon to the last of them. */
-export function NavListSection({ icon, title, indent = 0, titleRef, expanded, description, onToggle, actions, onContextMenu, dataTestClass, children }: NavListSectionProps) {
+export function NavListSection({ icon, title, indent = 0, expanded, description, onToggle, actions, onContextMenu, dataTestClass, children }: NavListSectionProps) {
   return (
     <section className={styles.section} data-expanded={expanded}>
       <Clickable
@@ -39,7 +38,7 @@ export function NavListSection({ icon, title, indent = 0, titleRef, expanded, de
         onContextMenu={onContextMenu}
       >
         <span className={styles.icon}>{icon}</span>
-        <span className={styles.name} ref={titleRef}>{title}</span>
+        <span className={styles.name}>{title}</span>
         {expanded ? <ChevronDown /> : <ChevronRight />}
         {actions ? <span className={styles.end}>{actions}</span> : null}
       </Clickable>

@@ -1,3 +1,5 @@
+mod admission;
+pub use admission::{AuthorityAdmissionInput, AuthorityAdmissionResult};
 pub(in crate::btcc) mod folder_offer;
 mod permission_projection;
 pub(crate) use permission_projection::{PermissionSource, PermissionTarget};
@@ -7,7 +9,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use crate::btcc::storage::BtccStorage;
-use crate::btcc::{AccessMode, BtccSource};
+use crate::btcc::{AccessMode, BtccSource, ScheduleRunContext};
 use butler_core::locale::LocaleCollation;
 
 /// Failures of authority requests (permission, schedule and modify decisions).
@@ -104,59 +106,6 @@ impl From<crate::btcc::StorageError> for AuthorityError {
     }
 }
 pub(crate) type AuthorityResult<T> = Result<T, AuthorityError>;
-
-/// A reviewed operation that needs the user's authority.
-#[derive(Clone, Debug)]
-pub struct AuthorityAdmissionInput {
-    pub public_action_title: Option<String>,
-    pub owner_session_id: String,
-    pub source_session_id: String,
-    pub source_turn_id: String,
-    pub operation_occurrence_id: Option<String>,
-    pub source_work_id: String,
-    pub workspace_path: String,
-    pub plan_revision_id: String,
-    pub action_key: String,
-    pub authority_generation: i64,
-    pub capability: String,
-    pub target: String,
-    pub model_ref: String,
-    pub reasoning_effort: String,
-    pub category: Option<String>,
-    // Passthrough: tool arguments/results/schemas, shaped by each tool.
-    pub normalized_input: Value,
-    pub folder_offer: Option<folder_offer::FolderOffer>,
-    /// False after external content (D5): a standing permission no longer admits it.
-    pub honor_standing_permission: bool,
-    /// Nobody can answer (D8): report `Unattended` instead of storing a wait.
-    pub unattended: bool,
-}
-
-/// Whether an operation may run, waits for the user, or was answered.
-#[derive(Clone, Debug, PartialEq)]
-pub enum AuthorityAdmissionResult {
-    Granted,
-    Pending {
-        request_ref: String,
-        projection: Box<AuthorityRequestProjection>,
-    },
-    Allowed {
-        request_ref: String,
-        source_work_id: String,
-        normalized_target: String,
-        // Passthrough: tool arguments/results/schemas, shaped by each tool.
-        normalized_input: Value,
-    },
-    Denied {
-        request_ref: String,
-        denial_text: &'static str,
-    },
-    Modified {
-        request_ref: String,
-    },
-    /// It would wait for the user, but the turn is unattended; nothing was stored.
-    Unattended,
-}
 
 /// The user's answer to an authority request (`allow`, `deny` or `modify`).
 #[derive(Clone, Debug)]
@@ -464,7 +413,17 @@ pub(crate) trait AuthorityRepository {
         record: &AuthorityAdmissionInput,
         generation: i64,
     ) -> AuthorityResult<Option<AuthorityRecord>>;
-    fn insert(&mut self, record: &AuthorityRecord, mode: &AccessMode) -> AuthorityResult<()>;
+    fn has_turn_grant(
+        &mut self,
+        input: &AuthorityAdmissionInput,
+        key: &str,
+    ) -> AuthorityResult<bool>;
+    fn insert(
+        &mut self,
+        record: &AuthorityRecord,
+        mode: &AccessMode,
+        turn_grant_key: Option<&str>,
+    ) -> AuthorityResult<()>;
     fn find_ref(&mut self, request_ref: &str) -> AuthorityResult<Option<AuthorityRecord>>;
     fn decide(&mut self, write: DecisionWrite) -> AuthorityResult<Option<AuthorityRecord>>;
     fn settle_question_followup(&mut self, request_ref: &str) -> AuthorityResult<()>;
@@ -481,6 +440,7 @@ pub(crate) trait AuthorityRepository {
         response: &str,
         now: &str,
     ) -> AuthorityResult<()>;
+    fn question_origin(&self, request: &str) -> AuthorityResult<Option<ScheduleRunContext>>;
     fn claim_question_apply(&mut self, request_ref: &str) -> AuthorityResult<bool>;
     fn finish_question_apply(&mut self, request_ref: &str) -> AuthorityResult<()>;
     fn record_outcome(&mut self, write: OutcomeWrite) -> AuthorityResult<()>;

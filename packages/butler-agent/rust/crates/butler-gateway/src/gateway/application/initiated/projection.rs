@@ -5,7 +5,8 @@ use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Value, json};
 
 /// The turn an assistant message answers for (a fresh retry answers for the turn
-/// it retries) and the turn its own turn retries, both absent for another role.
+/// it retries), the turn its own turn retries, and when its own turn started.
+/// All are absent for another role.
 /// `UNION` ends the walk on any data; `CROSS JOIN` keeps every step a lookup by
 /// id, whatever the index statistics say.
 const ANSWERED_TURN: &str = "WITH RECURSIVE chain(id) AS (\
@@ -14,7 +15,8 @@ const ANSWERED_TURN: &str = "WITH RECURSIVE chain(id) AS (\
      SELECT t.id FROM chain c CROSS JOIN session_queued_messages q ON q.turn_id=c.id \
      CROSS JOIN turns t ON t.fresh_retry_queue_id=q.id) \
      SELECT id,(SELECT t.id FROM messages m CROSS JOIN session_queued_messages q ON q.turn_id=m.turn_id \
-     CROSS JOIN turns t ON t.fresh_retry_queue_id=q.id WHERE m.id=?1 AND t.chat_id=q.chat_id) \
+     CROSS JOIN turns t ON t.fresh_retry_queue_id=q.id WHERE m.id=?1 AND t.chat_id=q.chat_id), \
+     (SELECT t.created_at FROM messages m CROSS JOIN turns t ON t.id=m.turn_id WHERE m.id=?1) \
      FROM chain c WHERE NOT EXISTS (SELECT 1 FROM session_queued_messages q \
      CROSS JOIN turns t ON t.fresh_retry_queue_id=q.id WHERE q.turn_id=c.id)";
 
@@ -22,28 +24,28 @@ pub(in crate::gateway::application) fn origin(
     db: &Connection,
     id: &str,
 ) -> Result<Option<Value>, AppStorageError> {
-    let (turn, _) = answered_turn(db, id)?;
+    let (turn, _, _) = answered_turn(db, id)?;
     origin_on(db, id, turn.as_deref())
 }
 
-/// Sets an assistant record's origin and the turn its reply retries.
+/// Sets an assistant record's origin, the turn its reply retries, and its own turn's start.
 pub(in crate::gateway::application) fn set_origin(
     db: &Connection,
     message: &mut MessageRecord,
 ) -> Result<(), AppStorageError> {
-    let (turn, retries) = answered_turn(db, &message.id)?;
+    let (turn, retries, started_at) = answered_turn(db, &message.id)?;
     message.initiated = origin_on(db, &message.id, turn.as_deref())?;
     message.retries_turn_id = retries;
+    message.turn_started_at = started_at;
     Ok(())
 }
 
-fn answered_turn(
-    db: &Connection,
-    id: &str,
-) -> Result<(Option<String>, Option<String>), AppStorageError> {
+type AnsweredTurn = (Option<String>, Option<String>, Option<String>);
+
+fn answered_turn(db: &Connection, id: &str) -> Result<AnsweredTurn, AppStorageError> {
     db.prepare_cached(ANSWERED_TURN)
         .and_then(|mut walk| {
-            walk.query_row([id], |r| Ok((r.get(0)?, r.get(1)?)))
+            walk.query_row([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
                 .optional()
         })
         .map(Option::unwrap_or_default)
@@ -91,6 +93,11 @@ fn origin_on(
     ).optional().map_err(AppStorageError::sqlite)?;
     if let Some((kind, payload, quiet)) = stored {
         let mut value: Value = serde_json::from_str(&payload).map_err(super::outbox::json_error)?;
+        if kind == "briefing" {
+            return Ok(Some(
+                json!({"kind":kind,"quiet":quiet,"label":value["title"]}),
+            ));
+        }
         if let Some(panel) = value.get_mut("panel") {
             super::proposal_panel::redact(panel);
         }

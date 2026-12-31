@@ -13,12 +13,10 @@ src/capabilities/read_file.rs	execute	208
 src/capabilities/write_file.rs	execute	130
 src/context/compaction.rs	compact_transcript	188
 src/context/conversation/format.rs	compile_prompt_material_context_plan	110
-src/context/conversation/read.rs	read_conversation_context	87
 src/context/conversation_session_reference.rs	read_now	182
-src/context/conversation_session_reference/session.rs	read	118
+src/context/conversation_session_reference/session.rs	read	102
 src/context/conversation_session_reference/source.rs	paginate	125
-src/context/conversation_session_reference/source.rs	read	95
-src/context/conversation_tools/list.rs	read	142
+src/context/conversation_tools/list.rs	read	134
 src/context/conversation_tools/list/args.rs	parse	119
 src/context/prompt/sections.rs	PromptAssembler::runtime_assembly	135
 src/context/round_projection/serialization.rs	append_message_json	122

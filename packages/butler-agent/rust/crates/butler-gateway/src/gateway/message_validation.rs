@@ -80,12 +80,42 @@ fn validate_content(value: &Value) -> Result<MessageContent, MessageRequestError
         .get("parts")
         .and_then(Value::as_array)
         .ok_or(MessageRequestError::Invalid)?;
-    if parts.len() > 1_000 || !parts.iter().all(valid_content_part) {
+    if parts.len() > 1_000 || !parts.iter().all(valid_content_part) || !valid_quotes(object) {
         return Err(MessageRequestError::Invalid);
     }
     let mut normalized = value.clone();
     butler_core::json::object_mut(&mut normalized).insert("version".to_owned(), Value::from(1));
     serde_json::from_value(normalized).map_err(|_| MessageRequestError::Invalid)
+}
+
+pub(super) fn valid_quotes(content: &Map<String, Value>) -> bool {
+    content.get("quotes").is_none_or(|quotes| {
+        quotes.as_array().is_some_and(|quotes| {
+            quotes.len() <= 100
+                && quotes.iter().all(|quote| {
+                    let Some(quote) = quote.as_object() else {
+                        return false;
+                    };
+                    let Some(source) = quote.get("source").and_then(Value::as_object) else {
+                        return false;
+                    };
+                    quote
+                        .keys()
+                        .all(|key| matches!(key.as_str(), "source" | "text" | "code"))
+                        && quote
+                            .get("text")
+                            .and_then(Value::as_str)
+                            .is_some_and(|text| !text.trim().is_empty())
+                        && quote.get("code").is_none_or(Value::is_boolean)
+                        && source.len() == 2
+                        && source.get("kind").and_then(Value::as_str) == Some("message")
+                        && source
+                            .get("message_id")
+                            .and_then(Value::as_str)
+                            .is_some_and(|id| !id.trim().is_empty() && utf16_len(id) <= 256)
+                })
+        })
+    })
 }
 
 fn valid_content_part(value: &Value) -> bool {

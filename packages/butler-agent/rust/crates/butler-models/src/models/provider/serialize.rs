@@ -7,7 +7,7 @@ mod stable;
 
 use serde_json::{Map, Value};
 
-use crate::models::ModelProviderMetadata;
+use crate::models::{ModelProviderMetadata, ReasoningWire};
 use butler_turn::btcc::{
     ModelRoundMessage, ModelRoundRequest, ModelRoundRole, ModelRoundTool, ToolChoice,
 };
@@ -71,7 +71,7 @@ fn prepare_body(
             body
         }
         Carrier::Anthropic => anthropic(request, config),
-        Carrier::Gemini => gemini(request),
+        Carrier::Gemini => gemini(request, &config.metadata),
         Carrier::Chat { stream } => chat(request, &config.metadata, &config.wire_model, stream)?,
     };
     Ok(PreparedBody {
@@ -241,13 +241,13 @@ fn anthropic(request: &ModelRoundRequest<'_>, config: &ProviderRequestConfig) ->
     {
         body.insert("system".into(), value.into());
     }
-    if let Some(reasoning) = reasoning::anthropic(&config.metadata, model, request) {
+    if let Some(reasoning) = reasoning::anthropic(&config.metadata, request) {
         for (key, value) in reasoning {
             body.insert(key, value);
         }
     }
     // Messages requires a limit: the catalog's, which context sizing also reserves.
-    let max = [request.max_output_tokens, config.metadata.max_output_tokens]
+    let max = [request.max_output_tokens, config.metadata.output_reserve()]
         .into_iter()
         .flatten()
         .filter_map(|value| value.to_string().parse::<u64>().ok())
@@ -270,7 +270,7 @@ fn anthropic(request: &ModelRoundRequest<'_>, config: &ProviderRequestConfig) ->
     Value::Object(body)
 }
 
-fn gemini(request: &ModelRoundRequest<'_>) -> Value {
+fn gemini(request: &ModelRoundRequest<'_>, metadata: &ModelProviderMetadata) -> Value {
     let mut body = Map::new();
     if let Some(value) = request
         .instructions
@@ -291,7 +291,7 @@ fn gemini(request: &ModelRoundRequest<'_>) -> Value {
     }
     generation.insert(
         "thinkingConfig".into(),
-        serde_json::json!({"thinkingLevel":reasoning::gemini_level(request.reasoning_effort),"includeThoughts":true}),
+        serde_json::json!({"thinkingLevel":reasoning::gemini_level(metadata, request),"includeThoughts":true}),
     );
     if !generation.is_empty() {
         body.insert("generationConfig".into(), generation.into());
@@ -341,7 +341,7 @@ fn chat(
             serde_json::json!({"include_usage":true}),
         );
     }
-    chat_reasoning(&mut body, metadata, model, request);
+    chat_reasoning(&mut body, metadata, request);
     if metadata.provider_id == "local" {
         body.extend(reasoning::local(metadata, request)?);
     }
@@ -363,7 +363,6 @@ fn chat(
 fn chat_reasoning(
     body: &mut Map<String, Value>,
     metadata: &ModelProviderMetadata,
-    model: &str,
     request: &ModelRoundRequest<'_>,
 ) {
     if let Some(reasoning) = reasoning::effort(request) {
@@ -374,7 +373,7 @@ fn chat_reasoning(
             "qwen" => {
                 body.insert("enable_thinking".into(), true.into());
             }
-            "kimi" if crate::models::KIMI_ADAPTIVE_MODELS.contains(&model) => {
+            "kimi" if metadata.reasoning_wire == Some(ReasoningWire::Effort) => {
                 body.insert("reasoning_effort".into(), reasoning.into());
             }
             "kimi" => {
@@ -385,7 +384,7 @@ fn chat_reasoning(
     } else if metadata.provider_id == "qwen" {
         body.insert("enable_thinking".into(), false.into());
     } else if metadata.provider_id == "kimi"
-        && !crate::models::KIMI_ADAPTIVE_MODELS.contains(&model)
+        && metadata.reasoning_wire != Some(ReasoningWire::Effort)
     {
         body.insert("thinking".into(), serde_json::json!({"type":"disabled"}));
     }

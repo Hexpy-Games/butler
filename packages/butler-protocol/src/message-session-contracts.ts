@@ -79,9 +79,16 @@ export interface ProjectReferenceContentPart {
   titleSnapshot: string;
 }
 
+export interface MessageQuote {
+  source: { kind: "message"; message_id: string };
+  text: string;
+  code?: boolean;
+}
+
 export interface MessageContent {
   version: 1;
   parts: MessageContentPart[];
+  quotes?: MessageQuote[];
   /** Quoted source data keyed by the attached image file id; never rendered as a file. */
   attachment_metadata?: Record<string, unknown>;
   /** The conversation's active tab at send time. URL and title are untrusted page data. */
@@ -95,6 +102,9 @@ export function isMessageContent(value: unknown): value is MessageContent {
     doc.version === 1 &&
     Array.isArray(doc.parts) &&
     doc.parts.length <= 1000 &&
+    (doc.quotes === undefined || (Array.isArray(doc.quotes) && doc.quotes.every(quote =>
+      quote && typeof quote.text === "string" && quote.source &&
+      typeof quote.source === "object" && !Array.isArray(quote.source)))) &&
     doc.parts.every((part) =>
       part && typeof part === "object" && part.type === "text"
         ? typeof part.text === "string"

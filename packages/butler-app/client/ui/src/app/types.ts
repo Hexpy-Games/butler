@@ -261,7 +261,7 @@ export interface LocalModelDiscoveryResult {
 export interface LocalModelRegistrationRequest extends LocalModelDiscoveryRequest {
   model_id: string;
   display_name?: string;
-  context_window_tokens: number;
+  context_window_tokens?: number;
   max_output_tokens?: number;
   reasoning_budget_ratio?: number;
   source?: "discovered" | "manual";
@@ -552,7 +552,6 @@ export interface SettingsView {
   };
   /** Opaque id of the agent's data; it changes when Butler is reset. */
   data_generation?: string;
-  update_previews?: boolean;
   bridge_mode: "local" | "external";
   gateway_profile: "electron";
   server_url: string;
@@ -566,6 +565,9 @@ export interface SettingsView {
   proactive_research_enabled: boolean;
   proactive_research_browser: boolean;
   proactive_level: "off" | "sometimes" | "often";
+  briefing_enabled: boolean;
+  briefing_times: string[];
+  briefing_place: { id: string; name: string; region: string; country: string } | null;
   quiet_hours_start: string;
   quiet_hours_end: string;
   consolidation_time: string;
@@ -949,6 +951,8 @@ export interface MessageRecord {
   id: string;
   chat_id?: string;
   turn_id?: string;
+  /** When the reply's turn started: its prompt may be hidden from the reader. */
+  turn_started_at?: string;
   model_ref?: string;
   role:
     | "user"
@@ -1138,6 +1142,8 @@ export type SessionViewStatus =
   | "cancelled";
 
 export interface SessionViewTurn {
+  /** Nothing to notify about. */
+  quiet?: boolean;
   id: string;
   state: string;
   safe_status_label?: string;
@@ -1814,6 +1820,8 @@ export interface TimelineEvent {
     message?: MessageRecord;
     segment_completed?: boolean;
     turn?: {
+      /** Nothing to notify about. */
+      quiet?: boolean;
       id: string;
       chat_id: string;
       state: string;

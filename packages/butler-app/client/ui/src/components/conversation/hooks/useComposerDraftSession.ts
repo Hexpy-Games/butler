@@ -11,16 +11,17 @@ export function useComposerDraftSession(sessionId: string): void {
     const immediate = readLocalComposerDraft(sessionId);
     const revision = useComposerStore
       .getState()
-      .activateDraftSession(sessionId, immediate?.text ?? "", immediate?.content_parts);
+      .activateDraftSession(sessionId, immediate?.text ?? "", immediate?.content_parts, immediate?.quotes);
     void readCachedComposerDraft(sessionId).then((snapshot) => {
       const restored = useComposerStore.getState().restoreDraftSession({
         revision,
         sessionId,
         text: snapshot?.text ?? "",
         contentParts: snapshot?.content_parts,
+        quotes: snapshot?.quotes,
       });
       if (restored && snapshot) {
-        writeCachedComposerDraft(sessionId, snapshot.text, snapshot.content_parts);
+        writeCachedComposerDraft(sessionId, snapshot.text, snapshot.content_parts, undefined, snapshot.quotes ?? []);
       }
     });
   }, [sessionId]);

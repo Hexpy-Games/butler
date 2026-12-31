@@ -80,7 +80,9 @@ impl TurnToolHandler<'_, '_> {
         let executed = if refused {
             ExecutedCall::settled(final_report::refuse(self.input, &call).await?)
         } else {
-            resume::execute_single_call(self.input, self.state, self.tools, &call).await?
+            let earlier_calls = self.reply.as_ref().map_or(&[][..], |(_, ran)| ran.calls());
+            resume::execute_single_call(self.input, self.state, self.tools, &call, earlier_calls)
+                .await?
         };
         if let Some(request_ref) = executed.pending_authority {
             let _ = reply.send(Ok(Value::String(APPROVAL_WAIT_TEXT.into())));
@@ -157,15 +159,15 @@ impl TurnToolHandler<'_, '_> {
             return Ok(AnswerCheck::Wait);
         }
         let text = text.trim().to_owned();
-        let reason = if text.is_empty() {
-            EMPTY_ANSWER.to_owned()
+        let (reason, detail) = if text.is_empty() {
+            (EMPTY_ANSWER.to_owned(), String::new())
         } else if let Some(reason) = bookkeeping_reason(self.state) {
-            reason.to_owned()
+            (reason.to_owned(), String::new())
         } else {
             let number = self.state.automatic_continuations;
             match review_answer(self.input, self.state, text.clone(), number).await? {
                 Reviewed::Accept(content) => return Ok(AnswerCheck::Accepted(content)),
-                Reviewed::Continue(reason) => reason,
+                Reviewed::Continue { reason, detail } => (reason, detail),
             }
         };
         if self.state.automatic_continuations >= MAX_ANSWER_CHECKS {
@@ -178,7 +180,7 @@ impl TurnToolHandler<'_, '_> {
             .await;
             return Ok(AnswerCheck::Accepted(text));
         }
-        let note = note_continuation(self.input, self.state, &reason).await;
+        let note = note_continuation(self.input, self.state, &reason, &detail).await;
         Ok(AnswerCheck::Continue(format!("{CHECK_HEADER}\n\n{note}")))
     }
 }

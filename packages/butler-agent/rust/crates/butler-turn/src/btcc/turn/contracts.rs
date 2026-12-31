@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::outside_run;
+use crate::btcc::authority::questions::question_followup_text;
 use crate::btcc::{
     AcceptedWorkResult, AdmittedModelSelection, AlreadyDeliveredOutcome, AuthorityLoopContinuation,
     ChangedFileSummary, ExecutionOutcome, FinalArtifact, ModelIdentity, ModelRoundResult,
@@ -75,9 +77,9 @@ impl TurnRecord {
     /// Whether the message text came from outside: it is a report from other
     /// work, or it names an origin other than the user's own answer
     /// (`question_followup`), so unknown origins fail closed. Everything else
-    /// (typed messages, schedule prompts, canon steps, accepted proposals and
-    /// plans, branch follow-ups) is the user's own words or an instruction the
-    /// user set up.
+    /// (typed messages, schedule prompts, canon steps, accepted plans and
+    /// proposals not written from research, branch follow-ups) is the user's
+    /// own words or an instruction the user set up.
     pub fn text_from_outside(&self) -> bool {
         self.context
             .get("subsessionResult")
@@ -92,12 +94,25 @@ impl TurnRecord {
     }
 
     /// The message text, or nothing when it came from outside.
+    /// Of a later answer only the typed text and, in a turn without the
+    /// outside mark, what the card showed count.
     pub fn text_unless_outside(&self) -> String {
+        let origin = self.context.get("messageOrigin").and_then(Value::as_str);
+        if origin == Some("question_followup") {
+            if outside_run(&self.context).is_some() {
+                return self.question_followup_typed_text();
+            }
+            return question_followup_text(&self.original_message, true);
+        }
         if self.text_from_outside() {
             String::new()
         } else {
             self.original_message.clone()
         }
+    }
+
+    pub(in crate::btcc) fn question_followup_typed_text(&self) -> String {
+        question_followup_text(&self.original_message, false)
     }
 }
 

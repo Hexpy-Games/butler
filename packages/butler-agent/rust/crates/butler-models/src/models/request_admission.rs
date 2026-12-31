@@ -10,7 +10,7 @@ use butler_turn::btcc::{
 
 use super::{
     ModelCatalog, ModelCatalogSnapshot, ProviderRequestConfigPort, TokenEstimateInput,
-    parse_model_ref,
+    catalog::output_reserve, parse_model_ref,
 };
 
 pub(super) const IMAGE_TOKEN_ALLOWANCE: f64 = 8_192.0;
@@ -125,22 +125,9 @@ impl<'a> PreparedRequestAdmission<'a> {
                 })
                 .flatten()
         });
-        let context_window = match context_window {
-            Some(value) => value,
-            None if self.provider == "opencode-go" => MAX_SAFE_INTEGER,
-            None => {
-                return Err(admission_error(
-                    ModelRequestAdmissionCode::MetadataUnknown,
-                    format!(
-                        "No exact context capacity is registered for {}/{}.",
-                        self.provider, parsed.model_id
-                    ),
-                    None,
-                ));
-            }
-        };
+        let context_window = context_window.unwrap_or(MAX_SAFE_INTEGER);
         let requested_output = positive_integer(self.requested_output_tokens)
-            .or(max_output)
+            .or(output_reserve(Some(context_window), max_output))
             .unwrap_or(0.0);
         let input_capacity = (context_window - requested_output).min(context_window);
         let token_input = std::str::from_utf8(&self.token_input).map_err(serialization_failure)?;

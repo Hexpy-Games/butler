@@ -22,12 +22,13 @@ pub struct McpModelDetails {
 impl ModelConfiguration {
     pub fn mcp_model_details(&self, target: McpModelTarget) -> McpModelDetails {
         let config = super::read_object_sync(&self.data_root.join("butler.config.json"));
-        let snapshot = self.sizing_catalog(&self.data_root);
-        let catalog = snapshot.as_ref().unwrap_or(&self.registration_catalog);
+        let known = self.registration_catalog();
+        let snapshot = self.sizing_catalog(&self.data_root, &known);
+        let catalog = snapshot.as_ref().unwrap_or(&known);
         details(
             &config,
             target,
-            &self.default_model_from(&self.data_root).model,
+            &self.default_model_from(&self.data_root, &known).model,
             catalog,
         )
     }

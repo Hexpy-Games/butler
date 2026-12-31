@@ -8,7 +8,10 @@ const SUMMARY_CHARS: usize = 1_200;
 const READ_FULL: &str =
     "The full prior request, criteria, result and evidence: read_prior_delegation.";
 
-pub(in crate::btcc::subsessions::service) fn excerpt(prior: Option<&str>) -> String {
+pub(in crate::btcc::subsessions::service) fn excerpt(
+    prior: Option<&str>,
+    withhold_result: bool,
+) -> String {
     let Some(prior) = prior else {
         return "none".into();
     };
@@ -17,7 +20,11 @@ pub(in crate::btcc::subsessions::service) fn excerpt(prior: Option<&str>) -> Str
             .map_or_else(|| prior.to_owned(), |head| format!("{head} {READ_FULL}"));
     };
     let result = value.get("result").unwrap_or(&Value::Null);
-    let summary = result.get("summary").and_then(Value::as_str).unwrap_or("");
+    let summary = if withhold_result {
+        "The steward's result came from content outside Butler, so it is not copied here."
+    } else {
+        result.get("summary").and_then(Value::as_str).unwrap_or("")
+    };
     let shown = bounded(summary);
     let excerpt = json!({
         "relation_id": value.get("relation_id"),
@@ -25,7 +32,7 @@ pub(in crate::btcc::subsessions::service) fn excerpt(prior: Option<&str>) -> Str
         "status": result.get("status"),
         "summary": shown.as_deref().unwrap_or(summary),
     });
-    format!("{excerpt} {READ_FULL}")
+    format!("{} {READ_FULL}", butler_core::json::one_line(&excerpt))
 }
 
 /// The leading `SUMMARY_CHARS` characters, ending at a line or sentence end

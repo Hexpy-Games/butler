@@ -5,6 +5,8 @@
     clippy::panic,
     reason = "test assertions"
 )]
+#[path = "worker_cap/earlier_steps.rs"]
+mod earlier_steps;
 #[path = "worker_cap/plans.rs"]
 mod plans;
 #[path = "worker_cap/purge.rs"]

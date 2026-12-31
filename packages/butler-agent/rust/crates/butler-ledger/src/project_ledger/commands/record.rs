@@ -49,6 +49,7 @@ struct IndexRecord<'a> {
 /// other files and records whose data is `null`/`false`.
 pub(super) fn from_raw(
     root: &Path,
+    ledger_id: &str,
     relative: &Path,
     raw: &str,
 ) -> Result<Option<ProjectedRecord>, CliFailure> {
@@ -85,7 +86,7 @@ pub(super) fn from_raw(
         .as_secs_f64()
         * 1000.0;
     let modified_at = DateTime::<Utc>::from(modified).to_rfc3339_opts(SecondsFormat::Millis, true);
-    let record = project(&data, relative, id, modified_at, source_mtime_ms, root)?;
+    let record = project(&data, relative, id, modified_at, source_mtime_ms, ledger_id)?;
     let value = serde_json::to_value(record).map_err(|source| io_failure().with_source(source))?;
     Ok(Some(ProjectedRecord {
         value,
@@ -101,7 +102,7 @@ fn project<'a>(
     id: &'a str,
     modified_at: String,
     source_mtime_ms: f64,
-    root: &Path,
+    ledger_id: &str,
 ) -> Result<IndexRecord<'a>, CliFailure> {
     let present = |key: &str| data.get(key).filter(|value| !value.is_null());
     let coerced = |key: &str| present(key).map(js_string).transpose();
@@ -137,7 +138,7 @@ fn project<'a>(
         mitigation: text("mitigation"),
         reason: text("reason"),
         updated_at: coerced("updatedAt")?.unwrap_or(modified_at),
-        path: display_path(root, relative),
+        path: display_path(ledger_id, relative),
         source_mtime_ms,
     })
 }

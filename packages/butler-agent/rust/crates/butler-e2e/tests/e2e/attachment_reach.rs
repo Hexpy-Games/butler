@@ -5,7 +5,7 @@ use super::{
         authority::{approve, assert_counts, delivered, outputs},
         stub::{self, call},
     },
-    attachment_types::{PDF, file_path, input_text, send, upload},
+    attachment_types::{PDF, attached, file_path, input_text, send, upload},
 };
 use butler_e2e::e2e::{
     HarnessError,
@@ -63,8 +63,15 @@ async fn attachment_reads_skip_approval_only_for_this_chat() -> Result<(), Harne
         assert!(feedback.contains(marker), "missing {marker}: {feedback}");
     }
     let text = input_text(&script.requests.lock().unwrap()[0]);
-    assert!(text.contains("### Attachment Not Inlined: big.log"));
-    assert!(text.contains("larger than the 512000-byte inline limit"));
+    let entries = attached(&text);
+    let big_log = entries
+        .iter()
+        .find(|entry| entry["file_name"] == "big.log")
+        .unwrap();
+    assert_eq!(
+        big_log["not_inlined"],
+        "larger than the 512000-byte inline limit"
+    );
     // Upload IDs are single-use: each later turn gets its own attachment.
     let traversal = upload(&s, "traversal.bin", "application/octet-stream", b"binary\0").await?;
     let traversal_path = file_path(&s, &traversal);

@@ -9,8 +9,11 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
-use butler_turn::btcc::{BtccError, DurableWorkService, WorkTurnScope, WorkView};
+use butler_turn::btcc::{
+    BtccError, DurableWorkService, RequestedCapabilityAction, WorkTurnScope, WorkView,
+};
 
+use super::prompt::work_context;
 use decode::Command;
 
 pub(crate) struct GuidedWorkTools {
@@ -65,6 +68,49 @@ impl GuidedWorkTools {
     }
 
     pub(crate) async fn execute(
+        &self,
+        turn_id: &str,
+        name: &str,
+        args: &Map<String, Value>,
+        mutation_call_id: &str,
+        prior_tool_call_ids: &[String],
+        expected_material_fingerprint: Option<&str>,
+    ) -> Result<Value, BtccError> {
+        let response = self
+            .run(
+                turn_id,
+                name,
+                args,
+                mutation_call_id,
+                prior_tool_call_ids,
+                expected_material_fingerprint,
+            )
+            .await?;
+        Ok(self.mark_outside(name, response).await)
+    }
+
+    /// Marks an answer about Work that holds outside text. continue_work also returns the text.
+    async fn mark_outside(&self, name: &str, mut response: Value) -> Value {
+        match self.service.load_context(self.scope.clone()).await {
+            Ok(Some(context)) if context.withheld || context.read_outside => {
+                let key = if context.withheld {
+                    "outside_content"
+                } else {
+                    "read_outside"
+                };
+                response[key] = true.into();
+                if name == ToolName::ContinueWork && response["ok"] == true {
+                    response["context"] =
+                        json!(work_context::render(Some(&context), &self.scope.turn_id));
+                }
+            }
+            Err(_) => response["outside_content"] = true.into(),
+            Ok(_) => {}
+        }
+        response
+    }
+
+    async fn run(
         &self,
         turn_id: &str,
         name: &str,
@@ -128,6 +174,7 @@ impl GuidedWorkTools {
 
     /// A hand-back naming a tool this session can call is model input to
     /// correct, not a runtime fault: the model records its disposition again.
+    /// A delegated session can hand back an action that needs a wake.
     fn handoff_rejection(&self, args: &Map<String, Value>) -> Option<Value> {
         let handoff = args.get("capability_handoff")?;
         let tool = handoff["requested_action"]["tool_name"]
@@ -135,8 +182,10 @@ impl GuidedWorkTools {
             .unwrap_or_default();
         let message = match &self.child_tools {
             None => "capability_handoff is only for a delegated session. Record the disposition again without it.".to_owned(),
+            Some(_) if serde_json::from_value::<RequestedCapabilityAction>(handoff["requested_action"].clone())
+                .is_ok_and(|action| action.needs_wake()) => return None,
             Some(tools) if tools.iter().any(|name| name == tool) => format!(
-                "{tool} is granted in this session; capability_handoff is only for a tool this session lacks. Record the disposition again without capability_handoff, and say in the summary what failed."
+                "{tool} is granted in this session; capability_handoff is only for a tool this session lacks, or for a run_command that needs wake (keep wake in its arguments). Otherwise record the disposition again without capability_handoff, and say in the summary what failed."
             ),
             Some(_) => return None,
         };
@@ -181,6 +230,43 @@ impl GuidedWorkTools {
                     .is_ok_and(|fingerprint| fingerprint == disposition.material_fingerprint)
             });
         Ok(current.then(|| json!({"ok":true,"already_settled":true,"work":view::success(work)})))
+    }
+
+    pub(crate) async fn users_work_open(&self) -> Result<bool, BtccError> {
+        self.canon
+            .users_work_open(self.scope.session_id.clone(), self.scope.turn_id.clone())
+            .await
+    }
+
+    /// The card looks at the Work the record goes to.
+    pub(crate) async fn records_own_work(
+        &self,
+        name: &str,
+        named: Option<&str>,
+    ) -> Result<bool, BtccError> {
+        let work = if name == ToolName::StartWork {
+            // The gate before the card keeps the user's Work open.
+            None
+        } else {
+            let Ok(context) = self.service.load_context(self.scope.clone()).await else {
+                return Ok(false);
+            };
+            let work = context.map(|context| context.work.work_id);
+            if named.is_some_and(|id| Some(id) != work.as_deref()) {
+                return Ok(false);
+            }
+            work
+        };
+        self.canon
+            .records_own_work(self.scope.turn_id.clone(), work)
+            .await
+    }
+
+    pub(crate) async fn holds_outside_text(&self, work: &str) -> (bool, bool) {
+        self.canon
+            .work_holds_outside(self.scope.turn_id.clone(), work.to_owned())
+            .await
+            .unwrap_or((true, false))
     }
 
     pub(crate) async fn bound_work(&self) -> Result<Option<WorkView>, BtccError> {

@@ -24,6 +24,8 @@ pub struct ToolJournalFinish {
     pub error_code: Option<String>,
     /// The result brought in content from outside the project and the user.
     pub external_content: bool,
+    /// The result holds text a turn that began outside Butler left.
+    pub opened_outside: bool,
 }
 
 /// How a journaled call finished.
@@ -81,6 +83,15 @@ pub struct ToolJournalCloseoutRow {
     pub arguments: JsonDocument,
     pub result: Option<JsonDocument>,
     pub changed_files: Option<JsonDocument>,
+}
+
+/// A journaled call's status and the arguments needed to classify it.
+pub struct ToolJournalCall {
+    pub name: String,
+    pub status: String,
+    pub error_code: Option<String>,
+    pub failed: bool,
+    pub arguments: Value,
 }
 
 /// Ordered identity-only replay input. Result bodies stay on the SQLite lane.

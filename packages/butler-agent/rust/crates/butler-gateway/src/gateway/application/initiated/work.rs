@@ -3,8 +3,14 @@ use super::{super::*, gate::Hold, outbox};
 use crate::gateway::InputOrigin;
 use crate::gateway::application::{sessions::identity::resolve_owner, storage::AppStorageCode};
 use crate::gateway::{GatewayApplication, MessageSendRequest, SendMessageCommand};
-use rusqlite::params;
+use butler_turn::btcc::AccessMode;
+use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
+
+/// Quiet hours hold the results of scheduled and connector runs, not of a turn that only carries the outside-content mark.
+fn bypasses_quiet_hours(run: Option<&butler_turn::btcc::ScheduleRunContext>) -> bool {
+    run.is_none_or(|run| !run.unattended && run.automation_id.is_empty())
+}
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct HeldResult {
@@ -51,7 +57,7 @@ impl AppApplication {
             .request
             .schedule_run
             .filter(|r| r.unattended || r.connector_event);
-        let bypass = command.request.schedule_run.is_none();
+        let bypass = bypasses_quiet_hours(command.request.schedule_run.as_ref());
         let context = command
             .request
             .subsession_result
@@ -163,7 +169,8 @@ impl AppApplication {
                             [id],
                             |r| r.get::<_, String>(0),
                         )
-                        .map(Value::String)
+                        .optional()
+                        .map(|mode| mode.map_or_else(|| json!(AccessMode::ReadOnly), Value::String))
                         .map_err(AppStorageError::sqlite);
                 }
                 let access = super::super::settings::conversation_access_mode(db, &chat)?;
@@ -200,8 +207,11 @@ impl AppApplication {
         command.request.reasoning_effort = None;
         let gate = self.initiated_gate().await?;
         if !matches!(
-            gate.work_hold(&chat, command.request.schedule_run.is_none())
-                .map_err(app_error)?,
+            gate.work_hold(
+                &chat,
+                bypasses_quiet_hours(command.request.schedule_run.as_ref()),
+            )
+            .map_err(app_error)?,
             Hold::Free
         ) {
             return Ok(json!({"held":true}));

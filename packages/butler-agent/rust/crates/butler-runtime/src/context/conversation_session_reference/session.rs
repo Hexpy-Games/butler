@@ -103,10 +103,23 @@ pub(super) fn read(
     let mut result = json!({"ok":true,"session_id":session.id,"runtime_session_id":session_id,"query":null,
         "anchor_message_id":anchor,"anchor_event_id":null,"direction":direction,"returned":messages.len(),
         "truncated":truncated || rendered_count > messages.len(),"messages":messages,"summaries":summaries});
+    fit_envelope(&mut result)?;
+    if let Some(field) = rows
+        .iter()
+        .take(result["messages"].as_array().map_or(0, Vec::len))
+        .filter_map(|row| row.message.outside_result_field())
+        .min_by_key(|field| *field == "read_outside")
+    {
+        result[field] = json!(true);
+    }
+    Ok(result)
+}
+
+fn fit_envelope(result: &mut Value) -> ContextResult<()> {
     while result["messages"]
         .as_array()
         .is_some_and(|messages| messages.len() > 1)
-        && envelope_bytes(&result)? > 24 * 1024
+        && envelope_bytes(result)? > 24 * 1024
     {
         let Some(messages) = result["messages"].as_array_mut() else {
             break;
@@ -118,7 +131,7 @@ pub(super) fn read(
     if result["messages"]
         .as_array()
         .is_some_and(|messages| messages.len() == 1)
-        && envelope_bytes(&result)? > 24 * 1024
+        && envelope_bytes(result)? > 24 * 1024
     {
         let message = &mut result["messages"][0];
         let text = message["text"].as_str().unwrap_or("");
@@ -128,7 +141,7 @@ pub(super) fn read(
         message["text"] = json!(truncated);
         result["truncated"] = json!(true);
     }
-    Ok(result)
+    Ok(())
 }
 
 fn envelope_bytes(value: &Value) -> ContextResult<usize> {

@@ -222,13 +222,22 @@ fn mutate_session(
         cleanup::record_archive(&tx, session_id, &current.session_hint)?;
     }
     let title = title.unwrap_or(current.title);
+    let by_itself = archived.is_some();
     let archived = archived.unwrap_or(current.archived);
     let now = clock.now_iso();
     tx.execute(
         "UPDATE chats SET title=?1,archived=?2,updated_at=?3,\
          title_before_tool=CASE WHEN ?5 IS NULL THEN title_before_tool \
-         WHEN ?5 THEN COALESCE(title_before_tool,title) END WHERE id=?4",
-        params![title, i32::from(archived), now, session_id, keep_previous],
+         WHEN ?5 THEN COALESCE(title_before_tool,title) END,\
+         archived_by_project=CASE WHEN ?6 THEN 0 ELSE archived_by_project END WHERE id=?4",
+        params![
+            title,
+            i32::from(archived),
+            now,
+            session_id,
+            keep_previous,
+            by_itself
+        ],
     )
     .map_err(AppStorageError::sqlite)?;
     finish_update(tx, subscribers, session_id, clock)
@@ -333,15 +342,24 @@ fn finish_update(
     session_id: &str,
     clock: &dyn crate::gateway::application::AppIdentityClock,
 ) -> Result<AppSessionActionResult, AppStorageError> {
-    let session = read::session(&tx, session_id)?;
+    let (session, event) = append_updated(&tx, session_id, clock)?;
+    tx.commit().map_err(AppStorageError::sqlite)?;
+    events::publish(subscribers, &event);
+    Ok(AppSessionActionResult { session })
+}
+
+pub(in crate::gateway::application) fn append_updated(
+    db: &Connection,
+    session_id: &str,
+    clock: &dyn crate::gateway::application::AppIdentityClock,
+) -> Result<(super::AppSessionSummary, crate::gateway::AppEventEnvelope), AppStorageError> {
+    let session = read::session(db, session_id)?;
     let event = events::append_unpublished(
-        &tx,
+        db,
         "session.updated",
         None,
         butler_core::json::json_object!({"session":session}),
         &clock.now_iso(),
     )?;
-    tx.commit().map_err(AppStorageError::sqlite)?;
-    events::publish(subscribers, &event);
-    Ok(AppSessionActionResult { session })
+    Ok((session, event))
 }

@@ -5,6 +5,8 @@
 )]
 //! E2E scenarios of the delegation domain (one test binary per domain; see Cargo.toml).
 mod ask_user;
+mod briefing;
+mod butler_step;
 mod chats_initiated;
 mod chats_replies;
 mod chats_work;
@@ -87,7 +89,9 @@ mod tool_steps_support;
 )]
 mod access_tiers {
     pub(crate) mod authority;
+    mod handed_results;
     pub(crate) mod stub;
+    mod turn_grants;
 }
 #[allow(
     clippy::unwrap_used,

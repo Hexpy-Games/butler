@@ -1,6 +1,7 @@
 name: Shared real macOS update fixtures
 on:
   workflow_call:
+  workflow_dispatch:
 permissions:
   contents: read
   actions: read
@@ -32,7 +33,7 @@ jobs:
       - name: Build the two real macOS update-fixture versions once
         run: |
           set -euo pipefail
-          for version in 0.1.0-preview.90 0.1.0-preview.91; do
+          for version in 0.1.0-preview.90 0.1.0; do
             export GITHUB_REF_NAME="v$version"
             python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo build --timings -j 8 --release --locked -p butler-agent --bin butler-agent --no-default-features --features static-ort,e2e-fixtures
             out="$RUNNER_TEMP/update-agent-builds/$version"

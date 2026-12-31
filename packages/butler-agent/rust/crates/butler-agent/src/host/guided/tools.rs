@@ -75,6 +75,7 @@ use butler_turn::btcc::{
 };
 use butler_turn::conversation::CanonicalMemoryReadBinding;
 use butler_turn::workspace::WorkspaceReference;
+use dispatch::HandedIn;
 use resume::ResumePool;
 use tokio::sync::OnceCell;
 
@@ -176,8 +177,8 @@ pub(crate) struct GuidedTools {
     conversation_tools: Arc<butler_runtime::context::ConversationTools>,
     project: Arc<crate::host::guided::project_tools::GuidedProjectTools>,
     work: GuidedWorkTools,
-    activity: Arc<GuidedActivity>,
-    journal: Arc<ToolJournalRepository>,
+    pub(super) activity: Arc<GuidedActivity>,
+    pub(super) journal: Arc<ToolJournalRepository>,
     catalog: Arc<crate::host::GuidedCatalog>,
     subsessions: Arc<butler_turn::btcc::SubsessionService>,
     work_streams: Arc<crate::host::WorkStreams>,
@@ -188,13 +189,15 @@ pub(crate) struct GuidedTools {
     attachment_context: Arc<butler_runtime::context::AttachmentContext>,
     session_worktrees: butler_turn::workspace::SessionWorktrees,
     web_session: butler_runtime::web_access::WebSession,
+    handed: Mutex<HandedIn>,
     app_endpoint: Arc<crate::host::ActiveAppEndpoint>,
-    binding: GuidedToolBinding,
+    pub(super) binding: GuidedToolBinding,
     permission_surface: Mutex<Option<Arc<permission_surface::Snapshot>>>,
     state: Mutex<State>,
     resume: OnceCell<Mutex<ResumePool>>,
     authority_consumed: Mutex<bool>,
     turn_taint: Mutex<butler_turn::btcc::TurnTaint>,
+    exact_addresses: OnceCell<bool>,
     attention_sent: Mutex<std::collections::HashSet<String>>,
     instruction_run: Mutex<Option<butler_turn::btcc::ScheduleRunContext>>,
 }
@@ -299,6 +302,7 @@ impl GuidedTools {
             &web_session,
             &binding.current_user_message,
             &binding.trusted_user_message,
+            binding.turn_guard.sites,
             restored,
         );
         Ok(Self {
@@ -328,8 +332,10 @@ impl GuidedTools {
             attachment_context,
             session_worktrees,
             web_session,
+            handed: Mutex::new(HandedIn::new(binding.turn_guard.inherited.clone())),
             app_endpoint,
             turn_taint: Mutex::new(binding.turn_guard.initial_taint),
+            exact_addresses: OnceCell::new(),
             attention_sent: Mutex::new(Default::default()),
             instruction_run: Mutex::new(None),
             binding,

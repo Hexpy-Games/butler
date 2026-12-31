@@ -1,6 +1,9 @@
 //! Synchronous authority fragments used inside other BTCC transactions.
 use crate::btcc::authority::contracts::{AuthorityRecord, AuthorityResult};
-use rusqlite::Connection;
+use butler_canon::store::{outside_text_sql, outside_text_test_sql};
+use rusqlite::{Connection, params};
+
+use super::{StorageError, operation_results::steps::outside_turn_sql};
 
 pub(in crate::btcc) mod access_revision;
 mod close;
@@ -20,13 +23,30 @@ impl super::BtccStorage {
         &self,
         owner: String,
         turn: String,
-    ) -> super::StorageResult<AuthorityResult<Vec<AuthorityRecord>>> {
+    ) -> super::StorageResult<AuthorityResult<Vec<(AuthorityRecord, bool)>>> {
         self.read(move |db| {
-            Ok(query::many(
-                db,
-                &pending_asks::reminder_sql(),
-                &[&owner, &turn],
-            ))
+            let records = match query::many(db, &pending_asks::reminder_sql(), &[&owner, &turn]) {
+                Ok(records) => records,
+                Err(error) => return Ok(Err(error)),
+            };
+            let outside = outside_turn_sql("t");
+            let text = outside_text_test_sql(&outside_text_sql("t"), "viewer");
+            let mut statement = db
+                .prepare_cached(&format!(
+                    "SELECT EXISTS(SELECT 1 FROM btcc_turns t WHERE t.turn_id=?1 AND t.turn_id!=?2
+                        AND ({outside} OR EXISTS(SELECT 1 FROM btcc_turns viewer WHERE viewer.turn_id=?2 AND {text})))"
+                ))
+                .map_err(StorageError::sqlite)?;
+            let records = records
+                .into_iter()
+                .map(|record| {
+                    let outside = statement
+                        .query_row(params![record.source_turn_id, turn], |row| row.get(0))
+                        .map_err(StorageError::sqlite)?;
+                    Ok((record, outside))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(Ok(records))
         })
         .await
     }

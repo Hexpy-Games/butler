@@ -9,7 +9,9 @@ import { isGeneralChat } from "@/app/isGeneralChat";
 import { projectTurnActivity } from "@/app/conversation-progress";
 import { appCopy, useAppLocale } from "@/app/copy";
 import type { MessageRecord } from "@/app/types";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
+import { reportBlock } from "../../../../../../butler-protocol/src/answer-blocks-parse";
+import { escapeMarkdown } from "../../../../../../butler-protocol/src/answer-blocks-markdown";
 import type { RefreshFileUrls } from "@/hooks/useMessageFileSource";
 import { MessageBubble, MessageBubbleAttachments, Stack, Tag, Typo } from "@/butler-ds";
 import { ErrorBoundary } from "@/components/common/ErrorBoundary";
@@ -17,7 +19,9 @@ import { AssistantFailureNotice } from "./FailureNoticeContainer";
 import { MessageLiveGroup, MessageTurnActivity, useKeptLiveActivity } from "./MessageTurnActivity";
 import type { LiveTurnActivity } from "./TurnActivityPanel";
 import { CompletedWorkBlocks } from "./CompletedWorkBlocks";
+import { useQuoteSource } from "./quotes";
 import { AnswerBlocks } from "./AnswerBlocks";
+import { ReplyTurnContext } from "./answerBlockActions";
 import { AssistantReply, AssistantReplyText } from "./AssistantReply";
 import { PlanDocumentMessage } from "./PlanDocumentMessage";
 import { ProposalCard } from "./ProposalCard";
@@ -44,9 +48,14 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
   const hasPhaseActivity = projectTurnActivity(message.turn_activity_rows ?? [], message.turn_id).phaseActivities.length > 0;
   const bubble = isGeneralChat(message.chat_id);
   const proposal = visibleProposal(message);
+  const quoteSource = useQuoteSource(message);
+  const replyMessage = useMemo(() => {
+    const report = reportBlock(message.answer_blocks);
+    return report ? { ...message, text: escapeMarkdown(report.summary, true) } : message;
+  }, [message]);
   const attachments = <AssistantAttachments message={message} proposals={proposals} refresh={refresh}>{attachedParts}</AssistantAttachments>;
   return (
-    <>
+    <ReplyTurnContext.Provider value={message.turn_id}>
       {!bubble && !turnLiveBelow && <MessageTurnActivity message={message} live={liveActivity} kept={kept} />}
       {!bubble && !running && !hasPhaseActivity && <CompletedWorkBlocks
         blocks={message.work_blocks}
@@ -59,23 +68,23 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
             <MessageBubble><InitiatedApprovalLine origin={message.initiated} /></MessageBubble>
           ) : failureNotice ? <AssistantFailureNotice message={message} />
             : proposal ? <ProposalCard message={message} proposal={proposal}>
-              <AssistantReplyText message={message} refreshFileUrls={refreshFileUrls} />
+              <AssistantReplyText message={replyMessage} refreshFileUrls={refreshFileUrls} />
             </ProposalCard>
-            : message.text.trim() || message.initiated?.kind === "work_failed" ? (
-            <MessageBubble><AssistantReplyText message={message} refreshFileUrls={refreshFileUrls} /></MessageBubble>
+            : replyMessage.text.trim() || message.initiated?.kind === "work_failed" ? (
+            <MessageBubble><AssistantReplyText message={replyMessage} refreshFileUrls={refreshFileUrls} /></MessageBubble>
           ) : null}
           <MessageBubbleAttachments>
             {stewardProgress && <ErrorBoundary fallback={null}><StewardParentProgress progress={stewardProgress} /></ErrorBoundary>}
-            {!failureNotice && <AnswerBlocks sets={message.answer_blocks} proposals={proposals} messageId={message.id} replyText={message.text}
+            {!failureNotice && <AnswerBlocks quoteSource={quoteSource} sets={message.answer_blocks} proposals={proposals} messageId={message.id} replyText={message.text}
               sessionId={message.chat_id} turnId={message.turn_id} />}
             {attachments}
           </MessageBubbleAttachments>
         </> : <>
-          <AnswerReply message={message} proposals={proposals} failureNotice={failureNotice} stewardProgress={stewardProgress} refreshFileUrls={refreshFileUrls} />
+          <AnswerReply message={replyMessage} proposals={proposals} failureNotice={failureNotice} stewardProgress={stewardProgress} refreshFileUrls={refreshFileUrls} />
           {attachments}
         </>}
       </MessageLiveGroup>
-    </>
+    </ReplyTurnContext.Provider>
   );
 }
 

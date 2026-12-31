@@ -119,11 +119,19 @@ async fn invoke_native(
     let name = inner.name.as_str();
     // Dispatch through the existing guarded domain owner. Never recurse into
     // ToolPort::execute: that would create a second journal occurrence.
-    let result = if name == ToolName::ReadOperationResults {
+    let result = if matches!(
+        ToolName::parse(name),
+        Some(ToolName::ReadOperationResults | ToolName::ListOperationResults)
+    ) {
         let Some(runtime) = invocation.operation_results else {
             return encoded(&underlying(id, "operation_result_exact_read_unavailable"));
         };
-        let value = match runtime.read_tool(&inner.arguments).await {
+        let read = if name == ToolName::ListOperationResults {
+            runtime.list_tool(&inner.arguments)
+        } else {
+            runtime.read_tool(&inner.arguments)
+        };
+        let value = match read.await {
             Ok(value) => value,
             Err(error) => return encoded(&underlying(id, error.code())),
         };

@@ -4,6 +4,7 @@ mod app_rows;
 mod live;
 mod ownership;
 mod receipts;
+mod rewrite;
 
 use std::{collections::BTreeSet, time::Duration};
 
@@ -52,9 +53,14 @@ impl PurgeWorker {
         self.wake.notify_one();
     }
 
+    /// Signals the purge worker to stop.
+    pub(in crate::gateway::application) fn stop(&self) {
+        self.cancel.cancel();
+    }
+
     /// Stops between batches and waits for the task to end.
     pub(in crate::gateway::application) async fn close(&self) {
-        self.cancel.cancel();
+        self.stop();
         let tasks = std::mem::take(&mut *self.tasks.lock());
         for task in tasks {
             let _ = task.await;
@@ -65,6 +71,7 @@ impl PurgeWorker {
 async fn run(app: AppApplication) {
     let worker = app.purge_worker.clone();
     let mut attempt = 0;
+    let mut rewrite = false;
     let mut retry: Option<Duration> = None;
     loop {
         tokio::select! {
@@ -72,7 +79,14 @@ async fn run(app: AppApplication) {
             () = worker.wake.notified() => attempt = 0,
             () = tokio::time::sleep(retry.unwrap_or_default()), if retry.is_some() => {}
         }
-        retry = if pass(&app, &worker.cancel).await {
+        let finished = pass(&app, &worker.cancel, &mut rewrite).await;
+        if worker.cancel.is_cancelled() {
+            return;
+        }
+        if rewrite {
+            rewrite = !rewrite::run(&app, &worker.cancel).await;
+        }
+        retry = if finished && !rewrite {
             None
         } else {
             let delay = RETRY_DELAYS[attempt.min(RETRY_DELAYS.len() - 1)];
@@ -83,7 +97,7 @@ async fn run(app: AppApplication) {
 }
 
 /// Visits every delete receipt once. False while any of them is left.
-async fn pass(app: &AppApplication, cancel: &CancellationToken) -> bool {
+async fn pass(app: &AppApplication, cancel: &CancellationToken, rewrite: &mut bool) -> bool {
     let port = &app.dependencies.conversation_purge;
     // Read before the first page: a later deletion voids the report below.
     let epoch = port.deletion_epoch();
@@ -130,7 +144,7 @@ async fn pass(app: &AppApplication, cancel: &CancellationToken) -> bool {
             if !unpurged && !cancel.is_cancelled() {
                 port.deletions_finished(epoch);
             }
-            let copies_dropped = finish_copies(app, cancel).await;
+            let copies_dropped = finish_copies(app, cancel, rewrite).await;
             return finished && copies_dropped;
         }
     }
@@ -172,12 +186,16 @@ async fn erase_and_mark(app: &AppApplication, purged: Vec<(String, i64)>) -> Res
     Ok(())
 }
 
-/// Prompt copies made before the last purge go once no live turn uses one; the
+/// Prompt copies made before the last purge go once no running turn uses one; the
 /// purged receipts wait for that. False while any of them is left.
-async fn finish_copies(app: &AppApplication, cancel: &CancellationToken) -> bool {
+async fn finish_copies(
+    app: &AppApplication,
+    cancel: &CancellationToken,
+    rewrite: &mut bool,
+) -> bool {
     let result = tokio::select! {
         () = cancel.cancelled() => return true,
-        result = drop_copies(app) => result,
+        result = drop_copies(app, rewrite) => result,
     };
     if let Err((step, error)) = &result {
         tracing::warn!(step, %error, "Purge of a deleted conversation is left for later");
@@ -185,7 +203,8 @@ async fn finish_copies(app: &AppApplication, cancel: &CancellationToken) -> bool
     result.is_ok()
 }
 
-async fn drop_copies(app: &AppApplication) -> Result<(), Failure> {
+/// Sets `rewrite` when a deletion ends.
+async fn drop_copies(app: &AppApplication, rewrite: &mut bool) -> Result<(), Failure> {
     let cut: Option<String> = app
         .storage
         .read(|db| {
@@ -210,7 +229,8 @@ async fn drop_copies(app: &AppApplication) -> Result<(), Failure> {
     if in_use {
         return Err(("in_use", still_in_use_error()));
     }
-    app.storage
+    let cleared = app
+        .storage
         .execute(move |db| {
             db.execute(
                 "DELETE FROM app_session_delete_cleanups WHERE kind='delete' AND purged_at<=?1",
@@ -219,8 +239,9 @@ async fn drop_copies(app: &AppApplication) -> Result<(), Failure> {
             .map_err(AppStorageError::sqlite)
         })
         .await
-        .map(drop)
-        .map_err(|error| ("receipt_clear", app_error(error)))
+        .map_err(|error| ("receipt_clear", app_error(error)))?;
+    *rewrite |= cleared != 0;
+    Ok(())
 }
 
 fn still_in_use_error() -> GatewayApplicationError {

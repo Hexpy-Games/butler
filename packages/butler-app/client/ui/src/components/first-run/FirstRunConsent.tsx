@@ -13,7 +13,8 @@ import {
   InlineReference,
   Typo,
 } from "@/butler-ds";
-import { FIRST_RUN_GUIDE_ICON, FIRST_RUN_GUIDE_URL } from "./FirstRunWelcome";
+import { BUTLER_SITE_ICON } from "@/app/butlerSite";
+import { FIRST_RUN_GUIDE_URL } from "./FirstRunWelcome";
 import { FirstRunPrepStatus } from "./FirstRunPrepStatus";
 import { FirstRunStepCard } from "./FirstRunStepCard";
 import type { FirstRunFlow } from "./useFirstRunFlow";
@@ -45,7 +46,7 @@ export function FirstRunConsent({ flow }: { flow: FirstRunFlow }) {
                   <Typo.Body>{item.body}</Typo.Body>
                   {item.caption ? <Typo.Caption tone="secondary">{item.caption}</Typo.Caption> : null}
                   {index === 2 ? (
-                    <Typo.Body as="span"><InlineReference kind="external" href={`${FIRST_RUN_GUIDE_URL}#ai-providers`} iconSrc={FIRST_RUN_GUIDE_ICON}>{copy.consentProviderLink}</InlineReference></Typo.Body>
+                    <Typo.Body as="span"><InlineReference kind="external" href={`${FIRST_RUN_GUIDE_URL}#ai-providers`} iconSrc={BUTLER_SITE_ICON}>{copy.consentProviderLink}</InlineReference></Typo.Body>
                   ) : null}
                 </Stack>
               </Stack>

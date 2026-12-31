@@ -19,6 +19,7 @@ impl AppApplication {
             composing: self.composing.clone(),
             initiated_decisions: self.initiated_decisions.clone(),
             automation_wake: self.automation_wake.clone(),
+            briefing_writing: self.briefing_writing.clone(),
             automation_queued: self.automation_queued.clone(),
             automation_runs: self.automation_runs.clone(),
             queue_mutations: self.queue_mutations.clone(),
@@ -41,7 +42,7 @@ impl AppApplication {
             session_cleanup_locks: self.session_cleanup_locks.clone(),
             // Only the dispatching application relays readiness events.
             setup_readiness: super::setup::ReadinessRelay::default(),
-            chatgpt_events: super::setup_events::AccountRelay::default(),
+            watch_relays: super::setup_events::WatchRelays::default(),
             quota_events: self.quota_events.clone(),
             purge_worker: self.purge_worker.clone(),
         }

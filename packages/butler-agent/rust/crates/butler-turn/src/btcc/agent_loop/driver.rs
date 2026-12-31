@@ -146,6 +146,9 @@ pub(super) async fn run(mut input: Invocation<'_>) -> Result<AgentLoopResult, Ag
             Ok(step) => step,
         };
         match step {
+            Step::Continue if state.stall.reached() => {
+                return finish_stalled(&input, &mut state).await;
+            }
             Step::Continue => {}
             Step::Finished(result) => return Ok(*result),
         }
@@ -423,7 +426,7 @@ async fn reject_text_tool_calls(
     match disposition {
         TextCallDisposition::Continue(observation) => {
             if reply.calls.is_empty() {
-                return continue_answer(input, state, prepared, &observation)
+                return continue_answer(input, state, prepared, &observation, "")
                     .await
                     .map(Some);
             }

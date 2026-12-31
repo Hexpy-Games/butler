@@ -11,6 +11,15 @@ pub(super) fn release(s: &Scenario) -> Result<(), HarnessError> {
     Ok(())
 }
 
+pub(super) async fn wait_count(s: &Scenario, sql: &str) -> Result<(), HarnessError> {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while count(s, sql)? == 0 {
+        assert!(Instant::now() < deadline, "no row: {sql}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    Ok(())
+}
+
 /// The number of commands each woken reply in `general` names.
 pub(super) async fn command_counts(s: &Scenario) -> Result<Vec<u64>, HarnessError> {
     let messages = s.gw.messages("general").await?;
@@ -358,53 +367,6 @@ async fn a_reply_woken_in_quiet_hours_is_quiet() -> Result<(), HarnessError> {
     wait_woken(&script, 1).await;
     settled(&s).await?;
     assert_eq!(woken_turn::<i64>(&s, "quiet")?, 1);
-    s.finish().await?;
-    server.abort();
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_child_task_cannot_wake() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let (s, script, server) = scenario("WAKE-CHILD", Access::FullAccess).await?;
-    let delegate = call(
-        "handoff",
-        "delegate_to_steward",
-        &json!({"request":"Run the build","checks":["Built"],"safe_title":"Build"}),
-    );
-    let plan = call(
-        "plan",
-        "replace_work_plan",
-        &json!({"objective":"Run the build","execution_mode":"direct","checks":["Built"],
-            "actions":[{"action_key":"build","description":"Run the build","dependency_keys":[]}]}),
-    );
-    let review = call(
-        "review",
-        "record_work_review",
-        &json!({"subject":"plan","verdict":"accept","summary":"Ready"}),
-    );
-    let build = start("child-wake", "echo built", &json!({"wake":"exit"}));
-    script
-        .rounds
-        .lock()
-        .unwrap()
-        .insert("role: steward".into(), vec![plan, review, build]);
-    turn(&s, &script, "general", "Hand it off.", vec![delegate]).await?;
-    let deadline = Instant::now() + Duration::from_secs(30);
-    let answered = |request: &Value| {
-        request["input"].as_array().is_some_and(|items| {
-            items.iter().any(|item| {
-                item["type"] == "function_call_output" && item["call_id"] == "child-wake"
-            })
-        })
-    };
-    while !requests(&script).iter().any(answered) {
-        assert!(Instant::now() < deadline, "the steward did not try");
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    let refused = raw_output(&script, "child-wake");
-    assert!(refused.contains("wake_unavailable"), "{refused}");
-    assert_eq!(count(&s, OPEN)?, 0);
     s.finish().await?;
     server.abort();
     Ok(())

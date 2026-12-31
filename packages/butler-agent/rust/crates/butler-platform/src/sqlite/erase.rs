@@ -35,7 +35,7 @@ pub fn truncate_wal(db: &Connection) -> Result<bool> {
     restored.map(|()| busy == 0)
 }
 
-/// Repeats a [`truncate_wal`] call with pauses while the WAL is in use; false
+/// Repeats a checkpoint call with pauses while the WAL is in use; false
 /// when it was left for a later checkpoint.
 pub async fn retry_truncate_wal<E, F: Future<Output = std::result::Result<bool, E>>>(
     mut attempt: impl FnMut() -> F,

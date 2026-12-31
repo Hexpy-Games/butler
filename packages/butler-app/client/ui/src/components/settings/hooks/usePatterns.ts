@@ -63,8 +63,10 @@ export function usePatterns() {
       const target = next[Math.min(index, next.length - 1)];
       requestAnimationFrame(() => {
         if (!alive.current) return;
-        const row = target ? document.getElementById(`pattern-${target.id}`) : document.querySelector('[data-setting-id="proactive-level"]');
-        row?.querySelector<HTMLElement>("[aria-expanded], button")?.focus();
+        const row = target && document.getElementById(`pattern-${target.id}`);
+        const focus = row ? row.querySelector<HTMLElement>("[aria-expanded], button") :
+          document.querySelector<HTMLElement>('[data-test-class="patterns-empty"]');
+        focus?.focus();
       });
     } catch (error) {
       if ((error as { status?: number }).status === 409) await reload().catch(() => { if (alive.current) setState("error"); });
@@ -79,7 +81,10 @@ export function usePatterns() {
       await api("/memory/pattern-topics/unmute", { method: "POST", body: JSON.stringify({ topic, expected_revision: view.revision }) });
       await reload();
       requestAnimationFrame(() => {
-        if (alive.current) document.querySelector<HTMLElement>('[data-test-class="muted-topic-row"] button, [data-setting-id="proactive-level"] [role="radio"]')?.focus();
+        if (!alive.current) return;
+        const focus = document.querySelector<HTMLElement>('[data-test-class="muted-topic-row"] button') ??
+          document.querySelector<HTMLElement>('[data-test-class="pattern-row"] button, [data-test-class="patterns-empty"]');
+        focus?.focus();
       });
     } catch (error) {
       if ((error as { status?: number }).status === 409) await reload().catch(() => { if (alive.current) setState("error"); });

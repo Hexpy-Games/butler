@@ -21,12 +21,12 @@ if (process.platform !== "win32" || process.env.GITHUB_ACTIONS !== "true" || pro
 const release = resolve(process.argv[2]);
 const second = resolve(process.argv[3]);
 const from = process.env.BUTLER_WINDOWS_SMOKE_FROM ?? "0.1.0-preview.90";
-const to = process.env.BUTLER_WINDOWS_SMOKE_TO ?? "0.1.0-preview.91";
+const to = process.env.BUTLER_WINDOWS_SMOKE_TO ?? "0.1.0";
 const publishedBuilds = process.env.BUTLER_WINDOWS_SMOKE_PUBLISHED === "1";
 assert.match(from, /^\d+\.\d+\.\d+(-preview\.\d+)?$/u);
 assert.match(to, /^\d+\.\d+\.\d+(-preview\.\d+)?$/u);
-// A stable update is offered with previews off; 0.1.0 must not match 0.1.0-preview.N.
-const stable = !to.includes("-");
+assert.ok(!to.includes("-"), "Apps are only offered stable releases");
+// 0.1.0 must not match 0.1.0-preview.N.
 const candidate = new RegExp(`${to.replaceAll(".", "\\.")}(?![\\w.-])`, "u");
 const root = realpathSync.native(mkdtempSync(join(tmpdir(), "butler-installer-e2e-")));
 const data = join(root, "data");
@@ -268,7 +268,7 @@ async function oneClickLaunch() {
 function prepare() {
   for (const folder of [env.HOME, data, env.LOCALAPPDATA, env.APPDATA, env.TEMP, dirname(shortcuts[1]!)]) mkdirSync(folder, { recursive: true });
   writeFileSync(join(data, "sentinel.txt"), "retained");
-  // Preview builds default to preview updates; this smoke exercises an explicit OFF -> ON choice.
+  // Published older Apps still read the preview choice; off keeps them on releases/latest.
   writeFileSync(join(data, "butler.config.json"), JSON.stringify({ update: { previews: false }, user: { name: "E2E", language: "en" },
     metrics: { enabled: false }, system: { defaultModel: "openai/gpt-6-luna" } }));
   const now = new Date().toISOString();
@@ -427,13 +427,8 @@ async function settingsUpdate() {
   await click(page!, "Updates");
   const row = "document.querySelector('[data-test-id=\"update-component-app\"] button')";
   const component = "document.querySelector('[data-test-id=\"update-component-app\"]')";
-  const previews = "document.querySelector('[data-setting-id=\"update-previews\"] [role=\"switch\"]')";
   const offered = () => page!.expression<boolean>(`${row} && !${row}.disabled`);
   const text = () => page!.expression<string>(`${component}.innerText`);
-  if (stable) await waitFor(offered, "stable update offered with previews off");
-  else await waitFor(async () => await page!.expression<boolean>(`Boolean(${row}) && ${row}.disabled`) && !candidate.test(await text()), "preview hidden");
-  assert.equal(await page!.expression(`${previews}.getAttribute('aria-checked')`), "false");
-  if (!stable) await page!.expression(`${previews}.click()`);
   await waitFor(offered, "Update enabled");
   assert.match(await text(), candidate);
   await page!.expression(`(${row}).click(); true`);

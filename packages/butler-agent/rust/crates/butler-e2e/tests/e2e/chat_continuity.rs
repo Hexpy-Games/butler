@@ -355,3 +355,6 @@ mod hooks;
 
 #[path = "chat_continuity_contracts.rs"]
 mod contracts;
+
+#[path = "chat_continuity_outside.rs"]
+mod outside;

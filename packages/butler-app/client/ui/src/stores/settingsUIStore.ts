@@ -36,6 +36,8 @@ export type SettingsModelRoute =
   | { page: "management" }
   | { page: "imageManagement" }
   | { page: "imageAdd" }
+  | { page: "voiceManagement" }
+  | { page: "voiceAdd" }
   | { page: "add" }
   | { page: "edit"; modelRef: string };
 
@@ -68,6 +70,8 @@ interface SettingsUIStore {
   openModelAdd: () => void;
   openImageModelManagement: () => void;
   openImageModelAdd: () => void;
+  openVoiceModelManagement: () => void;
+  openVoiceModelAdd: () => void;
   openModelEdit: (modelRef: string) => void;
   backModelRoute: () => Promise<void>;
   resetModelRoute: () => Promise<void>;
@@ -177,6 +181,8 @@ export const useSettingsUIStore = create<SettingsUIStore>((set, get) => ({
     }),
   openImageModelManagement: () => set({ modelRoute: { page: "imageManagement" }, modelRouteDirection: "forward" }),
   openImageModelAdd: () => set({ modelRoute: { page: "imageAdd" }, modelRouteDirection: "forward" }),
+  openVoiceModelManagement: () => set({ modelRoute: { page: "voiceManagement" }, modelRouteDirection: "forward" }),
+  openVoiceModelAdd: () => set({ modelRoute: { page: "voiceAdd" }, modelRouteDirection: "forward" }),
   openModelEdit: (modelRef) =>
     set({
       modelRoute: { page: "edit", modelRef },
@@ -187,6 +193,7 @@ export const useSettingsUIStore = create<SettingsUIStore>((set, get) => ({
     if (!await canLeaveModelRoute(state.modelRouteLeaveGuard)) return;
     set({
         modelRoute:
+          state.modelRoute.page === "voiceAdd" ? { page: "voiceManagement" } :
           state.modelRoute.page === "imageAdd" ? { page: "imageManagement" } :
           state.modelRoute.page === "add" || state.modelRoute.page === "edit"
             ? { page: "management" }
@@ -262,7 +269,11 @@ export const useSettingsUIStore = create<SettingsUIStore>((set, get) => ({
     try {
       const result = await api<SettingsData>("/settings", {
         method: "PATCH",
-        body: JSON.stringify(partial),
+        body: JSON.stringify({
+          ...partial,
+          briefing_place: typeof partial.briefing_place === "object" && partial.briefing_place
+            ? partial.briefing_place.id : partial.briefing_place,
+        }),
       });
       const { draft, baseline } = get();
       const saved = settingsDraftFrom({ ...(baseline ?? draft), ...result } as SettingsData);

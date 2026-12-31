@@ -211,6 +211,23 @@ export async function uploadImageMask(session: string, image: string, mask: Blob
     { method: "POST", body: mask, headers: { "content-type": "image/png" } }))).id;
 }
 
+export function transcribeVoice(bytes: Uint8Array, signal: AbortSignal): Promise<{ text: string }> {
+  const bridge = window.butlerApp;
+  if (!bridge) throw new Error("Butler desktop bridge is unavailable.");
+  return callBridge(bridge, "transcribeVoice", { bytes, onAbort: (abort: () => void) => {
+    if (signal.aborted) abort();
+    const listener = () => abort();
+    signal.addEventListener("abort", listener, { once: true });
+    return () => signal.removeEventListener("abort", listener);
+  } });
+}
+
+export function microphoneAccess(prompt = false): Promise<"granted" | "denied" | "prompt"> {
+  const bridge = window.butlerApp;
+  if (!bridge) throw new Error("Butler desktop bridge is unavailable.");
+  return callBridge(bridge, "microphoneAccess", { prompt });
+}
+
 export async function importSkillZip(file: File, projectId?: string): Promise<SkillImportResult> {
   const bridge = typeof window !== "undefined" ? window.butlerApp : undefined;
   if (typeof bridge?.importSkill === "function") {
@@ -379,6 +396,16 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
     return unwrapBridgeResult<T>(await callBridge(bridge, "registerImageModel", parseBody(options.body)));
   if (url.pathname.startsWith("/settings/image-model/registered/") && method === "DELETE")
     return unwrapBridgeResult<T>(await callBridge(bridge, "unregisterImageModel", decodeURIComponent(url.pathname.slice("/settings/image-model/registered/".length))));
+  if (url.pathname === "/settings/voice" && (method === "GET" || method === "PUT"))
+    return callBridge<T>(bridge, "voiceSettings", { method, body: method === "PUT" ? parseBody(options.body) : undefined });
+  if (url.pathname === "/settings/voice/registered" && method === "POST")
+    return callBridge<T>(bridge, "registerVoiceModel", parseBody(options.body));
+  if (url.pathname.startsWith("/settings/voice/registered/") && method === "DELETE")
+    return callBridge<T>(bridge, "unregisterVoiceModel", decodeURIComponent(url.pathname.slice("/settings/voice/registered/".length)));
+  if (url.pathname === "/settings/voice/custom" && method === "POST")
+    return callBridge<T>(bridge, "addCustomVoiceModel", parseBody(options.body));
+  if (url.pathname.startsWith("/settings/voice/downloads/") && (method === "POST" || method === "DELETE"))
+    return callBridge<T>(bridge, "voiceDownload", { ref: decodeURIComponent(url.pathname.slice("/settings/voice/downloads/".length)), method });
   if (method === "GET" && /^\/message-assets\/img_[a-z0-9]+\/(meta|versions)$/u.test(url.pathname))
     return unwrapBridgeResult<T>(await callBridge(bridge, "imageAssetInfo", { path: url.pathname }));
   if (method === "POST" && url.pathname === "/message-assets/import")
@@ -537,6 +564,19 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
       date: url.searchParams.get("date") ?? undefined,
       projectId: url.searchParams.get("project_id") ?? undefined,
     });
+  }
+  if (method === "GET" && url.pathname === "/places") {
+    const signal = options.signal;
+    let abort: (() => void) | undefined;
+    try {
+      return await callBridge<T>(bridge, "searchPlaces", { query: url.searchParams.get("q") ?? "", onCancel: (cancel: () => void) => {
+        abort = cancel;
+        if (signal?.aborted) cancel();
+        else signal?.addEventListener("abort", cancel, { once: true });
+      } });
+    } finally {
+      if (abort) signal?.removeEventListener("abort", abort);
+    }
   }
   if (method === "GET" && url.pathname === "/settings") return await callBridge<T>(bridge, "getSettings");
   if (method === "GET" && url.pathname === "/app-info") return await callBridge<T>(bridge, "getAppInfo");

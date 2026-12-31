@@ -282,6 +282,13 @@ interface ConversationCopy {
     action: (frequency: string, title: string, date?: string) => string;
     timing: (frequency: string, date?: string) => string;
   };
+  quotes: {
+    quote: string;
+    selectedText: string;
+    openSource: string;
+    remove: string;
+    sourceUnavailable: string;
+  };
   messageActions: {
     showMore: string;
     showLess: string;
@@ -290,6 +297,7 @@ interface ConversationCopy {
     copied: string;
     copyFailed: string;
   };
+  report: { review: string; answer: string; done: string; choose: string; more(count: number): string };
   answerBlocks: {
     preparing: string;
     prepared: string;
@@ -323,6 +331,13 @@ interface ConversationCopy {
     size: string; qualityLabel: string; backgroundLabel: string; background: Record<"transparent" | "opaque", string>; prompt: string; default: string; auto: string; edit: string; download: string;
     editor: string; brush: string; eraser: string; brushSize: string; undo: string; original: string; compare: string;
     versions: string; version: (n: number) => string; instruction: string; send: string; readOnly: string; noModel: string; editUnsupported: string; failed: string; unavailable: string;
+  };
+  voice: {
+    title: string; input: string; off: string; localDescription: string;
+    chooseModel: string; download: (size: number) => string; downloading: (name: string) => string;
+    downloadFailed: string; retry: string; done: string; failed: string;
+    keyRejected: string; empty: string; permission: string; noDevice: string; local: string; recommended: string;
+    light: string; recording: string; transcribing: string; size: (size: number) => string;
   };
   imageViewer: {
     zoomIn: string; zoomOut: string;
@@ -382,6 +397,10 @@ interface ConversationCopy {
 }
 
 export interface BrowserCopy {
+  menu: {
+    duplicate: string; newBeside: string; mute: string; unmute: string; removeBookmark: string; copyAddress: string;
+    moveToMyTabs: string; closeOthers: string; closeRight: string; reopen: string;
+  };
   siteData: { title: string; label: string; description: string; clear: string; confirmTitle: string; confirmMessage: string; items: string; itemList: string; kept: string; cleared: string; failed: string; desktopOnly: string };
   history: { erase: string; title: string; search: string; clear: string; butlerOnly: string; empty: string; hour: string; today: string; week: string; all: string; suggestions: string; pageLabel: string; pageDescription: string; };
   tabCount: string; newTabIn: string; moreTabs: string; tabMoved: string; agentControl: string; handBack: string; stills: string; still: string; stillPending: string; stillUnavailable: string; stillFailure: Record<string, string>;
@@ -1293,6 +1312,7 @@ export interface AppCopy {
     unpin: string;
     delete: string;
     projectDeleteConfirm: (projectName: string) => string;
+    projectArchiveConfirm: (projectName: string) => string;
   };
   composer: {
     sandboxStatus: Record<"on" | "off" | "writesOnly" | "unavailable", string>;
@@ -1681,6 +1701,23 @@ export interface AppCopy {
       archives: string;
       about: string;
     };
+    briefing: {
+      title: string;
+      description: string;
+      enabled: string;
+      times: string;
+      removeTime: string;
+      addTime: string;
+      timeLimit: string;
+      duplicateTime: string;
+      place: string;
+      placeDescription: string;
+      noPlace: string;
+      searchPlaces: string;
+      places: string;
+      emptyPlaces: string;
+      proactiveTitle: string;
+    };
     sectionAliases: {
       general: string[];
       models: string[];
@@ -1714,7 +1751,7 @@ export interface AppCopy {
       downloadMeta: string; downloadedBytes: string; cancelled: string;
     };
     updateErrors: Record<"download" | "damaged" | "incompatible" | "storage" | "apply" | "generic", string>;
-    pageSections: Record<"commandIsolation" | "allowedFolders" | "mail" | "connectorRules" | "noticedPatterns" | "lessons" | "instructions" | "chatMemory" | "profileMemory" | "projectMemory" | "fullReset" | "languageRegion" | "conversationInput" | "notifications" | "notificationPermission" | "appBehavior" | "searchProvider" | "searchBehavior" | "theme" | "sidebar" | "homeScreen" | "conversation" | "messageBox" | "accessibility" | "profile" | "responseStyle" | "learning" | "import" | "butlerModel" | "backupModels" | "imageModels" | "savedKeys" | "connectedAccounts" | "mySubscriptions" | "memoryCleanup" | "permissions" | "defaultPermission" | "workerProfiles" | "connection" | "projects" | "diagnostics" | "appInfo" | "developer" | "remoteAccess" | "allowedHosts" | "grants" | "signIns" | "browserImport" | "agentImport" | "paymentMethods" | "profiles" | "purchaseSites" | "hooks" | "mcpServers" | "updateVersions" | "updateChannel" | "browsing" | "systemEvents" | "archived" | "modelProvider" | "coreSkills" | "userSkills" | "projectSkills", string>;
+    pageSections: Record<"commandIsolation" | "allowedFolders" | "mail" | "connectorRules" | "noticedPatterns" | "lessons" | "instructions" | "chatMemory" | "profileMemory" | "projectMemory" | "fullReset" | "languageRegion" | "conversationInput" | "notifications" | "notificationPermission" | "appBehavior" | "searchProvider" | "searchBehavior" | "theme" | "sidebar" | "homeScreen" | "conversation" | "messageBox" | "accessibility" | "profile" | "responseStyle" | "learning" | "import" | "butlerModel" | "backupModels" | "imageModels" | "savedKeys" | "connectedAccounts" | "mySubscriptions" | "memoryCleanup" | "permissions" | "defaultPermission" | "workerProfiles" | "connection" | "projects" | "diagnostics" | "appInfo" | "developer" | "remoteAccess" | "allowedHosts" | "grants" | "signIns" | "browserImport" | "agentImport" | "paymentMethods" | "profiles" | "purchaseSites" | "hooks" | "mcpServers" | "updateVersions" | "browsing" | "systemEvents" | "archived" | "modelProvider" | "coreSkills" | "userSkills" | "projectSkills", string>;
     pageSectionDescriptions: Record<"allowedFolders" | "noticedPatterns" | "lessons" | "instructions" | "chatMemory" | "memoryCleanup" | "profileMemory" | "projectMemory" | "notificationPermission" | "searchProvider" | "searchBehavior" | "sidebar" | "homeScreen" | "conversation" | "messageBox" | "learning" | "grants", string>;
     /** The Models page's Advanced section: its header and the disclosure row that reveals its settings. */
     allowedFolders: Record<"add" | "remove" | "empty" | "refused", string>;
@@ -2250,8 +2287,6 @@ export interface AppCopy {
       importSkill: string;
       createSkillWithChat: string;
       checkUpdates: string;
-      receivePreviewVersions: string;
-      receivePreviewVersionsDescription: string;
       updateComponent: string;
       upToDate: string;
       updateChecking: string;

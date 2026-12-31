@@ -5,10 +5,12 @@ mod checkpoint;
 mod connection;
 mod durability;
 mod erase;
+mod rewrite;
 pub use checkpoint::{CheckpointError, CheckpointEvent, CheckpointObserver, CheckpointOwner};
 pub use connection::Connection;
 pub use durability::{FULLFSYNC_REQUIRED, with_fullfsync};
 pub use erase::{FtsErase, fts_erase_step, retry_truncate_wal, secure_delete, truncate_wal};
+pub use rewrite::{copy_back, is_rewritten, mark_rewritten, rewrite};
 use std::path::Path;
 
 /// Startup scans can traverse overflow pages without a copy per page. macOS
@@ -54,32 +56,34 @@ pub fn advise_validation_scan(path: &Path) {
 }
 
 /// Open a file database with rusqlite's normal default flags.
+/// A writable connection overwrites what it deletes.
 pub fn open(path: impl AsRef<Path>) -> Result<Connection> {
     open_with_flags(path, OpenFlags::default())
 }
 
 /// Preserve the caller's flags; Windows uses SQLite's built-in long-path VFS.
 /// Its locking, journaling and sync operations are the normal Windows ones.
+/// A writable connection overwrites what it deletes.
 pub fn open_with_flags(path: impl AsRef<Path>, flags: OpenFlags) -> Result<Connection> {
     #[cfg(windows)]
-    {
+    let raw = {
         let path = extended_file_path(path.as_ref()).map_err(|error| {
             rusqlite::Error::SqliteFailure(
                 rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CANTOPEN),
                 Some(error.to_string()),
             )
         })?;
-        rusqlite::Connection::open_with_flags_and_vfs(path, flags, "win32-longpath")
-            .map(Connection::track)
-    }
+        rusqlite::Connection::open_with_flags_and_vfs(path, flags, "win32-longpath")?
+    };
     #[cfg(not(windows))]
-    {
-        let raw = rusqlite::Connection::open_with_flags(path, flags)?;
-        #[cfg(target_os = "macos")]
-        return Connection::track(raw);
-        #[cfg(not(target_os = "macos"))]
-        Ok(Connection::track(raw))
+    let raw = rusqlite::Connection::open_with_flags(path, flags)?;
+    if flags.contains(OpenFlags::SQLITE_OPEN_READ_WRITE) {
+        raw.pragma_update(None, "secure_delete", 1)?;
     }
+    #[cfg(target_os = "macos")]
+    return Connection::track(raw);
+    #[cfg(not(target_os = "macos"))]
+    Ok(Connection::track(raw))
 }
 
 #[cfg(windows)]

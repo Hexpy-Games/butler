@@ -2,10 +2,10 @@
 //! update that stages, installs and activates a new Agent version.
 
 mod agent;
-mod channel;
-pub use channel::effective_update_previews;
 mod error;
 mod manifest;
+mod model_catalog;
+pub use model_catalog::ModelCatalogSource;
 mod progress;
 mod source;
 pub use progress::{UpdateProgress, UpdateProgressSink};
@@ -37,7 +37,6 @@ const DEFAULT_MANIFEST: &str =
 pub struct UpdateRequest {
     pub component: Option<String>,
     pub components: Option<Vec<String>>,
-    pub channel: Option<String>,
     pub manifest: Option<String>,
     pub dry_run: bool,
 }
@@ -68,6 +67,16 @@ const MANIFEST_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// A whole manifest fetch.
 const MANIFEST_TIMEOUT: Duration = Duration::from_secs(15);
 
+fn manifest_client() -> Result<butler_log::http::Client, UpdateError> {
+    butler_log::http::external(butler_log::http::Purpose::new("update"))
+        .user_agent("Butler updater")
+        .connect_timeout(MANIFEST_CONNECT_TIMEOUT)
+        .timeout(MANIFEST_TIMEOUT)
+        .redirect(source::redirect_policy())
+        .build()
+        .map_err(|source| UpdateError::caused(UpdateCode::UpdateHttpUnavailable, source))
+}
+
 impl AppUpdateService {
     pub fn new(
         data: PathBuf,
@@ -83,13 +92,7 @@ impl AppUpdateService {
             .redirect(source::redirect_policy())
             .build()
             .map_err(|source| UpdateError::caused(UpdateCode::UpdateHttpUnavailable, source))?;
-        let manifest_client = butler_log::http::external(butler_log::http::Purpose::new("update"))
-            .user_agent("Butler updater")
-            .connect_timeout(MANIFEST_CONNECT_TIMEOUT)
-            .timeout(MANIFEST_TIMEOUT)
-            .redirect(source::redirect_policy())
-            .build()
-            .map_err(|source| UpdateError::caused(UpdateCode::UpdateHttpUnavailable, source))?;
+        let manifest_client = manifest_client()?;
         let manifest = std::env::var("BUTLER_APP_UPDATE_MANIFEST")
             .ok()
             .filter(|value| !value.trim().is_empty())
@@ -121,7 +124,7 @@ impl AppUpdateService {
 
     pub async fn check(&self, request: UpdateRequest) -> Result<Value, UpdateError> {
         let _check = self.checks.lock().await;
-        self.check_now(self.resolved_request(request).await).await
+        self.check_now(request).await
     }
 
     async fn check_now(&self, request: UpdateRequest) -> Result<Value, UpdateError> {
@@ -189,7 +192,6 @@ impl AppUpdateService {
         cancel: &CancellationToken,
         attempted: &mut bool,
     ) -> Result<Value, UpdateError> {
-        let request = self.resolved_request(request).await;
         validate_request(&request)?;
         let artifact = self.artifact(&request).await?;
         let status = self.status(&request, &artifact, "ok", None).await?;
@@ -268,15 +270,7 @@ impl AppUpdateService {
         request: &UpdateRequest,
         status: Value,
     ) -> Result<Value, UpdateError> {
-        let mut view = self.view(request, &status);
-        view["receive_previews"] = json!(
-            channel::previews(
-                &self.data,
-                request.channel.as_deref(),
-                self.version.as_deref()
-            )
-            .await
-        );
+        let view = self.view(request, &status);
         let _write = self.writes.lock().await;
         stage::write_json(&self.data, &self.installation, status::STATUS_LABEL, &view).await?;
         Ok(view)
@@ -357,7 +351,6 @@ impl AppUpdateService {
                 .map_err(|error| UpdateError::caused(UpdateCode::UpdateStoreUnavailable, error))?
                 .map_err(stage::store_error)?;
             let mut artifact = self.unchecked_artifact(
-                &UpdateRequest::default(),
                 self.version
                     .as_deref()
                     .ok_or(UpdateCode::AppVersionUnavailable)?,
@@ -367,24 +360,10 @@ impl AppUpdateService {
             }
             return Ok(artifact);
         }
-        let previews = channel::previews(
-            &self.data,
-            request.channel.as_deref(),
-            self.version.as_deref(),
-        )
-        .await;
-        let source = channel::source(
-            &self.manifest_client,
-            &self.shutdown,
-            request.manifest.as_deref().unwrap_or(&self.manifest),
-            previews,
-        )
-        .await?;
         load_artifact(
             &self.manifest_client,
             &self.shutdown,
-            &source,
-            Some(if previews { "preview" } else { "stable" }),
+            request.manifest.as_deref().unwrap_or(&self.manifest),
         )
         .await
     }

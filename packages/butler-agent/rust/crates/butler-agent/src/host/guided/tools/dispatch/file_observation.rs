@@ -1,4 +1,5 @@
 //! File observations use the same durable decision and parent-conversation lane.
+use super::super::effect::authority::turn_action;
 use super::{GuidedTools, encoded, file_capability};
 use butler_core::json::JsonDocument;
 use butler_turn::btcc::{
@@ -42,6 +43,7 @@ pub(super) async fn execute(
             &args,
             access.fresh_reason(),
             access.folder_offer(),
+            false,
         )
         .await?
         {
@@ -110,6 +112,7 @@ pub(in crate::host::guided::tools) async fn gate(
     args: &Value,
     fresh: Option<&'static str>,
     folder_offer: Option<FolderOffer>,
+    turn_grant: bool,
 ) -> Result<Gate, ToolExecutionError> {
     let resume = owner.binding.authority_request_ref.as_ref().filter(|_| {
         owner.binding.authority_source_call_id.as_deref() == Some(occurrence)
@@ -142,7 +145,15 @@ pub(in crate::host::guided::tools) async fn gate(
     }
     let admitted = super::super::attention::admit(
         owner,
-        admission_input(owner, call, occurrence, args, fresh, folder_offer),
+        admission_input(
+            owner,
+            call,
+            occurrence,
+            args,
+            fresh,
+            folder_offer,
+            turn_grant,
+        ),
     )
     .await
     .map_err(|e| ToolExecutionError::Integrity(e.into()))?;
@@ -170,6 +181,7 @@ fn admission_input(
     args: &Value,
     fresh: Option<&'static str>,
     folder_offer: Option<FolderOffer>,
+    turn_grant: bool,
 ) -> AuthorityAdmissionInput {
     AuthorityAdmissionInput {
         owner_session_id: owner.binding.owner_session_id.clone(),
@@ -191,6 +203,7 @@ fn admission_input(
         public_action_title: Some(approval_reason(call, fresh)),
         honor_standing_permission: fresh.is_none()
             && !matches!(call.name.as_str(), "web_read" | "web_search"),
+        turn_action: turn_grant.then(|| turn_action(call)),
         unattended: owner.unattended(),
     }
 }
@@ -207,15 +220,11 @@ fn category(call: &ModelRoundToolCall) -> &'static str {
 
 /// What an observation reads, for an unattended run's report.
 fn observed(call: &ModelRoundToolCall, args: &Value) -> String {
-    let paths: Vec<&str> = if matches!(call.name.as_str(), "web_read" | "web_search") {
-        args[if call.name == "web_read" {
-            "url"
-        } else {
-            "query"
-        }]
-        .as_str()
-        .into_iter()
-        .collect()
+    if call.name == "web_search" {
+        return super::web::search_text(args);
+    }
+    let paths: Vec<&str> = if call.name == "web_read" {
+        args["url"].as_str().into_iter().collect()
     } else if call.name == "run_command" {
         args["command"]
             .as_str()

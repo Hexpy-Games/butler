@@ -323,6 +323,13 @@ def native_components():
     blessing = re.search(r"/\*\n\*\* 2001 September 15.*?\*/", text, re.S).group(0)
     components.append(record("native", "SQLite", version, "blessing", "libsqlite3-sys 0.35.0/sqlite3/sqlite3.c",
                              list(TARGETS.values()), [("SQLite copyright disclaimer and blessing", blessing)]))
+    package = next(p for p in metadata["packages"] if p["name"] == "whisper-rs-sys")
+    whisper = Path(package["manifest_path"]).parent / "whisper.cpp"
+    cmake = (whisper / "CMakeLists.txt").read_text(encoding="utf-8")
+    version = re.search(r'project\("whisper\.cpp" VERSION (\d+\.\d+\.\d+)\)', cmake).group(1)
+    text = (whisper / "LICENSE").read_text(encoding="utf-8")
+    components.append(record("native", "whisper.cpp", version, "MIT", f"whisper-rs-sys {package['version']}/whisper.cpp",
+                             list(TARGETS.values()), [(f"https://github.com/ggml-org/whisper.cpp/blob/v{version}/LICENSE", text)]))
     rust_version = tomllib.loads((RUST / "rust-toolchain.toml").read_text(encoding="utf-8"))["toolchain"]["channel"]
     base = f"https://raw.githubusercontent.com/rust-lang/rust/{rust_version}"
     files = [(f"{base}/{file}", fetch(f"{base}/{file}")) for file in ("COPYRIGHT", "LICENSE-MIT", "LICENSE-APACHE")]
@@ -396,10 +403,17 @@ def model_components():
     revision = re.search(r'const REVISION: &str = "([a-f0-9]+)";', assets).group(1)
     base = f"https://huggingface.co/Xenova/bge-m3/resolve/{revision}"
     license_source = "https://raw.githubusercontent.com/FlagOpen/FlagEmbedding/fd1a2bdf69488ffebe0327999d4400d8c8058a0b/LICENSE"
-    return [record("model", "Xenova/bge-m3 (BAAI/bge-m3)", revision, "MIT", base,
-                   ["Default embedding model (downloaded, not in archive)"],
-                   [("BAAI FlagEmbedding LICENSE", fetch(license_source)),
-                    ("Xenova model card (MIT declaration)", fetch(f"{base}/README.md"))])]
+    components = [record("model", "Xenova/bge-m3 (BAAI/bge-m3)", revision, "MIT", base,
+                         ["Default embedding model (downloaded, not in archive)"],
+                         [("BAAI FlagEmbedding LICENSE", fetch(license_source)),
+                          ("Xenova model card (MIT declaration)", fetch(f"{base}/README.md"))])]
+    downloads = (RUST / "crates/butler-agent/src/host/voice/downloads.rs").read_text(encoding="utf-8")
+    revision = re.search(r'const SOURCE: &str =\s*"[^"]*/([a-f0-9]{40})";', downloads).group(1)
+    url = "https://raw.githubusercontent.com/openai/whisper/31243bad24cc746f07d4c8bfdd2d974872cb1803/LICENSE"
+    components.append(record("model", "ggerganov/whisper.cpp (OpenAI Whisper)", revision, "MIT",
+                             f"https://huggingface.co/ggerganov/whisper.cpp/resolve/{revision}",
+                             ["Local voice models (downloaded, not in archive)"], [(url, fetch(url))]))
+    return components
 
 
 def vendored_components():
@@ -418,8 +432,25 @@ def vendored_components():
                    [(path, (ROOT / path).read_text(encoding="utf-8"))]) for name, version, license_id, path in entries]
 
 
+def briefing_components():
+    geonames = "https://download.geonames.org/export/dump/readme.txt"
+    holidays_license = "https://raw.githubusercontent.com/vacanza/holidays/v0.111/LICENSE"
+    met = "https://api.met.no/doc/License"
+    artifacts = list(TARGETS.values())
+    return [
+        record("vendored", "GeoNames", "cities15000", "CC-BY-4.0", geonames, artifacts,
+               [(geonames, fetch(geonames))])
+        | {"copyright": ["Data from GeoNames, filtered with localized labels and rounded coordinates."]},
+        record("vendored", "vacanza/holidays", "0.111", "MIT", holidays_license, artifacts,
+               [(holidays_license, fetch(holidays_license))]),
+        record("data", "MET Norway", "Weather API", "CC-BY-4.0", met, ["Weather API"],
+               [(met, fetch(met))])
+        | {"copyright": ["Data from MET Norway."]},
+    ]
+
+
 def main():
-    components = rust_components() + js_components() + native_components() + vendored_components() + runtime_components() + model_components()
+    components = rust_components() + js_components() + native_components() + vendored_components() + runtime_components() + model_components() + briefing_components()
     code = "import {inputFiles,inputDigest} from './deploy/licenses/inputs.mjs'; console.log(JSON.stringify(Object.fromEntries(inputFiles().map(p=>[p,inputDigest(p)]))));"
     fingerprints = json.loads(run("node", "--input-type=module", "-e", code))
     catalog = dict(inputs=fingerprints,

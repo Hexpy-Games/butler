@@ -3,7 +3,7 @@ import type { Page } from "playwright";
 import type { NativeAppServerHandle } from "./native-app-server.ts";
 import type { CanonOverview, CanonSidebar, CanonConversation, EpicDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";
 import { seedCanonBoard, waitToast } from "./canon-board-scenarios.ts";
-import { filterList, showProject } from "./app-lists.ts";
+import { filterList, projectRow, showProject, showProjects } from "./app-lists.ts";
 export async function seedCanonSidebar(server: NativeAppServerHandle) {
   const seed = await seedCanonBoard(server);
   const canon = await server.api<CanonOverview>(`/projects/${seed.projectId}/canon`);
@@ -158,13 +158,61 @@ export async function verifySidebarLongPress(page: Page, planId: string) {
   await header.dispatchEvent("pointerup", { pointerType: "touch", isPrimary: true });
   await page.keyboard.press("Escape");
   await page.getByRole("menu").waitFor({ state: "hidden" });
-  const row = group.locator('[data-canon-epic]').filter({ has: page.getByRole("button", { name: /메뉴$/u }) }).first();
+  const row = group.locator('[data-canon-epic]').filter({ has: page.getByRole("button", { name: /메뉴$/u }) }).first().locator('[data-test-class~="canon-epic-row"]');
   await row.dispatchEvent("pointerdown", { pointerType: "touch", isPrimary: true });
   await page.getByRole("menu").waitFor();
   assert.equal(await page.getByRole("menuitem", { name: "계획 개요", exact: true }).count(), 0, "Child long press opens only its own menu");
   await row.dispatchEvent("pointerup", { pointerType: "touch", isPrimary: true });
   await page.keyboard.press("Escape");
   await page.getByRole("menu").waitFor({ state: "hidden" });
+}
+/** A right-click on a row nested in the project, or inside its open menu, never opens the project's menu. */
+export async function verifySidebarRightClick(page: Page, planId: string) {
+  const group = page.locator(`[data-canon-group="${planId}"]`);
+  const overview = page.getByRole("menuitem", { name: "계획 개요", exact: true });
+  // A phone has no hover to bring the plan's own buttons up.
+  await (page.viewportSize()!.width > 640 ? group.getByRole("button", { name: "프리뷰 14에 새 과제", exact: true })
+    : group.locator('[data-test-class="canon-sidebar-group"]')).click({ button: "right" });
+  await overview.waitFor();
+  await overview.hover();
+  await page.mouse.down({ button: "right" });
+  assert.equal(await page.getByRole("menuitem", { name: "프로젝트 대시보드", exact: true }).count(), 0, "The project menu stays closed");
+  await page.mouse.up({ button: "right" });
+  await page.keyboard.press("Escape");
+  await page.getByRole("menu").waitFor({ state: "hidden" });
+  await group.locator('[data-test-class="canon-sidebar-group"]').hover();
+  await page.mouse.down({ button: "right" });
+  await overview.hover();
+  await page.mouse.up({ button: "right" });
+  assert.equal(await page.getByRole("menu").getAttribute("data-state"), "open", "The release of a right-click selects nothing");
+  await page.keyboard.press("Escape");
+  await page.getByRole("menu").waitFor({ state: "hidden" });
+  await group.locator("[data-canon-epic]").first().click({ button: "right" });
+  await page.getByRole("menu").waitFor();
+  assert.equal(await overview.count(), 0, "A 과제 opens only its own menu");
+  await page.keyboard.press("Escape");
+  await page.getByRole("menu").waitFor({ state: "hidden" });
+}
+/** Archiving a project asks first: cancelling sends nothing, confirming sends one request. */
+export async function verifyProjectArchiveConfirm(page: Page, projectId: string) {
+  await showProjects(page);
+  const sent: string[] = [];
+  page.on("request", request => {
+    if (request.method() === "POST" && new URL(request.url()).pathname.endsWith(`/projects/${projectId}/archive`)) sent.push(request.url());
+  });
+  const project = projectRow(page, "캐논 보드");
+  const dialog = page.getByRole("alertdialog");
+  const answer = async (name: string) => {
+    await project.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "보관", exact: true }).click();
+    await dialog.getByRole("button", { name, exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+  };
+  await answer("취소");
+  assert.equal(sent.length, 0, "Cancelling archives nothing");
+  await answer("보관");
+  await project.waitFor({ state: "hidden" });
+  assert.equal(sent.length, 1, "Confirming archives once");
 }
 export async function verifyEmptyEpicConversation(page: Page, server: NativeAppServerHandle, sessionId: string) {
   const view = await server.api<{ messages: unknown[] }>(`/session-view?session_id=${encodeURIComponent(sessionId)}`);

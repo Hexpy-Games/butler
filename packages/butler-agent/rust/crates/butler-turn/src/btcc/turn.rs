@@ -4,6 +4,9 @@ mod conversation;
 mod failure;
 pub use failure::runtime_failure_message;
 mod host;
+mod outside;
+pub(in crate::btcc) use outside::user_requested;
+pub use outside::{opened_outside, outside_run, user_schedule, user_typed};
 mod ports;
 mod preparation;
 mod progress;
@@ -107,6 +110,14 @@ impl TurnFacade {
         } else {
             AdmissionKind::Replay
         });
+        let outside = self
+            .store
+            .find_turn(&prepared.request.turn_id)
+            .await?
+            .and_then(|turn| conversation_outside(&turn.context));
+        if let Some(read_only) = outside {
+            execution.conversation.mark_outside(read_only).await?;
+        }
         match &outcome.result {
             TurnOutcomeKind::Delivered(_) | TurnOutcomeKind::AlreadyDelivered(_) => {
                 if let TurnOutcomeKind::Delivered(value) = &outcome.result
@@ -119,7 +130,10 @@ impl TurnFacade {
                         "Turn execution failed"
                     );
                 }
-                execution.conversation.complete(outcome.clone()).await?;
+                execution
+                    .conversation
+                    .complete(outcome.clone(), outside)
+                    .await?;
                 if let Err(e) = self.close_settled(&prepared.request.session_id).await {
                     log_close(&prepared.request.turn_id, &e);
                 }
@@ -207,6 +221,7 @@ impl TurnFacade {
                         &[SettledTurn {
                             turn_id: turn_id.to_owned(),
                             answer_turn_id: None,
+                            outside: conversation_outside(&turn.context),
                         }],
                     )
                     .await
@@ -310,5 +325,15 @@ impl Coordinator {
 
     pub(crate) async fn close_host(self: &Arc<Self>) -> Result<(), BtccError> {
         self.close().await
+    }
+}
+
+fn conversation_outside(context: &serde_json::Value) -> Option<bool> {
+    if opened_outside(context) {
+        Some(false)
+    } else if context["readOutside"] == true && outside_run(context).is_none() {
+        Some(true)
+    } else {
+        None
     }
 }

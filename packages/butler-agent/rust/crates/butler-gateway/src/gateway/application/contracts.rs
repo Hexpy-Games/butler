@@ -1,5 +1,6 @@
 //! Required composition ports and owned App transport values.
 mod list_page;
+pub use super::initiated::{AppBriefingPort, BriefingSpecialDay};
 pub use list_page::{AppListCursor, AppListPage};
 mod artifacts;
 mod authority;
@@ -20,7 +21,7 @@ use crate::gateway::{
 use butler_turn::btcc::ReasoningEffort;
 use bytes::Bytes;
 use serde_json::Value;
-use std::{path::PathBuf, sync::Arc};
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AppTurn {
@@ -272,11 +273,13 @@ pub struct AppApplicationDependencies {
     pub settings_mutations: Arc<dyn AppSettingsMutationPort>,
     pub runtime_info: Arc<dyn AppRuntimeInfoProvider>,
     pub model_catalog: Arc<dyn super::AppModelCatalogPort>,
+    pub voice: Arc<dyn super::AppVoicePort>,
     pub memory_management: Arc<dyn super::AppMemoryPort>,
     pub personalization: Arc<dyn super::AppPersonalizationPort>,
     pub new_chat_briefing: Arc<dyn AppNewChatBriefingPort>,
     pub monitoring: Arc<dyn super::AppMonitoringPort>,
     pub project_dashboard_ledger: Arc<dyn super::AppProjectDashboardLedgerPort>,
+    pub briefing: Arc<dyn super::AppBriefingPort>,
     pub project_dashboard_briefing: Arc<dyn super::AppProjectDashboardBriefingPort>,
     pub relocation_host: Arc<dyn super::AppRelocationHost>,
     pub context_read: Arc<dyn AppContextReadPort>,
@@ -418,6 +421,7 @@ pub struct ProjectSnapshot {
 #[derive(Clone, Debug)]
 pub struct ClaimedNativeSnapshot {
     pub message_origin: Option<String>,
+    pub started_by: Option<Value>,
     /// The App posted this message itself; the user did not send it.
     pub app_posted: bool,
     pub chat_id: String,
@@ -444,6 +448,14 @@ pub struct ClaimedNativeSnapshot {
     pub reference_chats: Vec<AppReferencedChatSnapshot>,
     /// The projects the message references (`project_ref` parts), resolved when claimed.
     pub project_references: Value,
+    pub quote_sources: HashMap<String, AppQuoteSource>,
+}
+
+#[derive(Clone, Debug)]
+pub struct AppQuoteSource {
+    pub role: String,
+    pub turn_id: Option<String>,
+    pub created_at: String,
 }
 
 #[derive(Clone, Debug)]
@@ -458,6 +470,7 @@ pub struct ResolvedNativeAssets {
     pub attachments: Value,
     pub image_admission: Option<Value>,
     pub session_references: Value,
+    pub quotes: Vec<Value>,
 }
 pub struct AppApplicationConfig {
     pub database_path: PathBuf,

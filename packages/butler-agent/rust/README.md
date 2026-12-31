@@ -30,7 +30,7 @@ ORT build directory as an undocumented prerequisite.
 
 **Windows preview (x64).** In an x64 Visual Studio developer shell, prepare the static ORT
 cache with `python scripts\prepare-static-ort.py` (a short `CARGO_TARGET_DIR`, see the recipe),
-set `ORT_LIB_PATH` and `PROTOC` from its output with `ORT_PREFER_DYNAMIC_LINK=0` and
+set `ORT_LIB_PATH`, `PROTOC` and `CMAKE` from its output with `ORT_PREFER_DYNAMIC_LINK=0` and
 `ORT_SKIP_DOWNLOAD=1`, and run `cargo build --release --locked -p butler-agent`. Lay the binary
 out as `<install>\bin\butler-agent.exe` next to a copy of `packages/butler-agent/resources` in
 `<install>\resources`, and run it with `--installation-root <install> --resource-root
@@ -48,6 +48,16 @@ Commands the agent runs go through `cmd.exe` or PowerShell. A `butler restart` w
 that pipe open until the new service exits, because Windows children inherit every inheritable
 handle and safe Rust cannot clear that; a terminal or file output is unaffected. Time zones
 come from the rules embedded in the executable (`butler_platform::time_zone`).
+
+**Windows ARM64 (source build only, not released).** In an ARM64 Visual Studio developer shell
+with the ARM64 C++ tools and the `aarch64-pc-windows-msvc` Rust toolchain, put LLVM's
+`clang-cl`, CMake, Ninja and `protoc` 33.1 on `PATH` (the x64 `protoc` runs under emulation)
+and set `CMAKE_GENERATOR=Ninja` and `LIBCLANG_PATH` to LLVM's `bin` folder. Then run
+`cargo build --locked -p butler-agent --bin butler-agent -p butler-platform --bin butler-sandbox`.
+Lay the result out and run it as in the x64 paragraph above, with `butler-sandbox.exe` next to
+`butler-agent.exe`; without it command isolation is unavailable. The Cargo configuration selects
+`clang-cl` for C and C++ on this target. The build uses the official prebuilt ONNX Runtime; the
+static recipe has no Windows ARM64 target yet.
 
 The executable has passed an isolated source-queue smoke through a local mock provider,
 physical file read, canonical persistence, reply transcript, close, and restart. A further

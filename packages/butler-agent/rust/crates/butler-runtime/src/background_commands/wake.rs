@@ -48,6 +48,7 @@ pub struct WakeRequest {
     pub title: String,
     pub access: String,
     pub schedule_run: Option<Value>,
+    pub started_by: Vec<String>,
 }
 pub struct WaitingCommand {
     pub job: String,

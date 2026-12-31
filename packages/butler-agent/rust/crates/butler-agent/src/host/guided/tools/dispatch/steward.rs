@@ -112,6 +112,11 @@ fn input(call: &ModelRoundToolCall) -> Result<HandoffInput, ToolExecutionError> 
 
 async fn link_orchestration(owner: &GuidedTools, result: &Value) -> Result<(), ToolExecutionError> {
     if let Some(relation_id) = result.get("relation_id").and_then(Value::as_str) {
+        let (read_outside, marks_read) = owner
+            .journal
+            .stored_text_marks(owner.binding.turn_id.clone())
+            .await
+            .map_err(|error| ToolExecutionError::Integrity(BtccError::from(error)))?;
         owner
             .work_streams
             .link_orchestration(
@@ -120,6 +125,9 @@ async fn link_orchestration(owner: &GuidedTools, result: &Value) -> Result<(), T
                     origin_chat_id: None,
                     project_id: owner.binding.memory.project_id.clone(),
                     turn_id: owner.binding.turn_id.clone(),
+                    read_outside,
+                    marks_read,
+                    outside: owner.taint() == butler_turn::btcc::TurnTaint::ConnectorEvent,
                 },
                 relation_id.to_owned(),
             )
@@ -217,12 +225,18 @@ pub(super) async fn cancel(
 async fn read_prior_delegation(owner: &GuidedTools) -> Result<JsonDocument, ToolExecutionError> {
     let prior = owner
         .subsessions
-        .prior_delegation(&owner.binding.source_session_id)
+        .prior_delegation(&owner.binding.source_session_id, &owner.binding.turn_id)
         .await
         .map_err(ToolExecutionError::Integrity)?;
     encoded(&match prior {
-        Some(prior) => json!({"ok":true,"prior_delegation":
-            serde_json::from_str::<Value>(&prior).unwrap_or(Value::String(prior))}),
+        Some((prior, read_outside)) => {
+            let mut result = json!({"ok":true,"prior_delegation":
+                serde_json::from_str::<Value>(&prior).unwrap_or(Value::String(prior))});
+            if read_outside {
+                result["read_outside"] = Value::Bool(true);
+            }
+            result
+        }
         None => json!({"ok":true,"prior_delegation":null}),
     })
 }

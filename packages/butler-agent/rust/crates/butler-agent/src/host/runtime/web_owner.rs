@@ -36,7 +36,8 @@ pub(super) async fn open(
         writes.clone(),
         collation.clone(),
         mcp_client,
-    )?;
+    )
+    .await?;
     let web_access = Arc::new(
         WebAccess::new(
             paths.data_root.clone(),

@@ -26,6 +26,8 @@ pub(super) async fn dependencies(
     let session_workspaces = Arc::new(AppSessionWorkspaces::for_runtime(runtime));
     let (monitoring, context_read) = usage_ports(runtime, data_root).await?;
     let readiness = AppReadiness::new(owners.receipt.clone(), listener_ready);
+    let model_catalog = model_catalog(&context, settings.clone());
+    let briefing = Arc::new(AppDashboardBriefing::new(runtime, data_root));
     Ok(AppApplicationDependencies {
         plugins: Some(Arc::new(crate::host::plugins::Admin(
             runtime.plugins.clone(),
@@ -51,12 +53,8 @@ pub(super) async fn dependencies(
         settings_facts: settings.clone(),
         settings_mutations: settings_mutations(&context),
         runtime_info: Arc::new(AppRuntimeInfo::open(installation)),
-        model_catalog: Arc::new(AppModelCatalog::new(
-            runtime.models.configuration.clone(),
-            settings.clone(),
-            installation.clone(),
-            data_root.to_path_buf(),
-        )),
+        model_catalog: model_catalog.clone(),
+        voice: model_catalog,
         memory_management: Arc::new(AppMemoryManagement::for_runtime(
             runtime,
             identity_clock.clone(),
@@ -76,7 +74,8 @@ pub(super) async fn dependencies(
             runtime.project_ledger.clone(),
         )),
         project_dashboard_ledger: Arc::new(AppDashboardLedger::new(runtime.project_ledger.clone())),
-        project_dashboard_briefing: Arc::new(AppDashboardBriefing::new(&runtime.models, data_root)),
+        briefing: briefing.clone(),
+        project_dashboard_briefing: briefing,
         work_streams: runtime.work_streams.clone(),
         subsessions: Arc::new(AppSubsessions::new(runtime, settings, data_root, owners)),
         external_turns: Arc::new(AppExternalTurns(runtime.external_turns.clone())),
@@ -91,6 +90,7 @@ pub(super) async fn dependencies(
 fn conversation_purge(context: Context<'_>) -> Arc<crate::host::purge::ConversationPurge> {
     Arc::new(crate::host::purge::ConversationPurge {
         turns: context.runtime.turn_purge.clone(),
+        btcc: context.runtime.btcc.clone(),
         conversations: context.runtime.conversations.clone(),
         bindings: context.runtime.bindings.clone(),
         inbound: context.runtime.inbound_queue.clone(),
@@ -112,6 +112,18 @@ fn admission(runtime: &AgentRuntime, artifacts: Arc<AppMessageFiles>) -> Arc<App
         runtime.models.configuration.clone(),
         runtime.mcp_client.clone(),
         artifacts,
+    ))
+}
+
+fn model_catalog(
+    context: &Context<'_>,
+    settings: Arc<AppSettingsFactsAdapter>,
+) -> Arc<AppModelCatalog> {
+    Arc::new(AppModelCatalog::new(
+        context.runtime.models.configuration.clone(),
+        settings,
+        context.installation.clone(),
+        context.data_root.to_path_buf(),
     ))
 }
 

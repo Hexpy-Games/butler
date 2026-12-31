@@ -126,20 +126,21 @@ impl ProjectWorkRepository {
         Ok(updates)
     }
 
-    /// The head, the binding and the session's unowned open Works, with the unowned ids.
+    /// The head, the binding and the session's closable open Works, with the closable ids.
     async fn retire_candidates(
         &self,
         relation: &Relation,
         session: &str,
+        turn: &str,
         new_work_id: &str,
     ) -> Result<(Vec<Snapshot>, Vec<String>), BtccError> {
-        let unowned = self
+        let closable = self
             .shared
             .projection
-            .unowned_open_works(ProjectWorkLocateInput {
+            .closable_open_works(ProjectWorkLocateInput {
                 scope: self.scope.clone(),
                 session_id: Some(session.to_owned()),
-                turn_id: None,
+                turn_id: Some(turn.to_owned()),
             })
             .await?;
         let mut works = relation.head.iter().cloned().collect::<Vec<_>>();
@@ -150,7 +151,7 @@ impl ProjectWorkRepository {
         {
             works.push(binding.clone());
         }
-        let extra = unowned
+        let extra = closable
             .iter()
             .filter(|id| {
                 id.as_str() != new_work_id && !works.iter().any(|work| &work.view.work_id == *id)
@@ -161,7 +162,7 @@ impl ProjectWorkRepository {
             let (additional, _) = self.session_works(session, Some(&extra)).await?;
             works.extend(additional);
         }
-        Ok((works, unowned))
+        Ok((works, closable))
     }
 
     pub(super) async fn retire_priors(
@@ -173,15 +174,15 @@ impl ProjectWorkRepository {
         identity: &ProjectWorkOperationIdentity,
         at: &str,
     ) -> Result<Vec<ProjectLedgerRecordUpdate>, BtccError> {
-        let (works, unowned) = self
-            .retire_candidates(relation, session, new_work_id)
+        let (works, closable) = self
+            .retire_candidates(relation, session, turn, new_work_id)
             .await?;
         let mut updates = Vec::new();
         for prior in works {
             if prior.view.work_id == new_work_id {
                 continue;
             }
-            let close = is_open(&prior.view) && unowned.contains(&prior.view.work_id);
+            let close = is_open(&prior.view) && closable.contains(&prior.view.work_id);
             if !is_session_head(&prior) && !has_binding(&prior, turn) && !close {
                 continue;
             }

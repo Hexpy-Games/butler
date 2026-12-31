@@ -245,6 +245,16 @@ fn reserve_retry(
             params![reservation.id, source_turn_id],
         )
         .map_err(AppStorageError::sqlite)?;
+        db.execute(
+            "UPDATE session_queued_messages SET control_resolution_json=json_set(
+             session_queued_messages.control_resolution_json,'$.started_by',json(s.started_by))
+             FROM (SELECT CASE WHEN json_valid(control_resolution_json)
+             THEN control_resolution_json -> '$.started_by' END AS started_by
+             FROM session_queued_messages WHERE turn_id=?2) s
+             WHERE id=?1 AND s.started_by IS NOT NULL",
+            params![reservation.id, source_turn_id],
+        )
+        .map_err(AppStorageError::sqlite)?;
     }
     Ok(inserted)
 }

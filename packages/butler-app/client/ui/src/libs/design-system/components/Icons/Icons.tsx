@@ -16,7 +16,7 @@ import {
   Copy01Icon, CubeIcon, Eraser01Icon, DatabaseIcon, Delete02Icon, DragDropVerticalIcon, ExpandIcon, File02Icon,
   FilterIcon, Flag02Icon, FloppyDiskIcon, Folder01Icon, Folder02Icon, FolderAddIcon, GitBranchIcon, GitMergeIcon,
   Globe02Icon, IdentityCardIcon, Image01Icon, LayoutGridIcon, LockIcon, MagicWand01Icon, McpServerIcon, Message01Icon,
-  MessageAdd01Icon, MinusSignIcon, Moon02Icon, MoreHorizontalIcon as MoreHorizontalGlyph,
+  MessageAdd01Icon, Mic01Icon, MinusSignIcon, Moon02Icon, MoreHorizontalIcon as MoreHorizontalGlyph,
   Note01Icon, PaintBrush02Icon, PaintBrush04Icon, PanelLeftIcon, PanelLeftOpenIcon, PanelRightCloseIcon,
   PanelRightIcon, PencilEdit01Icon, PencilEdit02Icon, PinIcon, PlayIcon, ReloadIcon,
   Rocket01Icon, Search01Icon, SecurityCheckIcon, SecurityIcon, SentIcon, ServerStack01Icon,
@@ -102,6 +102,7 @@ export const MessageSquarePlus = createIcon(MessageAdd01Icon);
 export const MessageSquare = createIcon(Message01Icon);
 export const GeneralChat = createIcon(BubbleChatIcon);
 export const Notebook = createIcon(Note01Icon);
+export const Mic = createIcon(Mic01Icon);
 export const Minus = createIcon(MinusSignIcon);
 export const Monitor = createIcon(ComputerIcon);
 export const Smartphone = createIcon(SmartPhone01Icon);
@@ -153,7 +154,6 @@ export const ZoomIn = createIcon(ZoomInAreaIcon);
 export const ZoomOut = createIcon(ZoomOutAreaIcon);
 export const X = createIcon(Cancel01Icon);
 export const XIcon = X;
-
 // Generic Icon component for custom usage
 export function Icon({ size = 24, ...props }: DsBaseProps<HugeiconsIconProps>) {
   return <HugeiconsIcon size={size} {...props} />;

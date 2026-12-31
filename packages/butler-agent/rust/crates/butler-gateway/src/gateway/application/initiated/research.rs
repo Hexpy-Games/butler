@@ -189,6 +189,8 @@ impl AppApplication {
                     headless: true,
                 }),
                 connector_event: false,
+                delivered: false,
+                exact_addresses: false,
                 scheduled_at: None,
             }),
             ..Default::default()

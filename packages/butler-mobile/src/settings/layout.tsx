@@ -6,8 +6,10 @@ import { getAppCopy } from "../../../butler-i18n/src/index.ts";
 import { Button, ListGroupItem, Spinner, Surface, Text, useHeaderOptions, useTokens } from "@/ds";
 import { useAppLocale } from "@/i18n";
 
-export function SettingsScreen({ title, children, options, onEndReached }: {
+/** Turn automaticallyAdjustKeyboardInsets off on a page without its own text field: iOS also shifts the page for a sheet's field. */
+export function SettingsScreen({ title, children, options, onEndReached, automaticallyAdjustKeyboardInsets = true }: {
   title: string; children: React.ReactNode; options?: NativeStackNavigationOptions; onEndReached?: () => void;
+  automaticallyAdjustKeyboardInsets?: boolean;
 }) {
   const t = useTokens();
   const insets = useSafeAreaInsets();
@@ -46,7 +48,7 @@ export function SettingsScreen({ title, children, options, onEndReached }: {
         } : undefined} onContentSizeChange={onEndReached ? (_width, height) => {
           contentHeight.current = height;
           if (height < viewportHeight.current) onEndReached();
-        } : undefined} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingHorizontal: gutter, paddingTop: gutter, paddingBottom: gutter + (Platform.OS === "android" ? insets.bottom : 0), gap: t.length("--space-6") }}>
+        } : undefined} automaticallyAdjustKeyboardInsets={automaticallyAdjustKeyboardInsets} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingHorizontal: gutter, paddingTop: gutter, paddingBottom: gutter + (Platform.OS === "android" ? insets.bottom : 0), gap: t.length("--space-6") }}>
           {children}
         </ScrollView>
       </KeyboardAvoidingView>

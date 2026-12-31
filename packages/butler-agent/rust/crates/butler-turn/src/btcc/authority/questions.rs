@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use super::contracts::*;
 use super::{identity, projection};
+use crate::btcc::ScheduleRunContext;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -83,6 +84,36 @@ pub enum UserQuestionResponse {
 }
 
 impl UserQuestions {
+    /// What the card showed and what the user answered. Ids stay internal.
+    fn shown_text(&self, answers: &[UserQuestionAnswer]) -> String {
+        let mut parts = Vec::new();
+        for question in &self.questions {
+            let mut shown = vec![question.eyebrow.as_str(), question.title.as_str()];
+            for option in &question.options {
+                shown.push(option.label.as_str());
+                if option.kind != OptionKind::PasswordSetup {
+                    shown.extend(option.description.as_deref());
+                }
+            }
+            parts.push(shown.join("\n"));
+            if let Some(answer) = answers.iter().find(|answer| answer.id == question.id) {
+                let labels = if answer.skipped {
+                    vec!["skipped"]
+                } else {
+                    answer
+                        .selected
+                        .iter()
+                        .filter_map(|id| question.options.iter().find(|option| &option.id == id))
+                        .map(|option| option.label.as_str())
+                        .chain(answer.custom.as_deref())
+                        .collect::<Vec<_>>()
+                };
+                parts.push(format!("Answer: {}", labels.join(", ")));
+            }
+        }
+        parts.join("\n")
+    }
+
     /// Strict tool validation; callers return this error to the model for retry.
     pub fn validate(&self) -> Result<(), &'static str> {
         self.check(2)
@@ -186,6 +217,24 @@ impl UserQuestions {
         Ok(())
     }
 }
+pub(in crate::btcc) fn question_followup_text(message: &str, include_question: bool) -> String {
+    let mut lines = message.lines().rev();
+    let answers = match serde_json::from_str(lines.next().unwrap_or_default()) {
+        Ok(UserQuestionResponse::Answered { answers }) => answers,
+        _ => Vec::new(),
+    };
+    if include_question
+        && let Ok(questions) = serde_json::from_str(lines.next().unwrap_or_default())
+    {
+        return UserQuestions::shown_text(&questions, &answers);
+    }
+    answers
+        .into_iter()
+        .filter_map(|answer| answer.custom)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn text(s: &str, max: usize) -> bool {
     !s.trim().is_empty() && s.chars().count() <= max
 }
@@ -268,7 +317,7 @@ impl PrincipalAuthority {
                 record.decision = RequestDecision::Modified;
                 record.private_alternative_input = Some(r#"{"status":"deferred"}"#.into());
             }
-            repo.insert(&record, &mode)?;
+            repo.insert(&record, &mode, None)?;
             projection::admission(&record, &collation)
         })
         .await
@@ -436,6 +485,14 @@ pub(super) fn answer_deferred(
 }
 
 impl PrincipalAuthority {
+    pub async fn question_origin(
+        &self,
+        request_ref: String,
+    ) -> AuthorityResult<Option<ScheduleRunContext>> {
+        self.in_lane(move |repo| repo.question_origin(&request_ref))
+            .await
+    }
+
     pub async fn settle_question_followup(&self, request_ref: String) -> AuthorityResult<()> {
         self.in_lane(move |repo| repo.settle_question_followup(&request_ref))
             .await

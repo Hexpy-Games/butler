@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 use butler_turn::btcc::{
     AcceptedWorkResult, BatchDisposition, BtccError, CandidateDisposition, DurableWorkService,
-    DurableWorkStatus, GuidedInvocation, ModelRoundToolCall, PortFuture, ToolResult,
-    WorkFinalState, WorkPort, WorkStatus, WorkTurnScope, WorkView,
+    DurableWorkStatus, GuidedInvocation, GuidedPhaseSelection, ModelRoundToolCall, PortFuture,
+    ToolResult, WorkFinalState, WorkPort, WorkStatus, WorkTurnScope, WorkView,
 };
 
 pub(crate) struct GuidedWorkAdapter {
@@ -23,6 +23,7 @@ pub(crate) struct GuidedWorkAdapter {
     tracking_mode: String,
     response_language: String,
     original_request: String,
+    delegated: bool,
     /// The request came from outside, so it does not choose the reply's language.
     outside_request: bool,
     capability_recovery: Option<capability_recovery::CapabilityRecovery>,
@@ -36,6 +37,7 @@ impl GuidedWorkAdapter {
         subsessions: butler_turn::btcc::SqliteSubsessionRepository,
         response_language: String,
         original_request: String,
+        delegated: bool,
     ) -> Result<Self, BtccError> {
         Ok(Self {
             service,
@@ -44,6 +46,7 @@ impl GuidedWorkAdapter {
             tracking_mode,
             response_language,
             original_request,
+            delegated,
             outside_request: false,
             capability_recovery: None,
         })
@@ -56,11 +59,15 @@ impl GuidedWorkAdapter {
 
     pub(crate) fn with_capability_recovery(
         mut self,
-        granted: &[String],
+        phase: &GuidedPhaseSelection,
         journal: Arc<butler_turn::btcc::ToolJournalRepository>,
     ) -> Self {
-        self.capability_recovery =
-            capability_recovery::CapabilityRecovery::new(&self.original_request, granted, journal);
+        self.capability_recovery = capability_recovery::CapabilityRecovery::new(
+            &self.original_request,
+            &phase.authorized_names,
+            &phase.execution_policy.role,
+            journal,
+        );
         self
     }
 
@@ -91,9 +98,13 @@ impl GuidedWorkAdapter {
         if !requested {
             return Ok(false);
         }
+        self.awaits_result().await
+    }
+
+    async fn awaits_result(&self) -> Result<bool, BtccError> {
         let unfinished = self
             .subsessions
-            .has_active_child(self.scope.session_id.clone())
+            .awaits_result(self.scope.session_id.clone())
             .await?;
         // Results commit with a durable outbox entry. The session's active queue
         // claim keeps their continuation queued until this execution settles,
@@ -133,7 +144,10 @@ impl GuidedWorkAdapter {
 
     async fn candidate(&self, text: &str) -> Result<CandidateDisposition, BtccError> {
         if let Some(instruction) = self.recovery_instruction().await? {
-            return Ok(CandidateDisposition::Continue(instruction));
+            return Ok(CandidateDisposition::Continue {
+                reason: instruction,
+                detail: String::new(),
+            });
         }
         if self.tracking_mode == "none" {
             return Ok(CandidateDisposition::Accepted(None));
@@ -159,16 +173,24 @@ impl GuidedWorkAdapter {
                     work_id: bound.work_id.clone(),
                 })
                 .await?;
-            return Ok(CandidateDisposition::Continue(format!(
-                "{observation}\nCurrent Work: {}; status: {:?}; execution_mode: {:?}; action progress: {:?}. Call record_work_disposition with work_id, disposition (completed or blocked), summary, action_updates, remaining_actions and followups. A blocked result must name the real blocker in next_condition; otherwise continue execution or wait for pending children.",
-                bound.work_id,
-                bound.status,
-                bound
-                    .current_plan
-                    .as_ref()
-                    .and_then(|plan| plan.execution_mode),
-                bound.action_progress
-            )));
+            let action_progress = bound
+                .action_progress
+                .iter()
+                .map(|action| format!("{}: {:?}", action.action_key, action.status))
+                .collect::<Vec<_>>()
+                .join(", ");
+            return Ok(CandidateDisposition::Continue {
+                reason: observation.into(),
+                detail: format!(
+                    "Current Work: {}; status: {:?}; execution_mode: {:?}; action progress: {action_progress}. Call record_work_disposition with work_id, disposition (completed or blocked), summary, action_updates, remaining_actions and followups. A blocked result must name the real blocker in next_condition; otherwise continue execution or wait for pending children.",
+                    bound.work_id,
+                    bound.status,
+                    bound
+                        .current_plan
+                        .as_ref()
+                        .and_then(|plan| plan.execution_mode)
+                ),
+            });
         }
         let Some(bound) = bound else {
             return Ok(CandidateDisposition::Accepted(None));
@@ -240,7 +262,9 @@ impl WorkPort for GuidedWorkAdapter {
             if !final_disposition {
                 return Ok(BatchDisposition::Continue);
             }
-            if self.recovery_instruction().await?.is_some() {
+            if let Some(recovery) = &self.capability_recovery
+                && recovery.waiting(&self.scope.turn_id).await?
+            {
                 return Ok(BatchDisposition::Continue);
             }
             let bound = self.bound().await?;
@@ -258,6 +282,16 @@ impl WorkPort for GuidedWorkAdapter {
         })
     }
 
+    fn awaits_children<'a>(&'a self, invocation: GuidedInvocation<'a>) -> PortFuture<'a, bool> {
+        Box::pin(async move {
+            self.check_turn(invocation)?;
+            if !self.delegated {
+                return Ok(false);
+            }
+            self.awaits_result().await
+        })
+    }
+
     fn review_candidate<'a>(
         &'a self,
         invocation: GuidedInvocation<'a>,
@@ -268,10 +302,13 @@ impl WorkPort for GuidedWorkAdapter {
             self.check_turn(invocation)?;
             match self.candidate(text).await {
                 Err(error) if closeout::publication_failure(&error) => {
-                    Ok(CandidateDisposition::Continue(format!(
-                        "Work publication did not complete: {}. Inspect the current Work and effect state, reconcile any uncertain effects, then record a truthful disposition before reporting.",
-                        error.message()
-                    )))
+                    Ok(CandidateDisposition::Continue {
+                        reason: format!(
+                            "Work publication did not complete: {}. Inspect the current Work and effect state, reconcile any uncertain effects, then record a truthful disposition before reporting.",
+                            error.message()
+                        ),
+                        detail: String::new(),
+                    })
                 }
                 result => result,
             }

@@ -17,7 +17,7 @@ use butler_gateway::gateway::{ClaimedInboundEvent, InboundQueue, QueuedInboundEv
 use butler_models::{mcp_client::McpClient, models::ModelConfiguration};
 #[cfg(feature = "e2e-fixtures")]
 use butler_turn::btcc::pause_for_test;
-use butler_turn::btcc::{Btcc, TurnOutcome, TurnOutcomeKind};
+use butler_turn::btcc::{Btcc, ToolJournalRepository, TurnOutcome, TurnOutcomeKind};
 use butler_turn::workspace::SessionBindingStore;
 
 /// The result summary of a stopped child turn; the result says who stopped it.
@@ -40,6 +40,7 @@ pub(super) struct DispatchDependencies {
     pub restart_handoff: Arc<RestartHandoff>,
     pub models: Arc<ModelConfiguration>,
     pub mcp: Arc<McpClient>,
+    pub journal: Arc<ToolJournalRepository>,
 }
 
 pub(super) fn session_key(record: &QueuedInboundEvent) -> String {
@@ -135,13 +136,14 @@ async fn one_traced(item: ClaimedInboundEvent, deps: DispatchDependencies) -> In
         restart_handoff,
         models,
         mcp,
+        journal,
     } = deps;
     let result = execute(
         &item,
         (&btcc, &shutdown),
         &bindings,
         &data_root,
-        delivery.as_ref(),
+        (delivery.as_ref(), &journal),
         (subsessions.as_ref(), &background_commands),
         (&models, &mcp),
     )
@@ -285,7 +287,7 @@ async fn execute(
     turn: (&Btcc, &tokio_util::sync::CancellationToken),
     bindings: &SessionBindingStore,
     data_root: &Path,
-    delivery: &dyn IngressDelivery,
+    (delivery, journal): (&dyn IngressDelivery, &ToolJournalRepository),
     (subsessions, jobs): (
         &butler_turn::btcc::SubsessionService,
         &butler_runtime::background_commands::BackgroundCommands,
@@ -299,34 +301,16 @@ async fn execute(
         .as_ref()
         .and_then(|control| control.get("kind"))
         .and_then(serde_json::Value::as_str);
-    let (binding, outcome) = match kind {
-        None => match plain_turn::run(&envelope, turn, bindings, data_root, subsessions, visual)
-            .await?
-        {
-            Some(ran) => ran,
-            None => {
-                return Ok(Executed {
-                    delivered: 0,
-                    eligible_turn_id: None,
-                });
-            }
-        },
-        Some("cancel_turn") => match cancel_turn::run(&envelope, btcc, bindings).await? {
-            Some(stopped) => stopped,
-            None => {
-                return Ok(Executed {
-                    delivered: 0,
-                    eligible_turn_id: None,
-                });
-            }
-        },
+    let execution = match kind {
+        None => plain_turn::run(&envelope, turn, bindings, data_root, subsessions, visual).await?,
+        Some("cancel_turn") => cancel_turn::run(&envelope, btcc, bindings).await?,
         Some("resume_turn") => {
             let binding = bind::existing_control_binding(&envelope, bindings).await?;
             let request = bind::control_request(&envelope, &binding)?;
             let outcome = super::shutdown::run(btcc, request, shutdown)
                 .await
                 .map_err(|error| errors::turn_error(&error))?;
-            (binding, outcome)
+            Some((binding, outcome))
         }
         Some(_) => {
             return Err(super::IngressError::new(
@@ -334,6 +318,12 @@ async fn execute(
                 "Unknown inbound control",
             ));
         }
+    };
+    let Some((binding, outcome)) = execution else {
+        return Ok(Executed {
+            delivered: 0,
+            eligible_turn_id: None,
+        });
     };
     let internal_subsession = matches!(
         binding.role,
@@ -352,7 +342,8 @@ async fn execute(
             eligible_turn_id: None,
         });
     }
-    let actions = action::actions(item, &envelope, &binding, &outcome)?;
+    let mut actions = action::actions(item, &envelope, &binding, &outcome)?;
+    observed::mark(journal, &envelope, &mut actions).await;
     let eligible = eligible_turn_id(&outcome);
     let (delivered, final_delivered) = deliver_actions(
         delivery,
@@ -482,6 +473,7 @@ pub(in crate::host::service::ingress) use committed::recover_interrupted;
 mod cancel_turn;
 mod errors;
 mod interrupted;
+mod observed;
 mod plain_turn;
 mod rejected;
 

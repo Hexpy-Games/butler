@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { setSettingsHandoff, type SettingsWindowPlace } from "@/app/settingsWindow";
 import { useButlerStore } from "@/app/store";
 import { useOnboardingStore } from "@/stores/onboardingStore";
+import { settingsHoldVoice } from "../../voice/voiceStore";
 import { takeSettingsHandoff } from "./settingsHandoff";
 
 function goTo({ view, sessionId, title, setup }: SettingsWindowPlace) {
@@ -21,6 +22,7 @@ export function useSettingsWindowHost(): void {
     const hold = (held: boolean) => {
       if (held) focused = document.activeElement;
       document.body.inert = held;
+      settingsHoldVoice(held);
       if (!held && focused instanceof HTMLElement) focused.focus({ preventScroll: true });
     };
     const offHeld = bridge.onHeld(hold);

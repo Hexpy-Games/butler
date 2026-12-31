@@ -7,6 +7,8 @@ use unicode_normalization::UnicodeNormalization;
 
 use super::{AppApplication, AppSessionSummary, GatewayApplicationError};
 
+pub(super) const REPOSITORY_URL: &str = "https://github.com/Hexpy-Games/butler";
+
 impl AppApplication {
     pub(super) async fn app_info(&self) -> Result<Value, GatewayApplicationError> {
         let version = self.dependencies.runtime_info.app_version()?;
@@ -15,7 +17,7 @@ impl AppApplication {
             "name": "Butler",
             "data_generation": self.dependencies.data_reset.as_ref().map(|p| p.generation()),
             "version": version,
-            "repository_url": "https://github.com/Hexpy-Games/butler",
+            "repository_url": REPOSITORY_URL,
             "protocol_version": crate::gateway::protocol::APP_PROTOCOL_VERSION,
             "developer_mode_available": true,
             "developer_mode_enabled": settings.get("diagnostics_enabled").and_then(Value::as_bool) == Some(true),

@@ -20,6 +20,7 @@ mod environment_key_models;
 mod gemini_requests;
 mod hosted_providers;
 mod live_config;
+mod model_catalog_refresh;
 mod model_thinking;
 mod prompt_hedge;
 mod prompt_history;
@@ -39,6 +40,7 @@ mod usage;
 mod usage_delegated;
 mod usage_history;
 mod usage_timeline;
+mod voice_input;
 // Test-free files shared with other E2E binaries.
 #[path = "support/agent_context_support.rs"]
 mod agent_context_support;

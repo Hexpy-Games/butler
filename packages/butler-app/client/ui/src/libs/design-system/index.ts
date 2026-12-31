@@ -103,6 +103,7 @@ export * from "./blocks/Wallpaper";
 export * from "./blocks/WallpaperPicker";
 export * from "./blocks/SurfacePanel";
 export * from "./blocks/MetricCard";
+export * from "./blocks/RecordList";
 export * from "./blocks/MetricGrid";
 export * from "./blocks/CardList";
 export * from "./blocks/SortableCardList";
@@ -141,6 +142,7 @@ export * from "./blocks/ChangedLineDiff";
 export * from "./blocks/InspectorPanel";
 export * from "./blocks/KeyValueRow";
 export * from "./blocks/ProgressMeter";
+export * from "./blocks/VoiceLevel";
 export * from "./blocks/SpanBar";
 export * from "./blocks/UsageSummaryRows";
 export * from "./blocks/UsageBars";
@@ -216,3 +218,5 @@ export * from "./blocks/StartPage";
 export { DEFAULT_OVERLAY_PRESENTATION, type OverlayPresentation } from "./lib/presentation";
 
 export * from "./blocks/LiveTabList";
+
+export * from "./blocks/QuotedPassage";

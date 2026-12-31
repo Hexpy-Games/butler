@@ -17,4 +17,4 @@ mod spool;
 pub mod testing;
 
 pub(crate) use error::WebAccessCode;
-pub use service::{LivePage, SearchResultRef, WebAccess, WebSession};
+pub use service::{LivePage, SearchResultRef, WebAccess, WebSession, address_key};

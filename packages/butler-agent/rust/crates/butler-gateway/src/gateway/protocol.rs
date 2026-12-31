@@ -247,6 +247,9 @@ pub struct MessageRecord {
     pub chat_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turn_id: Option<String>,
+    /// When the reply's turn started: its prompt may be hidden from the reader.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn_started_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_ref: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -347,28 +350,6 @@ pub enum QueueState {
     Dispatched,
     Deleted,
     Failed,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct TurnRecord {
-    pub id: String,
-    pub chat_id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub user_message_id: Option<String>,
-    pub state: TurnState,
-    pub safe_status_label: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub safe_error_code: Option<String>,
-    pub retryable: bool,
-    pub cancellable: bool,
-    pub attempt: u64,
-    pub created_at: String,
-    pub updated_at: String,
-    pub cursor: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub execution_controls: Option<Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub execution_model: Option<Value>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -498,3 +479,6 @@ mod plan_proposal;
 pub use message_status::MessageStatus;
 pub(super) use message_status::RetryMode;
 pub use plan_proposal::{PlanProposal, PlanProposalStatus};
+
+mod turn;
+pub use turn::TurnRecord;

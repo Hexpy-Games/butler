@@ -6,11 +6,12 @@ use crate::memory_stubs::text_complete;
 use crate::purged::purged;
 use crate::rule_support as rules;
 use butler_e2e::e2e::{HarnessError, scenario::Scenario};
+use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::time::Duration;
 
 /// Chats whose stores are purged and whose receipt waits for the copies.
-fn purged_receipts(s: &Scenario) -> i64 {
+pub(super) fn purged_receipts(s: &Scenario) -> i64 {
     open(s, APP)
         .and_then(|db| {
             Ok(db.query_row(
@@ -75,6 +76,143 @@ async fn a_waiting_turn_holds_back_only_the_prompt_copies() -> Result<(), Harnes
         );
     }
     s.gw = s.agent.start_again().await?;
+    s.finish().await
+}
+
+/// Asks `chat` to run a command that needs an approval; returns its turn.
+async fn ask(s: &Scenario, chat: &str, about: &str) -> Result<String, HarnessError> {
+    let controls =
+        s.gw.patch(
+            &format!("/sessions/{chat}/controls"),
+            json!({"access_mode":"ask_except_reads"}),
+        )
+        .await?;
+    assert_eq!(controls.status, 200, "{}", controls.text);
+    let script = json!({"about":about,"steps":[["run_command",
+        {"command":"printf x >> approved.txt","state_effect":"mutation","summary":"Write a file"}]],"say":"Done."});
+    let turn = s.gw.say_turn(chat, &format!("Run {script}")).await?;
+    s.gw.wait_turn(chat, &turn, &["waiting_for_form"], Duration::from_secs(40))
+        .await?;
+    Ok(turn)
+}
+
+async fn allow(s: &Scenario, chat: &str, turn: &str) -> Result<(), HarnessError> {
+    for card in s.gw.approval_requests(chat).await? {
+        let request = card["request_ref"].as_str().unwrap_or_default();
+        let reply =
+            s.gw.post(
+                &format!("/authority-requests/{request}/allow?session_id={chat}"),
+                json!({"scope":"once"}),
+            )
+            .await?;
+        assert!(reply.status < 300, "{}", reply.text);
+    }
+    s.gw.wait_turn(chat, turn, &["delivered"], Duration::from_secs(60))
+        .await?;
+    Ok(())
+}
+
+/// Replies that wait for a retry or an approval do not delay a purge, and
+/// continue with what memory says after it.
+#[tokio::test]
+async fn parked_replies_neither_hold_a_purge_nor_lose_their_context() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let mut s = remembering("PURGE-PARKED").await?;
+    let (gone, kept) = (needle(), needle());
+    let (a, b) = (chat(&s, "A").await?, chat(&s, "B").await?);
+    say(&s, &a, &format!("The kettle serial is {gone}.")).await?;
+    say(&s, &b, &format!("The lamp serial is {kept}.")).await?;
+    crate::memory_fixture::settle(&s.sandbox.data).await?;
+    let (approved, parked, cut) = (
+        chat(&s, "C").await?,
+        chat(&s, "D").await?,
+        chat(&s, "R").await?,
+    );
+    let turn = ask(&s, &approved, "answered-approval").await?;
+    allow(&s, &approved, &turn).await?;
+    let parked_turn = ask(&s, &parked, "parked-approval").await?;
+    let _held = s.provider()?.hold_turn_reply("Wait here.");
+    let cut_turn = s.gw.say_turn(&cut, "Wait here.").await?;
+    // A title request quotes the message too, but not the deleted chat.
+    rules::until(|| {
+        s.provider().is_ok_and(|p| {
+            p.requests().iter().any(|r| {
+                let text = r.to_string();
+                text.contains("Wait here.") && text.contains(&gone[8..])
+            })
+        })
+    })
+    .await;
+    // Every prompt quotes the deleted chat before it goes.
+    let quoting: Vec<String> = s
+        .provider()?
+        .requests()
+        .iter()
+        .map(Value::to_string)
+        .collect();
+    for marker in ["answered-approval", "parked-approval", "Wait here."] {
+        assert!(
+            quoting
+                .iter()
+                .any(|request| request.contains(marker) && request.contains(&gone[8..])),
+            "{marker}: {quoting:#?}"
+        );
+    }
+    s.agent.kill9()?;
+    s.gw = s.agent.start_again().await?;
+    s.gw.wait_turn(&cut, &cut_turn, &["failed"], Duration::from_secs(60))
+        .await?;
+
+    delete(&s, &a).await?;
+    purged(&s, &a).await?;
+    s.agent.terminate().await?;
+    assert_eq!(holders(&s.sandbox.data, &gone)?, [] as [PathBuf; 0]);
+    s.gw = s.agent.start_again().await?;
+
+    let before = s.provider()?.request_count();
+    let reply =
+        s.gw.post(&format!("/turns/{cut_turn}/retry"), json!({}))
+            .await?;
+    assert!(reply.status < 300, "{}", reply.text);
+    s.gw.wait_turn(&cut, &cut_turn, &["delivered"], Duration::from_secs(60))
+        .await?;
+    allow(&s, &parked, &parked_turn).await?;
+    let sent: Vec<String> = s
+        .provider()?
+        .requests_since(before)
+        .iter()
+        .map(Value::to_string)
+        .collect();
+    assert!(
+        !sent.iter().any(|request| request.contains(&gone[8..])),
+        "{sent:#?}"
+    );
+    // The original request, today's memory and, after the approval, the result.
+    for marks in [
+        vec!["Wait here."],
+        vec!["parked-approval", "function_call_output"],
+    ] {
+        assert!(
+            sent.iter().any(|request| request.contains(&kept)
+                && marks.iter().all(|mark| request.contains(mark))),
+            "{marks:?}: {sent:#?}"
+        );
+    }
+    let written = s
+        .sandbox
+        .data
+        .join("chats")
+        .join(&parked)
+        .join("approved.txt");
+    assert_eq!(std::fs::read_to_string(written)?, "x");
+    assert_eq!(
+        scalar(
+            &*open(&s, BTCC)?,
+            "SELECT count(*) FROM btcc_guided_tool_calls WHERE turn_id=?1 AND tool_name='run_command'",
+            &parked_turn
+        )?,
+        1
+    );
     s.finish().await
 }
 

@@ -10,7 +10,7 @@ use butler_turn::btcc::{
 
 use super::GuidedTools;
 use super::occurrence::{Occurrence, occurrence};
-use super::turn_guard::reads_external;
+use super::turn_guard::{holds_external, holds_outside, reads_external};
 
 pub(super) async fn execute(
     owner: &GuidedTools,
@@ -78,14 +78,16 @@ pub(super) async fn execute(
     if let Some(timing) = &timing {
         timing.mark("result_returned");
     }
-    observe(owner, call, (&effective_name, &presentation_args), &result)?;
+    observe(owner, call, (&effective_name, &presentation_args), &result).await?;
     if result.field("authority_pending").ok().flatten() == Some("true") {
         // Authority admission atomically moved this call to awaiting_authority.
         // The loop persists the pending result in its continuation, not as a
         // completed tool-journal result before a decision exists.
         return Ok(result);
     }
-    let external = reads_external(&effective_name, &presentation_args);
+    let external = reads_external(&effective_name, &presentation_args)
+        || holds_outside(&result)
+        || holds_external(&result);
     complete(owner, invocation, call, call_id, (result, external)).await
 }
 
@@ -182,7 +184,7 @@ async fn replayed(
     match record.status.as_str() {
         "completed" => {
             let output = record_output(record)?;
-            observe(owner, call, (effective_name, presentation_args), &output)?;
+            observe(owner, call, (effective_name, presentation_args), &output).await?;
             if GuidedWorkTools::repairs_completed_relation(&call.name)
                 && output.field("ok").ok().flatten() == Some("true")
             {
@@ -248,13 +250,20 @@ async fn unavailable(
 /// What a result (fresh or replayed) tells the turn: described catalog ids,
 /// whether it brought in external content (D5), and where the browser went
 /// (R5 provenance).
-fn observe(
+async fn observe(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
     (effective_name, args): (&str, &Value),
     output: &JsonDocument,
 ) -> Result<(), ToolExecutionError> {
     owner.observe_result(effective_name, args);
+    if holds_outside(output) {
+        owner.mark_opened().await;
+    }
+    if holds_external(output) {
+        owner.mark_external();
+        owner.hand_in_returned_child(output).await;
+    }
     super::browser::discover_reached(owner, effective_name, output);
     super::discovery::remember_described(owner, call, output)
 }
@@ -441,6 +450,7 @@ pub(super) async fn finish(
             error_code: matches!(status, ToolJournalFinishStatus::Cancelled)
                 .then(|| "cancelled".into()),
             external_content,
+            opened_outside: result.is_some_and(holds_outside),
         })
         .await
         .map_err(|error| ToolExecutionError::Integrity(error.into()))

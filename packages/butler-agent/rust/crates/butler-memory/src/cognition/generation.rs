@@ -6,7 +6,7 @@ mod initialize;
 mod manifest;
 pub(crate) mod pins;
 mod purge;
-pub use purge::purge_conversations;
+pub use purge::{purge_conversations, rewrite_graphs};
 mod read;
 pub(crate) mod reset;
 mod stage;

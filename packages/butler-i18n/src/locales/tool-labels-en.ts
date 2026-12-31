@@ -51,6 +51,7 @@ export const additionalToolLabels = {
   list_automations: "List schedules",
   delete_automation: "Delete schedule",
   run_due_automations: "Run schedules",
+  end_quietly: "End without a message",
   update_todo_list: "Update to-do list",
   list_todo_list: "List to-do items",
   list_work_streams: "List work streams",

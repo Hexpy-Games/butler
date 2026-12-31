@@ -23,7 +23,7 @@ use super::secret_store::CredentialStoreError;
 use super::store_policy::{FileOverride, StoreReason};
 use super::{ModelConfiguration, read_object_sync};
 use crate::models::{
-    CredentialStorage, CredentialView, ModelCatalogError, ProviderAuthMethod,
+    CredentialStorage, CredentialView, ModelCatalogError, ModelCatalogSnapshot, ProviderAuthMethod,
     RegisteredHostedModelConfig, parse_model_ref,
 };
 
@@ -174,10 +174,11 @@ impl ModelConfiguration {
         credential_id: Option<&str>,
     ) -> Result<ComputerModel, CredentialError> {
         let config = read_object_sync(&root.join("butler.config.json"));
-        let registered = normalized_registered(&config, self, &self.clock.now_iso());
-        let default_ref = crate::models::default_model_at(root)?;
-        let default_ref = self
-            .registration_catalog
+        let known = self.registration_catalog();
+        let registered = normalized_registered(&config, &known, &self.clock.now_iso());
+        let default_ref =
+            parse_model_ref(&self.default_model_from(root, &known).model).canonical_ref;
+        let default_ref = known
             .find_static_model_metadata(Some(&default_ref))
             .map_or(default_ref, |model| model.model_ref);
         let default = registered
@@ -188,12 +189,12 @@ impl ModelConfiguration {
                 super::defaults::routine_registration(
                     &default_ref,
                     &registered,
-                    &self.saved_credentials(root),
-                    &self.registration_catalog,
+                    &self.saved_credentials(root, &known),
+                    &known,
                 )
             });
         if let Some(name) = credential_id {
-            let credentials = self.saved_credentials(root);
+            let credentials = self.saved_credentials(root, &known);
             let record = find(&credentials, name)?;
             let model = default
                 .filter(|model| {
@@ -231,7 +232,8 @@ impl ModelConfiguration {
         name: &str,
         root: &Path,
     ) -> Result<(String, SecretText), CredentialError> {
-        let records = self.saved_credentials(root);
+        let known = self.registration_catalog();
+        let records = self.saved_credentials(root, &known);
         let record = find(&records, name)?;
         let secret = self.credential_secret(root, record).await?;
         Ok((record.provider_id.clone(), secret))
@@ -243,13 +245,14 @@ impl ModelConfiguration {
         &self,
         root: &Path,
     ) -> Result<CredentialList, CredentialError> {
+        let known = self.registration_catalog();
         let records = self
-            .saved_credentials(root)
+            .saved_credentials(root, &known)
             .into_iter()
             .filter(|record| crate::models::catalog::hosted_provider(&record.provider_id).is_some())
             .collect::<Vec<_>>();
         let config = read_object_sync(&root.join("butler.config.json"));
-        let registered = normalized_registered(&config, self, &self.clock.now_iso());
+        let registered = normalized_registered(&config, &known, &self.clock.now_iso());
         let mut store = self.store_view(root).await;
         store.legacy_plaintext = records
             .iter()
@@ -318,15 +321,16 @@ impl ModelConfiguration {
         verify: bool,
         root: &Path,
     ) -> Result<CredentialView, CredentialError> {
+        let known = self.registration_catalog();
         if verify {
-            let provider = find(&self.saved_credentials(root), name)?
+            let provider = find(&self.saved_credentials(root, &known), name)?
                 .provider_id
                 .clone();
             self.check_provider_key(&provider, api_key).await?;
         }
         let _write = self.configuration_writes.acquire().await;
         let (_lock, mut file) = self.open_credentials(root).await?;
-        let records = file.records(&self.registration_catalog, self.clock.as_ref());
+        let records = file.records(&known, self.clock.as_ref());
         let record = find(&records, name)?;
         let (_, key) = provider_key(&record.provider_id, api_key)?;
         self.write_credential(
@@ -349,11 +353,13 @@ impl ModelConfiguration {
     ) -> Result<DeletedCredential, CredentialError> {
         let _write = self.configuration_writes.acquire().await;
         let (_lock, mut file) = self.open_credentials(root).await?;
-        let records = file.records(&self.registration_catalog, self.clock.as_ref());
+        let known = self.registration_catalog();
+        let records = file.records(&known, self.clock.as_ref());
         let record = find(&records, name)?;
         let config_path = root.join("butler.config.json");
         let mut config = read_object_sync(&config_path);
-        let removed_model_refs = release_models(self, &mut config, record, force)?;
+        let removed_model_refs =
+            release_models(&known, &self.clock.now_iso(), &mut config, record, force)?;
         let backup = file.clone();
         file.remove(&record.id);
         let removal = match record.home {
@@ -387,10 +393,14 @@ impl ModelConfiguration {
 
     /// The saved credentials under `root`, read leniently (a damaged file
     /// lists nothing).
-    pub(super) fn saved_credentials(&self, root: &Path) -> Vec<CredentialRecord> {
+    pub(super) fn saved_credentials(
+        &self,
+        root: &Path,
+        known: &ModelCatalogSnapshot,
+    ) -> Vec<CredentialRecord> {
         super::credentials::read(
             &read_object_sync(&root.join(CREDENTIALS_FILE)),
-            &self.registration_catalog,
+            known,
             self.clock.as_ref(),
         )
     }
@@ -400,12 +410,13 @@ impl ModelConfiguration {
 /// `force`; with `force`, drops those models from `config` (the caller
 /// writes it). Returns the models that use the key.
 fn release_models(
-    owner: &ModelConfiguration,
+    known: &ModelCatalogSnapshot,
+    now: &str,
     config: &mut Value,
     record: &CredentialRecord,
     force: bool,
 ) -> Result<Vec<String>, CredentialError> {
-    let registered = normalized_registered(config, owner, &owner.clock.now_iso());
+    let registered = normalized_registered(config, known, now);
     let using: Vec<&RegisteredHostedModelConfig> = users(&registered, record).collect();
     let model_refs: Vec<String> = using.iter().map(|model| model.model_ref.clone()).collect();
     if using.iter().any(|model| is_default(config, model)) {

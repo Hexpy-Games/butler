@@ -9,7 +9,7 @@ import {
 import { useButlerStore } from "@/app/store";
 import { useOrganization } from "@/app/space/organization";
 import { projectSpace } from "@/app/space/projection";
-import { useLongPressAction } from "../layout/useLongPressAction";
+import { useRowMenuGesture } from "../layout/useRowMenuGesture";
 import { SpaceIdentity } from "./SpaceIdentity";
 import { SpaceRowActions } from "./SpaceRowActions";
 import { SpaceDragRow } from "./SpaceDragRow";
@@ -38,7 +38,7 @@ export const SpaceRow = memo(function SpaceRow({ rowKey, flat = false, shortcut 
       rowRef.current?.scrollIntoView({ block: "nearest" });
   }, [revealPath, rowKey, shortcut]);
   const [menuOpen, setMenuOpen] = useState(false);
-  const longPress = useLongPressAction(() => setMenuOpen(true));
+  const rowMenu = useRowMenuGesture(() => setMenuOpen(true));
   if (!row) return null;
   // The tree nests a chat's unfinished subtasks under it; lists and shortcuts stay one line per chat.
   const subtasks = !flat && !shortcut && row.node.kind === "session" ? row.session?.subtasks ?? [] : [];
@@ -54,16 +54,7 @@ export const SpaceRow = memo(function SpaceRow({ rowKey, flat = false, shortcut 
     <SpaceDragRow row={row} enabled={!flat && !shortcut}>
       <div
         ref={rowRef}
-        {...longPress}
-        onPointerDown={(e) => {
-          e.stopPropagation();
-          longPress.onPointerDown(e);
-        }}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          setMenuOpen(true);
-        }}
+        {...rowMenu}
       >
         {row.node.kind !== "session" && !shortcut ? (
           <SpaceRowBranch row={row} depth={depth} actions={actions} />

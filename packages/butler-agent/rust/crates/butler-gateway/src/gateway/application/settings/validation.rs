@@ -16,6 +16,9 @@ const UPDATE_KEYS: &[&str] = &[
     "proactive_research_browser",
     "quiet_hours_start",
     "quiet_hours_end",
+    "briefing_enabled",
+    "briefing_times",
+    "briefing_place",
     "consolidation_reasoning_effort",
     "context_window_tokens",
     "worker_profiles",
@@ -133,19 +136,11 @@ pub(super) fn is_request(value: &Value) -> bool {
 }
 
 fn valid_native(input: &Value) -> bool {
-    if !super::proactive::valid(input) {
-        return false;
-    }
-    if input
-        .get("consolidation_time")
-        .is_some_and(|v| !v.as_str().is_some_and(valid_time_of_day))
-        || input
-            .get("update_previews")
-            .is_some_and(|value| !value.is_boolean())
-    {
-        return false;
-    }
-    true
+    super::proactive::valid(input)
+        && super::briefing::valid(input)
+        && input
+            .get("consolidation_time")
+            .is_none_or(|v| v.as_str().is_some_and(valid_time_of_day))
 }
 
 pub(super) fn is_iana_timezone(value: &Value) -> bool {

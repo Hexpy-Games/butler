@@ -19,7 +19,7 @@ pub(super) fn invalid(code: &str) -> Value {
     json!({"ok":false,"error":{"code":"invalid_arguments","message":code}})
 }
 
-const UNTRUSTED: &str = "This turn came from a connector event, so it can't propose permission rules. The user can ask for the rule in their own message.";
+const UNTRUSTED: &str = "This turn started from outside content, so it can't propose permission rules. The user can ask for the rule in their own message.";
 
 pub(super) async fn execute(
     owner: &GuidedTools,
@@ -119,6 +119,7 @@ async fn admit(
             category: Some("reviewed_effect".into()),
             public_action_title: (owner.taint() != TurnTaint::Clean)
                 .then(|| "authority.taintReason".into()),
+            turn_action: None,
             honor_standing_permission: false,
             unattended: false,
         },

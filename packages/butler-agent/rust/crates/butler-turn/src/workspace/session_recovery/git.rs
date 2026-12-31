@@ -8,8 +8,8 @@ use super::SessionWorkspaceValidation;
 use super::path::{canonical_path, listed_worktree_matches, precheck_linked_worktree};
 use crate::workspace::WorkspaceCode;
 use crate::workspace::{
-    CommandStep, Commands, StructuredCommandInput, StructuredCommandOutput, WorkspaceError,
-    WorkspaceFiles, WorkspaceResult,
+    Commands, GitFiles, PORCELAIN_STATUS, ProjectGitInput, StructuredCommandOutput, WorkspaceError,
+    WorkspaceFiles, WorkspaceResult, run_project_git,
 };
 
 /// A project workspace: a folder, a git checkout, or unavailable.
@@ -28,15 +28,25 @@ struct GitProbe<'a> {
 }
 
 impl GitProbe<'_> {
-    async fn run(&self, cwd: &str, args: &[&str]) -> WorkspaceResult<StructuredCommandOutput> {
+    async fn run(
+        &self,
+        cwd: &str,
+        args: &[&str],
+        files: GitFiles,
+    ) -> WorkspaceResult<StructuredCommandOutput> {
         git(
             self.commands,
             self.host_environment,
             cwd,
-            args,
+            (args, files),
             self.abort.clone(),
         )
         .await
+    }
+
+    /// Git that never touches the work tree's files.
+    async fn read(&self, cwd: &str, args: &[&str]) -> WorkspaceResult<StructuredCommandOutput> {
+        self.run(cwd, args, GitFiles::Untouched).await
     }
 }
 
@@ -67,12 +77,12 @@ pub(super) async fn inspect_project_workspace(
         host_environment,
         abort,
     };
-    let version = probe.run(workspace_path, &["--version"]).await?;
+    let version = probe.read(workspace_path, &["--version"]).await?;
     if let Some(code) = command_failure_code(&version, WorkspaceCode::GitWorkspaceUnavailable) {
         return Ok(unavailable(code.as_str()));
     }
     let inside = probe
-        .run(workspace_path, &["rev-parse", "--is-inside-work-tree"])
+        .read(workspace_path, &["rev-parse", "--is-inside-work-tree"])
         .await?;
     if inside.error.is_none()
         && (inside.exit_code != Some(0)
@@ -84,12 +94,14 @@ pub(super) async fn inspect_project_workspace(
         return Ok(unavailable(code.as_str()));
     }
     let branch = probe
-        .run(workspace_path, &["branch", "--show-current"])
+        .read(workspace_path, &["branch", "--show-current"])
         .await?;
     if command_failure(&branch, WorkspaceCode::GitWorkspaceUnavailable).is_some() {
         return Ok(unavailable("git_workspace_unavailable"));
     }
-    let status = probe.run(workspace_path, &STATUS_ARGS).await?;
+    let status = probe
+        .run(workspace_path, &PORCELAIN_STATUS, GitFiles::Compared)
+        .await?;
     if command_failure(&status, WorkspaceCode::GitWorkspaceUnavailable).is_some() {
         return Ok(unavailable("git_workspace_unavailable"));
     }
@@ -99,8 +111,6 @@ pub(super) async fn inspect_project_workspace(
         dirty: !status.stdout.is_empty(),
     })
 }
-
-const STATUS_ARGS: [&str; 4] = ["status", "--porcelain=v1", "-z", "--untracked-files=all"];
 
 /// The trimmed branch name without control characters, at most 80 characters.
 fn public_branch_name(stdout: &str) -> String {
@@ -142,12 +152,14 @@ pub(super) async fn validate_linked_worktree(
         abort,
     };
     let unavailable = WorkspaceCode::SessionWorkspaceUnavailable;
-    let top = probe.run(target, &["rev-parse", "--show-toplevel"]).await?;
+    let top = probe
+        .read(target, &["rev-parse", "--show-toplevel"])
+        .await?;
     if let Some(validation) = command_failure(&top, unavailable) {
         return Ok(validation);
     }
     let worktrees = probe
-        .run(anchor, &["worktree", "list", "--porcelain", "-z"])
+        .read(anchor, &["worktree", "list", "--porcelain", "-z"])
         .await?;
     if let Some(validation) = command_failure(&worktrees, unavailable) {
         return Ok(validation);
@@ -162,7 +174,7 @@ pub(super) async fn validate_linked_worktree(
         return Ok(invalid("session_workspace_unavailable"));
     }
     let symbolic = probe
-        .run(target, &["symbolic-ref", "--quiet", "--short", "HEAD"])
+        .read(target, &["symbolic-ref", "--quiet", "--short", "HEAD"])
         .await?;
     if let Some(validation) = command_failure(&symbolic, unavailable) {
         return Ok(validation);
@@ -170,7 +182,9 @@ pub(super) async fn validate_linked_worktree(
     if butler_core::public_text::trim_js_whitespace(&symbolic.stdout) != branch {
         return Ok(invalid("session_workspace_unavailable"));
     }
-    let status = probe.run(target, &STATUS_ARGS).await?;
+    let status = probe
+        .run(target, &PORCELAIN_STATUS, GitFiles::Compared)
+        .await?;
     if let Some(validation) = command_failure(&status, unavailable) {
         return Ok(validation);
     }
@@ -220,34 +234,22 @@ async fn git(
     commands: &Commands,
     host_environment: &Arc<HashMap<String, String>>,
     cwd: &str,
-    args: &[&str],
+    (args, files): (&[&str], GitFiles),
     abort: CancellationToken,
 ) -> WorkspaceResult<StructuredCommandOutput> {
-    let input = StructuredCommandInput {
-        steps: vec![CommandStep {
-            executable: "git".into(),
-            arguments: args.iter().map(|argument| (*argument).into()).collect(),
-        }],
-        cwd: Some(PathBuf::from(cwd)),
-        environment: HashMap::new(),
+    let input = ProjectGitInput {
+        executable: "git".into(),
+        arguments: args.iter().map(|argument| (*argument).into()).collect(),
+        files,
+        cwd: PathBuf::from(cwd),
+        config_from: None,
         host_environment: (**host_environment).clone(),
-        inherit_environment: true,
-        stdin: String::new(),
-        timeout_ms: Some(30_000.0),
+        timeout_ms: 30_000.0,
         abort,
-        legacy: None,
     };
-    commands
-        .submit_structured(input)
-        .map_err(WorkspaceError::from)?
+    run_project_git(commands, input)
         .await
-        .map_err(|source| {
-            WorkspaceError::new(
-                WorkspaceCode::WorkspaceRecoveryCommandLost,
-                "Git result lost",
-            )
-            .with_source(source)
-        })
+        .map_err(WorkspaceError::from)
 }
 
 fn io_error(error: std::io::Error) -> WorkspaceError {

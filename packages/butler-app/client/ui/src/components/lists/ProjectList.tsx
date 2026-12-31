@@ -10,6 +10,7 @@ import { unreadAncestors } from "@/app/space/unread";
 import { useButlerStore } from "@/app/store";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, FolderPlus, IconButton, NavListHeading, NavListRow, NavListTitle } from "@/butler-ds";
 import { CanonJoinDialog } from "../canon/CanonJoinDialog";
+import { useRowMenuGesture } from "../layout/useRowMenuGesture";
 import { SpaceRowMenu } from "../space/SpaceRowMenu";
 import { ListEmpty } from "./ChatList";
 import { ListColumn } from "./ListColumn";
@@ -44,18 +45,18 @@ function ProjectRow({ row, floating }: { row: SpaceRowData; floating: boolean })
   const unread = useButlerStore(s => unreadAncestors(projectSpace(s.navigation)).has(row.node.key));
   const active = useButlerStore(s => s.view.kind === "project-dashboard" && s.view.projectId === id);
   const [menuOpen, setMenuOpen] = useState(false);
+  const rowMenu = useRowMenuGesture(() => setMenuOpen(true));
   const sessions = row.project?.sessions ?? [];
   const states = sessions.map(session => spaceActivity(session));
   const detail = plan ? [appCopy.lists.plan(plan.title, plan.done, plan.total), plan.due && appCopy.canon.due(dueText(plan.due, locale))].filter(Boolean).join(" · ")
     : sessions.length ? appCopy.lists.chatCount(sessions.length) : undefined;
-  return <NavListRow dataTestClass="project-row" title={row.title} detail={detail} active={active} unread={unread ? appCopy.space.unread : undefined}
+  return <div {...rowMenu}><NavListRow dataTestClass="project-row" title={row.title} detail={detail} active={active} unread={unread ? appCopy.space.unread : undefined}
     actions={<SpaceRowMenu listed row={row} attention={sessions.some(session => session.attention_required)} running={states.includes("working")} at={latest}
       open={menuOpen} onOpenChange={setMenuOpen} />}
-    onContextMenu={event => { event.preventDefault(); setMenuOpen(true); }}
     onClick={() => {
       useLists.getState().show("projects", id);
       if (!floating) useButlerStore.getState().openProjectDashboard(id);
-    }} />;
+    }} /></div>;
 }
 
 function NewProject() {

@@ -27,7 +27,8 @@ upstream evidence URLs retain their pinned identity. Otherwise the versioned
 crates.io/npmjs.com package page or project homepage is used. The BGE-M3 model
 card and license identity match the runtime's frozen revision
 `4de13258303883538bd53b696b452bf8099f0858`; refresh reads that constant instead
-of following the Hub's latest revision. Complete pre-existing local model caches
+of following the Hub's latest revision. The voice model entry follows the frozen
+revision in `downloads.rs`. Complete pre-existing local model caches
 retain the runtime's existing byte-derived identity behavior.
 
 ## Validation and refresh

@@ -6,6 +6,7 @@ mod measure;
 mod own;
 mod project;
 mod queued;
+pub(crate) mod rewrite;
 mod running;
 mod script;
 pub(crate) mod support;
@@ -65,6 +66,8 @@ async fn purge_removes_text_and_keeps_a_twin_chat() -> Result<(), HarnessError> 
     let rows = lasting_rows(&s, &keys)?;
     s.gw = s.agent.start_again().await?;
     waiting_command(&s, &a.0, &a.1).await?;
+    // Memory reads a finished turn in the background, and that request counts too.
+    crate::memory_fixture::settle(&s.sandbox.data).await?;
     let totals = usage(&s).await?;
     let probe = &totals["tools"]["byTool"][TOOL];
     assert_eq!(
@@ -310,6 +313,7 @@ async fn purge_resumes_after_restart() -> Result<(), HarnessError> {
     open(&s, BTCC)?.execute_batch("DROP TRIGGER refuse_purge")?;
     s.gw = s.agent.start_again().await?;
     purged(&s, &a).await?;
+    rewrite::rewritten(&s).await?;
     crate::memory_fixture::settle(&s.sandbox.data).await?;
     let sample = async || {
         let db = open(&s, APP)?;

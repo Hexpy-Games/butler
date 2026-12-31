@@ -9,6 +9,7 @@ mod continuation;
 pub mod contracts;
 mod driver;
 mod external;
+pub(super) use external::copied_session_ref;
 mod guided_policy;
 /// The ports a guided turn is composed of.
 pub mod guided_ports;
@@ -21,6 +22,7 @@ mod progress;
 mod run_limits;
 pub(crate) use progress::{authority_batch, authority_cancellation_events};
 mod answer_join;
+mod stall;
 mod state;
 mod stream_relay;
 mod thinking_line;
@@ -97,6 +99,7 @@ pub use operation_result_replay::{
     latest_work_anchor_indices,
 };
 pub(crate) use ports::NoopModelRoundObserver;
+pub use state::SUBSESSION_PARENT_DIRECTION;
 /// The round observer for turns nothing observes.
 pub static NOOP_MODEL_ROUND_OBSERVER: NoopModelRoundObserver = NoopModelRoundObserver;
 pub use ports::{

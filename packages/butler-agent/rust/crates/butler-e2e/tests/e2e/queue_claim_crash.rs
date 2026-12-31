@@ -1,6 +1,6 @@
-//! #1112: a crash after an App message's inbound record is visible, but
-//! before the record is claimed or its enqueue receipt returns, processes the
-//! message exactly once and settles its turn after restart.
+//! #1112: an App message is processed once across crashes before its enqueue
+//! receipt returns, during claim, or after settlement records the outcome
+//! and before it removes the claim.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -23,11 +23,13 @@ use butler_e2e::e2e::{
 };
 use serde_json::{Value, json};
 
-/// Record visible, receipt not returned; still pending; leased, not dispatched.
-const POINTS: [&str; 3] = [
+/// Record visible, receipt not returned; still pending; leased, not dispatched;
+/// terminal record written, claim still present.
+const POINTS: [&str; 4] = [
     "inbound_enqueue_renamed",
     "inbound_claim_staged",
     "inbound_claim_leased",
+    "inbound_settle_recorded",
 ];
 
 fn setup(name: &str, point: &str) -> Result<Setup, HarnessError> {
@@ -60,6 +62,11 @@ async fn crash_before_claim_or_receipt_processes_each_message_once() -> Result<(
             "{point}: settled once after restart in {:?}",
             started.elapsed()
         );
+        if point == "inbound_settle_recorded" {
+            let turns = s.gw.turns("general").await?;
+            assert_eq!(turns.len(), 1, "{turns:?}");
+            assert_eq!(turn_state(&turns[0]), "delivered", "{turns:?}");
+        }
         s.finish().await?;
     }
     Ok(())

@@ -5,6 +5,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "playwright";
 import { getAppCopy } from "../../packages/butler-i18n/src";
+import type { ReportBlockView } from "../../packages/butler-protocol/src/answer-blocks-view";
+import { sessionQuestion } from "../support/session-info-fixtures";
 import type { MessageRecord } from "../../packages/butler-app/client/ui/src/app/types";
 import { failedReply, initiatedMessage, installInitiatedGateway, proposal, session } from "../support/initiated-fixtures";
 import { HARNESS_SS03_SUMMARY } from "../../packages/butler-app/client/ui/src/app/fixtures";
@@ -106,12 +108,88 @@ try {
       await gateway.approval("daily");
       await page.getByText("매일 오전 7:50", { exact: true }).waitFor();
     }
+    if (width === 1440 && theme === "light") await briefingScene(page, gateway, captureDecision);
     assert.deepEqual(errors, []);
     await page.close(); cells++;
   }
   if (output) writeFileSync(join(output, "captions.txt"), captions.join("\n") + "\n");
   console.log(JSON.stringify({ result: "PASS", cells, captures: captions.filter(line => !line.startsWith("##")).length, modelCalls: 0, conditions: "Headless Chromium; 2x scale; stub gateway; no Mac display dependency" }));
 } finally { await browser.close(); }
+
+async function briefingScene(page: Page, gateway: Awaited<ReturnType<typeof installInitiatedGateway>>,
+  captureScene: (region: Locator, name: string, caption: string) => Promise<void>) {
+  const copy = getAppCopy("ko-KR");
+  const { report: labels } = copy.conversation;
+  const question = sessionQuestion("other");
+  const source = { ...initiatedMessage("report"), id: "briefing-source", chat_id: "other",
+    text: "검토 범위를 정해야 합니다.", question_summary: question.questions.questions, artifacts: [], initiated: undefined };
+  const summary = "오늘 확인해야 할 항목을 정리했습니다.";
+  const text = "복사할 브리핑 원문입니다.";
+  const ref = { session_id: "other", message_id: source.id };
+  const { block, message } = briefingReport(summary, text, ref, question.request_ref);
+  let answered = false;
+  await page.route("**/session-view?*", route => {
+    if (new URL(route.request().url()).searchParams.get("session_id") !== "other") return route.fallback();
+    return route.fulfill({ json: { protocol_version: "butler.app.v1", data: { ...session([source], "other"), pending_questions: answered ? [] : [question] } } });
+  });
+  await page.route("**/sessions/other/pending-asks", route => {
+    const asks = answered ? [] : [{ ask_id: question.request_ref, kind: "question", session_id: "other",
+      source_session_id: "other", source_turn_id: question.source_turn_id, source_message_id: source.id,
+      title: "검토 범위", state: "open", deferred: false, blocking: true, actions: ["answer"] }];
+    return route.fulfill({ json: { protocol_version: "butler.app.v1", data: { session_id: "other", asks, open_count: asks.length } } });
+  });
+  await page.route(`**/authority-requests/${question.request_ref}/answer?*`, async route => {
+    assert.equal(route.request().postDataJSON().status, "answered");
+    answered = true;
+    await route.fulfill({ json: { protocol_version: "butler.app.v1", data: { request_ref: question.request_ref, decision: "modified", scheduled: true } } });
+    await gateway.emit("pending_asks.changed", { session_id: "other", ask_id: question.request_ref, kind: "question", state: "answered", open_count: 0 });
+  });
+  await gateway.show(message);
+  const list = page.locator('[data-slot="record-list"]');
+  await list.waitFor();
+  assert.deepEqual(await list.getByRole("heading").allTextContents(), block.groups.map(group => group.title));
+  for (const item of block.groups.flatMap(group => group.items)) await list.getByText(item.title, { exact: true }).waitFor();
+  assert.equal(await page.getByText(summary, { exact: true }).count(), 1);
+  assert.equal(await page.getByText(text, { exact: true }).count(), 0);
+  await captureScene(list, "briefing", "브리핑 항목과 결정");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await list.locator("xpath=ancestor::article").hover();
+  await page.getByRole("button", { name: copy.interfacePanels.copyResponse, exact: true }).click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), text);
+  await list.getByRole("button", { name: labels.answer, exact: true }).click();
+  await page.locator('[data-test-class="assistant-question-summary"]').getByText(question.questions.questions[0].title, { exact: true }).waitFor();
+  await page.locator('[data-slot="composer-question-panel"]').getByRole("radio", { name: /전체$/u }).click();
+  await page.locator('[data-slot="composer-question-panel"]').waitFor({ state: "hidden" });
+  await openGeneralChat(page);
+  const decisions = list.getByRole("region", { name: "결정할 일" });
+  await decisions.getByText(labels.done, { exact: true }).waitFor();
+  assert.equal(await decisions.getByRole("button", { name: labels.answer, exact: true }).count(), 0);
+  await list.getByRole("button", { name: labels.choose, exact: true }).click();
+  await page.locator('[data-settings-section-id="briefing"] [data-setting-id="briefing-place"]').getByText("지역", { exact: true }).waitFor();
+}
+
+function briefingReport(summary: string, text: string, ref: { session_id: string; message_id: string }, askId: string) {
+  const block: ReportBlockView = { type: "report", summary, groups: [
+    { key: "today", title: "오늘", items: [
+      { id: "weather", kind: "weather", title: "맑음", condition: "clear" },
+      { id: "holiday", kind: "holiday", title: "공휴일" },
+      { id: "special-day", kind: "special_day", title: "생일", ref },
+      { id: "place", kind: "place", title: "지역 미설정" },
+    ] },
+    { key: "decide", title: "결정할 일", items: [
+      { id: "approval", kind: "approval", title: "승인 대기" },
+      { id: "question", kind: "question", title: "검토 범위", ref: { ...ref, ask_id: askId, ask_session_id: "other" } },
+      { id: "proposal", kind: "proposal", title: "새 제안" },
+    ] },
+    { key: "chats", title: "대화", items: [{ id: "chat", kind: "session", title: "회의 준비", ref }] },
+    { key: "epics", title: "계획", items: [{ id: "epic", kind: "epic", title: "출시 준비", progress: { value: 1, max: 3 } }] },
+    { key: "schedules", title: "예약 작업", items: [{ id: "schedule", kind: "automation", title: "아침 소식" }] },
+    { key: "mail", title: "메일", items: [{ id: "mail", kind: "mail", title: "회의 안내" }] },
+  ] };
+  const message: MessageRecord = { ...initiatedMessage("report"), id: "briefing", text, initiated: undefined, artifacts: [],
+    answer_blocks: [{ call_id: "briefing", set_ids: ["briefing"], spec: { v: 2, blocks: [block] } }] as unknown as MessageRecord["answer_blocks"] };
+  return { block, message };
+}
 
 async function delegatedReport(page: Page, gateway: Awaited<ReturnType<typeof installInitiatedGateway>>) {
   // A delegated schedule run: its request stays off 대화, so the Steward card is the turn's only body.

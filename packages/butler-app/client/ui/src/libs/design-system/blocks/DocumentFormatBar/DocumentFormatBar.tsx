@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Button } from "../../components/Button";
 import { IconButton } from "../../components/IconButton";
 import { tintedGlassSurfaceClassName } from "../../components/TintedGlass";
 import { cn } from "../../lib/utils";
@@ -9,6 +10,7 @@ export interface DocumentFormatAction {
   /** A word: 굵게, 제목, 목록, 블록 추가 (the tooltip and accessible name). */
   label: string;
   icon: ReactNode;
+  text?: boolean;
   /** A format that is on for the selection (bold text, a heading): pressed. */
   pressed?: boolean;
   onPress: () => void;
@@ -49,7 +51,9 @@ export function DocumentFormatBar({ anchor, actions, label }: DocumentFormatBarP
     <div ref={ref} aria-label={label} className={cn(tintedGlassSurfaceClassName, styles.bar)} data-glass="popover"
       data-placed={place ? "true" : undefined} data-slot="document-format-bar" role="toolbar" style={style}
       onMouseDown={(event) => event.preventDefault()}>
-      {actions.map((action) => (
+      {actions.map((action) => action.text ? (
+        <Button key={action.id} size="xs" variant="ghost" iconStart={action.icon} text={action.label} onClick={action.onPress} />
+      ) : (
         <IconButton key={action.id} label={action.label} pressed={action.pressed} selected={action.pressed} onClick={action.onPress}>
           {action.icon}
         </IconButton>

@@ -11,6 +11,8 @@ mod consecutive;
 mod free_text;
 #[path = "ask_user/history.rs"]
 pub(super) mod history;
+#[path = "ask_user/status_key.rs"]
+mod status_key;
 #[path = "ask_user/stub.rs"]
 pub(super) mod stub;
 use crate::ask_user_support::{assert_attention, pending, reply};

@@ -157,7 +157,7 @@ function resolvePrebuiltBinary(configured, payload) {
 function buildNativeAgent() {
   const prepareScript = join(rustRoot, "scripts", "prepare-static-ort.py");
   const prepared = JSON.parse(run(process.env.PYTHON3 || (requestedPlatform === "win32" ? "python" : "python3"), [prepareScript, "--target", ortTarget], rustRoot));
-  if (!prepared.ort_lib_path || !prepared.protoc) {
+  if (!prepared.ort_lib_path || !prepared.protoc || !prepared.cmake) {
     throw new Error("Static ONNX Runtime preparation returned incomplete build paths.");
   }
   const buildEnv = { ...process.env };
@@ -172,6 +172,7 @@ function buildNativeAgent() {
     ORT_PREFER_DYNAMIC_LINK: "0",
     ORT_SKIP_DOWNLOAD: "1",
     PROTOC: prepared.protoc,
+    CMAKE: prepared.cmake,
   });
   if (requestedPlatform === "win32") {
     buildEnv.RUSTFLAGS = `${buildEnv.RUSTFLAGS ?? ""} -C target-feature=+crt-static`.trim();

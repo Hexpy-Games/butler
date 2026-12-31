@@ -112,6 +112,7 @@ async fn ss7_all_mail_is_data_and_model_triages_with_exact_draft_card() -> Resul
     let draft = &fake.snapshot()["Drafts"][0];
     assert!(draft.flags.contains(&"\\Draft".into()));
     assert!(draft.raw.contains("In-Reply-To"));
+    assert_eq!(message_id_domain(&draft.raw), "example.test");
     assert!(
         fake.snapshot()["INBOX"]
             .iter()

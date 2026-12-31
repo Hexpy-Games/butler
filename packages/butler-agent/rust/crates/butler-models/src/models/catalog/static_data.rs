@@ -6,34 +6,39 @@ use crate::models::ModelCatalogError;
 
 #[derive(Deserialize)]
 pub(crate) struct StaticCatalog {
+    pub(crate) updated_at: String,
     pub(super) models: Vec<ModelProviderMetadata>,
     pub(crate) presets: Vec<WorkerModelPreset>,
-    pub(super) providers: Vec<StaticProviderEntry>,
+    pub(in crate::models) providers: Vec<StaticProviderEntry>,
 }
 
 impl StaticCatalog {
     pub(crate) fn load() -> Result<Self, ModelCatalogError> {
-        let mut catalog: Self = serde_json::from_str(include_str!("static-catalog.json"))
+        let catalog: Self = serde_json::from_str(include_str!("static-catalog.json"))
             .map_err(ModelCatalogError::Catalog)?;
-        for model in &catalog.models {
+        catalog.checked()
+    }
+
+    pub(super) fn checked(mut self) -> Result<Self, ModelCatalogError> {
+        for model in &self.models {
             if let Some(capability) = &model.image_output {
                 capability.validate()?;
             }
         }
-        let preset = catalog
+        let preset = self
             .routine_preset(super::DEFAULT_PROVIDER)
             .ok_or_else(|| {
                 ModelCatalogError::rejected("Catalog default provider has no routine preset.")
             })?;
-        if !lookup::find_model_metadata(Some(&preset.model), &catalog.models)
+        if !lookup::find_model_metadata(Some(&preset.model), &self.models)
             .is_some_and(|model| model.runtime_supported)
         {
             return Err(ModelCatalogError::rejected(
                 "Catalog default routine model is unavailable.",
             ));
         }
-        for model in &mut catalog.models {
-            if let Some(provider) = catalog
+        for model in &mut self.models {
+            if let Some(provider) = self
                 .providers
                 .iter()
                 .find(|p| p.provider_id == model.provider_id)
@@ -41,7 +46,7 @@ impl StaticCatalog {
                 model.chat_wire_policy = provider.chat_wire_policy;
             }
         }
-        Ok(catalog)
+        Ok(self)
     }
 
     /// The provider's static `presets.routine`.

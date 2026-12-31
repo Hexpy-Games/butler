@@ -90,7 +90,6 @@ impl Operation {
             input: &self.input,
             cursors: &self.cursors,
             deadline_at: self.deadline_at,
-            initialization_ms: self.initialization_ms,
         };
         query::prepare_judge(&read, vector, self.metrics.as_deref(), clocks)
     }
@@ -149,12 +148,10 @@ impl Operation {
         let vector_deadline = self
             .deadline_at
             .saturating_sub(super::super::budget::TEXT_RESERVE_MS);
-        let mut initialization_ms = 0;
         let result = tokio::select! {
             () = self.shutdown.cancelled() => return Err(closed()),
             () = self.caller_cancel.cancelled() => return Err(closed()),
-            result = self.search_vectors(port.as_ref(), generation, vector_deadline,
-                &mut initialization_ms) => result,
+            result = self.search_vectors(port.as_ref(), generation, vector_deadline) => result,
         };
         // Fixture builds can return the lane late, as a stalled process does.
         #[cfg(feature = "e2e-fixtures")]
@@ -162,7 +159,6 @@ impl Operation {
             butler_platform::secure_fs::hold_point("memory_recall_vector_lane", || false)
         })
         .await;
-        self.initialization_ms = initialization_ms;
         // A lane returning past its deadline (a late timer or a stalled
         // process) must not take the text reserve: it starts from the return.
         self.deadline_at = self
@@ -192,7 +188,6 @@ impl Operation {
         port: &dyn super::super::vector::RecallVectorPort,
         generation: &MemoryGenerationHandle,
         deadline_at: i64,
-        initialization_ms: &mut i64,
     ) -> CognitionResult<crate::cognition::recall::RecallVectorMatches> {
         // A fresh generation has no vectors to retrieve yet. Its existing warm
         // path starts the owner without delaying text recall for model readiness.
@@ -209,8 +204,8 @@ impl Operation {
                 port.ready(generation, ready_deadline),
             )
             .await;
-            *initialization_ms = (self.clock)().saturating_sub(started).max(0);
-            butler_core::diagnostic!("[memory-recall] readiness_wait_ms={}", *initialization_ms);
+            let initialization_ms = (self.clock)().saturating_sub(started).max(0);
+            butler_core::diagnostic!("[memory-recall] readiness_wait_ms={}", initialization_ms);
             ready.map_err(|_| {
                 CognitionError::new(CognitionCode::VectorUnavailable, "vector_unavailable")
             })??;
@@ -256,7 +251,6 @@ impl Operation {
             input: &self.input,
             cursors: &self.cursors,
             deadline_at: self.deadline_at,
-            initialization_ms: self.initialization_ms,
         };
         if let Some(page) = page {
             let mut effective = self.input.clone();

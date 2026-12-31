@@ -13,7 +13,7 @@ pub(super) async fn settle_answer(
         return Ok(step);
     }
     if let Some(reason) = bookkeeping_reason(state) {
-        return continue_answer(input, state, prepared, reason).await;
+        return continue_answer(input, state, prepared, reason, "").await;
     }
     let mut text = if state.answer_continuation {
         state.answer_continuation = false;
@@ -26,8 +26,13 @@ pub(super) async fn settle_answer(
         reject_round_text(prepared);
         text = synthesized;
     }
-    match review_answer(input, state, text, iteration).await? {
-        Reviewed::Continue(reason) => continue_answer(input, state, prepared, &reason).await,
+    match review_answer(input, state, text.clone(), iteration).await? {
+        Reviewed::Continue { reason, detail } => {
+            if !text.trim().is_empty() {
+                state.stall.refused_answer = Some(text);
+            }
+            continue_answer(input, state, prepared, &reason, &detail).await
+        }
         Reviewed::Accept(content) => finish(input, state, Ending::Answer(&content))
             .await
             .map(Step::finished),
@@ -37,7 +42,7 @@ pub(super) async fn settle_answer(
 /// Whether a final candidate may be delivered, for either kind of model.
 pub(in crate::btcc::agent_loop) enum Reviewed {
     Accept(String),
-    Continue(String),
+    Continue { reason: String, detail: String },
 }
 
 /// The Work review, then the Stop hook. `number` tells one ask of the hook
@@ -54,13 +59,13 @@ pub(in crate::btcc::agent_loop) async fn review_answer(
         .await
         .map_err(propagated)?;
     match review {
-        CandidateDisposition::Continue(observation) => {
-            if observation.trim().is_empty() {
+        CandidateDisposition::Continue { reason, detail } => {
+            if reason.trim().is_empty() {
                 return Err(propagated(super::super::invalid_contract(
                     BtccCode::BtccAgentLoopFinalCandidateObservationMissing,
                 )));
             }
-            Ok(Reviewed::Continue(observation))
+            Ok(Reviewed::Continue { reason, detail })
         }
         CandidateDisposition::Accepted(replacement) => {
             let content = replacement
@@ -76,7 +81,10 @@ pub(in crate::btcc::agent_loop) async fn review_answer(
             .await
             {
                 state.stop_hook_active = true;
-                return Ok(Reviewed::Continue(reason));
+                return Ok(Reviewed::Continue {
+                    reason,
+                    detail: String::new(),
+                });
             }
             Ok(Reviewed::Accept(content))
         }
@@ -94,6 +102,8 @@ pub(in crate::btcc::agent_loop) fn bookkeeping_reason(state: &State) -> Option<&
 pub(in crate::btcc::agent_loop) const EMPTY_ANSWER: &str =
     "Your previous response was empty. Continue and provide the required result.";
 
+const CUT_ANSWER: &str = "Your previous response reached the output token limit and was cut off. Continue it from where it stopped: begin by repeating its last line exactly, then write the rest. Do not restart or summarize what you already wrote.";
+
 /// Nonfinal rounds and cuts continue before a visible final candidate is considered.
 async fn settle_progress(
     input: &Invocation<'_>,
@@ -103,7 +113,8 @@ async fn settle_progress(
 ) -> Result<Option<Step>, AgentLoopError> {
     if reply.nonfinal {
         return continue_answer(input, state, prepared,
-            "Your previous response only reported progress, not a final answer. Continue the request or provide its completed result."
+            "Your previous response only reported progress, not a final answer. Continue the request or provide its completed result.",
+            "",
         ).await.map(Some);
     }
     if (state.answer_continuation || reply.is_cut())
@@ -116,7 +127,7 @@ async fn settle_progress(
     }
     if reply.text.is_empty() && state.cut_answer.is_empty() {
         state.empty_recovery_used = true;
-        return continue_answer(input, state, prepared, EMPTY_ANSWER)
+        return continue_answer(input, state, prepared, EMPTY_ANSWER, "")
             .await
             .map(Some);
     }
@@ -124,6 +135,7 @@ async fn settle_progress(
 }
 
 /// Only repeated cuts must extend the answer; a Complete round may just close it.
+/// Extending a cut answer clears the repeat count for the cut request.
 async fn advance_cut(
     input: &Invocation<'_>,
     state: &mut State,
@@ -141,6 +153,12 @@ async fn advance_cut(
         && !(reply.is_paused() && reply.provider_content_progress);
     state.answer_continuation = true;
     if !no_progress {
+        if reply.is_cut() {
+            state.stall.refused_answer = None;
+        }
+        if reply.is_cut() && !added.is_empty() {
+            state.stall.resolved(CUT_ANSWER);
+        }
         state.cut_answer = joined;
     }
     if let Some(observer) = prepared.ports.stream_observer.as_deref() {
@@ -184,9 +202,7 @@ async fn continue_cut(
         .await;
         Ok(Step::Continue)
     } else {
-        request_continuation(input, state,
-            "Your previous response reached the output token limit and was cut off. Continue it from where it stopped: begin by repeating its last line exactly, then write the rest. Do not restart or summarize what you already wrote."
-        ).await
+        request_continuation(input, state, CUT_ANSWER, "").await
     }
 }
 
@@ -228,17 +244,19 @@ pub(super) async fn continue_answer(
     state: &mut State,
     prepared: &PreparedPolicy,
     reason: &str,
+    detail: &str,
 ) -> Result<Step, AgentLoopError> {
     reject_round_text(prepared);
-    request_continuation(input, state, reason).await
+    request_continuation(input, state, reason, detail).await
 }
 
 async fn request_continuation(
     input: &Invocation<'_>,
     state: &mut State,
     reason: &str,
+    detail: &str,
 ) -> Result<Step, AgentLoopError> {
-    let observation = note_continuation(input, state, reason).await;
+    let observation = note_continuation(input, state, reason, detail).await;
     state.messages.push(ModelRoundMessage::user(
         observation,
         Some("automatic_continuation".into()),
@@ -251,12 +269,18 @@ pub(in crate::btcc::agent_loop) async fn note_continuation(
     input: &Invocation<'_>,
     state: &mut State,
     reason: &str,
+    detail: &str,
 ) -> String {
     state.automatic_continuations = state.automatic_continuations.saturating_add(1);
     // A report correction cannot reopen settled execution. Explicit user
     // steering reopens it through append_observations instead.
     record_continuation(input, state, "turn.continuation.requested", reason).await;
-    state.feedback(reason)
+    let shown = if detail.is_empty() {
+        reason.to_owned()
+    } else {
+        format!("{reason}\n{detail}")
+    };
+    state.feedback_for(reason, &shown)
 }
 
 /// Limits produce a truthful visible status, even when no model answer was accepted.
@@ -276,6 +300,39 @@ pub(super) async fn finish_limit(
     let mut result = finish(input, state, Ending::Answer("")).await?;
     result.runtime_failure = Some(crate::btcc::RuntimeFailure::new(code, false));
     result.terminal_outcome = Some(crate::btcc::TerminalOutcome::Failed);
+    Ok(result)
+}
+
+pub(super) async fn finish_stalled(
+    input: &Invocation<'_>,
+    state: &mut State,
+) -> Result<AgentLoopResult, AgentLoopError> {
+    if input
+        .policy
+        .awaits_children(GuidedInvocation::from(input))
+        .await
+        .map_err(propagated)?
+    {
+        return finish(
+            input,
+            state,
+            Ending::Suspend(SuspensionReason::WaitingForWorker),
+        )
+        .await;
+    }
+    let reason = "turn_without_progress";
+    record_continuation(input, state, "turn.continuation.limit_reached", reason).await;
+    let text = state.stall.refused_answer.take();
+    let mut result = finish(
+        input,
+        state,
+        Ending::Answer(text.as_deref().unwrap_or_default()),
+    )
+    .await?;
+    result.terminal_outcome = Some(crate::btcc::TerminalOutcome::Failed);
+    if text.is_none() {
+        result.runtime_failure = Some(crate::btcc::RuntimeFailure::new(reason, false));
+    }
     Ok(result)
 }
 

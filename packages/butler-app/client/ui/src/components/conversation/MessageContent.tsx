@@ -67,7 +67,7 @@ function MessageContentComponent({
               artifacts={artifacts} text={message.text} />
           </>} />
       ) : message.role === "user" ? (
-        <UserMessageText key={message.id} text={message.text} contentParts={message.content_parts} />
+        <UserMessageText key={message.id} message={message} />
       ) : (
         visibleSystemMessageText(message)
       )}

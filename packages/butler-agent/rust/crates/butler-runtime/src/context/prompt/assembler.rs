@@ -34,9 +34,10 @@ impl PromptAssembler {
         &self,
         request: &TurnRequest,
         binding: &StoredSessionBinding,
+        memory: bool,
     ) -> ContextResult<ContextAssembly> {
         let mut assembly = self.runtime_assembly(binding, request).await?;
-        if butler_turn::btcc::turn_options(request).is_some_and(|options| !options.memory) {
+        if !memory {
             for region in [
                 &mut assembly.static_context,
                 &mut assembly.live_configuration,
@@ -70,9 +71,10 @@ impl AdmissionContextPort for PromptAssembler {
         &'a self,
         request: &'a TurnRequest,
         binding: &'a StoredSessionBinding,
+        memory: bool,
     ) -> PortFuture<'a, ContextAssembly> {
         Box::pin(async move {
-            self.build_butler_context_assembly(request, binding)
+            self.build_butler_context_assembly(request, binding, memory)
                 .await
                 .map_err(BtccError::from)
         })

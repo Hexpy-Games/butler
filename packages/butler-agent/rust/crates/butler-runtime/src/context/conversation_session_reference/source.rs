@@ -26,6 +26,7 @@ struct SourceCursor {
 }
 
 pub(super) fn read_memory(
+    snapshot: &PublicMemorySnapshot,
     source: &ResolvedMemorySource,
     parsed: &ReadArgs,
     source_ref: &str,
@@ -59,6 +60,14 @@ pub(super) fn read_memory(
     if split_grapheme {
         result["split_grapheme"] = json!(true);
     }
+    if let Some(id) = source.conversation_message_id.as_deref()
+        && let Some(field) = snapshot
+            .message(id)
+            .map_err(store_error)?
+            .and_then(|row| row.message.outside_result_field())
+    {
+        result[field] = json!(true);
+    }
     Ok(result)
 }
 
@@ -68,37 +77,7 @@ pub(super) fn read(
     source_ref: &str,
     input: &Value,
 ) -> ContextResult<Value> {
-    let parts = source_ref.split(':').collect::<Vec<_>>();
-    if parts.len() != 6
-        || parts[0] != "conversation-source"
-        || parts[1] != "v2"
-        || parts[5].len() != 64
-        || !parts[5]
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    {
-        return Err(ContextError::new(
-            ContextCode::SourceNotFound,
-            "Invalid canonical source handle",
-        ));
-    }
-    let decode = |value: &str| {
-        URL_SAFE_NO_PAD
-            .decode(value)
-            .ok()
-            .and_then(|bytes| String::from_utf8(bytes).ok())
-    };
-    let (message_id, part_id, pointer) = (decode(parts[2]), decode(parts[3]), decode(parts[4]));
-    let Some((message_id, part_id, pointer)) = message_id
-        .zip(part_id)
-        .zip(pointer)
-        .map(|((a, b), c)| (a, b, c))
-    else {
-        return Err(ContextError::new(
-            ContextCode::SourceNotFound,
-            "Invalid canonical source handle",
-        ));
-    };
+    let (message_id, part_id, pointer, source_hash) = decode_handle(source_ref)?;
     let message = snapshot
         .message(&message_id)
         .map_err(store_error)?
@@ -135,7 +114,7 @@ pub(super) fn read(
                 "Canonical source scalar is unavailable",
             )
         })?;
-    if scalar.hash != parts[5] {
+    if scalar.hash != source_hash {
         return Err(ContextError::new(
             ContextCode::SourceChanged,
             "Canonical scalar hash changed",
@@ -147,15 +126,53 @@ pub(super) fn read(
         end,
         next_cursor,
         split_grapheme,
-    } = paginate(scalar.text, parsed, source_ref, parts[5], input)?;
+    } = paginate(scalar.text, parsed, source_ref, source_hash, input)?;
     let mut result = json!({"ok":true,"status":if next_cursor.is_some(){"partial"}else{"complete"},"mode":"source",
         "source_ref":source_ref,"basis":if message.message.role == butler_turn::conversation::ConversationRole::User {"user_statement"} else {"assistant_statement"},
         "source_kind":"conversation","conversation_session_id":message.message.session_id,"conversation_message_id":message.message.id,
-        "text":text,"byte_start":start,"byte_end":end,"source_hash":parts[5],"next_cursor":next_cursor,"diagnostics":[]});
+        "text":text,"byte_start":start,"byte_end":end,"source_hash":source_hash,"next_cursor":next_cursor,"diagnostics":[]});
     if split_grapheme {
         result["split_grapheme"] = json!(true);
     }
+    if let Some(field) = message.message.outside_result_field() {
+        result[field] = json!(true);
+    }
     Ok(result)
+}
+
+fn decode_handle(source_ref: &str) -> ContextResult<(String, String, String, &str)> {
+    let parts = source_ref.split(':').collect::<Vec<_>>();
+    if parts.len() != 6
+        || parts[0] != "conversation-source"
+        || parts[1] != "v2"
+        || parts[5].len() != 64
+        || !parts[5]
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Err(ContextError::new(
+            ContextCode::SourceNotFound,
+            "Invalid canonical source handle",
+        ));
+    }
+    let decode = |value: &str| {
+        URL_SAFE_NO_PAD
+            .decode(value)
+            .ok()
+            .and_then(|bytes| String::from_utf8(bytes).ok())
+    };
+    let (message_id, part_id, pointer) = (decode(parts[2]), decode(parts[3]), decode(parts[4]));
+    let Some((message_id, part_id, pointer)) = message_id
+        .zip(part_id)
+        .zip(pointer)
+        .map(|((a, b), c)| (a, b, c))
+    else {
+        return Err(ContextError::new(
+            ContextCode::SourceNotFound,
+            "Invalid canonical source handle",
+        ));
+    };
+    Ok((message_id, part_id, pointer, parts[5]))
 }
 
 struct Page {

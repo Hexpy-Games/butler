@@ -2,7 +2,8 @@
 use std::path::Path;
 
 use butler_platform::sqlite;
-use rusqlite::{Connection, OpenFlags, OptionalExtension};
+use butler_turn::conversation::ConversationRole;
+use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 
 use super::AppNewChatBriefingReadError;
@@ -23,6 +24,7 @@ pub struct AppSuggestionChat {
     pub last_active: String,
     /// The runtime session id the conversation store binds this chat to.
     pub runtime_session_id: String,
+    pub has_messages: bool,
     pub first_request: Option<String>,
     pub last_reply: Option<String>,
 }
@@ -44,7 +46,8 @@ pub fn read_suggestion_context(
     database_path: &Path,
     since: &str,
     with_chats: bool,
-) -> Result<AppSuggestionContext, AppNewChatBriefingReadError> {
+    may_read: impl Fn(&str, ConversationRole) -> Result<bool, Box<dyn std::error::Error + Send + Sync>>,
+) -> Result<AppSuggestionContext, Box<dyn std::error::Error + Send + Sync>> {
     if !database_path.exists() {
         return Ok(AppSuggestionContext::default());
     }
@@ -52,7 +55,7 @@ pub fn read_suggestion_context(
     db.busy_timeout(std::time::Duration::from_secs(5))?;
     Ok(AppSuggestionContext {
         chats: if with_chats {
-            chats(&db, since)?
+            chats(&db, since, &may_read)?
         } else {
             Vec::new()
         },
@@ -117,11 +120,12 @@ pub fn read_suggestion_context(
 fn chats(
     db: &Connection,
     since: &str,
-) -> Result<Vec<AppSuggestionChat>, AppNewChatBriefingReadError> {
+    may_read: &impl Fn(&str, ConversationRole) -> Result<bool, Box<dyn std::error::Error + Send + Sync>>,
+) -> Result<Vec<AppSuggestionChat>, Box<dyn std::error::Error + Send + Sync>> {
     let mut chats = rows(
         db,
         &format!(
-            "SELECT c.id,c.title,p.display_name,c.updated_at,c.runtime_session_hint FROM chats c LEFT JOIN projects p ON p.id=c.project_id WHERE c.archived=0 AND c.kind IN ('chat','project') AND c.updated_at>=?1 ORDER BY c.updated_at DESC,c.id LIMIT {CHATS}"
+            "SELECT c.id,c.title,p.display_name,c.updated_at,c.runtime_session_hint,EXISTS(SELECT 1 FROM messages m WHERE m.chat_id=c.id) FROM chats c LEFT JOIN projects p ON p.id=c.project_id WHERE c.archived=0 AND c.kind IN ('chat','project') AND c.updated_at>=?1 ORDER BY c.updated_at DESC,c.id LIMIT {CHATS}"
         ),
         |r| {
             let id: String = r.get(0)?;
@@ -134,6 +138,7 @@ fn chats(
                 title: r.get(1)?,
                 project: r.get(2)?,
                 last_active: day(&r.get::<_, String>(3)?),
+                has_messages: r.get(5)?,
                 first_request: None,
                 last_reply: None,
             })
@@ -144,16 +149,20 @@ fn chats(
         chat.first_request = text(
             db,
             concat!(
-                "SELECT m.text FROM messages m WHERE m.chat_id=?1 AND m.role='user' AND ",
+                "SELECT m.text,m.turn_id FROM messages m WHERE m.chat_id=?1 AND m.role='user' AND m.turn_id IS NOT NULL AND ",
                 owner_visible!(),
-                " ORDER BY m.created_at,m.rowid LIMIT 1"
+                " ORDER BY m.created_at,m.rowid"
             ),
             &chat.id,
+            ConversationRole::User,
+            may_read,
         )?;
         chat.last_reply = text(
             db,
-            "SELECT m.text FROM messages m WHERE m.chat_id=?1 AND m.role='assistant' AND m.text<>'' ORDER BY m.created_at DESC,m.rowid DESC LIMIT 1",
+            "SELECT m.text,m.turn_id FROM messages m WHERE m.chat_id=?1 AND m.role='assistant' AND m.text<>'' AND m.turn_id IS NOT NULL ORDER BY m.created_at DESC,m.rowid DESC",
             &chat.id,
+            ConversationRole::Assistant,
+            may_read,
         )?;
     }
     Ok(chats)
@@ -175,11 +184,18 @@ fn text(
     db: &Connection,
     sql: &str,
     id: &str,
-) -> Result<Option<String>, AppNewChatBriefingReadError> {
-    Ok(db
-        .query_row(sql, [id], |row| row.get(0))
-        .optional()?
-        .map(|s: String| bounded(&s)))
+    role: ConversationRole,
+    may_read: &impl Fn(&str, ConversationRole) -> Result<bool, Box<dyn std::error::Error + Send + Sync>>,
+) -> Result<Option<String>, Box<dyn std::error::Error + Send + Sync>> {
+    let mut statement = db.prepare(sql)?;
+    let mut rows = statement.query([id])?;
+    while let Some(row) = rows.next()? {
+        let turn_id: String = row.get(1)?;
+        if may_read(&turn_id, role)? {
+            return Ok(Some(bounded(&row.get::<_, String>(0)?)));
+        }
+    }
+    Ok(None)
 }
 
 fn bounded(s: &str) -> String {

@@ -418,6 +418,7 @@ fn ins_06_update_selects_only_this_platform() -> Result<(), HarnessError> {
         dir: String::new(),
     };
     let (unlabelled, other, mine) = (offered("9.0.0"), offered("8.0.0"), offered("0.0.2"));
+    let preview = offered("9.1.0-preview.1");
     let manifest = sandbox.root.join("update.json");
     launch.set_env("BUTLER_UPDATE_MANIFEST", manifest.display().to_string());
     let check = |launch: &Launch| run(launch.command().args(["update", "--check", "--json"]));
@@ -439,9 +440,14 @@ fn ins_06_update_selects_only_this_platform() -> Result<(), HarnessError> {
             (None, &unlabelled),
             (Some("plan9-mips".into()), &other),
             (Some(release_platform()), &mine),
+            (Some(release_platform()), &preview),
         ],
     )?;
-    let value = check(&launch)?.json()?;
+    let value =
+        run(launch
+            .command()
+            .args(["update", "--check", "--json", "--channel", "preview"]))?
+        .json()?;
     assert_eq!(value["ok"], true, "{value}");
     assert_eq!(value["data"]["available_version"], "0.0.2", "{value}");
     assert_eq!(

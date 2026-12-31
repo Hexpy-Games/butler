@@ -1,6 +1,7 @@
 //! Child work, completion and dispatch recovery of subsessions.
 
 use super::*;
+use crate::btcc::CapabilityHandoff;
 
 /// What the parent reads for a child its runtime could not continue.
 pub(super) fn failure_summary(code: &str) -> String {
@@ -182,14 +183,10 @@ impl SubsessionService {
         let blocked = disposition
             .as_ref()
             .filter(|value| value.disposition == crate::btcc::DispositionStatus::Blocked);
-        let handoff = disposition
-            .as_ref()
-            .filter(|value| value.disposition == crate::btcc::DispositionStatus::Blocked)
-            .and_then(|value| value.next_condition.as_deref())
-            .and_then(crate::btcc::CapabilityHandoff::from_condition);
+        let (handoff, returned_handoff) = self.result_handoffs(session, blocked).await?;
         let failure_reason = failure_code.clone().or_else(|| {
             blocked
-                .filter(|_| handoff.is_none())
+                .filter(|_| handoff.is_none() && returned_handoff.is_none())
                 .map(|value| {
                     value
                         .next_condition
@@ -223,6 +220,7 @@ impl SubsessionService {
             failure_code,
             evidence_refs,
             handoff,
+            returned_handoff,
             record_only: recorded,
         })
         .await?;
@@ -238,7 +236,8 @@ impl SubsessionService {
     ) -> Result<Option<crate::btcc::WorkDisposition>, BtccError> {
         // A queued cancellation can precede turn admission. It saves a result
         // without creating either a Turn or execution authority for a stop.
-        if status == "cancelled"
+        // A child can also fail before its turn is admitted.
+        if (status == "cancelled" || failure_code.is_some())
             && !self
                 .repository
                 .child_turn_exists(session.into(), turn.into())
@@ -255,6 +254,50 @@ impl SubsessionService {
             .bound_work_for_turn(turn.into())
             .await?
             .and_then(|work| work.latest_disposition))
+    }
+
+    async fn result_handoffs(
+        &self,
+        session: &str,
+        blocked: Option<&crate::btcc::WorkDisposition>,
+    ) -> Result<(Option<CapabilityHandoff>, Option<CapabilityHandoff>), BtccError> {
+        let Some(handoff) = blocked
+            .and_then(|value| value.next_condition.as_deref())
+            .and_then(CapabilityHandoff::from_condition)
+        else {
+            return Ok((None, None));
+        };
+        if handoff.requested_action.needs_wake() && self.handoff_returned(session, &handoff).await?
+        {
+            Ok((None, Some(handoff)))
+        } else {
+            Ok((Some(handoff), None))
+        }
+    }
+
+    async fn handoff_returned(
+        &self,
+        session: &str,
+        handoff: &CapabilityHandoff,
+    ) -> Result<bool, BtccError> {
+        let relation = self
+            .repository
+            .by_child(session.into())
+            .await
+            .map_err(BtccError::from)?
+            .ok_or_else(|| error(BtccCode::SubsessionRelationMissing))?;
+        let returned = self
+            .repository
+            .returned_handoffs(relation.relation_id)
+            .await
+            .map_err(BtccError::from)?;
+        let arguments = &handoff.requested_action.arguments;
+        Ok(returned.into_iter().any(|handoff| {
+            let action = handoff.requested_action;
+            action.needs_wake()
+                && action.arguments.get("command") == arguments.get("command")
+                && action.arguments.get("cwd") == arguments.get("cwd")
+        }))
     }
 
     async fn bind_result_work(

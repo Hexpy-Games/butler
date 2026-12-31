@@ -147,6 +147,16 @@ impl GuidedActivity {
         Ok(())
     }
 
+    /// The tool names of the model round now running, as the model called them.
+    pub(crate) fn round(&self) -> Vec<String> {
+        self.state
+            .lock()
+            .pending
+            .iter()
+            .map(|pending| pending.name.clone())
+            .collect()
+    }
+
     pub(crate) async fn observe_tool(
         &self,
         turn_id: &str,

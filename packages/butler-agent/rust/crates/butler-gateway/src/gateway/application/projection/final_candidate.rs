@@ -11,6 +11,10 @@ use crate::gateway::application::{
 };
 use butler_core::public_text::trim_js_whitespace;
 
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent transport flags and claim verification"
+)]
 pub(super) struct FinalCandidate {
     pub action_id: String,
     pub event_id: String,
@@ -20,7 +24,10 @@ pub(super) struct FinalCandidate {
     pub reply_to_message_id: Option<String>,
     pub processed_claim_verified: bool,
     pub text: String,
+    pub outside_text: Option<bool>,
     pub no_visible_reply: bool,
+    pub observed_only: bool,
+    pub quiet_run: bool,
     pub changed_files: Vec<Value>,
     pub outputs: Vec<String>,
     pub documents: Vec<String>,
@@ -70,19 +77,15 @@ pub(super) fn candidate(
         .as_deref()
         .map_or(Ok(Vec::new()), |id| existing_keys(db, id))?;
     let mut allowed_roots = vec![butler_data.to_path_buf()];
-    if let Some(root) = project_root {
-        allowed_roots.push(PathBuf::from(root));
-    }
+    allowed_roots.extend(project_root.map(PathBuf::from));
     allowed_roots.push(butler_data.join("artifacts/public-data"));
     let (candidates, file_grants) = file_candidates(&message, &allowed_roots);
-    let changed_files = changed_files(&message);
     let text_body = sanitize(message.get("text"));
     let plan = message
         .get("plan")
         .or_else(|| metadata.get("plan"))
         .and_then(project_plan)
         .filter(|plan| plan["kind"] != "proposal" || !text_body.is_empty());
-    let delivery_metadata = delivery_metadata(&metadata);
     Ok(Some(FinalCandidate {
         action_id,
         event_id: event.event_id.clone(),
@@ -92,8 +95,11 @@ pub(super) fn candidate(
         reply_to_message_id: text(message.get("replyToMessageId")),
         processed_claim_verified,
         text: text_body,
+        outside_text: metadata.get("outside_text").and_then(Value::as_bool),
         no_visible_reply: metadata.get("noVisibleReply") == Some(&Value::Bool(true)),
-        changed_files,
+        observed_only: metadata.get("observedOnly") == Some(&Value::Bool(true)),
+        quiet_run: metadata.get("quietRun") == Some(&Value::Bool(true)),
+        changed_files: changed_files(&message),
         outputs: ids(&message, "outputs"),
         documents: ids(&message, "documents"),
         plan,
@@ -101,7 +107,7 @@ pub(super) fn candidate(
             .get("answerBlocks")
             .filter(|v| v.is_array())
             .cloned(),
-        delivery_metadata,
+        delivery_metadata: delivery_metadata(&metadata),
         materialization: ArtifactMaterializationRequest {
             allowed_roots,
             file_grants,

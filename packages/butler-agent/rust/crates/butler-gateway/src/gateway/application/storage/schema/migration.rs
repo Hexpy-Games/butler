@@ -81,6 +81,7 @@ const COLUMNS: &[(&str, &str, &str)] = &[
     ("app_automations", "start_at", "TEXT"),
     ("app_automations", "legacy_record_json", "TEXT"),
     ("turns", "execution_controls_json", "TEXT"),
+    ("turns", "outside_text", "INTEGER"),
     ("turns", "safe_status_label_key", "TEXT"),
     ("turns", "safe_status_label_parameters_json", "TEXT"),
     ("turns", "safe_status_content_json", "TEXT"),
@@ -137,6 +138,8 @@ const COLUMNS: &[(&str, &str, &str)] = &[
     ),
     ("chats", "computer_id", "TEXT"),
     ("chats", "title_before_tool", "TEXT"),
+    // Archived together with its project, not by itself: un-archiving the project brings it back.
+    ("chats", "archived_by_project", "INTEGER NOT NULL DEFAULT 0"),
 ];
 
 pub(super) fn table_exists(connection: &Connection, table: &str) -> Result<bool, AppStorageError> {
@@ -269,6 +272,8 @@ pub(super) fn create_post_backfill_indexes(connection: &Connection) -> Result<()
              UPDATE chats SET kind='chat' WHERE kind='general';\
              CREATE INDEX IF NOT EXISTS messages_streaming_turn_idx \
                ON messages(turn_id) WHERE role='assistant' AND status='streaming';\
+             CREATE INDEX IF NOT EXISTS messages_role_updated_idx \
+               ON messages(role,updated_at,id);\
              CREATE INDEX IF NOT EXISTS messages_assistant_turn_idx \
                ON messages(chat_id,turn_id) WHERE role='assistant';\
              CREATE INDEX IF NOT EXISTS turns_fresh_retry_idx \

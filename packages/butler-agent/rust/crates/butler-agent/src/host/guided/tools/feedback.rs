@@ -12,6 +12,7 @@ pub(super) fn solvable(code: &str) -> bool {
 pub(super) const SOLVABLE: &[&str] = &[
     "task_invalid",
     "steward_plan_review_required",
+    "user_work_open",
     "plan_mode_no_changes",
     "canon_epic_refs_multiple",
     "canon_epic_not_bound",
@@ -125,6 +126,8 @@ pub(super) fn result(error: &BtccError) -> Result<JsonDocument, ToolExecutionErr
         value["error"]["next_action"] = json!([
             {"tool":"replace_work_plan"}, {"tool":"record_work_review","subject":"plan","verdict":"accept"}
         ]);
+    } else if error.code() == "user_work_open" {
+        value["error"]["next_action"] = json!([{"tool":"delegate_to_steward"}]);
     }
     if error.code().starts_with("effect_") || error.code() == "plan_mode_no_changes" {
         value["error"]["next_action"] = repair(error.code()).into();
@@ -184,7 +187,7 @@ pub(super) fn repair(code: &str) -> &'static str {
             return "Do not retry or change the schedule in this run. Finish what you can without paying, then tell the user this step needs Use payment info (결제 정보 사용), which they can turn on in the schedule's Browser (브라우저) section or ask you to turn on.";
         }
         "schedule_permission_required" => {
-            return "This scheduled run cannot ask. Skip this step, finish what you can, and report what needs permission.";
+            return "This scheduled run cannot ask. Skip this step, finish what you can, and report what needs permission. When the step was opening a link, include its exact address as plain text so the user can open it.";
         }
         "schedule_question_unavailable" => {
             return "This scheduled run cannot ask the user. Proceed on a reasonable assumption you state in the report, or skip the step and report what needs the user.";

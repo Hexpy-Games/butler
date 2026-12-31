@@ -69,6 +69,16 @@ impl AppSubsessionPort for AppSubsessions {
         Box::pin(async move { background::run(&adapter, run).await })
     }
 
+    fn turn_silent(&self, turn_id: String) -> ApplicationFuture<()> {
+        let conversations = self.conversations.clone();
+        Box::pin(async move {
+            conversations
+                .mark_silent(turn_id)
+                .await
+                .map_err(GatewayApplicationError::internal_from)
+        })
+    }
+
     fn worker_settings_changed(&self) -> ApplicationFuture<()> {
         let service = self.service.clone();
         Box::pin(async move {

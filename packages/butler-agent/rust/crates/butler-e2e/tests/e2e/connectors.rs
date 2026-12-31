@@ -5,8 +5,21 @@
     clippy::panic,
     reason = "test assertions"
 )]
+mod carryover;
+mod carryover_memory;
+mod carryover_work;
+mod carryover_workers;
+mod icons;
 mod intake;
 mod lifecycle;
+mod links;
+#[path = "message_quotes.rs"]
+mod message_quotes;
+mod nightly;
+mod own_work;
+mod program_session;
+mod read_outside;
+mod results;
 mod review;
 mod review_access;
 mod review_secrets;
@@ -22,6 +35,7 @@ mod round_two_cleanup;
 mod round_two_delegation;
 mod rules;
 pub(crate) mod stub;
+mod unreported;
 use butler_e2e::e2e::{
     HarnessError,
     cassette::Cassette,

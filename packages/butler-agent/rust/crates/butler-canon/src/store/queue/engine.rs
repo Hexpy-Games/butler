@@ -72,12 +72,16 @@ fn ready_inner(tx: &Transaction<'_>, ctx: &Context, session: &str, advance: bool
                 .as_str()
                 .map(|id| read_plan(tx, id))
                 .transpose()?;
+            let started_by = item["origin_turns_json"]
+                .as_str()
+                .map(serde_json::from_str::<Value>)
+                .transpose()?;
             record_intent(
                 tx,
                 ctx,
                 &op,
                 "canon_step",
-                &json!({"session_id":session,"epic_id":epic,"plan_id":item["plan_id"],"untrusted_content":{"epic_title":item["title"],"plan_title":plan.map(|p|p["title"].clone()).unwrap_or(json!(""))}}),
+                &json!({"session_id":session,"epic_id":epic,"plan_id":item["plan_id"],"started_by":started_by,"untrusted_content":{"epic_title":item["title"],"plan_title":plan.map(|p|p["title"].clone()).unwrap_or(json!(""))}}),
             )?;
             tx.execute(sql::START, params![session, epic.as_str(), ctx.now, op])?;
             started = true;
@@ -107,7 +111,7 @@ pub fn reconcile(
             if let Some(work) = runtime::queue_outcome(tx, epic, session, started, views)? {
                 let id = text(&work, "work_id")?;
                 if work["reported"] == true && unfinished {
-                    resolve(tx, ctx, &item, id)?;
+                    resolve(tx, ctx, &item, id, work["closing_turn_id"].as_str())?;
                 } else if unfinished {
                     // Its card already stands; a blocked reply needs no second one.
                 } else if work["failed"] == true {
@@ -123,10 +127,17 @@ pub fn reconcile(
     Ok(())
 }
 /// The reply to a step that stopped closed its Work: the run goes on.
-fn resolve(tx: &Transaction<'_>, ctx: &Context, item: &Value, work: &str) -> Result<()> {
+fn resolve(
+    tx: &Transaction<'_>,
+    ctx: &Context,
+    item: &Value,
+    work: &str,
+    closing_turn: Option<&str>,
+) -> Result<()> {
     let session = text(item, "session_id")?;
     let epic = text(item, "epic_id")?;
     tx.execute(sql::RESOLVE, params![session, epic, work, ctx.now])?;
+    tx.execute(sql::RESUME_ORIGIN, params![session, epic, closing_turn])?;
     tx.execute(sql::UNHOLD, params![session, epic])?;
     let op = text(item, "question_message_id")?;
     record_intent(
@@ -271,7 +282,7 @@ pub(crate) fn epic_finished(tx: &Transaction<'_>, ctx: &Context, epic: &str) -> 
         }
         let session = text(&item, "session_id")?;
         withdraw(tx, &item)?;
-        operations::remove(tx, session, epic, false)?;
+        operations::remove(tx, session, epic, false, None)?;
         changed(tx, ctx, session)?;
         ready(tx, ctx, session)?;
     }

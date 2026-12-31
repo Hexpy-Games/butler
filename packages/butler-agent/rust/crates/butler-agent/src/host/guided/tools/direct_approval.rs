@@ -3,8 +3,8 @@ use super::GuidedTools;
 use butler_core::{json::JsonDocument, tool_protocol::ToolName};
 use butler_turn::btcc::{
     AccessDecision, AuthorityAdmissionInput, AuthorityAdmissionResult, AuthorityExecutionInput,
-    AuthorityOutcomeInput, CapabilityKind, FullOnlyAction, GuidedInvocation, ModelRoundToolCall,
-    RequestDecision, ToolExecutionError,
+    AuthorityOutcomeInput, CapabilityKind, DenyReason, FullOnlyAction, GuidedInvocation,
+    ModelRoundToolCall, RequestDecision, ToolExecutionError,
 };
 use serde_json::{Value, json};
 
@@ -28,11 +28,19 @@ pub(super) async fn execute(
     if owner.taint() != butler_turn::btcc::TurnTaint::ConnectorEvent {
         return run(owner, invocation, call, occurrence).await;
     }
+    if records_own_work(owner, call).await? {
+        return run(owner, invocation, call, occurrence).await;
+    }
     let decision = super::access::for_kind(
         owner,
         CapabilityKind::of_call(&call.name, &call.arguments, false),
     );
     let reference = match decision {
+        AccessDecision::Deny(DenyReason::FullAccessRequired) => {
+            return super::dispatch::encoded(
+                &json!({"ok":false,"error":{"code":"full_access_required","message":"Full access is required for this action."}}),
+            );
+        }
         AccessDecision::Deny(_) => {
             return super::dispatch::encoded(
                 &json!({"ok":false,"error":{"code":"access_read_only","message":"This action is not allowed in this access mode."}}),
@@ -72,6 +80,59 @@ pub(super) async fn execute(
     result
 }
 
+/// A turn records without a card on the Work its delegation gave it, whoever ordered it,
+/// and on Work only Butler's own turns have worked on. The records keep the outside mark.
+async fn records_own_work(
+    owner: &GuidedTools,
+    call: &ModelRoundToolCall,
+) -> Result<bool, ToolExecutionError> {
+    let args = &call.arguments;
+    let tool = ToolName::parse(&call.name);
+    let work = match tool {
+        Some(ToolName::StartWork | ToolName::RecordWorkCheckpoint | ToolName::RecordWorkReview) => {
+            None
+        }
+        Some(ToolName::ReplaceWorkPlan)
+            if matches!(args.get("start_new"), None | Some(Value::Bool(false)))
+                && args.get("governing_refs").is_none_or(|refs| {
+                    refs.is_null() || refs.as_array().is_some_and(Vec::is_empty)
+                }) =>
+        {
+            None
+        }
+        Some(ToolName::ContinueWork) => {
+            let Some(work) = args.get("work_id").and_then(Value::as_str) else {
+                return Ok(false);
+            };
+            Some(work)
+        }
+        Some(ToolName::RecordWorkDisposition) if !args.contains_key("capability_handoff") => {
+            let Some(work) = args.get("work_id").and_then(Value::as_str) else {
+                return Ok(false);
+            };
+            Some(work)
+        }
+        _ => return Ok(false),
+    };
+    if owner
+        .work
+        .records_own_work(&call.name, work)
+        .await
+        .map_err(ToolExecutionError::Integrity)?
+    {
+        return Ok(true);
+    }
+    Ok(owner
+        .subsessions
+        .holds_own_work(
+            &owner.binding.source_session_id,
+            &owner.binding.turn_id,
+            work,
+        )
+        .await
+        .unwrap_or(false))
+}
+
 enum Gate {
     Pending(Value),
     Allowed(Option<String>),
@@ -100,6 +161,7 @@ fn admission_input(
         reasoning_effort: owner.binding.reasoning_effort.clone(),
         category: Some("reviewed_effect".into()),
         public_action_title: Some("authority.taintReason".into()),
+        turn_action: None,
         honor_standing_permission: false,
         unattended: owner.unattended(),
     }

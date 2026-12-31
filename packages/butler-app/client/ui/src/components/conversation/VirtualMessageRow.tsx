@@ -1,22 +1,15 @@
 import { useAppLocale } from "@/app/copy.ts";
 import type { ReactNode } from "react";
 import type { VirtualItem, Virtualizer } from "@tanstack/react-virtual";
-import { Copy } from "@/butler-ds";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger,
-} from "@/butler-ds";
 import { isGeneralChat } from "@/app/isGeneralChat";
 import { MessageRow, Stack } from "@/butler-ds";
-import { appCopy } from "@/app/copy.ts";
+import { MessageContextMenu } from "./MessageContextMenu";
 import type { MessageRecord } from "@/app/types.ts";
 import { isAssistantFailureNoticeMessage } from "@/app/utils.ts";
 import { ExternalAgentNotice } from "./ExternalAgentNotice";
 import { MessageAvatar } from "./MessageAvatar";
 import { UserMessageFooter } from "./UserMessageFooter";
-import { isCompactionMessage, visibleSystemMessageText } from "@/app/system-event-message.ts";
+import { isCompactionMessage } from "@/app/system-event-message.ts";
 
 interface VirtualMessageRowProps {
   message: MessageRecord;
@@ -24,6 +17,7 @@ interface VirtualMessageRowProps {
   topOffset: number;
   rowVirtualizer: Virtualizer<HTMLDivElement, Element>;
   onCopyContextMenuText: (message: MessageRecord) => void;
+  live?: boolean;
   entering?: boolean | "delivered";
   showExternalNotice?: boolean;
   children: ReactNode;
@@ -35,6 +29,7 @@ export function VirtualMessageRow({
   topOffset,
   rowVirtualizer,
   onCopyContextMenuText,
+  live,
   entering = false,
   showExternalNotice = false,
   children,
@@ -43,47 +38,39 @@ export function VirtualMessageRow({
   const isCompactionEvent = isCompactionMessage(message);
 
   return (
-    <ContextMenu>
-      <ContextMenuTrigger asChild>
-        <MessageRow
-          role={message.role}
-          bubble={message.role === "assistant" && isGeneralChat(message.chat_id)}
-          tone={messageTone(message)}
-          footer={
-            message.role === "user" ? (
-              showExternalNotice ? (
-                <Stack gap="xs" cross="end">
-                  <UserMessageFooter message={message} />
-                  <ExternalAgentNotice />
-                </Stack>
-              ) : (
+    <MessageContextMenu message={message} live={live} copyMessage={onCopyContextMenuText}>
+      <MessageRow
+        role={message.role}
+        bubble={message.role === "assistant" && isGeneralChat(message.chat_id)}
+        tone={messageTone(message)}
+        footer={
+          message.role === "user" ? (
+            showExternalNotice ? (
+              <Stack gap="xs" cross="end">
                 <UserMessageFooter message={message} />
-              )
-            ) : undefined
-          }
-          compactionEvent={isCompactionEvent}
-          entering={entering}
-          avatar={
-            <MessageAvatar
-              role={message.role}
-              isCompactionEvent={isCompactionEvent}
-            />
-          }
-          dataTestClass={messageTestClassName(message, isCompactionEvent)}
-          index={virtualRow.index}
-          rowRef={rowVirtualizer.measureElement}
-          offsetY={virtualRow.start + topOffset}
-        >
-          {children}
-        </MessageRow>
-      </ContextMenuTrigger>
-      <ContextMenuContent>
-        <ContextMenuItem onSelect={() => onCopyContextMenuText({ ...message, text: visibleSystemMessageText(message) })}>
-          <Copy size="sm" />
-          <span>{appCopy.common.copy}</span>
-        </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
+                <ExternalAgentNotice />
+              </Stack>
+            ) : (
+              <UserMessageFooter message={message} />
+            )
+          ) : undefined
+        }
+        compactionEvent={isCompactionEvent}
+        entering={entering}
+        avatar={
+          <MessageAvatar
+            role={message.role}
+            isCompactionEvent={isCompactionEvent}
+          />
+        }
+        dataTestClass={messageTestClassName(message, isCompactionEvent)}
+        index={virtualRow.index}
+        rowRef={rowVirtualizer.measureElement}
+        offsetY={virtualRow.start + topOffset}
+      >
+        {children}
+      </MessageRow>
+    </MessageContextMenu>
   );
 }
 

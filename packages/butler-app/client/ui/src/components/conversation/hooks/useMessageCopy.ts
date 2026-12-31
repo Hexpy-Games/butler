@@ -3,13 +3,25 @@ import { appCopy } from "@/app/copy";
 import { notifyError } from "@/app/notifications";
 import type { MessageRecord } from "@/app/types";
 
-import { parseAnswerBlocks } from "../../../../../../../butler-protocol/src/answer-blocks-parse";
+import { parseAnswerBlocks, reportBlock } from "../../../../../../../butler-protocol/src/answer-blocks-parse";
 import { toMarkdown } from "../../../../../../../butler-protocol/src/answer-blocks-markdown";
 
 import { gatewayImageSource } from "@/app/messageFileUrls";
-import { mathSelection } from "../../markdown/mathSelection";
+import { readRange } from "../../markdown/mathSelection";
+
+export async function copySelection(text?: string) {
+  try {
+    const selection = window.getSelection();
+    const selected = text ?? (selection?.rangeCount && !selection.isCollapsed
+      ? readRange(selection.getRangeAt(0)).text : "");
+    if (selected) await navigator.clipboard.writeText(selected);
+  } catch (error) {
+    notifyError(error, appCopy.interfacePanels.copyFailed);
+  }
+}
 
 function messageMarkdown(message: MessageRecord): string {
+  if (reportBlock(message.answer_blocks)) return message.text;
   const blocks = (message.answer_blocks ?? []).flatMap(set => {
     const spec = parseAnswerBlocks(set.spec);
     return spec ? [toMarkdown(spec, gatewayImageSource)] : [];
@@ -40,15 +52,13 @@ export function useMessageCopy() {
     }
   }, []);
 
-  const copyContextMenuText = useCallback(async (message: MessageRecord) => {
+  const copyMessage = useCallback(async (message: MessageRecord) => {
     try {
-      const selectedText = mathSelection()?.text ?? window.getSelection()?.toString();
-      const textToCopy = selectedText || messageMarkdown(message);
-      await navigator.clipboard.writeText(textToCopy);
+      await navigator.clipboard.writeText(messageMarkdown(message));
     } catch (error) {
       notifyError(error, appCopy.interfacePanels.copyFailed, { id: `copy-context-${message.id}` });
     }
   }, []);
 
-  return { copiedMessageId, copyAssistantMessage, copyContextMenuText };
+  return { copiedMessageId, copyAssistantMessage, copyMessage };
 }

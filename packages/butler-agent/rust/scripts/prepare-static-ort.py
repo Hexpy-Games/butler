@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare the pinned static ONNX Runtime link cache and protoc for one native target."""
+"""Prepare the pinned static ONNX Runtime link cache, protoc and CMake for one native target."""
 
 import argparse
 import hashlib
@@ -332,29 +332,37 @@ def prepare(stage, lock, target):
     return lib_path, protoc
 
 
-def prepare_protoc(cache_root, lock, target):
-    """Download and verify only the pinned protoc; ORT itself is needed only to link."""
-    spec = lock["sources"]["protoc"]
-    executable = f"bin/protoc{TARGETS[target]['exe']}"
-    complete = cache_root / f"protoc-{spec['sha256'][:24]}"
-    protoc = complete / executable
-    if protoc.is_file():
-        return protoc
-    stage = cache_root / stage_name("protoc", "")
+def prepare_tool(name, executable, cache_root, lock, target, archive=None):
+    """Prepare a pinned build tool from a download or an already verified archive."""
+    spec = lock["sources"][name]
+    complete = cache_root / f"{name}-{spec['sha256'][:24]}"
+    tool = complete / executable
+    if tool.is_file():
+        return tool
+    stage = cache_root / stage_name(name, "")
     stage.mkdir()
     try:
-        download(spec, stage / "protoc.zip", target)
-        extract(stage / "protoc.zip", stage / "protoc")
-        staged = stage / "protoc" / executable
+        if archive is None:
+            archive = stage / archive_names(target)[name]
+            download(spec, archive, target)
+        extracted = stage / name
+        extract(archive, extracted)
+        if name == "cmake":
+            extracted = sole_directory(extracted)
+        staged = extracted / executable
         if not staged.is_file():
             fail(f"Pinned build tool missing: {staged}")
         staged.chmod(staged.stat().st_mode | 0o111)
         command([str(staged), "--version"])
-        (stage / "protoc").rename(complete)
+        try:
+            extracted.rename(complete)
+        except OSError:
+            if not tool.is_file():
+                raise
     finally:
         if stage.exists():
             shutil.rmtree(native_path(stage))
-    return protoc
+    return tool
 
 
 def adopt(complete, fingerprint, lock, target):
@@ -435,7 +443,7 @@ def main():
     parser.add_argument("--build-only", action="store_true", help="producer: build without downloading")
     parser.add_argument("--require-prebuilt", action="store_true", help="fail if no published asset exists")
     parser.add_argument("--protoc-only", action="store_true",
-                        help="prepare only the pinned protoc (enough for cargo check/clippy)")
+                        help="prepare only pinned protoc and CMake (enough for cargo check/clippy)")
     args = parser.parse_args()
     target = args.target or host_target()
     if target != host_target():
@@ -453,8 +461,13 @@ def main():
     host.rust_identity(lock["rust_target"])
     cache_root = root_for_target()
     cache_root.mkdir(parents=True, exist_ok=True)
+    cmake = TARGETS[target]["cmake"]
     if args.protoc_only:
-        print(json.dumps({"protoc": str(prepare_protoc(cache_root, lock, target))}, sort_keys=True))
+        print(json.dumps({
+            "protoc": str(prepare_tool("protoc", f"bin/protoc{TARGETS[target]['exe']}",
+                                       cache_root, lock, target)),
+            "cmake": str(prepare_tool("cmake", cmake, cache_root, lock, target)),
+        }, sort_keys=True))
         return
     fingerprint = prebuilt.key(SCRIPT, lock, target)
     require_prebuilt = args.require_prebuilt or (
@@ -463,6 +476,8 @@ def main():
     print(json.dumps({
         "ort_lib_path": str(complete / "build/Release"),
         "protoc": str(complete / f"tools/protoc/bin/protoc{TARGETS[target]['exe']}"),
+        "cmake": str(prepare_tool("cmake", cmake, cache_root, lock, target,
+                                  complete / "downloads" / archive_names(target)["cmake"])),
         "fingerprint": fingerprint,
     }, sort_keys=True))
 

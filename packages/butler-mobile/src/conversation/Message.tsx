@@ -6,9 +6,10 @@ import { memo, useState } from "react";
 import { Platform, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import type { ConversationMessage, ProgressSummaryRow, SessionViewTurn, StewardChild } from "../../../butler-protocol/src/index.ts";
-import { toMarkdown } from "../../../butler-protocol/src/answer-blocks-markdown.ts";
+import { escapeMarkdown, toMarkdown } from "../../../butler-protocol/src/answer-blocks-markdown.ts";
+import { reportBlock } from "../../../butler-protocol/src/answer-blocks-parse.ts";
 import { getAppCopy } from "../../../butler-i18n/src/index.ts";
-import { AttachmentTiles, Button, IconButton, icons, Markdown, MessageBubble, showToast, Text, TextSelectionScope, useTokens } from "@/ds";
+import { AttachmentTiles, Button, IconButton, icons, Markdown, MessageBubble, QuotedPassage, showToast, Text, TextSelectionScope, useTokens } from "@/ds";
 import { useAppLocale, useMobileCopy } from "@/i18n";
 import { useConversation } from "./live";
 import { documentKindLabel } from "./documents";
@@ -23,7 +24,7 @@ import { visibleProposal } from "./planProposal";
 import { ProposalCard } from "./ProposalCard";
 
 export function messageCopyText(message: ConversationMessage): string {
-  return message.role === "user" ? message.text : [message.text, ...(message.answer_blocks ?? []).map(set => toMarkdown(set.spec, url => url))].filter(Boolean).join("\n\n");
+  return message.role === "user" || reportBlock(message.answer_blocks) ? message.text : [message.text, ...(message.answer_blocks ?? []).map(set => toMarkdown(set.spec, url => url))].filter(Boolean).join("\n\n");
 }
 
 export function UserMessage({ message, children, selectable }: {
@@ -33,11 +34,17 @@ export function UserMessage({ message, children, selectable }: {
   const appCopy = getAppCopy(useAppLocale());
   const t = useTokens();
   const { access } = useConversation();
+  const quotes = message.content_parts?.quotes ?? [];
   const references = message.content_parts?.parts.filter(part => part.type === "project_source_ref") ?? [];
   const text = message.content_parts ? message.content_parts.parts.filter(part => part.type === "text").map(part => part.text).join("") : message.text;
   return <View style={{ alignSelf: "flex-end", maxWidth: "80%", gap: t.length("--space-1") }}>
     <MessageBody selectable={selectable} style={{ gap: t.length("--space-1") }}>
-      {text.trim() ? <MessageBubble><Text selectable>{text}</Text></MessageBubble> : null}
+      {text.trim() || quotes.length > 0 ? <MessageBubble>
+        {quotes.length > 0 && <View style={{ gap: t.length("--space-3"), marginBottom: t.length("--space-2") }}>
+          {quotes.map((quote, index) => <QuotedPassage key={index} text={quote.text} code={quote.code} />)}
+        </View>}
+        {text.trim() ? <Text selectable>{text}</Text> : null}
+      </MessageBubble> : null}
       {message.attachments?.length ? <AttachmentTiles layout="wrap" items={message.attachments.map(file => ({
         key: file.file_id, name: file.safe_name, kind: file.kind === "image" || file.mime_type.startsWith("image/") ? "image" : "file",
         image: access && (file.kind === "image" || file.mime_type.startsWith("image/"))
@@ -73,15 +80,17 @@ export const Message = memo(function Message({ message, retryable, sessionId, pr
   </UserMessage>;
   const bubble = sessionId === "general";
   const proposal = visibleProposal(message);
+  const report = reportBlock(message.answer_blocks);
+  const reply = report ? escapeMarkdown(report.summary, true) : message.text;
   const failed = message.status === "failed" || message.delivery_state === "system_error" || message.delivery_state === "failed_system";
   const cancelled = message.status === "cancelled" || message.delivery_state === "cancelled";
   return <View style={{ ...(bubble ? { alignSelf: "flex-start", width: "90%" } : { width: "100%" }), gap: t.length("--space-1") }}>
     {!bubble ? <MessageActivity message={message} liveRows={liveRows} /> : null}
     <InitiatedCaption initiated={message.initiated} />
-    <MessageBody selectable={selectable} style={{ gap: t.length(bubble ? "--space-1" : "--space-3") }}>
-      {proposal ? <ProposalCard messageId={message.id} proposal={proposal}><Markdown text={message.text} streaming={message.status === "streaming"} /></ProposalCard>
-        : bubble ? (message.text.trim() ? <View style={{ alignSelf: "flex-start", maxWidth: "100%" }}><MessageBubble><Markdown text={message.text} streaming={message.status === "streaming"} /></MessageBubble></View> : null)
-        : <Markdown text={message.text} streaming={message.status === "streaming"} />}
+    <MessageBody selectable={selectable} style={{ gap: t.length(report ? "--space-4" : bubble ? "--space-1" : "--space-3") }}>
+      {proposal ? <ProposalCard messageId={message.id} proposal={proposal}><Markdown text={reply} streaming={message.status === "streaming"} /></ProposalCard>
+        : bubble ? (reply.trim() ? <View style={{ alignSelf: "flex-start", maxWidth: "100%" }}><MessageBubble><Markdown text={reply} streaming={message.status === "streaming"} /></MessageBubble></View> : null)
+        : <Markdown text={reply} streaming={message.status === "streaming"} />}
       {message.answer_blocks?.length ? <AnswerBlocks sets={message.answer_blocks} /> : null}
       {failed ? <Text tone="danger">{copy.chat.failed}</Text> : null}
       {cancelled ? <Text tone="tertiary">{copy.chat.cancelled}</Text> : null}

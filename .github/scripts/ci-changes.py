@@ -58,7 +58,8 @@ def categories(path, event=None):
         return {'mobile'}
     if path.startswith('.github/'):
         return github_categories(path)
-    if path in ('scripts/premerge', 'scripts/prepush', '.gitattributes') or path.startswith('.githooks/'):
+    if path in ('scripts/premerge', 'scripts/prepush', 'scripts/model-catalog',
+                'scripts/model-catalog-kept.json', '.gitattributes') or path.startswith('.githooks/'):
         return {'workflows'}
     if matches(path, NO_CHECKS):
         return set()
@@ -169,12 +170,14 @@ def previous(repository, pr, workflow, branch=None, base_ref=None, current_head=
     return ci_receipts.previous(repository, pr, workflow, branch, base_ref, api_items, current_head)
 
 
-def tier():
+def tier(event_payload):
     ref = os.environ.get('GITHUB_REF', '')
     event = os.environ['GITHUB_EVENT_NAME']
     scheduled = event == 'schedule' and ref == 'refs/heads/main'
-    integration = scheduled or (ref.startswith('refs/heads/release/') and event in ('push', 'workflow_dispatch'))
-    candidate = ref.removeprefix('refs/heads/release/') if integration else ''
+    release = ref.startswith('refs/heads/release/')
+    requested = (event_payload.get('inputs') or {}).get('candidate-version') if event == 'workflow_dispatch' and not release else ''
+    integration = scheduled or bool(requested) or (release and event in ('push', 'workflow_dispatch'))
+    candidate = requested or (ref.removeprefix('refs/heads/release/') if integration else '')
     if scheduled:
         candidate = command('python3', str(Path(__file__).with_name('version.py')), 'next-patch')
     if integration and not re.fullmatch(r'\d+\.\d+\.\d+(-preview\.\d+)?', candidate):
@@ -346,7 +349,7 @@ def mapped(paths, event_name):
 
 
 def select(event, workflow):
-    level, candidate = tier()
+    level, candidate = tier(event)
     event_name = os.environ['GITHUB_EVENT_NAME']
     pr = event.get('pull_request', {})
     if candidate:

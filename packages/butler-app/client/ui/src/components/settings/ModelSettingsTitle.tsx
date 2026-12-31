@@ -28,7 +28,10 @@ export function ModelSettingsTitle({
 }: ModelSettingsTitleProps) {
   useAppLocale();
   const copy = appCopy.settings;
+  const managementTitle = modelRoute.page === "voiceAdd" ? appCopy.conversation.voice.title
+    : modelRoute.page === "imageAdd" ? copy.modelManagement.imageTitle : copy.modelManagement.title;
   const pageTitle =
+    modelRoute.page === "voiceManagement" ? appCopy.conversation.voice.title :
     modelRoute.page === "imageManagement" ? copy.modelManagement.imageTitle :
     modelRoute.page === "management"
       ? copy.modelManagement.title
@@ -54,11 +57,11 @@ export function ModelSettingsTitle({
           <BreadcrumbItem>
             <BreadcrumbButton onClick={onRoot}>{copy.sections.models}</BreadcrumbButton>
           </BreadcrumbItem>
-          {modelRoute.page === "add" || modelRoute.page === "edit" || modelRoute.page === "imageAdd" ? (
+          {modelRoute.page === "add" || modelRoute.page === "edit" || modelRoute.page === "imageAdd" || modelRoute.page === "voiceAdd" ? (
             <>
               <BreadcrumbSeparator />
               <BreadcrumbItem>
-                <BreadcrumbButton onClick={onManagement}>{modelRoute.page === "imageAdd" ? copy.modelManagement.imageTitle : copy.modelManagement.title}</BreadcrumbButton>
+                <BreadcrumbButton onClick={onManagement}>{managementTitle}</BreadcrumbButton>
               </BreadcrumbItem>
             </>
           ) : null}

@@ -85,6 +85,7 @@ fn copy(path: &Path, tmp: &Path, run: &mut Run<'_>) -> StorageResult<()> {
     db.pragma_update(None, "journal_mode", "DELETE")
         .map_err(StorageError::sqlite)?;
     set(&db, "done", false, &serde_json::json!({"compacted":true}))?;
+    sqlite::mark_rewritten(&db).map_err(StorageError::sqlite)?;
     drop(db);
     secure_fs::sync_path(tmp).map_err(io_error)?;
     secure_fs::sync_path(parent(path)).map_err(io_error)?;

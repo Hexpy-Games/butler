@@ -169,7 +169,9 @@ async fn evb_04_result_body_is_projected_once_per_parent_request() -> Result<(),
     let run = setup().await?;
     let input = parent_request(&run);
     assert_eq!(
-        input.matches(&format!("summary: {SUMMARY}")).count(),
+        input
+            .matches(&serde_json::json!({"summary": SUMMARY}).to_string())
+            .count(),
         1,
         "{input}"
     );
@@ -191,7 +193,9 @@ async fn evb_04_result_body_is_projected_once_per_parent_request() -> Result<(),
         text(actor)
     };
     assert_eq!(
-        input.matches(&format!("summary: {SUMMARY}")).count(),
+        input
+            .matches(&serde_json::json!({"summary": SUMMARY}).to_string())
+            .count(),
         1,
         "{input}"
     );

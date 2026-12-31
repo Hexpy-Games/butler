@@ -21,6 +21,31 @@ impl SubsessionService {
         Ok(view.filter(|view| runtime_settled(view, &result, &status)))
     }
 
+    /// Whether this turn is bound to the Work its delegation gave it, and `work` names no other.
+    pub async fn holds_own_work(
+        &self,
+        session: &str,
+        turn: &str,
+        work: Option<&str>,
+    ) -> Result<bool, BtccError> {
+        let Some(relation) = self
+            .repository
+            .by_child(session.into())
+            .await
+            .map_err(BtccError::from)?
+        else {
+            return Ok(false);
+        };
+        let bound = self.work.bound_work_for_turn(turn.into()).await?;
+        Ok(bound.is_some_and(|bound| {
+            (bound.work_id == relation.root_work_id
+                || (relation.packet.child_role == ChildRole::Worker
+                    && turn != relation.child_turn_id
+                    && bound.session_id == session))
+                && work.is_none_or(|id| id == bound.work_id)
+        }))
+    }
+
     /// Whether this Steward's own root Work currently has an accepting Plan review.
     pub async fn steward_plan_ready(
         &self,
@@ -134,7 +159,7 @@ pub(super) fn build(
     parent: &crate::workspace::StoredSessionBinding,
     chat: String,
     work: &WorkView,
-    prior: Option<String>,
+    prior: (Option<String>, bool),
     call_id: &str,
     now: &str,
 ) -> Result<SubsessionCreate, StorageError> {
@@ -155,6 +180,7 @@ pub(super) fn build(
     let ids = delegation::DelegationIds::derive(&delegation::STEWARD, id);
     let mut packet = packets::steward(&ids, request, chat, work, (plan, review));
     packet.source_tool_call_id = Some(call_id.into());
+    let (prior, withhold_prior) = prior;
     packet.prior_context = prior;
     let envelope = child_envelope(ChildEnvelopeInput {
         role: "steward",
@@ -165,7 +191,7 @@ pub(super) fn build(
         parent,
         model: &request.model_ref,
         reasoning: &request.reasoning_effort,
-        text: render_steward_input(&packet),
+        text: render_steward_input(&packet, withhold_prior),
         attachments: packet.attachments.clone(),
         now,
         schedule_run: packet.schedule_run.clone(),

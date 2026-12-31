@@ -10,10 +10,14 @@ use super::contracts::{
     ModelRoundToolCall, PreparedPolicy, SteeringObservation, ToolResult,
 };
 use super::ports::{AgentLoopObserver, propagated};
+use super::stall::Stall;
 use crate::btcc::BtccCode;
 
 /// The request segment a steering message opens when the user adds a new request.
 pub(super) const CURRENT_USER_REQUEST: &str = "current_user_request";
+
+/// The request segment for a new instruction from the delegating chat.
+pub const SUBSESSION_PARENT_DIRECTION: &str = "subsession_parent_direction";
 
 /// What `cut_answer` holds; later tool rounds must not drop a proposal.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -47,6 +51,7 @@ pub(super) struct State {
     pub stop_hook_active: bool,
     // Independent of projected messages, so compaction never resets repetition facts.
     pub feedback_counts: BTreeMap<String, u64>,
+    pub stall: Stall,
     pub phase: LoopPhase,
     pub resumed_batch: Option<AuthorityBatch>,
     pub resumed_call: Option<ModelRoundToolCall>,
@@ -80,6 +85,7 @@ impl State {
             cut_kind: CutKind::Answer,
             stop_hook_active: false,
             feedback_counts: BTreeMap::new(),
+            stall: Stall::default(),
             phase: LoopPhase::Working,
             resumed_batch: None,
             resumed_call: prepared.resumed_tool_call.take(),
@@ -95,20 +101,30 @@ impl State {
     /// The continuation's instructions and stable cache prefix replace the
     /// freshly rendered ones so the resumed request matches the suspended one.
     pub(super) fn resumed(
-        restored: AuthorityLoopContinuation,
+        mut restored: AuthorityLoopContinuation,
         prepared: &mut PreparedPolicy,
     ) -> Self {
-        drop(std::mem::take(&mut prepared.prompt));
+        let prompt = std::mem::take(&mut prepared.prompt);
+        // A purge blanked the stored prompt: the one rendered now takes its place,
+        // with its own instructions, cache prefix and diagnostics.
+        let renewed = restored
+            .messages
+            .first_mut()
+            .filter(|first| first.content.is_empty())
+            .map(|first| first.content = prompt.into())
+            .is_some();
         if let Some(usage) = prepared.request.usage_attribution.as_mut() {
-            if let Some(diagnostics) = restored.extensions.get("promptDiagnostics") {
+            if !renewed && let Some(diagnostics) = restored.extensions.get("promptDiagnostics") {
                 usage.prompt_diagnostics = Some(diagnostics.clone());
             }
             if let Some(diagnostics) = usage.prompt_diagnostics.as_mut() {
                 diagnostics["trigger"] = "authority-resume".into();
             }
         }
-        prepared.instructions = restored.instructions;
-        prepared.request.stable_provider_cache_prefix = restored.stable_provider_cache_prefix;
+        if !renewed {
+            prepared.instructions = restored.instructions;
+            prepared.request.stable_provider_cache_prefix = restored.stable_provider_cache_prefix;
+        }
         let used_tools = restored
             .tool_results
             .iter()
@@ -145,6 +161,7 @@ impl State {
             cut_kind: CutKind::Answer,
             stop_hook_active: restored.stop_hook_active,
             feedback_counts: restored.feedback_counts,
+            stall: Stall::default(),
             phase: LoopPhase::Working,
             resumed_batch: Some(restored.batch),
             resumed_call: prepared.resumed_tool_call.take(),
@@ -161,6 +178,7 @@ impl State {
 
     pub(super) fn feedback_for(&mut self, identity: &str, observation: &str) -> String {
         let key = crate::btcc::digest_identity(identity);
+        self.stall.repeated(&key, self.iteration);
         let count = self.feedback_counts.entry(key).or_default();
         *count = count.saturating_add(1);
         format!(
@@ -196,6 +214,12 @@ pub(super) fn append_observations(state: &mut State, observations: Vec<SteeringO
         }
         if observation.request_segment_kind == CURRENT_USER_REQUEST {
             state.phase = LoopPhase::Working;
+        }
+        if matches!(
+            observation.request_segment_kind.as_str(),
+            CURRENT_USER_REQUEST | SUBSESSION_PARENT_DIRECTION
+        ) {
+            state.stall.advanced();
         }
         state.messages.push(ModelRoundMessage::user(
             observation.content,
@@ -264,6 +288,7 @@ pub(super) fn assistant_message(
 /// a child without them reports plain per-item facts its recipient presents.
 pub(super) fn begin_final_report(state: &mut State, offers_blocks: bool) {
     state.phase = LoopPhase::FinalReport;
+    state.stall.advanced();
     state.messages.push(ModelRoundMessage::user(
         final_report_instruction(offers_blocks),
         None,

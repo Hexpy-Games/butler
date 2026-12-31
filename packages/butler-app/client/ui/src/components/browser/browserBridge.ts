@@ -13,6 +13,8 @@ import { useBrowserShellState } from "./browserShellState";
 
 export type { BrowserTab } from "./browserTab";
 export interface BrowserSnapshot {
+  closedOwners: string[];
+  pageMenu?: { id: string; tab: string; x: number; y: number; items: Array<{ id: string; label: string; shortcut?: string; enabled: boolean; needsChat?: boolean } | { separator: true }> } | null;
   /** Saved tabs have finished loading; an empty list is authoritative only then. */
   restored: boolean; enabled: boolean; blocked: boolean; activeId: string | null; nativeCovered: boolean; focusRequest?: string; tabs: BrowserTab[];
 }
@@ -36,7 +38,7 @@ interface BrowserBridge {
 }
 declare global { interface Window { butlerBrowser?: BrowserBridge } }
 export const useBrowserState = create<BrowserSnapshot>(() => ({
-  restored: false, enabled: false, blocked: false, activeId: null, nativeCovered: false, tabs: [],
+  restored: false, enabled: false, blocked: false, activeId: null, nativeCovered: false, tabs: [], closedOwners: [],
 }));
 let unsubscribe: (() => void) | undefined;
 let downloadUnsubscribe: (() => void) | undefined;

@@ -18,18 +18,18 @@ use serde_json::{Value, json};
 pub(super) const CHECK: &str = "Butler checked this answer before delivering it; this is Butler's check, not a message from the user.";
 
 #[derive(Clone, Copy, PartialEq)]
-pub(super) enum Cli {
+pub(crate) enum Cli {
     Claude,
     Agy,
 }
 
-pub(super) struct External {
+pub(crate) struct External {
     pub s: Scenario,
     cli: Cli,
     log: PathBuf,
 }
 
-pub(super) fn setup(cli: Cli, name: &str, access: Access) -> Result<Setup, HarnessError> {
+pub(crate) fn setup(cli: Cli, name: &str, access: Access) -> Result<Setup, HarnessError> {
     let (model, suffix) = match cli {
         Cli::Claude => ("claude-subscription/sonnet", "CLAUDE"),
         Cli::Agy => ("agy/gemini-4-neon", "AGY"),
@@ -44,7 +44,7 @@ pub(super) fn setup(cli: Cli, name: &str, access: Access) -> Result<Setup, Harne
 }
 
 /// Starts `setup` with the fake program serving one `script` entry per prompt.
-pub(super) async fn start(cli: Cli, setup: Setup, script: Value) -> Result<External, HarnessError> {
+pub(crate) async fn start(cli: Cli, setup: Setup, script: Value) -> Result<External, HarnessError> {
     let (bin, name) = match cli {
         Cli::Claude => ("fake_claude", "CLAUDE"),
         Cli::Agy => ("fake_agy", "AGY"),
@@ -68,7 +68,7 @@ pub(super) async fn start(cli: Cli, setup: Setup, script: Value) -> Result<Exter
 }
 
 impl External {
-    fn lines(&self) -> Vec<String> {
+    pub(crate) fn lines(&self) -> Vec<String> {
         let text = std::fs::read_to_string(&self.log).unwrap_or_default();
         text.lines().map(str::to_owned).collect()
     }
@@ -82,7 +82,7 @@ impl External {
     }
 
     /// The text blocks of every prompt, in the order they were sent.
-    pub(super) fn prompts(&self) -> Vec<String> {
+    pub(crate) fn prompts(&self) -> Vec<String> {
         match self.cli {
             Cli::Claude => self
                 .lines()
@@ -121,10 +121,18 @@ impl External {
         }
     }
 
-    /// Waits until `count` program processes have started.
+    /// Waits for `count` Claude first prompts or Agy process starts.
     pub(super) async fn started(&self, count: usize) {
+        let started = || match self.cli {
+            Cli::Claude => self
+                .lines()
+                .iter()
+                .filter(|line| line.starts_with("prompt_blocks="))
+                .count(),
+            Cli::Agy => self.processes(),
+        };
         let deadline = Instant::now() + Duration::from_secs(30);
-        while self.processes() < count {
+        while started() < count {
             assert!(Instant::now() < deadline, "{:#?}", self.lines());
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
@@ -169,7 +177,7 @@ impl External {
     }
 
     /// Waits until `sql`, a query for one boolean over the turn database, holds.
-    pub(super) async fn until(&self, sql: &str) -> Result<(), HarnessError> {
+    pub(crate) async fn until(&self, sql: &str) -> Result<(), HarnessError> {
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             if self.holds(sql)? {

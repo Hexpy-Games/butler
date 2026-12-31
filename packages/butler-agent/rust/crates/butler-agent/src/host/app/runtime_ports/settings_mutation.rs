@@ -74,7 +74,10 @@ impl AppSettingsMutation {
         let environment_key = api_key.and_then(|_| environment_key(provider));
 
         let mut destinations = Vec::new();
-        let writes_config = patch.contains_key("update_previews")
+        let writes_briefing = ["briefing_enabled", "briefing_times", "briefing_place"]
+            .iter()
+            .any(|key| patch.contains_key(*key));
+        let writes_config = writes_briefing
             || [
                 "proactive_level",
                 "proactive_research_enabled",
@@ -101,6 +104,12 @@ impl AppSettingsMutation {
         let root = self.validated_root(&destinations)?;
 
         self.apply_source_settings(&patch, &root).await?;
+        if writes_briefing {
+            self.configuration
+                .set_briefing_settings(&patch, &root)
+                .await
+                .map_err(GatewayApplicationError::internal_from)?;
+        }
         if let (Some(key), Some(value)) = (environment_key, api_key) {
             self.configuration
                 .upsert_private_environment_value(key, value, &root)
@@ -131,7 +140,7 @@ impl AppSettingsMutation {
         patch: &Map<String, Value>,
         root: &std::path::Path,
     ) -> Result<(), GatewayApplicationError> {
-        self.apply_profile_and_channel(patch, root).await?;
+        self.apply_profile(patch, root).await?;
         if [
             "proactive_level",
             "proactive_research_enabled",
@@ -183,7 +192,7 @@ impl AppSettingsMutation {
         Ok(())
     }
 
-    async fn apply_profile_and_channel(
+    async fn apply_profile(
         &self,
         patch: &serde_json::Map<String, Value>,
         root: &std::path::Path,
@@ -199,12 +208,6 @@ impl AppSettingsMutation {
                 .timestamp_millis();
             self.gate
                 .set_time(time.to_owned(), now)
-                .await
-                .map_err(GatewayApplicationError::internal_from)?;
-        }
-        if let Some(enabled) = patch.get("update_previews").and_then(Value::as_bool) {
-            self.configuration
-                .set_update_previews(enabled, root)
                 .await
                 .map_err(GatewayApplicationError::internal_from)?;
         }

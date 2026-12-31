@@ -46,10 +46,18 @@ pub struct SubsessionResultContext {
     pub safe_title: String,
 }
 
+/// Message origin of a step written from outside content that the user accepted.
+pub const OUTSIDE_STEP_ORIGIN: &str = "outside_step";
+
 /// The schedule run a turn executes. `unattended` runs (started by the
 /// scheduler, not "run now") never wait for an approval (D8).
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "serialized run facts are read separately by attendance, origin, and address rules"
+)]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduleRunContext {
+    /// The schedule, or empty when no schedule started the run.
     #[serde(default)]
     pub automation_id: String,
     #[serde(default)]
@@ -60,8 +68,41 @@ pub struct ScheduleRunContext {
     /// Untrusted event origin inherited by delegated turns.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub connector_event: bool,
+    /// A connector delivery started this run or the turn that handed it on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub delivered: bool,
+    /// Only exact search results and the user's words supply new addresses.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exact_addresses: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheduled_at: Option<String>,
+}
+
+impl ScheduleRunContext {
+    /// An attended run of no schedule.
+    pub fn attended() -> Self {
+        Self {
+            automation_id: String::new(),
+            run_id: String::new(),
+            unattended: false,
+            connector_event: false,
+            delivered: false,
+            exact_addresses: false,
+            scheduled_at: None,
+            browser: None,
+        }
+    }
+
+    /// Whether this is the turn the scheduler started.
+    pub fn scheduler_started(&self) -> bool {
+        self.scheduled_at.is_some()
+    }
+
+    /// Whether a schedule or a delivery set this run's own access; a mark for
+    /// outside text alone does not.
+    pub fn sets_access(&self) -> bool {
+        self.unattended || self.delivered || !self.automation_id.is_empty()
+    }
 }
 
 /// Per-run browser permissions. Existing site grants still decide where.

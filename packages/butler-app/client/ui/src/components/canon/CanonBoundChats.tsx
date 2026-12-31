@@ -4,14 +4,15 @@ import { useButlerStore } from "@/app/store.ts";
 import { projectSpace, type SpaceRowData } from "@/app/space/projection.ts";
 import type { EpicCard } from "@/app/canonApi.ts";
 import { nestsUnder } from "@/app/canonSidebarState.ts";
+import { useRowMenuGesture } from "../layout/useRowMenuGesture.ts";
 import { SpaceRowMenu } from "../space/SpaceRowMenu.tsx";
 function BoundChatRow({ row }: { row: SpaceRowData }) {
   const active = useButlerStore(state => state.activeChatId === row.node.entityId);
   const [menuOpen, setMenuOpen] = useState(false);
-  return <NavListRow indent={1} mark={<></>} title={row.title} active={active}
+  const rowMenu = useRowMenuGesture(() => setMenuOpen(true));
+  return <div {...rowMenu}><NavListRow indent={1} mark={<></>} title={row.title} active={active}
     actions={<SpaceRowMenu listed row={row} at={row.updatedAt} open={menuOpen} onOpenChange={setMenuOpen} />}
-    onContextMenu={event => { event.preventDefault(); event.stopPropagation(); setMenuOpen(true); }}
-    onClick={() => void useButlerStore.getState().openSession(row.node.entityId)} />;
+    onClick={() => void useButlerStore.getState().openSession(row.node.entityId)} /></div>;
 }
 export function CanonBoundChats({ epic }: { epic: EpicCard }) {
   const navigation = useButlerStore(state => state.navigation);

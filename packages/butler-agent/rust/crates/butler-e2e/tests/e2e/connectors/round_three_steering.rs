@@ -160,6 +160,14 @@ async fn steer(tainted: bool, unattended: bool) -> Result<(), HarnessError> {
                 .exists(),
             "continuation persisted data without approval"
         );
+        let begin = script.requests.lock().unwrap().len();
+        s.turn("general", "What is left to compare?").await?;
+        assert!(
+            script.requests.lock().unwrap()[begin..].iter().any(|r| r
+                .to_string()
+                .contains("wrote this Work, so its text is left out")),
+            "a Work steered from outside was shown to a later turn"
+        );
     }
     s.finish().await?;
     server.abort();

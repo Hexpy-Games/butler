@@ -262,8 +262,30 @@ pub(in crate::project_ledger::commands) fn with_mutation_claim<T>(
     })?
 }
 
-pub(super) fn display_path(root: &Path, relative: &Path) -> String {
-    let id = root.file_name().unwrap_or_default().to_string_lossy();
+pub(super) fn ledger_id(root: &Path) -> String {
+    let project = std::fs::read_to_string(root.join("project.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok());
+    ledger_id_from_project(root, project.as_ref().unwrap_or(&Value::Null))
+}
+
+fn ledger_id_from_project(root: &Path, project: &Value) -> String {
+    project
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
+        .map_or_else(
+            || {
+                root.file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned()
+            },
+            str::to_owned,
+        )
+}
+
+pub(super) fn display_path(id: &str, relative: &Path) -> String {
     let path = relative.to_string_lossy().replace('\\', "/");
     format!("project-ledger/projects/{id}/{path}")
 }

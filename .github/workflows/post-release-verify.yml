@@ -37,7 +37,7 @@ jobs:
           test "$TAG" != "$BASELINE"
           gh release view "$TAG" --json isDraft --jq '.isDraft' | grep -qx false
           gh release view "$BASELINE" --json isDraft --jq '.isDraft' | grep -qx false
-          # install.sh, install.ps1 and Apps on the stable channel read releases/latest.
+          # install.sh, install.ps1 and Apps read releases/latest.
           if [[ "$TAG" != *-preview.* ]]; then
             gh release view "$TAG" --json isPrerelease --jq '.isPrerelease' | grep -qx false
             test "$(gh api "repos/$GH_REPO/releases/latest" --jq '.tag_name')" = "$TAG"
@@ -45,6 +45,7 @@ jobs:
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
   macos:
     needs: validate
+    if: ${{ !contains(inputs.tag, '-') }}
     uses: ./.github/workflows/macos-app-package.yml
     with:
       candidate-version: ${{ needs.validate.outputs.version }}

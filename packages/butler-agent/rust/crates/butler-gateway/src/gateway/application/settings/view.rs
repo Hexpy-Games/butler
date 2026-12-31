@@ -347,15 +347,6 @@ fn project_native_preferences(native: &Map<String, Value>, output: &mut Map<Stri
     if let Some(mode) = native.get("bridge_mode") {
         output.insert("bridge_mode".into(), mode.clone());
     }
-    output.insert(
-        "update_previews".into(),
-        json!(
-            native
-                .get("update_previews")
-                .and_then(Value::as_bool)
-                .unwrap_or(false)
-        ),
-    );
 }
 
 fn recall_defaults(stored: &serde_json::Map<String, Value>) -> serde_json::Map<String, Value> {
@@ -408,6 +399,7 @@ fn consolidation_settings(
     model: &str,
 ) {
     super::proactive::view(native, output);
+    super::briefing::view(native.get("briefing"), &Value::Null, output);
     let consolidation = native.get("consolidation").map(object).unwrap_or_default();
     let configured_consolidation = consolidation
         .get("model")

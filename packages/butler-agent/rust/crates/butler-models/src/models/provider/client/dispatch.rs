@@ -132,8 +132,11 @@ impl ModelProvider {
             clock: self.clock.as_ref(),
             quota: self.quota_for(config),
         })
-        .await
-        .inspect_err(|error| watch.discard_after(error));
+        .await;
+        let response = self
+            .check_loaded_size(config, api, &prepared.admission, request, response)
+            .await
+            .inspect_err(|error| watch.discard_after(error));
         DispatchedResponse {
             response,
             prepared: PreparedResponse {

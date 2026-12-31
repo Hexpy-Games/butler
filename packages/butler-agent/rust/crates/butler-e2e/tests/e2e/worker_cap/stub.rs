@@ -8,25 +8,24 @@ use std::{
     fmt::Write,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
-use tokio::sync::watch;
 
-pub(crate) struct Gate(watch::Sender<bool>);
-impl Gate {
-    fn new() -> Self {
-        Self(watch::channel(false).0)
-    }
-    pub(crate) fn add_permits(&self, _: usize) {
-        self.0.send_replace(true);
-    }
-    pub(crate) async fn wait(&self) {
-        let mut state = self.0.subscribe();
-        while !*state.borrow_and_update() {
-            state.changed().await.unwrap();
-        }
-    }
+mod gate;
+pub(crate) use gate::Gate;
+
+/// How a Steward repeats itself while its Worker runs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Repeat {
+    /// It asks for the same delegation again.
+    Request,
+    /// It does so once its Work is closed.
+    Closed,
+    /// It answers without closing its Work; the first answer is held.
+    Answer,
+    /// It also does so in the turn that brings the result.
+    Always,
 }
 
 pub(crate) struct Script {
@@ -42,6 +41,8 @@ pub(crate) struct Script {
     pub(crate) direction: Gate,
     pub(crate) continued: Gate,
     pub(crate) steered: AtomicBool,
+    /// What each Worker runs once its plan is accepted.
+    pub(crate) worker_command: Mutex<Option<Value>>,
     releases: HashMap<String, Gate>,
     pub(crate) started: Mutex<Vec<String>>,
     pub(crate) fourth: Gate,
@@ -57,6 +58,10 @@ pub(crate) struct Script {
     pub(crate) worker_report_release: Gate,
     /// The parent only reports a delegated result instead of delegating again.
     pub(crate) delegate_once: AtomicBool,
+    /// What the Steward keeps sending once its Worker runs, instead of waiting.
+    pub(super) repeats: Mutex<Option<Repeat>>,
+    pub(super) own_steps: AtomicUsize,
+    pub(super) own_step_pad: AtomicUsize,
 }
 impl Script {
     pub(crate) fn release(&self, key: &str) {
@@ -81,6 +86,7 @@ pub(crate) async fn start(
         direction: Gate::new(),
         continued: Gate::new(),
         steered: AtomicBool::new(false),
+        worker_command: Default::default(),
         releases: ["red", "blue"]
             .into_iter()
             .flat_map(|group| (0..4).map(move |i| (format!("{group}-{i}"), Gate::new())))
@@ -96,6 +102,9 @@ pub(crate) async fn start(
         worker_reporting: Gate::new(),
         worker_report_release: Gate::new(),
         delegate_once: AtomicBool::new(false),
+        repeats: Default::default(),
+        own_steps: AtomicUsize::new(0),
+        own_step_pad: AtomicUsize::new(0),
     });
     let app = Router::new()
         .route("/codex/responses", post(reply))
@@ -192,7 +201,10 @@ async fn reply(
         }
         return (
             [("content-type", "text/event-stream")],
-            wire(&worker(step, &body), &format!("continuation-{step}")),
+            wire(
+                &commanded(&script, step, &body),
+                &format!("continuation-{step}"),
+            ),
         )
             .into_response();
     }
@@ -227,7 +239,24 @@ async fn reply(
     {
         script.fourth.wait().await;
     }
-    let item = if script.wait_regression.load(Ordering::SeqCst) {
+    let own_steps = script.own_steps.load(Ordering::SeqCst);
+    let repeats = *script.repeats.lock().unwrap();
+    let result_turn = key.user_request.starts_with("Delegated result");
+    let repeats = repeats.filter(|repeat| {
+        role == "steward"
+            && (*repeat == Repeat::Always && result_turn
+                || !result_turn
+                    && step >= script.count + if *repeat == Repeat::Closed { 4 } else { 2 })
+    });
+    let item = if let Some(repeat) = repeats {
+        if matches!(repeat, Repeat::Request | Repeat::Closed) {
+            steward(2, group, script.count, &body)
+        } else {
+            script.steward_closing.add_permits(1);
+            script.steward_close_release.wait().await;
+            message("Verification is still going on.")
+        }
+    } else if script.wait_regression.load(Ordering::SeqCst) {
         super::requires_e2e_fixtures::response(role, &key.user_request, step, script.count, &body)
     } else {
         match role {
@@ -266,17 +295,45 @@ async fn reply(
                     json!({"relation_id":relation,"instruction":"Verify the updated source"}),
                 )
             }
+            "steward"
+                if !key.user_request.starts_with("Delegated result")
+                    && (2..2 + own_steps).contains(&step) =>
+            {
+                let pad = script.own_step_pad.load(Ordering::SeqCst);
+                let suffix = if pad == 0 {
+                    String::new()
+                } else {
+                    format!(" {}", "x".repeat(pad))
+                };
+                let cwd = body["input"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|item| item["role"] == "user")
+                    .filter_map(|item| {
+                        item["content"]
+                            .as_str()
+                            .or_else(|| item["content"][0]["text"].as_str())
+                    })
+                    .flat_map(str::lines)
+                    .find_map(|line| line.strip_prefix("- workspace: "))
+                    .unwrap();
+                call(
+                    "run_command",
+                    json!({"command":format!("echo EARLIER-STEP-{:03}{suffix}", step - 2),"summary":"Check value","cwd":cwd}),
+                )
+            }
             "steward" => steward(
                 if key.user_request.starts_with("Delegated result") {
                     step + script.count + 2
                 } else {
-                    step
+                    step - if step >= 2 { own_steps } else { 0 }
                 },
                 group,
                 script.count,
                 &body,
             ),
-            _ => worker(step, &body),
+            _ => commanded(&script, step, &body),
         }
     };
     if role == "steward"
@@ -330,6 +387,13 @@ pub(super) fn steward(step: usize, group: &str, count: usize, body: &Value) -> V
             json!({"work_id":work_id(body),"disposition":"completed","summary":"Evidence verified","action_updates":(0..count).map(|i| json!({"action_key":format!("check-{i}"),"status":"done"})).collect::<Vec<_>>(),"remaining_actions":[],"followups":[]}),
         ),
         _ => message("Evidence verified."),
+    }
+}
+fn commanded(script: &Script, step: usize, body: &Value) -> Value {
+    match script.worker_command.lock().unwrap().clone() {
+        Some(command) if step == 2 => call("run_command", command),
+        Some(_) if step > 2 => worker(step - 1, body),
+        _ => worker(step, body),
     }
 }
 pub(super) fn worker(step: usize, body: &Value) -> Value {

@@ -109,7 +109,7 @@ cargo fmt --all -- --check
 cargo run --locked -p butler-source-check -- .
 ```
 
-Development and CI default to official prebuilt ONNX Runtime binaries. Prepare only `protoc` for those builds with `python3 scripts/prepare-static-ort.py --protoc-only` and export its reported path as `PROTOC`.
+Development and CI default to official prebuilt ONNX Runtime binaries. Prepare pinned protoc and CMake for those builds with `python3 scripts/prepare-static-ort.py --protoc-only` and export the reported paths as `PROTOC` and `CMAKE`. Generating the Whisper bindings requires libclang. On Linux, set `WHISPER_DONT_GENERATE_BINDINGS=1` to use the packaged bindings.
 
 Release payloads use the pinned static build. `prepare-static-ort.py` prepares it for the host, or reuses its cache:
 
@@ -118,6 +118,7 @@ export HOME="$(mktemp -d)" BUTLER_DATA="$(mktemp -d)"
 prepared="$(python3 scripts/prepare-static-ort.py)"
 export ORT_LIB_PATH="$(jq -r .ort_lib_path <<<"$prepared")"
 export PROTOC="$(jq -r .protoc <<<"$prepared")"
+export CMAKE="$(jq -r .cmake <<<"$prepared")"
 export ORT_PREFER_DYNAMIC_LINK=0 ORT_SKIP_DOWNLOAD=1
 
 cargo clippy -p butler-host -p butler-agent --all-targets --locked --no-default-features --features static-ort -- -D warnings
@@ -182,9 +183,9 @@ A release is a `vX.Y.Z` (or `vX.Y.Z-preview.N`) tag on a proven commit of `relea
 3. Merge the notes/version changes into main, then cut `release/<v>` from `origin/main` (hotfixes may start from the last tag). The push starts integration and derives both test-build versions from the release branch.
 4. A maintainer installs the Mac and Windows test builds while integration runs. Fix failures through `fix/<v>-<slug>` merges into the candidate. Do not rerun passing jobs with unchanged inputs or retry flaky tests to get green; search existing issues first and link an open issue. Scheduled main runs do not start while any release/<v> branch lacks its v<v> tag; if one was already running when the release began, cancel it before re-running failed release jobs.
 5. After complete integration proof and real-machine approval, the coordinator tags that exact SHA `v<v>`. Previews have standing approval; stable tags require the owner's explicit confirmation. `release.yml` blocks builds until every integration workflow gate, including live E2E on that SHA, is green directly or through matching integration receipts.
-6. The tag builds all release platforms and publishes only after the assets and checksums exist. Dispatch `post-release-verify.yml` with the previous tag as baseline, then merge the release branch back to main as a merge commit. For a stable tag the run reports the Windows App as not verified, because only the Microsoft Store ships it.
+6. The tag builds all release platforms and publishes only after the assets and checksums exist. Dispatch `post-release-verify.yml` with the previous tag as baseline, then merge the release branch back to main as a merge commit. For a stable tag the run reports the Windows App as not verified, because only the Microsoft Store ships it. For a preview tag it skips the update checks, because Apps are only offered stable releases.
 
-Windows tag evidence comes from `windows-preview-smoke.yml` ("Complete Windows preview verification", which includes the Squirrel install/update/uninstall job) and `e2e.yml` ("E2E live tier").
+Windows tag evidence comes from `windows-preview-smoke.yml` ("Complete Windows preview verification", which includes the Squirrel install/update/uninstall job) and `e2e.yml` ("E2E live tier"). For a preview candidate that job checks Squirrel version ordering but skips the installer smoke.
 
 Known-flaky failures can be waived by the coordinator for previews; stable waivers need the owner. On the linked **open issue**, post a comment containing exactly this JSON (fill in the values):
 
@@ -203,6 +204,20 @@ The proof reads issue comments, checks the open linked issue, the comment author
 The app release gate fails when the bundled agent version changes and the app version doesn't. The gates are also available locally as the `release:*` scripts in `package.json`.
 
 Windows preview releases include the unsigned Agent and Squirrel App installer.
+
+### Updating the model catalog
+
+1. Run `scripts/model-catalog check`.
+2. Run `scripts/model-catalog take <ref> [field ...] --source <official page>`
+   and confirm the printed values against the provider's own documentation.
+3. Use `scripts/model-catalog keep` for a deliberate difference and run
+   `scripts/model-catalog stamp` after a hand edit.
+4. Merge to main. The workflow publishes the catalog, and running Agents pick it up within a day.
+   After removing a model, run the "Model catalog" workflow by hand with its refs in `removed`,
+   then close the main CI failure issue the push run opened.
+
+A new provider or request format still needs an app release. Give the row a
+`requires` number above the shipped `LEVEL` in `downloaded.rs` and raise `LEVEL` in the same change.
 
 ### Live E2E provider
 

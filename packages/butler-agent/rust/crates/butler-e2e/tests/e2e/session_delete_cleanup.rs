@@ -278,6 +278,8 @@ async fn failed_step_runs_rest_and_recovers_on_restart() -> Result<(), HarnessEr
     outputs(&s)?.execute_batch("DROP TRIGGER fail_delete")?;
     s.gw = s.agent.start_again().await?;
     recovered(&s, &deleted).await?;
+    // The first finished deletion rewrites each store once, after its receipt is gone.
+    purge::rewrite::rewrite_ended(&s).await?;
     // start_again waits for instance, gateway and executor readiness. Use the
     // idle probe's committed memory barrier for the remaining startup work;
     // quota updates are conditional and are not emitted on every start.

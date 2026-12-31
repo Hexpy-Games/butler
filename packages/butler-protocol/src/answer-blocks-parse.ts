@@ -1,11 +1,13 @@
 import schema from "../../butler-agent/rust/crates/butler-runtime/src/capabilities/catalog/answer-blocks.schema.json";
-import type { AnswerBlockView, AnswerBlocksView } from "./answer-blocks-view";
+import reportSchema from "../../butler-agent/rust/crates/butler-runtime/src/capabilities/catalog/report-block.schema.json";
+import type { AnswerBlockSet } from "./app-contracts";
+import type { AnswerBlockView, AnswerBlocksView, ReportBlockView } from "./answer-blocks-view";
 
 type Rule = { $ref?: string; const?: unknown; enum?: unknown[]; type?: string | string[];
   oneOf?: Rule[]; required?: string[]; properties?: Record<string, Rule>; items?: Rule;
   minimum?: number; exclusiveMinimum?: number; minItems?: number; maxItems?: number; minLength?: number; maxLength?: number;
   pattern?: string; format?: string; not?: { required: string[] } };
-const definitions = schema.$defs as unknown as Record<string, Rule>;
+const definitions = { ...schema.$defs, ...reportSchema.$defs } as unknown as Record<string, Rule>;
 const invalid = Symbol("invalid");
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -13,7 +15,7 @@ function object(value: unknown): value is Record<string, unknown> {
 
 function scalar(value: unknown, rule: Rule): unknown {
   const types = Array.isArray(rule.type) ? rule.type : [rule.type];
-  if (rule.type && !types.includes(value === null ? "null" : typeof value)) return invalid;
+  if (rule.type === "integer" ? !Number.isInteger(value) : rule.type && !types.includes(value === null ? "null" : typeof value)) return invalid;
   if (typeof value === "number" && !Number.isFinite(value)) return invalid;
   if (typeof value === "number" && (value < (rule.minimum ?? -Infinity) || value <= (rule.exclusiveMinimum ?? -Infinity))) return invalid;
   if (typeof value !== "string") return value;
@@ -28,7 +30,7 @@ function scalar(value: unknown, rule: Rule): unknown {
   return value;
 }
 
-/** The schema's subset, with unknown keys ignored and invalid array items dropped. */
+/** The schema's subset, with invalid array items dropped and legacy blocks read leniently. */
 function parse(value: unknown, rule: Rule): unknown {
   if (rule.$ref) return parse(value, definitions[rule.$ref.split("/").at(-1)!]);
   if (rule.const !== undefined && value !== rule.const) return invalid;
@@ -89,6 +91,25 @@ function block(value: unknown): AnswerBlockView | null {
 /** Accept old/partial records without exposing validation errors in the conversation. */
 export function parseAnswerBlocks(value: unknown): AnswerBlocksView | null {
   if (!object(value) || (value.v !== 1 && value.v !== 2) || !Array.isArray(value.blocks)) return null;
-  const blocks = value.blocks.map(block).filter((item): item is AnswerBlockView => item !== null);
+  const blocks = value.blocks.map(value => object(value) && value.type === "report" ? parseReport(value) : block(value))
+    .filter((item): item is AnswerBlockView => item !== null);
   return blocks.length ? { v: value.v, blocks } : null;
+}
+
+function parseReport(value: unknown): ReportBlockView | null {
+  const parsed = parse(value, reportSchema);
+  return parsed === invalid ? null : parsed as ReportBlockView;
+}
+
+export function reportBlock(sets: AnswerBlockSet[] | undefined): ReportBlockView | null {
+  for (const set of sets ?? []) {
+    const spec: unknown = set?.spec;
+    if (!object(spec) || (spec.v !== 1 && spec.v !== 2) || !Array.isArray(spec.blocks)) continue;
+    for (const value of spec.blocks) {
+      if (!object(value) || value.type !== "report") continue;
+      const report = parseReport(value);
+      if (report) return report;
+    }
+  }
+  return null;
 }

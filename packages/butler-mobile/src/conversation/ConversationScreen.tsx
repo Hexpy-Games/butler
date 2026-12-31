@@ -34,8 +34,8 @@ import { useControls } from "./useControls";
 import { usePlanProposals } from "./usePlanProposals";
 import { ProposalContext } from "./ProposalCard";
 
-export function ConversationScreen({ id, title, project, group, initialText = "", computerRemoved, embedded, onCreated }: {
-  id?: string; title: string; project?: string; group?: string; initialText?: string; computerRemoved?: boolean;
+export function ConversationScreen({ id, title, project, group, initialText = "", computerRemoved, sourceMessageId, embedded, onCreated }: {
+  id?: string; title: string; project?: string; group?: string; initialText?: string; computerRemoved?: boolean; sourceMessageId?: string;
   embedded?: boolean; onCreated?(chat: { id: string; title: string; text?: string }): void;
 }) {
   const copy = useMobileCopy();
@@ -79,7 +79,7 @@ export function ConversationScreen({ id, title, project, group, initialText = ""
     </View> : !id && pending === null ? <NewChatIntro project={project} title={title} dockHeight={dockHeight}
       setText={setText} onSend={value => { void composer.current?.send(value); }} />
       // The transcript's bottom spacing is the dock's height, so it mounts once the dock has reported it.
-      : !dockHeight ? null : <ProposalContext.Provider value={proposals}><ConversationMessages {...session} headerInset={embedded ? 0 : headerInset} dockHeight={dockHeight} keyboard={keyboard} sends={sends} jumps={jumps} onAtEndChange={setAtEnd} onLatestChange={setLatest}>{anchors => <>
+      : !dockHeight ? null : <ProposalContext.Provider value={proposals}><ConversationMessages {...session} sourceMessageId={sourceMessageId} headerInset={embedded ? 0 : headerInset} dockHeight={dockHeight} keyboard={keyboard} sends={sends} jumps={jumps} onAtEndChange={setAtEnd} onLatestChange={setLatest}>{anchors => <>
       {pending !== null ? <UserMessage message={{ text: pending }}>
         <Text variant="caption" tone="tertiary">{appCopy.sidebar.newSessionStarting}</Text>
       </UserMessage> : null}
@@ -116,11 +116,11 @@ function PaneHeader({ title, onInfo }: { title: string; onInfo?(): void }) {
 
 type ConversationMessagesProps = {
   view: SessionView | null; reload(): void; loadingEarlier: boolean; loadEarlier(): void; resumeEarlier(): void;
-  headerInset: number; dockHeight: number; keyboard: number; sends: number; jumps: number; children: (anchors: ReturnType<typeof anchoredStewardChildren>) => React.ReactNode;
+  sourceMessageId?: string; headerInset: number; dockHeight: number; keyboard: number; sends: number; jumps: number; children: (anchors: ReturnType<typeof anchoredStewardChildren>) => React.ReactNode;
   onAtEndChange(atEnd: boolean): void; onLatestChange(latest: string): void;
 };
 
-function ConversationMessages({ view, reload, loadingEarlier, loadEarlier, resumeEarlier, headerInset, dockHeight, keyboard, sends, jumps, onAtEndChange, onLatestChange, children }: ConversationMessagesProps) {
+function ConversationMessages({ view, reload, loadingEarlier, loadEarlier, resumeEarlier, sourceMessageId, headerInset, dockHeight, keyboard, sends, jumps, onAtEndChange, onLatestChange, children }: ConversationMessagesProps) {
   const copy = useMobileCopy();
   const t = useTokens();
   const [selection] = useState(() => Platform.OS === "ios" ? createSelectableRows() : null);
@@ -134,6 +134,16 @@ function ConversationMessages({ view, reload, loadingEarlier, loadEarlier, resum
   const rows = withQuestionAnswers(view?.messages ?? [], view?.question_answers ?? [], message => message.role === "user"
     || (message.role === "assistant" && (message.text !== "" || !!message.answer_blocks?.length || anchors.has(message.id)
       || (view?.session_id !== "general" && (!!message.turn_activity_rows?.length || (message.status !== "streaming" && !!message.work_blocks?.length))))));
+  const openedSource = useRef<string | undefined>(undefined);
+  const sourceIndex = sourceMessageId ? rows.findIndex(row => row.id === sourceMessageId) : -1;
+  useEffect(() => {
+    if (sourceIndex < 0 || openedSource.current === sourceMessageId) return;
+    const frame = requestAnimationFrame(() => {
+      openedSource.current = sourceMessageId;
+      void list.current?.scrollToIndex({ index: sourceIndex + Number(loadingEarlier), animated: false });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [sourceMessageId, sourceIndex, loadingEarlier]);
   useLatestRow(rows, onLatestChange);
   useEffect(() => { if (sends || jumps) void list.current?.scrollToEnd({ animated: true }); }, [sends, jumps]);
   // The native keyboard inset does not scroll the list; once the list knows the inset it follows its end.

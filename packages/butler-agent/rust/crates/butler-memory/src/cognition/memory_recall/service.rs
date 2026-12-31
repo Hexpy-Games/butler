@@ -15,7 +15,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::cognition::{
     CognitionError, CognitionPathEnvironment, CognitionResult, MemoryGenerationHandle,
-    recall::{RecallRequest, RecallResponse},
+    recall::{RecallProjectFilter, RecallRequest, RecallResponse, RecallRuntime, RecallScope},
     resolve_active_generation,
 };
 
@@ -59,7 +59,6 @@ struct Operation {
     environment: CognitionPathEnvironment,
     input: RecallRequest,
     deadline_at: i64,
-    initialization_ms: i64,
     caller_cancel: CancellationToken,
     parse_date: DateParsePort,
     compare_locale: LocaleComparePort,
@@ -214,9 +213,70 @@ impl MemoryRecall {
         self
     }
 
-    #[tracing::instrument(name = "memory.recall", level = "debug", skip_all, fields(count = tracing::field::Empty), err)]
+    /// Finds message excerpts across user sessions without a language-model judge.
+    pub async fn recall_without_judge(
+        &self,
+        cue: String,
+        limit: usize,
+    ) -> CognitionResult<Vec<(String, String)>> {
+        let as_of = butler_core::js_date::format_iso_millis((self.clock)()).ok_or_else(|| {
+            CognitionError::new(CognitionCode::InvalidClock, "Invalid recall clock")
+        })?;
+        let request = RecallRequest {
+            cue,
+            seed_phrases: vec![],
+            vector_queries: vec![],
+            include_vector: true,
+            include_internal: false,
+            limit,
+            scope: RecallScope::AllUserSessions,
+            project_filter: RecallProjectFilter::Any,
+            project_ids: vec![],
+            session_ids: vec![],
+            as_of,
+            as_of_explicit: false,
+            time: None,
+            cursor: None,
+            admitted_channels: None,
+            runtime: RecallRuntime {
+                session_id: String::new(),
+                turn_id: String::new(),
+                current_user_message: String::new(),
+                native_operation_id: String::new(),
+                project_id: None,
+                usage_root: None,
+                usage_role: None,
+            },
+        };
+        let timeout = std::time::Duration::from_millis(super::budget::TOTAL_MS.unsigned_abs());
+        let Ok(response) = tokio::time::timeout(timeout, self.run_recall(request, false)).await
+        else {
+            return Ok(Vec::new());
+        };
+        let response = response?;
+        let mut seen = std::collections::HashSet::new();
+        Ok(response
+            .results
+            .into_iter()
+            .flat_map(|item| item.evidence)
+            .filter_map(|evidence| Some((evidence.excerpt, evidence.conversation_message_id?)))
+            .filter(|(excerpt, _)| !excerpt.trim().is_empty())
+            .filter(|(excerpt, id)| seen.insert((excerpt.clone(), id.clone())))
+            .take(limit)
+            .collect())
+    }
+
     pub(crate) async fn recall(&self, request: RecallRequest) -> CognitionResult<RecallResponse> {
-        let input = validate::normalize(request, |value| (self.parse_date)(value))?;
+        self.run_recall(request, true).await
+    }
+
+    #[tracing::instrument(name = "memory.recall", level = "debug", skip_all, fields(count = tracing::field::Empty), err)]
+    async fn run_recall(
+        &self,
+        request: RecallRequest,
+        bound: bool,
+    ) -> CognitionResult<RecallResponse> {
+        let input = validate::normalize(request, |value| (self.parse_date)(value), bound)?;
         let token = self.operation_token()?;
         let caller_cancel = CancellationToken::new();
         let _cancel_on_drop = caller_cancel.clone().drop_guard();
@@ -225,7 +285,6 @@ impl MemoryRecall {
             environment: self.environment.clone(),
             input,
             deadline_at: (self.clock)() + super::budget::TOTAL_MS,
-            initialization_ms: 0,
             caller_cancel,
             parse_date: self.parse_date.clone(),
             compare_locale: self.compare_locale.clone(),
@@ -235,7 +294,7 @@ impl MemoryRecall {
             cursors: self.cursors.clone(),
             vector_port: self.vector_port.clone(),
             metrics: self.metrics.clone(),
-            judge_port: self.judge_port.clone(),
+            judge_port: if bound { self.judge_port.clone() } else { None },
         };
         let (sender, receiver) = oneshot::channel();
         // Detached on purpose: the operation token/guard moved into the task keeps the

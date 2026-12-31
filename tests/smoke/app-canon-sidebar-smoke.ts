@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import type { Page } from "playwright";
 import { createNativeAppServer } from "../support/native-app-server.ts";
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser.ts";
-import { seedCanonSidebar, showCanonSidebar, openPlan, createFromSidebar, showEpicInspector, verifySidebarOrder, verifyInspectorConflict, verifyOverviewLayout, verifySidebarLongPress, verifyEmptyEpicConversation, verifyEpicLabel } from "../support/canon-sidebar-scenarios.ts";
+import { seedCanonSidebar, showCanonSidebar, openPlan, createFromSidebar, showEpicInspector, verifySidebarOrder, verifyInspectorConflict, verifyOverviewLayout, verifySidebarLongPress, verifySidebarRightClick, verifyEmptyEpicConversation, verifyEpicLabel, verifyProjectArchiveConfirm } from "../support/canon-sidebar-scenarios.ts";
 
 const shots = resolve(process.env.BUTLER_SMOKE_SCREENSHOTS ?? ".tmp/canon-sidebar-smoke");
 mkdirSync(shots, { recursive: true });
@@ -65,6 +65,7 @@ try {
       } finally { await overviewPage.close(); }
       await showCanonSidebar(page);
       await verifySidebarLongPress(page, planId);
+      await verifySidebarRightClick(page, planId);
       await openPlan(page, planId); await verifyOverviewLayout(page, width); await capture(page, `${prefix}-overview`);
       await openPlan(page, planId);
       await page.locator('[data-slot="adaptive-shell-workspace"]').getByRole("button", { name: "새 과제", exact: true }).click();
@@ -85,6 +86,7 @@ try {
       await verifyInspectorConflict(page, server, created.work.id);
       if (width === 1440) await verifySidebarOrder(page, server, projectId, planId);
       assert.equal(await page.locator('[data-test-class="app-sidebar"]').getByText(/GitHub|동기화됨|가져오기|마일스톤/u).count(), 0);
+      await verifyProjectArchiveConfirm(page, projectId);
 
     }
     assert.deepEqual(errors, []);

@@ -6,11 +6,23 @@ Electron retains its own LICENSE and LICENSES.chromium.html in its runtime.
 
 
 =====
+MET Norway Weather API
+CC-BY-4.0
+License: https://api.met.no/doc/License
+Data from MET Norway.
+
+=====
 Xenova/bge-m3 (BAAI/bge-m3) 4de13258303883538bd53b696b452bf8099f0858
 MIT
 License: https://github.com/FlagOpen/FlagEmbedding/blob/fd1a2bdf69488ffebe0327999d4400d8c8058a0b/LICENSE
 License: https://huggingface.co/Xenova/bge-m3/resolve/4de13258303883538bd53b696b452bf8099f0858/README.md
 Copyright (c) 2022 staoxiao
+
+=====
+ggerganov/whisper.cpp (OpenAI Whisper) 5359861c739e955e79d9a303bcbc70fb988958b1
+MIT
+License: https://raw.githubusercontent.com/openai/whisper/31243bad24cc746f07d4c8bfdd2d974872cb1803/LICENSE
+Copyright (c) 2022 OpenAI
 
 =====
 Eigen 1d8b82b0740839c0de7f1242a3585e3390ff5f33
@@ -175,6 +187,12 @@ Copyright (c) 2020     , Advanced Micro Devices, Inc. (Xiaoyan Zhou)
 Copyright (c) 2021-2022, Advanced Micro Devices, Inc. (Jianfeng Yan)
 Copyright (c) 2018-2023, Advanced Micro Devices, Inc. All rights reserved.
 Copyright 2017-2023 The Dawn & Tint Authors
+
+=====
+whisper.cpp 1.8.3
+MIT
+License: https://github.com/ggml-org/whisper.cpp/blob/v1.8.3/LICENSE
+Copyright (c) 2023-2024 The ggml authors
 
 =====
 @dnd-kit/accessibility 3.1.1
@@ -7648,6 +7666,17 @@ License: https://github.com/image-rs/weezl/blob/dd369670cdaefaa3f04f55cac547ca7c
 Copyright (c) HeroicKatora 2020
 
 =====
+whisper-rs-sys 0.15.0
+Unlicense
+License: https://crates.io/crates/whisper-rs-sys/0.15.0
+Copyright (c) 2023-2024 The ggml authors
+
+=====
+whisper-rs 0.16.0
+Unlicense
+License: https://crates.io/crates/whisper-rs/0.16.0
+
+=====
 widestring 1.2.1
 MIT OR Apache-2.0
 License: https://github.com/VoidStarKat/widestring-rs/blob/66dcd7c05ed7de790a1ab0d340b7f4b8b550aed7/LICENSE-APACHE
@@ -8191,6 +8220,12 @@ MIT
 License: https://github.com/z-galaxy/zbus/blob/0f4db6980bc1566278618a46c9ffa7f5f025c18a/zvariant_utils/LICENSE
 
 =====
+GeoNames cities15000
+CC-BY-4.0
+License: https://download.geonames.org/export/dump/readme.txt
+Data from GeoNames, filtered with localized labels and rounded coordinates.
+
+=====
 IBM Plex Mono 2.5.0
 OFL-1.1
 License: https://github.com/IBM/plex/blob/2f9ba1b25957d958db71a849e85d72e3ecfb845a/LICENSE.txt
@@ -8240,3 +8275,11 @@ Copyright © 1991-2026 Unicode, Inc.
 notify Windows ledger backend 8.2.0
 CC0-1.0
 License: https://github.com/notify-rs/notify/blob/a1d7c2d8f80786679d58ec6d5986a1d4278bc8cf/notify/LICENSE-CC0
+
+=====
+vacanza/holidays 0.111
+MIT
+License: https://raw.githubusercontent.com/vacanza/holidays/v0.111/LICENSE
+Copyright (c) Vacanza Team and individual contributors (see CONTRIBUTORS file)
+Copyright (c) dr-prodigy <dr.prodigy.github@gmail.com>, 2017-2023
+Copyright (c) ryanss <ryanssdev@icloud.com>, 2014-2017

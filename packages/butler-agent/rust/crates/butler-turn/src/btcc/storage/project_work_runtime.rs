@@ -21,7 +21,8 @@ use crate::btcc::work::{
 use crate::btcc::work::{OriginalRequest, WorkResultFact, WorkTurnScope, WorkView};
 use crate::btcc::{BtccError, PortFuture};
 
-use super::{BtccStorage, StorageError, StorageResult, work::STEWARD_OWNED_WORKS_SQL};
+use super::work::{STEWARD_OWNED_WORKS_SQL, may_close};
+use super::{BtccStorage, StorageError, StorageResult};
 
 pub(crate) use delegated_result::ledger_summary;
 
@@ -95,7 +96,7 @@ impl ProjectWorkRuntimeProjection for SqliteProjectWorkRuntime {
                 .await
         })
     }
-    fn unowned_open_works(&self, input: ProjectWorkLocateInput) -> PortFuture<'_, Vec<String>> {
+    fn closable_open_works(&self, input: ProjectWorkLocateInput) -> PortFuture<'_, Vec<String>> {
         Box::pin(async move {
             self.read(move |db| {
                 let mut statement = db
@@ -104,25 +105,31 @@ impl ProjectWorkRuntimeProjection for SqliteProjectWorkRuntime {
                          WHERE w.session_id=?1 AND w.status IN ('open','blocked')
                          AND w.scope_kind='project' AND w.scope_ref=?2 AND w.ledger_project_id=?3
                          AND w.canonical_head_sha256 IS NOT NULL
-                         AND w.work_id NOT IN (
-                             SELECT json_extract(d.packet_json,'$.parent_work_ref.work_id')
-                             {STEWARD_OWNED_WORKS_SQL}
-                             AND json_extract(d.packet_json,'$.parent_work_ref.work_id') IS NOT NULL
-                         )"
+                         AND w.work_id NOT IN ({STEWARD_OWNED_WORKS_SQL})"
                     ))
                     .map_err(StorageError::sqlite)?;
-                statement
+                let works = statement
                     .query_map(
                         params![
                             input.session_id,
                             input.scope.app_project_id,
                             input.scope.ledger_project_id
                         ],
-                        |row| row.get(0),
+                        |row| row.get::<_, String>(0),
                     )
                     .map_err(StorageError::sqlite)?
                     .collect::<Result<Vec<_>, _>>()
-                    .map_err(StorageError::sqlite)
+                    .map_err(StorageError::sqlite)?;
+                let Some(turn) = input.turn_id else {
+                    return Ok(works);
+                };
+                let mut closable = Vec::new();
+                for work in works {
+                    if may_close(db, &turn, &work)? {
+                        closable.push(work);
+                    }
+                }
+                Ok(closable)
             })
             .await
         })

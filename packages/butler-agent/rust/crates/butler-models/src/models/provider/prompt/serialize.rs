@@ -120,7 +120,7 @@ fn responses(
     });
     let explicit = request.cache_boundary.is_some()
         && !codex
-        && crate::models::OPENAI_EXPLICIT_CACHE_MODELS.contains(&config.wire_model.as_str());
+        && config.metadata.explicit_prompt_cache == Some(true);
     let input = if let Some(boundary) = &request.cache_boundary {
         if request.prompt != format!("{}{}", boundary.stable_prefix, boundary.dynamic_suffix) {
             return Err(invocation(
@@ -214,6 +214,7 @@ fn gemini_level(value: ReasoningEffort) -> &'static str {
         ReasoningEffort::None => "MINIMAL",
         ReasoningEffort::Minimal | ReasoningEffort::Low => "LOW",
         ReasoningEffort::Medium => "MEDIUM",
+        ReasoningEffort::Xhigh => "XHIGH",
         _ => "HIGH",
     }
 }

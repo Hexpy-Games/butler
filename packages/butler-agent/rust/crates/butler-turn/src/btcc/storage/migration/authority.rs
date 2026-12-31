@@ -19,6 +19,7 @@ pub(super) fn migrate(db: &Connection) -> rusqlite::Result<()> {
          DROP INDEX IF EXISTS idx_btcc_authority_requests_owner_pending; \
          DROP INDEX IF EXISTS idx_btcc_authority_requests_slot_action; \
          DROP INDEX IF EXISTS idx_btcc_questions_owner_turn; \
+         DROP INDEX IF EXISTS idx_btcc_authority_typed; \
          DROP INDEX IF EXISTS idx_btcc_questions_deferred; \
          DROP INDEX IF EXISTS idx_btcc_permission_sources;"
     ))?;
@@ -38,7 +39,7 @@ pub(super) fn migrate(db: &Connection) -> rusqlite::Result<()> {
          command_count, decision, schedule_client_message_id, schedule_input_text, \
          private_alternative_input, outcome, outcome_receipt_json, close_reason, close_scope, \
          closed_at, created_at, updated_at, source_call_id, allow_scope, reusable, execution_access_mode, \
-         composer_access_mode, composer_root_turn_id, composer_revision, folder_offer_json) \
+         composer_access_mode, composer_root_turn_id, composer_revision, folder_offer_json, turn_grant_key) \
          SELECT request_id, request_ref, identity_sha256, owner_session_id, source_session_id, \
          source_turn_id, source_work_id, workspace_path, plan_revision_id, action_key, \
          authority_generation, capability, normalized_target, normalized_input_json, model_ref, \
@@ -46,7 +47,7 @@ pub(super) fn migrate(db: &Connection) -> rusqlite::Result<()> {
          schedule_client_message_id, schedule_input_text, {private_alternative}, outcome, \
          outcome_receipt_json, {close_reason}, {close_scope}, {closed_at}, created_at, updated_at, \
          {source_call_id}, {allow_scope}, reusable, execution_access_mode, \
-         composer_access_mode, composer_root_turn_id, composer_revision, folder_offer_json FROM {table} ORDER BY rowid; DROP TABLE {table};"
+         composer_access_mode, composer_root_turn_id, composer_revision, folder_offer_json, turn_grant_key FROM {table} ORDER BY rowid; DROP TABLE {table};"
     ))
 }
 
@@ -90,6 +91,7 @@ fn permission_columns(db: &Connection) -> rusqlite::Result<()> {
         ("composer_root_turn_id", "TEXT"),
         ("composer_revision", "INTEGER"),
         ("folder_offer_json", "TEXT"),
+        ("turn_grant_key", "TEXT"),
     ] {
         ensure_column(db, "btcc_authority_requests", name, declaration)?;
     }

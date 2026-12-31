@@ -1,5 +1,10 @@
 //! Composition-owned canon link and derived progress; BTCC rows are read only.
 mod feed;
+mod outside;
+pub use outside::{
+    below_sql, opened_below_sql, outside_text_below_sql, outside_text_sql, outside_text_test_sql,
+    outside_turn_sql,
+};
 mod progress;
 pub mod queries;
 use super::*;

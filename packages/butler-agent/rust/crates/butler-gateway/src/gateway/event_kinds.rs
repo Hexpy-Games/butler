@@ -40,6 +40,7 @@ const EVENT_TYPES: &[(&str, Scope)] = &[
     ("message.created", Scope::Session),
     ("message.deleted", Scope::Session),
     ("message.updated", Scope::Session),
+    ("model_catalog.updated", Scope::Local),
     ("outputs.changed", Scope::Session),
     ("pending_asks.changed", Scope::Session),
     ("personalization.profile_imported", Scope::Local),

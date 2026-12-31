@@ -15,6 +15,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Map, Value, json};
 
 use crate::gateway::application::{
+    connectors,
     events::{self, EventSubscribers},
     read_model, service,
     storage::AppStorageError,
@@ -105,6 +106,10 @@ fn append(target: &StreamTarget<'_>, stream: &str, delta: &str) -> Result<(), Ap
         return updated(target, &message.id, false);
     }
     if !open(db, turn)? {
+        return Ok(());
+    }
+    // Whether this reply is shown is settled only when the turn ends.
+    if connectors::answers_delivery(db, turn)? {
         return Ok(());
     }
     let continues =

@@ -21,6 +21,7 @@ import { ListRow } from "../ListRow";
 import { AudioBarSection } from "./AudioBarSection";
 import { ListGroupSection } from "./ListGroupSection";
 import { BrowserHandoffSection } from "./BrowserHandoffSection";
+import { QuotedPassage } from "../QuotedPassage";
 import { QueuedMessage } from "../QueuedMessage";
 import { SearchField } from "../SearchField";
 import { Sheet, SheetPanel } from "../Sheet";
@@ -472,6 +473,10 @@ export const sections: { id: string; title: string; render: (state?: string) => 
   { id: "image-frame", title: "ImageFrame", render: () => <ImageFrameSection /> },
   { id: "image-viewer", title: "ImageViewer", render: () => <ImageViewerSection /> },
   { id: "work-activity", title: "WorkActivity", render: () => <WorkActivitySection /> },
+  { id: "quoted-passage", title: "QuotedPassage", render: () => <Cell name="quoted text">
+    <QuotedPassage text="The summary is ready to review." />
+    <QuotedPassage text={"total = subtotal + tax\nreturn total"} code />
+  </Cell> },
   { id: "queued-message", title: "QueuedMessage", render: () => <QueuedMessageSection /> },
   { id: "decision-card", title: "DecisionCard", render: () => <DecisionCardSection /> },
   { id: "browser-handoff", title: "Browser hand-off", render: (state) => <BrowserHandoffSection state={state} /> },

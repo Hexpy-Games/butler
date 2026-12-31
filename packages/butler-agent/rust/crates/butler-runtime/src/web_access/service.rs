@@ -15,6 +15,7 @@ const SEARCH_ENDPOINT: &str = "https://html.duckduckgo.com/html/";
 
 mod fetch;
 mod registry;
+pub use registry::address_key;
 mod session;
 
 use crate::web_access::WebAccessCode;
@@ -147,6 +148,14 @@ impl WebAccess {
                 if !attempt.url().username().is_empty() || attempt.url().password().is_some() {
                     return attempt.stop();
                 }
+                // A search answer can point anywhere, and following it would contact a site nobody chose.
+                if attempt
+                    .previous()
+                    .first()
+                    .is_some_and(|first| first.host_str() != attempt.url().host_str())
+                {
+                    return attempt.stop();
+                }
                 attempt.follow()
             }))
             .timeout(REQUEST_TIMEOUT)
@@ -233,6 +242,21 @@ impl WebAccess {
             .get(name)
             .map(|value| value.trim().to_owned())
             .filter(|value| !value.is_empty()))
+    }
+
+    pub(super) fn fresh_default_model(&self) -> Result<String, WebAccessError> {
+        if let Some(configuration) = self.configuration() {
+            return Ok(configuration.fresh_default_model());
+        }
+        let catalog = butler_models::models::ModelCatalog::new().map_err(|error| {
+            WebAccessError::new(
+                super::WebAccessCode::WebSearchProviderModelMissing,
+                error.to_string(),
+            )
+        })?;
+        Ok(catalog
+            .default_preset(&serde_json::Value::Null, &serde_json::Value::Null)
+            .model)
     }
 
     pub(super) fn configuration(&self) -> Option<&Arc<butler_models::models::ModelConfiguration>> {

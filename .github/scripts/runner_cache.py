@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import stat
+import subprocess
 import sys
 import time
 
@@ -257,6 +258,17 @@ def record_size(base, target):
     size = tree_bytes(directory)
     write_marker(directory, dict(metadata, bytes=size))
     log(f'Runner Cargo ref {directory.name}: measured bytes={size}')
+
+
+def point_link(link, target):
+    """Point a Windows junction at target, replacing only an earlier link, never its contents."""
+    link = Path(os.path.abspath(link))
+    namespace(link.parent)
+    if lexists(link):
+        if not linked(link):
+            raise ValueError(f'Build link path is not a link: {link}')
+        os.rmdir(extended(link))
+    subprocess.run(f'cmd /d /c mklink /J "{link}" "{target}"', check=True, stdout=sys.stderr)
 
 
 def auxiliary_caches():

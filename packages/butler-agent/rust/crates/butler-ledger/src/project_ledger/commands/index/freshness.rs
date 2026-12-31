@@ -27,12 +27,12 @@ pub(super) fn source_max_mtime(root: &Path) -> Result<f64, CliFailure> {
     })
 }
 
-pub(super) fn views(root: &Path, source_mtime: f64) -> Result<Value, CliFailure> {
+pub(super) fn views(root: &Path, ledger_id: &str, source_mtime: f64) -> Result<Value, CliFailure> {
     let mut views = Vec::with_capacity(3);
     for name in ["dashboard", "handoff", "roadmap"] {
         let relative = format!("views/{name}.md");
         let path = root.join(&relative);
-        let display = display_path(root, Path::new(&relative));
+        let display = display_path(ledger_id, Path::new(&relative));
         let value = match fs::metadata(&path) {
             Ok(metadata) => {
                 let modified = metadata
@@ -56,10 +56,10 @@ pub(super) fn views(root: &Path, source_mtime: f64) -> Result<Value, CliFailure>
     Ok(Value::Array(views))
 }
 
-pub(super) fn index(root: &Path, source_mtime: f64) -> Result<Value, CliFailure> {
+pub(super) fn index(root: &Path, ledger_id: &str, source_mtime: f64) -> Result<Value, CliFailure> {
     let relative = Path::new("index/project.json");
     let path = root.join(relative);
-    let display = display_path(root, relative);
+    let display = display_path(ledger_id, relative);
     match fs::metadata(&path) {
         Ok(metadata) => {
             let modified = metadata

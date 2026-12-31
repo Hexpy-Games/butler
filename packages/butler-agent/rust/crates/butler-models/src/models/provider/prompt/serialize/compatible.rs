@@ -1,8 +1,8 @@
 use serde_json::{Map, Value, json};
 
 use crate::models::{
-    ChatStructuredOutput, KIMI_ADAPTIVE_MODELS, ProviderPromptRequest, ProviderRequestConfig,
-    ReasoningEffort,
+    ChatStructuredOutput, ProviderPromptRequest, ProviderRequestConfig, ReasoningEffort,
+    ReasoningWire,
 };
 use butler_turn::btcc::ModelRoundError;
 
@@ -21,7 +21,7 @@ pub(super) fn anthropic(
             request
                 .usage_attribution
                 .and_then(|value| value.requested_output_tokens),
-            config.metadata.max_output_tokens,
+            config.metadata.output_reserve(),
         ]
         .into_iter()
         .flatten()
@@ -33,20 +33,10 @@ pub(super) fn anthropic(
     if let Some(instructions) = schema_instructions(request)? {
         body.insert("system".into(), instructions.into());
     }
-    let claude5 = crate::models::ANTHROPIC_ADAPTIVE_MODELS.iter().any(|base| {
-        config.wire_model == *base
-            || config
-                .wire_model
-                .strip_prefix(base)
-                .and_then(|suffix| suffix.strip_prefix('-'))
-                .is_some_and(|version| {
-                    !version.is_empty() && version.bytes().all(|byte| byte.is_ascii_digit())
-                })
-    });
     if offered(config, reasoning) == Some("none") {
         // A row offers `none` only where the model accepts the API's off switch.
         body.insert("thinking".into(), json!({"type":"disabled"}));
-    } else if claude5 {
+    } else if config.metadata.reasoning_wire == Some(ReasoningWire::Adaptive) {
         body.insert("thinking".into(), json!({"type":"adaptive"}));
         if let Some(reasoning) = reasoning.filter(|value| *value != ReasoningEffort::None) {
             body.insert(
@@ -54,7 +44,7 @@ pub(super) fn anthropic(
                 json!({"effort":super::effort(reasoning)}),
             );
         }
-    } else if config.wire_model == crate::models::ANTHROPIC_BUDGET_MODEL {
+    } else if config.metadata.reasoning_wire == Some(ReasoningWire::Budget) {
         body.insert(
             "thinking".into(),
             reasoning
@@ -141,7 +131,7 @@ pub(super) fn chat(
         .filter(|value| *value != 0.0 && !value.is_nan());
     let output = attributed_output.or_else(|| {
         (provider == "local")
-            .then_some(config.metadata.max_output_tokens)
+            .then_some(config.metadata.output_reserve())
             .flatten()
             .filter(|value| value.is_finite() && *value > 0.0)
             .map(f64::trunc)
@@ -197,7 +187,7 @@ fn chat_reasoning(
             );
         }
         ("kimi", Some(reasoning))
-            if KIMI_ADAPTIVE_MODELS.contains(&config.wire_model.as_str())
+            if config.metadata.reasoning_wire == Some(ReasoningWire::Effort)
                 && reasoning != ReasoningEffort::None =>
         {
             body.insert("reasoning_effort".into(), super::effort(reasoning).into());
@@ -238,7 +228,7 @@ fn local_reasoning(
     } else if config.metadata.platform == Some(crate::models::LocalModelPlatform::LlamaCpp)
         && let (Some(ratio), Some(max)) = (
             config.metadata.local_reasoning_budget_ratio,
-            config.metadata.max_output_tokens,
+            config.metadata.output_reserve(),
         )
         && ratio.is_finite()
         && ratio > 0.0

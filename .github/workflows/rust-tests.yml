@@ -222,6 +222,7 @@ jobs:
             ui-work)
               smoke app-ask-user-smoke
               smoke app-branch-actions-smoke
+              smoke app-message-quote-smoke
               smoke app-consent-smoke
               smoke general-clear-chat-smoke
               smoke app-security-bind-error-smoke
@@ -251,6 +252,7 @@ jobs:
             browser-input)
               smoke browser-pick-native-electron
               smoke browser-selection-electron
+              smoke browser-menus-electron
               smoke browser-pointer-input-electron
               smoke browser-scrap-native-electron
               smoke links-open-inapp-electron

@@ -40,7 +40,7 @@ pub use storage::{
 };
 pub use task_graph_identity::{decode as decode_task_graph_id, encode as encode_task_graph_id};
 mod turn;
-pub use turn::runtime_failure_message;
+pub use turn::{opened_outside, outside_run, runtime_failure_message, user_schedule, user_typed};
 mod work;
 
 use std::sync::Arc;
@@ -53,8 +53,8 @@ pub use access::rules::{
 pub use access::{
     AccessDecision, AccessRequest, ApprovalExemptAction, CapabilityKind, CommandSandbox,
     DenyReason, FullOnlyAction, GrantUse, PLAN_MODE_REFUSAL, TargetScope, TurnTaint, decide,
-    needs_scope, same_origin, stored_binding_access_mode, types_text, web_read_carries_data,
-    web_search_carries_data,
+    needs_scope, outside_request_is_long, same_origin, stored_binding_access_mode, types_text,
+    web_read_carries_data, web_search_carries_data,
 };
 pub use contracts::{
     AcceptedWorkResult, AcceptedWorkStatus, AccessMode, AdmissionKind, AlreadyDeliveredOutcome,
@@ -91,6 +91,7 @@ pub use turn::{
 pub use agent_loop::NOOP_MODEL_ROUND_OBSERVER;
 #[cfg(feature = "test-support")]
 pub use agent_loop::OperationResultReference;
+pub use agent_loop::SUBSESSION_PARENT_DIRECTION;
 pub use agent_loop::{
     ActivityGroup, AnswerBlocksStreamPort, AuthorityDecision, AuthorityLoopContinuation,
     AuthorityPort, BatchDisposition, BoundGuidedTurn, BoundedContinuationEnvelope,
@@ -149,9 +150,9 @@ pub use effects::workspace_edit::{
 pub use effects::workspace_file::{WorkspaceFileEffectAdapter, normalized_workspace_effect_path};
 pub use effects::{EffectService, accepted_plan_effect_id};
 pub use execution_controls::{
-    ControlResolution, ControlSource, ExecutionControls, ModelFallback, ScheduleBrowserOptions,
-    ScheduleRunContext, SubsessionResultContext, TurnOptions, TurnRunLimits,
-    VerifiedExecutionControls, turn_options,
+    ControlResolution, ControlSource, ExecutionControls, ModelFallback, OUTSIDE_STEP_ORIGIN,
+    ScheduleBrowserOptions, ScheduleRunContext, SubsessionResultContext, TurnOptions,
+    TurnRunLimits, VerifiedExecutionControls, turn_options,
 };
 pub use guided_budget::{GuidedContinuationBudgetFactory, TurnContinuationBudgetPort};
 pub use guided_turn::{
@@ -178,10 +179,10 @@ pub use storage::{
     SessionWorkRepository, SqliteProjectWorkRuntime, SqlitePurgeRepository,
     SqliteSubsessionRepository, StorageActivation, StorageCode, StorageEffectJournal, StorageError,
     StorageProfile, StorageProgressPublication, StoredSubsessionDelegation,
-    StoredSubsessionDirection, SubsessionCreate, ToolJournalCloseoutRow, ToolJournalFinish,
-    ToolJournalFinishStatus, ToolJournalRecord, ToolJournalRepository, ToolJournalSignature,
-    ToolJournalStart, WorkStatusObservation, begin_storage_startup, bootstrap_fresh_storage,
-    read_activated_storage_manifest, run_startup_correction, stop_within,
+    StoredSubsessionDirection, SubsessionCreate, ToolJournalCall, ToolJournalCloseoutRow,
+    ToolJournalFinish, ToolJournalFinishStatus, ToolJournalRecord, ToolJournalRepository,
+    ToolJournalSignature, ToolJournalStart, WorkStatusObservation, begin_storage_startup,
+    bootstrap_fresh_storage, read_activated_storage_manifest, run_startup_correction, stop_within,
     storage_error_is_corruption, storage_scan_delay, validate_storage_background,
 };
 pub use storage::{
@@ -193,10 +194,10 @@ pub use storage::{
 #[cfg(feature = "test-support")]
 pub use storage::{ContextDocumentInput, TestStorageFixture, test_prepared_turn};
 pub use subsessions::{
-    ChildLiveWork, ChildRepair, InterruptedSubsessionEvent, OpenSubtask, StewardDelegationRequest,
-    SubsessionCancelRequest, SubsessionChildQueue, SubsessionDirectionRequest, SubsessionEnqueue,
-    SubsessionResumeRequest, SubsessionService, SubtaskState, WorkerDelegationRequest,
-    WorkerProfile, WorkerProfileReader,
+    ChildLiveWork, ChildRepair, InheritedReading, InterruptedSubsessionEvent, OpenSubtask,
+    StewardDelegationRequest, SubsessionCancelRequest, SubsessionChildQueue,
+    SubsessionDirectionRequest, SubsessionEnqueue, SubsessionResumeRequest, SubsessionService,
+    SubtaskState, WorkerDelegationRequest, WorkerProfile, WorkerProfileReader,
 };
 pub use work::WorkStatus as DurableWorkStatus;
 pub use work::policy::{
@@ -263,6 +264,16 @@ impl Btcc {
     /// Whether a session has a live turn flight, including preparation and delivery.
     pub fn has_active_session_execution(&self, session_id: &str) -> bool {
         self.inner.has_active_session_execution(session_id)
+    }
+
+    /// The turns that run in this process, including preparation and delivery.
+    pub fn active_turns(&self) -> Vec<String> {
+        self.inner.active_turns()
+    }
+
+    /// Keeps new replies waiting until dropped. `None` while one runs.
+    pub fn hold_replies(&self) -> Option<tokio::sync::OwnedRwLockWriteGuard<()>> {
+        self.inner.hold_replies()
     }
 
     /// Whether the turn has a committed reply for App delivery.

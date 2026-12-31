@@ -5,7 +5,9 @@ use std::sync::Arc;
 
 use tokio_util::sync::CancellationToken;
 
-use butler_turn::workspace::{CommandStep, Commands, StructuredCommandInput};
+use butler_turn::workspace::{
+    Commands, GitFiles, PORCELAIN_STATUS, ProjectGitInput, run_project_git,
+};
 
 pub(in crate::host::guided::command) type GitSnapshot = IndexMap<String, String>;
 
@@ -47,30 +49,17 @@ pub(in crate::host::guided::command) async fn snapshot(
     abort: CancellationToken,
 ) -> Option<GitSnapshot> {
     let _timing = super::super::timing::CommandTiming::new("git_snapshot");
-    let result = commands
-        .submit_structured(StructuredCommandInput {
-            steps: vec![CommandStep {
-                executable: "git".into(),
-                arguments: vec![
-                    "--no-optional-locks".into(),
-                    "status".into(),
-                    "--porcelain=v1".into(),
-                    "-z".into(),
-                    "--untracked-files=all".into(),
-                ],
-            }],
-            cwd: Some(workspace.to_path_buf()),
-            environment: HashMap::new(),
-            host_environment: (*host_environment).clone(),
-            inherit_environment: true,
-            stdin: String::new(),
-            timeout_ms: Some(10_000.0),
-            abort,
-            legacy: None,
-        })
-        .ok()?
-        .await
-        .ok()?;
+    let input = ProjectGitInput {
+        executable: "git".into(),
+        arguments: PORCELAIN_STATUS.map(str::to_owned).to_vec(),
+        files: GitFiles::Compared,
+        cwd: workspace.to_path_buf(),
+        config_from: None,
+        host_environment: (*host_environment).clone(),
+        timeout_ms: 10_000.0,
+        abort,
+    };
+    let result = run_project_git(commands, input).await.ok()?;
     if result.exit_code != Some(0) || result.timed_out || result.cancelled || result.error.is_some()
     {
         return None;

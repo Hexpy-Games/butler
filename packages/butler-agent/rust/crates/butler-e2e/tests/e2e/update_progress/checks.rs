@@ -168,6 +168,24 @@ async fn store_build_checks_the_store_not_the_manifest() -> Result<(), HarnessEr
         assert_eq!(status["update_available"], false);
         assert_eq!(status["current_version"], "1.0.0");
     }
+    // The Store decides what it offers, a preview version included.
+    let path = s.sandbox.data.join("updates/status.json");
+    let mut saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&path)?)?;
+    let status = &mut saved["components"][0];
+    status["available_version"] = json!("1.0.1-preview.2");
+    status["update_available"] = json!(true);
+    status["check_state"] = json!("ok");
+    status["check_error"] = json!(null);
+    std::fs::write(&path, saved.to_string())?;
+    let offer = s.gw.get("/updates").await?;
+    let status = &offer.data()["components"][0];
+    assert_eq!(status["available_version"], "1.0.1-preview.2");
+    assert_eq!(status["update_available"], true);
+    // A preview offer saved before the switch to the Store does not count.
+    saved["components"][0]["updater_owner"] = json!("butler-app");
+    std::fs::write(&path, saved.to_string())?;
+    let stale = s.gw.get("/updates").await?;
+    assert_eq!(stale.data()["components"][0]["update_available"], false);
     assert_eq!(
         s.gw.post("/updates/apply", request).await?.error_code(),
         Some("update_store_unavailable")
