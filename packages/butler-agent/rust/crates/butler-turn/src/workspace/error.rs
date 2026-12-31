@@ -19,7 +19,6 @@ wire_codes! {
         SessionStoreSchemaUnavailable = "session_store_schema_unavailable",
         SessionStoreUnavailable = "session_store_unavailable",
         SessionWorkspaceUnavailable = "session_workspace_unavailable",
-        SessionWorktreeCommandLost = "session_worktree_command_lost",
         SessionWorktreeIo = "session_worktree_io",
         SessionWorktreeOwnerClosed = "session_worktree_owner_closed",
         SessionWorktreeOwnerLost = "session_worktree_owner_lost",
