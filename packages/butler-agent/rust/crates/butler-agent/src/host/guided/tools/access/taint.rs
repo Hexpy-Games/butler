@@ -1,7 +1,7 @@
 use super::GuidedTools;
 use butler_turn::btcc::{
-    AccessDecision, AccessMode, AccessRequest, CapabilityKind, CommandSandbox, GrantUse,
-    ModelRoundToolCall, TargetScope, TurnTaint, decide,
+    AccessDecision, AccessMode, CapabilityKind, CommandSandbox, GrantUse, ModelRoundToolCall,
+    TurnTaint,
 };
 use serde_json::Value;
 
@@ -27,14 +27,13 @@ pub(super) fn signin_taint(
 
 /// Standing permissions do not cover a remote command after outside content.
 /// A grant given in this turn after the outside content covers the identical command
-/// only where the mode already runs an ordinary command of that scope without a card.
+/// only where the mode would run that command without a card if no outside content
+/// had been read.
 /// A file the command runs can change after the card, so a grant must not open
 /// anything the mode would ask about.
 pub(super) fn remote_taint(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
-    kind: CapabilityKind,
-    scope: TargetScope,
     decision: AccessDecision,
 ) -> AccessDecision {
     let mode = owner.access_mode();
@@ -44,25 +43,11 @@ pub(super) fn remote_taint(
         && mode != AccessMode::FullAccess
         && !matches!(decision, AccessDecision::Deny(_))
     {
-        AccessDecision::Ask(
-            if kind
-                == (CapabilityKind::CommandMutation {
-                    sandbox: CommandSandbox::Host,
-                })
-                && decide(
-                    &mode,
-                    AccessRequest {
-                        kind: CapabilityKind::CommandObservation { sandboxed: true },
-                        scope,
-                        taint: owner.taint(),
-                    },
-                ) == AccessDecision::Allow
-            {
-                GrantUse::ThisTurn
-            } else {
-                GrantUse::Ignore
-            },
-        )
+        AccessDecision::Ask(if decision == AccessDecision::Allow {
+            GrantUse::ThisTurn
+        } else {
+            GrantUse::Ignore
+        })
     } else {
         decision
     }

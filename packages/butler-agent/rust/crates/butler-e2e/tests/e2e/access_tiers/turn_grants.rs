@@ -226,12 +226,9 @@ async fn refused_and_unsandboxed_calls_are_asked_every_time() -> Result<(), Harn
 }
 
 #[tokio::test]
-async fn a_network_command_grant_follows_the_mode() -> Result<(), HarnessError> {
+async fn only_auto_reuses_a_network_command_grant() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    for (access, expected) in [
-        (Access::AskExceptReads, &["net1"][..]),
-        (Access::AskAlways, &["net1", "net2"][..]),
-    ] {
+    for access in [Access::AskExceptReads, Access::AskAlways] {
         let (s, chat, script, server) = setup(access).await?;
         let prompt = "Search and repeat the remote command.";
         let net = json!({"command":"echo remote","summary":"Check remote","state_effect":"remote_observation"});
@@ -243,7 +240,7 @@ async fn a_network_command_grant_follows_the_mode() -> Result<(), HarnessError> 
                 call("net2", "run_command", &net),
             ],
         );
-        assert_eq!(walk_turn(&s, &chat, prompt, &[]).await?.1, expected);
+        assert_eq!(walk_turn(&s, &chat, prompt, &[]).await?.1, ["net1", "net2"]);
         s.finish().await?;
         server.abort();
     }

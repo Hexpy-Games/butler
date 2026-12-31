@@ -212,7 +212,7 @@ pub(super) async fn decision_for_kind(
         },
     );
     let decision = taint::signin_taint(owner, call, args, decision);
-    let decision = taint::remote_taint(owner, call, kind, scoped.scope, decision);
+    let decision = taint::remote_taint(owner, call, decision);
     let decision = taint::uncontained_taint(owner, kind, decision);
     let decision = super::turn_guard::unrequested_delete(owner, kind, decision);
     let mut access = settled(kind, grant, decision, scoped, command.is_some());
