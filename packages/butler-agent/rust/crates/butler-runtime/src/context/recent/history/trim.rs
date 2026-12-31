@@ -6,6 +6,11 @@ pub(super) struct HistoryStart {
     pub prefix: String,
     pub summaries: String,
 }
+impl HistoryStart {
+    fn starts_at(&self, turn: &crate::context::ConversationSemanticTurnAtom) -> bool {
+        turn.turn_id.as_ref().unwrap_or(&turn.id) == &self.first
+    }
+}
 #[derive(Default)]
 pub(crate) struct HistoryStarts(Mutex<VecDeque<(String, HistoryStart)>>);
 impl HistoryStarts {
@@ -39,11 +44,7 @@ pub(super) fn select(
 ) -> ContextResult<(usize, String)> {
     let previous = previous.filter(|old| old.summaries == summaries);
     let mut dropped = previous
-        .and_then(|old| {
-            turns
-                .iter()
-                .position(|turn| turn.turn_id.as_ref().unwrap_or(&turn.id) == &old.first)
-        })
+        .and_then(|old| turns.iter().position(|turn| old.starts_at(turn)))
         .unwrap_or(0);
     let is_imported = |turn: &crate::context::ConversationSemanticTurnAtom| {
         window.shows_imported_turn(turn.turn_id.as_deref())
@@ -55,11 +56,9 @@ pub(super) fn select(
             .count();
     let digest_cap = (cap / 20).min(1_000);
     let mut digest = bounded_digest(&window.digest, digest_cap, charge)?;
-    let mut prefix = if let Some(old) = previous.filter(|old| {
-        turns
-            .get(dropped)
-            .is_some_and(|turn| turn.turn_id.as_ref().unwrap_or(&turn.id) == &old.first)
-    }) {
+    let mut prefix = if let Some(old) =
+        previous.filter(|old| turns.get(dropped).is_some_and(|turn| old.starts_at(turn)))
+    {
         old.prefix.clone()
     } else {
         prefix_text(window.omitted_turns, imported, &digest, summaries)
