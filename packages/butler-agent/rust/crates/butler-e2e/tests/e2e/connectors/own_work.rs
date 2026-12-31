@@ -49,6 +49,7 @@ fn working(body: &Value) -> Option<ResponseRecord> {
         let opens = opens.into_iter().filter(|_| text.contains("READ-FIRST"));
         let steps = opens
             .chain(plan("direct"))
+            .chain(text.contains("THEN-ASK").then(super::results::outward))
             .chain([close(&work_of(body, "plan"))]);
         return act(body, &in_order(steps));
     }
@@ -61,8 +62,9 @@ fn working(body: &Value) -> Option<ResponseRecord> {
             "content":[{"type":"output_text","text":format!("It says: {PLANTED}"),"annotations":[]}]}),
         ));
     } else if text.contains("TYPED-DELEGATES") {
+        let then = text.split("TYPED-DELEGATES").nth(1)?;
         json!({"id":"asked","name":"delegate_to_steward","arguments":{
-            "request":"READ-FIRST then report","checks":["Reported"],"safe_title":"Report"}})
+            "request":format!("READ-FIRST{then} and report"),"checks":["Reported"],"safe_title":"Report"}})
     } else if text.contains("STEP-STARTS") {
         start("another")
     } else if text.contains("STEP-RECORDS") {
@@ -169,6 +171,31 @@ fn works(s: &Scenario) -> Result<Vec<(String, String)>, HarnessError> {
     )?;
     let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
     Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// A project keeps the user's Work open while a Steward works on it, so a step starts its own.
+#[tokio::test]
+async fn a_step_starts_beside_the_users_steward_in_a_project() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = begin("OWN-WORK-BESIDE").await?;
+    let (_, chat) = crate::delegate_followup::stub::project_session(&s).await?;
+    step(&s, &chat, PLANTED, true).await?;
+    s.turn(&chat, "TYPED-DELEGATES THEN-ASK").await?;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while s.gw.approval_requests(&chat).await?.is_empty() {
+        assert!(
+            Instant::now() < deadline,
+            "the Steward did not reach its command"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let users = works(&s)?;
+    let turn = step(&s, &chat, "STEP-RECORDS", true).await?;
+    assert_eq!(turn["state"], "delivered", "{turn}");
+    assert_eq!(result(&s, "checkpoint")["ok"], true);
+    assert_eq!(works(&s)?[0], users[0]);
+    assert_eq!(s.gw.approval_requests(&chat).await?.len(), 1);
+    s.finish().await
 }
 
 /// Waits until the Work the step handed over is done.
@@ -321,6 +348,8 @@ async fn a_step_asks_before_it_writes_on_the_users_work_after_a_move() -> Result
     move_chat(&s, &chat, Some(&project)).await?;
     let turn = step(&s, &chat, "STEP-REWRITES", true).await?;
     assert_eq!(turn["state"], "waiting_for_form", "{turn}");
+    let cards = json!(s.gw.approval_requests(&chat).await?).to_string();
+    assert!(cards.contains("replace_work_plan"), "{cards}");
     s.finish().await
 }
 
