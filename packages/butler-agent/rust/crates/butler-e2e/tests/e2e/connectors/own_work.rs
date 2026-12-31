@@ -75,6 +75,8 @@ fn working(body: &Value) -> Option<ResponseRecord> {
                 "title":"What next?","kind":"single","allow_custom":true,
                 "options":[{"id":"stop","label":"Stop"},{"id":"wait","label":"Wait"}]}]}}),
         ])
+    } else if text.contains("STEP-ACTS") {
+        in_order([start("start"), super::results::outward()])
     } else if text.contains("STEP-STARTS") {
         start("another")
     } else if text.contains("STEP-RECORDS") {
@@ -236,6 +238,30 @@ async fn typed_answer(name: &str, put_off: bool) -> Result<(), HarnessError> {
     } else {
         ended().await?;
     }
+    step(&s, "general", "STEP-STARTS", true).await?;
+    assert_eq!(result(&s, "another")["error"]["code"], "user_work_open");
+    assert_eq!(works(&s)?, open);
+    s.finish().await
+}
+
+/// Text typed on an approval card reaches the turn like an answer.
+#[tokio::test]
+async fn text_typed_on_a_card_makes_the_work_the_users() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = begin("OWN-WORK-MODIFY").await?;
+    let asked = step(&s, "general", "STEP-ACTS", true).await?;
+    assert_eq!(asked["state"], "waiting_for_form", "{asked}");
+    let open = works(&s)?;
+    let cards = s.gw.approval_requests("general").await?;
+    let card = cards[0]["request_ref"].as_str().unwrap_or_default();
+    let modify = format!("/authority-requests/{card}/modify?session_id=general");
+    let modified =
+        s.gw.post(&modify, json!({"instruction":"Summarize it"}))
+            .await?;
+    assert_eq!(modified.status, 202, "{}", modified.text);
+    let first = asked["id"].as_str().unwrap_or_default();
+    s.gw.wait_terminal("general", first, Duration::from_secs(30))
+        .await?;
     step(&s, "general", "STEP-STARTS", true).await?;
     assert_eq!(result(&s, "another")["error"]["code"], "user_work_open");
     assert_eq!(works(&s)?, open);
