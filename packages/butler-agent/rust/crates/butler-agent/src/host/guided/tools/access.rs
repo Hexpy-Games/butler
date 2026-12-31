@@ -210,7 +210,8 @@ pub(super) async fn decision_for_kind(
             taint: owner.taint(),
         },
     );
-    let decision = remote_taint(owner, call, signin_taint(owner, call, args, decision));
+    let decision = signin_taint(owner, call, args, decision);
+    let decision = remote_taint(owner, call, kind, decision);
     let decision = uncontained_taint(owner, kind, decision);
     let decision = super::turn_guard::unrequested_delete(owner, kind, decision);
     let mut access = settled(kind, grant, decision, scoped, command.is_some());
@@ -289,11 +290,13 @@ fn signin_taint(
     decision
 }
 
-/// A remote command after external content always asks, and standing
-/// permissions do not cover it. Reads the structured `state_effect` only.
+/// Standing permissions do not cover a remote command after outside content. A contained
+/// command may use a grant given in this turn after the outside content. An uncontained
+/// command may not, because a file it runs can change after the card.
 fn remote_taint(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
+    kind: CapabilityKind,
     decision: AccessDecision,
 ) -> AccessDecision {
     if call.name == "run_command"
@@ -302,7 +305,12 @@ fn remote_taint(
         && owner.access_mode() != AccessMode::FullAccess
         && !matches!(decision, AccessDecision::Deny(_))
     {
-        AccessDecision::Ask(GrantUse::Ignore)
+        AccessDecision::Ask(match kind {
+            CapabilityKind::CommandMutation {
+                sandbox: CommandSandbox::Host,
+            } => GrantUse::ThisTurn,
+            _ => GrantUse::Ignore,
+        })
     } else {
         decision
     }

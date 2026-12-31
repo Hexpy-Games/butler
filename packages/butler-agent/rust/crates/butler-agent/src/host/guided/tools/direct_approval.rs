@@ -161,6 +161,7 @@ fn admission_input(
         reasoning_effort: owner.binding.reasoning_effort.clone(),
         category: Some("reviewed_effect".into()),
         public_action_title: Some("authority.taintReason".into()),
+        turn_action: None,
         honor_standing_permission: false,
         unattended: owner.unattended(),
     }
