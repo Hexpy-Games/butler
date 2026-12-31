@@ -5,9 +5,12 @@ use super::carryover_memory::{
 use super::*;
 use crate::manage_chats::stub::{next_call, output};
 use butler_e2e::e2e::cassette::ResponseRecord;
+use rusqlite::OptionalExtension;
 
 /// Only the second worker's assignment says this.
 const SECOND: &str = "SECOND-STEP";
+/// Only the user's direction to the steward says this.
+const DIRECTED: &str = "DIRECTED-STEP";
 
 fn act(body: &Value, spec: &Value) -> Option<ResponseRecord> {
     Some(next_call(body, spec).map_or_else(stub::answer, |call| stub::response(&call)))
@@ -139,7 +142,53 @@ fn acts_on_a_repeated_answer(body: &Value) -> Option<ResponseRecord> {
     act(body, &step)
 }
 
-/// The outward command stops at a card, and the level the user lowers there reaches the started work.
+/// The steward leaves its Work blocked after the report, and acts when the user directs it.
+fn acts_when_directed(body: &Value) -> Option<ResponseRecord> {
+    let text = body["input"].to_string();
+    if !steward(body) {
+        return if text.contains("fixture-call:") {
+            stub::run(body)
+        } else {
+            reporting(body)
+        };
+    }
+    if text.contains(DIRECTED) {
+        act(body, &super::results::outward())
+    } else if reported(body) {
+        let work = crate::steward_presentation::stub::work_id(body);
+        act(
+            body,
+            &json!({"id":"blocked","name":"record_work_disposition","arguments":{"work_id":work,
+                "disposition":"blocked","summary":"Waits for the user","next_condition":"The user's direction",
+                "action_updates":[{"action_key":"report","status":"blocked"}],"remaining_actions":[],"followups":[]}}),
+        )
+    } else {
+        act(body, &hands_down())
+    }
+}
+
+/// Once the report's turn ended, the user directs the steward from the chat.
+async fn direct(s: &Scenario) -> Result<bool, HarnessError> {
+    let runtime = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
+    let relation: Option<String> = runtime
+        .query_row(
+            "SELECT r.relation_id FROM btcc_turns t JOIN btcc_session_relations r ON r.child_session_id=t.session_id
+             WHERE t.turn_id LIKE 'worker-result-turn-%' AND t.semantic_state='delivered'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let Some(relation) = relation else {
+        return Ok(false);
+    };
+    let steer =
+        json!({"name":"steer_steward","arguments":{"relation_id":relation,"instruction":DIRECTED}});
+    s.gw.say("general", &format!("fixture-call:{steer}"))
+        .await?;
+    Ok(true)
+}
+
+/// The outward command stops at a card, which keeps the level the user lowers there.
 async fn asks(
     name: &str,
     responder: fn(&Value) -> Option<ResponseRecord>,
@@ -158,6 +207,7 @@ async fn asks(
         assert_eq!(reply.status, 202, "{reply:?}");
         Ok(())
     };
+    let mut directed = name != "CARRYOVER-DIRECTED";
     let deadline = Instant::now() + Duration::from_secs(30);
     let outward = loop {
         let cards = s.gw.approval_requests("general").await?;
@@ -169,6 +219,9 @@ async fn asks(
         }
         for card in others {
             answer(card["request_ref"].as_str().unwrap(), "allow").await?;
+        }
+        if !directed {
+            directed = direct(&s).await?;
         }
         let acted = s
             .provider()?
@@ -223,4 +276,11 @@ async fn a_worker_asks_before_acting_on_the_result_it_waited_for() -> Result<(),
 async fn a_steward_asks_after_a_repeated_request_returns_the_result() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     asks("CARRYOVER-REPEATED", acts_on_a_repeated_answer).await
+}
+
+#[tokio::test]
+async fn a_steward_asks_when_directed_after_its_worker_opened_outside_text()
+-> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    asks("CARRYOVER-DIRECTED", acts_when_directed).await
 }
