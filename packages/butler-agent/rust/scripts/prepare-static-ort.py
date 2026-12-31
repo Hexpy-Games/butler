@@ -353,7 +353,6 @@ def prepare_tool(name, executable, cache_root, lock, target, archive=None):
         if not staged.is_file():
             fail(f"Pinned build tool missing: {staged}")
         staged.chmod(staged.stat().st_mode | 0o111)
-        command([str(staged), "--version"])
         try:
             extracted.rename(complete)
         except OSError:
@@ -362,6 +361,8 @@ def prepare_tool(name, executable, cache_root, lock, target, archive=None):
     finally:
         if stage.exists():
             shutil.rmtree(native_path(stage))
+    # Windows may still hold a program just started, so run it only after the move.
+    command([str(tool), "--version"])
     return tool
 
 
