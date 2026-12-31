@@ -16,12 +16,37 @@ impl GuidedTurnFactoryAdapter {
         role: &PolicyRole,
     ) -> Result<TurnGuard, BtccError> {
         let schedule = self.subsessions.owning_schedule(&turn.session_id).await?;
-        Ok(TurnGuard::new(
-            &turn.context,
-            semantic.authority.as_ref(),
-            schedule,
+        let schedule_owned = schedule.is_some();
+        let mut guard = TurnGuard::new(&turn.context, semantic.authority.as_ref(), schedule, role);
+        if let Some(reading) = self
+            .subsessions
+            .inherited_reading(turn, role, schedule_owned)
+            .await?
+        {
+            guard.inherit(reading);
+        }
+        Ok(guard)
+    }
+
+    pub(super) async fn trusted_user_message(
+        &self,
+        turn: &butler_turn::btcc::TurnRecord,
+        role: &butler_turn::btcc::PolicyRole,
+    ) -> Result<String, BtccError> {
+        // A Steward's or Worker's input is a packet with model-written briefs and upstream
+        // summaries; only the user's own words in it lend site trust.
+        if matches!(
             role,
-        ))
+            butler_turn::btcc::PolicyRole::Steward | butler_turn::btcc::PolicyRole::Worker
+        ) {
+            Ok(self
+                .subsessions
+                .user_request(&turn.session_id)
+                .await?
+                .unwrap_or_default())
+        } else {
+            Ok(turn.text_unless_outside())
+        }
     }
 }
 

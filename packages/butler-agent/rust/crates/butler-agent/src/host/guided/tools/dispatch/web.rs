@@ -218,6 +218,9 @@ async fn authorize(
     }]
     .as_str()
     .unwrap_or("");
+    if call.name != ToolName::WebSearch && !open_tab {
+        owner.find_handed_in(target).await?;
+    }
     let carries_data = if call.name == ToolName::WebSearch {
         butler_turn::btcc::web_search_carries_data(target)
     } else {

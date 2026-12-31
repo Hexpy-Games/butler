@@ -30,6 +30,13 @@ impl SubsessionService {
             && let Some(object) = result.as_object_mut()
         {
             object.insert("outside_content".into(), Value::Bool(true));
+        } else if result
+            .pointer("/prior_context/result")
+            .is_some_and(|result| !result.is_null())
+            && self.result_read_outside(&relation.child_session_id).await?
+            && let Some(object) = result.as_object_mut()
+        {
+            object.insert("external_content".into(), Value::Bool(true));
         }
         Ok(result)
     }

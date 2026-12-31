@@ -106,6 +106,6 @@ async fn open_one(
     }
 }
 
-fn destinations(args: &Value) -> Vec<String> {
+pub(super) fn destinations(args: &Value) -> Vec<String> {
     args["url"].as_str().map(String::from).into_iter().collect()
 }

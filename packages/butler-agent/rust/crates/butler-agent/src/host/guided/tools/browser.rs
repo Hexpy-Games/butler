@@ -17,7 +17,7 @@ pub(super) mod navigation;
 mod observe_after;
 mod open;
 mod pay;
-mod reached;
+pub(super) mod reached;
 pub(super) use reached::discover as discover_reached;
 mod act;
 mod executor;
@@ -103,6 +103,11 @@ async fn execute_client(
     }
     if call.name == "browser_sign_in" || call.name.ends_with("_fill") {
         return pay::execute(owner, invocation, call, occurrence, client, args).await;
+    }
+    if call.name == "browser_open" {
+        for url in navigation::destinations(&args) {
+            owner.find_handed_in(&url).await?;
+        }
     }
     if call.name == "browser_open" && navigation::reviewed(owner, &args) {
         return navigation::execute(owner, invocation, call, occurrence, client, args).await;

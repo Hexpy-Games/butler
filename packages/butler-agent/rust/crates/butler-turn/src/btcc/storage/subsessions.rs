@@ -12,6 +12,7 @@ mod handoff;
 mod handoff_context;
 mod instruction_context;
 pub(super) use instruction_context::opened_below;
+mod outside_reading;
 mod parents;
 mod prompt_result;
 mod records;

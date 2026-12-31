@@ -1,7 +1,7 @@
 //! Composition-owned canon link and derived progress; BTCC rows are read only.
 mod feed;
 mod outside;
-pub use outside::{opened_below_sql, outside_turn_sql};
+pub use outside::{below_sql, opened_below_sql, outside_turn_sql};
 mod progress;
 pub mod queries;
 use super::*;
