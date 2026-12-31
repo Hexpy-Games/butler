@@ -16,7 +16,7 @@ use super::ports::propagated;
 use super::state::{State, emit};
 
 // Bookkeeping Butler adds to a result; it differs on every call.
-const RESULT_BOOKKEEPING_FIELDS: [&str; 8] = [
+const RESULT_BOOKKEEPING_FIELDS: [&str; 11] = [
     "evidence_receipts",
     "evidence_capability_receipts",
     "rejected_evidence_capability_receipts",
@@ -25,6 +25,9 @@ const RESULT_BOOKKEEPING_FIELDS: [&str; 8] = [
     "durationMs",
     "elapsed_ms",
     "elapsedMs",
+    "butler_tool_artifact",
+    "timings",
+    "public_web_evidence_items",
 ];
 
 fn reported(output: &JsonDocument) -> Value {
