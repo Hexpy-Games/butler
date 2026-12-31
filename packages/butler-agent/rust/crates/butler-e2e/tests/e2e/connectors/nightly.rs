@@ -33,6 +33,9 @@ async fn nightly_suggestions_leave_out_what_butler_wrote_about_a_delivery()
     account(&s, &id, "connected").await?;
     s.provider()?.set_chat_responder(responder);
     s.turn("general", AUTHORED).await?;
+    let messages = s.gw.messages("general").await?;
+    let answer = messages.iter().find(|m| m["role"] == "assistant");
+    let answer = answer.expect("the answer to the typed message")["text"].clone();
     let mut item = event("planted");
     item["snippet"] = PLANTED.into();
     emit(&s, &id, vec![item]).await?;
@@ -91,7 +94,9 @@ async fn nightly_suggestions_leave_out_what_butler_wrote_about_a_delivery()
     // Without a summary the chat's own texts are read, which is what this is about.
     let chats = context["conversations"].as_array().expect("chats");
     let general = chats.iter().find(|chat| chat["id"] == "general");
-    assert_eq!(general.expect("general")["first_request"], AUTHORED);
+    let general = general.expect("general");
+    assert_eq!(general["first_request"], AUTHORED);
+    assert_eq!(general["last_reply"], answer);
     let context = context.to_string();
     assert!(!context.contains("PLANTED-ORDER"), "{context}");
     assert!(!context.contains(&other), "{context}");
