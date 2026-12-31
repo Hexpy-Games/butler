@@ -21,7 +21,7 @@ struct Waiting {
     schedule_run: Option<Value>,
     command: String,
     wake: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     started_by: Vec<String>,
     #[serde(default)]
     title: Option<String>,
@@ -32,7 +32,7 @@ pub(super) struct Held {
     pub(super) access: String,
     pub(super) schedule_run: Option<Value>,
     pub(super) commands: Vec<Reported>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     started_by: Vec<String>,
 }
 
