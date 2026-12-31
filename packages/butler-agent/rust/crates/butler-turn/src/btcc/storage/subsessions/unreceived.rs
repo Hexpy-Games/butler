@@ -1,5 +1,36 @@
+use super::{SqliteSubsessionRepository, StoredSubsessionDelegation};
+use crate::btcc::ChildRole;
 use crate::btcc::storage::StorageError;
 use rusqlite::OptionalExtension;
+
+impl SqliteSubsessionRepository {
+    /// A Steward continues only the Work its relation follows or its pending
+    /// direction's new Work; with both gone it has nothing left to continue.
+    pub(crate) async fn steward_closed(
+        &self,
+        relation: &StoredSubsessionDelegation,
+    ) -> Result<bool, StorageError> {
+        Ok(relation.packet.child_role == ChildRole::Steward
+            && self
+                .open_relation_by_work(relation.root_work_id.clone())
+                .await?
+                .is_none()
+            && !self
+                .has_pending_direction(relation.relation_id.clone())
+                .await?)
+    }
+
+    /// Whether a result can still start a turn of this session.
+    pub async fn awaits_result(&self, session: String) -> Result<bool, StorageError> {
+        if !self.has_active_child(session.clone()).await? {
+            return Ok(false);
+        }
+        match self.by_child(session).await? {
+            Some(relation) => Ok(!self.steward_closed(&relation).await?),
+            None => Ok(true),
+        }
+    }
+}
 
 /// The Steward-queue turn that receives a Worker result (`result_delivery.rs`).
 pub(crate) fn worker_result_turn_id(result_id: &str) -> String {
