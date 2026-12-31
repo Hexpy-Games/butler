@@ -6,7 +6,9 @@
 mod clock;
 mod embedding;
 pub(in crate::host) use clock::clock;
-pub(in crate::host) use embedding::{embedding_manifest, embedding_sources, local_asset_sources};
+pub(in crate::host) use embedding::{
+    embedding_manifest, embedding_sources, local_asset_sources, voice_manifest, voice_text,
+};
 
 use crate::host::service::ingress::IngressError;
 use parking_lot::Mutex;

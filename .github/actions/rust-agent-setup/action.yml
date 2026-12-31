@@ -78,8 +78,7 @@ runs:
     - name: Set up Python for the ORT recipe
       uses: ./.github/actions/release-python
 
-    # The Lance build scripts need protoc. CI uses the pinned compiler tool
-    # without compiling ONNX Runtime from source.
+    # Lance and Whisper need pinned build tools without compiling ONNX Runtime from source.
     - name: Prepare pinned protoc
       if: inputs.native-deps == 'protoc' || inputs.native-deps == 'prebuilt-ort'
       shell: bash
@@ -90,6 +89,7 @@ runs:
         set -euo pipefail
         prepared="$(python scripts/prepare-static-ort.py --protoc-only)"
         echo "PROTOC=$(jq -r .protoc <<<"$prepared")" >> "$GITHUB_ENV"
+        echo "CMAKE=$(jq -r .cmake <<<"$prepared")" >> "$GITHUB_ENV"
 
     - name: Configure downloaded ONNX Runtime cache
       if: inputs.native-deps == 'prebuilt-ort'
@@ -136,9 +136,16 @@ runs:
         {
           echo "ORT_LIB_PATH=$(jq -r .ort_lib_path <<<"$prepared")"
           echo "PROTOC=$(jq -r .protoc <<<"$prepared")"
+          echo "CMAKE=$(jq -r .cmake <<<"$prepared")"
           echo "ORT_PREFER_DYNAMIC_LINK=0"
           echo "ORT_SKIP_DOWNLOAD=1"
         } >> "$GITHUB_ENV"
+
+    # The packaged Whisper bindings match and Linux runners need no libclang.
+    - name: Use packaged Whisper bindings on Linux
+      if: runner.os == 'Linux'
+      shell: bash
+      run: echo 'WHISPER_DONT_GENERATE_BINDINGS=1' >> "$GITHUB_ENV"
 
     # taiki-e/install-action does not support mold. Upstream provides x64/arm64 prebuilts.
     - name: Install pinned mold on Linux

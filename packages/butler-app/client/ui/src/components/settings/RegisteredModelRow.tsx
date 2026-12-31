@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useAppLocale } from "@/app/copy.ts";
 import {
   Button,
@@ -17,6 +18,7 @@ import type { AppModelSummary } from "@/app/types.ts";
 interface RegisteredModelRowProps {
   model: AppModelSummary;
   busy: boolean;
+  tag?: ReactNode;
   showTokenCaption?: boolean;
   onEdit?: () => void;
   onDelete: () => void;
@@ -25,6 +27,7 @@ interface RegisteredModelRowProps {
 export function RegisteredModelRow({
   model,
   busy,
+  tag,
   onEdit,
   onDelete,
   showTokenCaption = true,
@@ -45,7 +48,7 @@ export function RegisteredModelRow({
               {showTokenCaption && <Typo.Caption>
                 {tokenWindowLabel(model.context_window_tokens)}
               </Typo.Caption>}
-              <ModelAuthTag model={model} />
+              {tag ?? <ModelAuthTag model={model} />}
             </Stack>
           </div>
         </Stack>

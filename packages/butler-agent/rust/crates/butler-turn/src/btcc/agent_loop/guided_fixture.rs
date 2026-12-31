@@ -291,6 +291,11 @@ impl WorkPort for Fixture {
                 .unwrap_or(BatchDisposition::Continue))
         })
     }
+
+    fn awaits_children<'a>(&'a self, _: GuidedInvocation<'a>) -> PortFuture<'a, bool> {
+        Box::pin(async { Ok(false) })
+    }
+
     fn review_candidate<'a>(
         &'a self,
         _invocation: GuidedInvocation<'a>,

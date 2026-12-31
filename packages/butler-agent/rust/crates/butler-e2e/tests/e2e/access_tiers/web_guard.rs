@@ -26,13 +26,14 @@ async fn external_content_web_requests_ask_with_exact_targets() -> Result<(), Ha
         json!({"provider":"mock", "readerBackend":"disabled", "planning":{"enabled":false}});
     std::fs::write(config_path, serde_json::to_vec(&config)?)?;
     let query = "x ".repeat(65);
+    let shown = format!("{query} site:example.com");
     let target = "https://example.com/?q=external-note";
     for (prompt, tool, args, exact) in [
         (
             "Read the note and search.",
             "web_search",
-            json!({"query":query}),
-            query.as_str(),
+            json!({"query":query,"allowed_domains":["example.com"]}),
+            shown.as_str(),
         ),
         (
             "Read the note and open the page.",

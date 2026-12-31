@@ -1,6 +1,4 @@
 //! User image endpoints share the OpenAI wire and the credential vault.
-use super::credential_admin::CredentialDraft;
-use super::credentials::{CREDENTIALS_FILE, PendingRemoval, SecretHome};
 use super::image_model::{ImageModelError, invalid, storage};
 use super::{ModelConfiguration, ModelConfigurationRead};
 use crate::models::ModelProviderMetadata;
@@ -63,27 +61,14 @@ impl ModelConfiguration {
             return Err(invalid("image_model_custom_invalid"));
         }
         let write = self.configuration_writes.acquire_owned().await;
-        let credential_id =
-            if let Some(key) = input.api_key.as_deref().filter(|k| !k.trim().is_empty()) {
-                let (_lock, mut file) = self
-                    .open_credentials(&self.data_root)
-                    .await
-                    .map_err(storage)?;
-                let draft = CredentialDraft {
-                    id: format!("cred_{}", uuid::Uuid::new_v4()),
-                    provider_id: "custom-image".into(),
-                    label: input.display_name.trim().into(),
-                    created_at: self.clock.now_iso(),
-                };
-                Some(
-                    self.write_credential(&self.data_root, &mut file, draft, key, None)
-                        .await
-                        .map_err(storage)?
-                        .id,
-                )
-            } else {
-                None
-            };
+        let credential_id = self
+            .store_custom_endpoint_key(
+                "custom-image",
+                input.display_name.trim(),
+                input.api_key.as_deref(),
+            )
+            .await
+            .map_err(storage)?;
         let entry = CustomImageModel {
             id: uuid::Uuid::new_v4().to_string(),
             display_name: input.display_name.trim().into(),
@@ -109,24 +94,9 @@ impl ModelConfiguration {
             .map_err(storage)?;
         self.save_custom_image_change(None, id).await?;
         if let Some(id) = entry.credential_id {
-            let known = self.registration_catalog();
-            let records = file.records(&known, self.clock.as_ref());
-            if let Some(record) = records
-                .iter()
-                .find(|record| record.id == id && record.provider_id == "custom-image")
-            {
-                file.remove(&id);
-                if let SecretHome::Store(backend) = record.home {
-                    file.schedule_removal(&PendingRemoval {
-                        backend,
-                        provider_id: record.provider_id.clone(),
-                        id,
-                    });
-                }
-                file.save(&self.data_root.join(CREDENTIALS_FILE))
-                    .map_err(storage)?;
-                self.flush_removals(&self.data_root, &mut file).await;
-            }
+            self.remove_custom_endpoint_key(&mut file, "custom-image", id)
+                .await
+                .map_err(storage)?;
         }
         drop(write);
         self.image_model_settings().await

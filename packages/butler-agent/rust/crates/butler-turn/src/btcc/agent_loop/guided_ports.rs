@@ -297,6 +297,9 @@ pub trait WorkPort: Send + Sync {
         iteration: u32,
     ) -> PortFuture<'a, BatchDisposition>;
 
+    /// Whether ending this delegated turn as failed would lose the result of work it handed down.
+    fn awaits_children<'a>(&'a self, invocation: GuidedInvocation<'a>) -> PortFuture<'a, bool>;
+
     /// Reviews a final-answer candidate against the Work.
     fn review_candidate<'a>(
         &'a self,

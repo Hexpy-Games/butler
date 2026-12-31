@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-pub(super) async fn with_retries(
+pub(in crate::host) async fn with_retries(
     client: &Client,
     sources: &[String],
     asset: &Asset,

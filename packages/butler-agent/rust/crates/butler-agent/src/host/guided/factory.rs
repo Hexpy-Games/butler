@@ -275,6 +275,7 @@ impl GuidedTurnFactoryAdapter {
         language: String,
     ) -> Result<(Arc<GuidedWorkAdapter>, GuidedWorkTools), BtccError> {
         let policy = &phase.execution_policy;
+        let delegated = policy.role.as_str() != "butler";
         let work = GuidedWorkAdapter::new(
             self.preparation.work.clone(),
             scope.clone(),
@@ -282,6 +283,7 @@ impl GuidedTurnFactoryAdapter {
             self.preparation.subsessions.repository(),
             language,
             turn.original_message.clone(),
+            delegated,
         )?
         .with_outside_request(turn.text_from_outside())
         .with_capability_recovery(phase, self.preparation.journal.clone());
@@ -290,9 +292,7 @@ impl GuidedTurnFactoryAdapter {
             scope.clone(),
             self.documents.canon_storage(),
         )
-        .with_child_tools(
-            (policy.role.as_str() != "butler").then(|| phase.authorized_names.clone()),
-        );
+        .with_child_tools(delegated.then(|| phase.authorized_names.clone()));
         Ok((Arc::new(work), tools))
     }
 }

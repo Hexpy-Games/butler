@@ -137,7 +137,7 @@ pub(super) fn record(
     clock: &dyn ModelConfigurationClock,
 ) -> Option<CredentialRecord> {
     let provider = value.get("provider_id")?.as_str()?;
-    let provider_id = if provider == "custom-image" {
+    let provider_id = if matches!(provider, "custom-image" | "custom-voice") {
         provider.to_owned()
     } else {
         hosted_provider(provider)?
