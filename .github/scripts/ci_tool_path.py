@@ -23,9 +23,10 @@ ROOTS = (
 )
 SUMMARY = 'tool-call path stub E2E'
 # Stub-tier E2E modules that drive model tool calls through dispatch and handlers.
-# The last two compare the model's tool list with its pinned hash.
+# The last three compare the model's tool list with its pinned hash.
 E2E = ('tools', 'tools_effects', 'tools_direct_args', 'browser_tool_args',
-       'memory_wiring_more', 'ask_user', 'turn_continuation', 'prompt_history')
+       'memory_wiring_more', 'ask_user', 'turn_continuation', 'prompt_history',
+       'steward_results')
 
 
 def module_base(root):
