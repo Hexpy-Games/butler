@@ -286,9 +286,6 @@ impl GuidedTools {
             *self.turn_taint.lock() = TurnTaint::ConnectorEvent;
         }
         if let Some(run) = run {
-            if run.connector_event {
-                *self.turn_taint.lock() = TurnTaint::ConnectorEvent;
-            }
             if run.delivered {
                 self.web_session.exact_results();
             }
