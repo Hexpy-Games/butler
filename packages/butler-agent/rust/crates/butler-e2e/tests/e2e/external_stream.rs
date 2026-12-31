@@ -1,4 +1,4 @@
-//! ED-01 to ED-05: live external replies use the turn stream and timeline.
+//! ED-01 to ED-09: live external replies use the turn stream and timeline.
 #![allow(clippy::unwrap_used, reason = "E2E assertions")]
 
 use std::{path::PathBuf, time::Duration};
@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use crate::external_work::{
     both,
     support::{Cli, External, setup, start},
+    waiting::chat_waits_after_delegating,
 };
 
 const WAIT: Duration = Duration::from_secs(30);
@@ -232,10 +233,85 @@ async fn refused_reply(cli: Cli) -> Result<(), HarnessError> {
     run.s.finish().await
 }
 
+#[tokio::test]
+async fn ed_06_claude_continues_cut_reply() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let cli = Cli::Claude;
+    let run = start(
+        cli,
+        setup(cli, "ED-06", Access::FullAccess)?,
+        json!([[
+            {"stream":{"text":["one hund"],"stop_reason":"max_tokens"}},
+            {"stream":{"text":["red one"]}}
+        ]]),
+    )
+    .await?;
+    let live = LiveEvents::subscribe(&run.s.gw, 0).await?;
+    let turn = run.s.gw.say_turn("general", "Answer.").await?;
+    live.wait_turn(&run.s.gw, "general", &turn, &["delivered"], WAIT)
+        .await?;
+    assert_eq!(assistant(&run, &turn).await?["text"], "one hundred one");
+    let events = live.snapshot();
+    let deltas: Vec<_> = events
+        .iter()
+        .filter_map(|event| delta(event, &turn))
+        .collect();
+    let stream_id = &deltas.first().unwrap()["streamId"];
+    assert!(
+        deltas
+            .iter()
+            .all(|payload| &payload["streamId"] == stream_id)
+    );
+    let text: String = deltas
+        .iter()
+        .map(|payload| payload["textDelta"].as_str().unwrap())
+        .collect();
+    assert_eq!(text, "one hundred one");
+    run.s.finish().await
+}
+
+async fn truncated_reply(cli: Cli) -> Result<(), HarnessError> {
+    let run = start(
+        cli,
+        setup(cli, "ED-07", Access::FullAccess)?,
+        json!([[{"stream":{"text":["Partial."],"stop_reason":"max_tokens"}}]]),
+    )
+    .await?;
+    let (_, turn) = run.s.turn("general", "Answer.").await?;
+    assert_eq!(turn["state"], "failed", "{turn}");
+    assert_eq!(
+        turn["safe_error_code"], "provider_output_truncated",
+        "{turn}"
+    );
+    run.s.finish().await
+}
+
+#[tokio::test]
+async fn ed_08_claude_waits_before_next_reply() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    chat_waits_after_delegating(
+        Cli::Claude,
+        "ED-08",
+        json!({"stream":{"text":["interim-words"]}}),
+    )
+    .await
+}
+
+async fn waits_despite_refusal(cli: Cli) -> Result<(), HarnessError> {
+    chat_waits_after_delegating(
+        cli,
+        "ED-09",
+        json!({"stream":{"text":["interim-words"],"stop_reason":"refusal"}}),
+    )
+    .await
+}
+
 both! {
     live_reply: ed_01_02_03_claude_live_reply, ed_01_02_03_agy_live_reply;
     empty_thinking: ed_02_claude_empty_thinking, ed_02_agy_empty_thinking;
     kept_text: ed_03_claude_kept_text, ed_03_agy_kept_text;
     cancelled_reply: ed_04_claude_cancelled_reply, ed_04_agy_cancelled_reply;
     refused_reply: ed_05_claude_refused_reply, ed_05_agy_refused_reply;
+    truncated_reply: ed_07_claude_truncated_reply, ed_07_agy_truncated_reply;
+    waits_despite_refusal: ed_09_claude_waits_despite_refusal, ed_09_agy_waits_despite_refusal;
 }

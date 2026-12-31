@@ -35,12 +35,21 @@ impl FakeClaude {
     ) -> Result<(String, bool, Option<String>), FakeClaudeError> {
         let mut said = String::new();
         let mut last_result = String::new();
-        for step in steps {
+        let mut steps = steps.into_iter().peekable();
+        while let Some(step) = steps.next() {
             match step {
                 Step::Stream { stream } => {
                     said = self.run_stream(&stream, &mut last_result).await?;
-                    if stream.stop_reason.is_some() {
-                        return Ok((said, false, stream.stop_reason));
+                    if let Some(reason) = stream.stop_reason {
+                        if steps.peek().is_none() {
+                            return Ok((said, false, Some(reason)));
+                        }
+                        if reason == "max_tokens" {
+                            self.write_json(&json!({
+                                "type": "user", "message": {"role": "user", "content": []}
+                            }))
+                            .await?;
+                        }
                     }
                 }
                 Step::Call { call } => {
@@ -64,7 +73,6 @@ impl FakeClaude {
                 Step::Fail { fail } => return Ok((fail, true, None)),
                 Step::Say { say } => {
                     let say = say.replace("$LAST_RESULT", &last_result);
-                    said.push_str(&say);
                     let id = message_id();
                     let content = json!([{"type": "text", "text": say}]);
                     self.write_json(&json!({
@@ -72,6 +80,7 @@ impl FakeClaude {
                         "message": {"id": id, "role": "assistant", "content": content}
                     }))
                     .await?;
+                    said = say;
                 }
             }
         }

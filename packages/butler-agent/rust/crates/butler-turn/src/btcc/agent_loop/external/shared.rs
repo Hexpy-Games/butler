@@ -287,7 +287,9 @@ pub(super) async fn next_child_event<H: ExternalToolHandler>(
             }
             request = context.tool_rx.recv() => {
                 if let Some(request) = request {
-                    if let ToolRequest::Call { name, arguments, .. } = &request {
+                    if !context.stream.stdout_calls
+                        && let ToolRequest::Call { name, arguments, .. } = &request
+                    {
                         context.stream.call(name, Some(arguments));
                         context.stream.save_thinking(context.progress, context.model_ref).await;
                     }

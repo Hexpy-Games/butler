@@ -342,7 +342,7 @@ impl ClaudeClient {
                 }
                 Some("tool_use") => {
                     if let Some(name) = block["name"].as_str() {
-                        stream.call(
+                        stream.stdout_call(
                             name.strip_prefix("mcp__butler__").unwrap_or(name),
                             block["input"].as_object(),
                         );
@@ -426,6 +426,11 @@ async fn observe_stream_event<H>(event: &Value, context: &mut ExternalContext<'_
                 .await;
         }
         Some("content_block_start") => stream.reset_block(),
+        Some("message_delta")
+            if event.pointer("/delta/stop_reason").and_then(Value::as_str) == Some("max_tokens") =>
+        {
+            stream.cut();
+        }
         Some("content_block_delta") => {
             let delta = &event["delta"];
             match delta["type"].as_str() {
@@ -462,12 +467,19 @@ fn user_message(prompt: &str, following: &[&str]) -> Value {
     json!({ "type": "user", "message": { "role": "user", "content": content } })
 }
 
-/// The id of the model reply an `assistant` line belongs to; one reply arrives
-/// as several lines with the same id.
+/// One model reply arrives as several lines with the same id.
 fn reply_id(message: &Value) -> Option<&str> {
-    (message["type"] == "assistant")
-        .then(|| message.pointer("/message/id")?.as_str())
-        .flatten()
+    match message["type"].as_str() {
+        Some("assistant") => message.pointer("/message/id")?.as_str(),
+        Some("stream_event")
+            if message["parent_tool_use_id"].is_null()
+                && message.pointer("/event/type").and_then(Value::as_str)
+                    == Some("message_start") =>
+        {
+            message.pointer("/event/message/id")?.as_str()
+        }
+        _ => None,
+    }
 }
 
 fn content_blocks(message: &Value) -> Option<&[Value]> {

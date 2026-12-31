@@ -19,6 +19,7 @@ pub(super) struct ReplyStream {
     kept: String,
     kept_proposal: bool,
     reply: Reply,
+    pub(super) stdout_calls: bool,
 }
 
 struct Reply {
@@ -31,8 +32,16 @@ struct Reply {
     thinking: String,
     block: String,
     has_calls: bool,
+    cut: ReplyCut,
     dropped: bool,
     marked: bool,
+}
+
+enum ReplyCut {
+    None,
+    Pending,
+    Continued,
+    ContinuedPending,
 }
 
 impl Reply {
@@ -47,6 +56,7 @@ impl Reply {
             thinking: String::new(),
             block: String::new(),
             has_calls: false,
+            cut: ReplyCut::None,
             dropped: false,
             marked: false,
         }
@@ -60,6 +70,7 @@ impl ReplyStream {
             kept: String::new(),
             kept_proposal: false,
             reply: Reply::new(None),
+            stdout_calls: false,
         }
     }
 
@@ -112,6 +123,11 @@ impl ReplyStream {
         self.reset_block();
     }
 
+    pub(super) fn stdout_call(&mut self, name: &str, input: Option<&Map<String, Value>>) {
+        self.stdout_calls = true;
+        self.call(name, input);
+    }
+
     /// Drops interim text at a tool call unless the call keeps the reply.
     pub(super) fn call(&mut self, name: &str, input: Option<&Map<String, Value>>) {
         self.reply.marked |= name == ToolName::ProposePlan.as_str();
@@ -140,6 +156,13 @@ impl ReplyStream {
         self.reply.has_calls
     }
 
+    pub(super) fn cut(&mut self) {
+        self.reply.cut = match self.reply.cut {
+            ReplyCut::None | ReplyCut::Pending => ReplyCut::Pending,
+            ReplyCut::Continued | ReplyCut::ContinuedPending => ReplyCut::ContinuedPending,
+        };
+    }
+
     /// Settles the previous reply when a new reply starts.
     pub(super) async fn next_reply(
         &mut self,
@@ -148,6 +171,14 @@ impl ReplyStream {
         model_ref: &str,
     ) {
         if id.is_some() && self.reply.id.as_deref() == id {
+            return;
+        }
+        if matches!(self.reply.cut, ReplyCut::Pending | ReplyCut::ContinuedPending)
+            && !self.reply.has_calls
+        {
+            self.reply.id = id.map(str::to_owned);
+            self.reply.cut = ReplyCut::Continued;
+            self.reset_block();
             return;
         }
         self.save_thinking(progress, model_ref).await;
@@ -180,6 +211,11 @@ impl ReplyStream {
 
     /// Joins the final text with any text retained from earlier replies.
     pub(super) fn answer(&self, last: &str) -> String {
+        let last = if matches!(self.reply.cut, ReplyCut::Continued | ReplyCut::ContinuedPending) {
+            self.last_text()
+        } else {
+            last
+        };
         if self.kept.is_empty() {
             last.to_owned()
         } else {

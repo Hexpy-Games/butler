@@ -251,6 +251,15 @@ impl ExternalAgentLoop {
             session_refs,
         };
         let outcome = dialect.run(launch, &mut context, &self.claude_exits).await;
+        // The child work asked for goes on without the program.
+        let outcome = match outcome {
+            Ok(Some(PromptOutcome::RuntimeFailure(_) | PromptOutcome::Stopped(_)))
+                if context.handler.disposition == Some(BatchDisposition::Wait) =>
+            {
+                Ok(Some(PromptOutcome::Waiting))
+            }
+            outcome => outcome,
+        };
         context
             .stream
             .save_thinking(context.progress, context.model_ref)
@@ -270,12 +279,7 @@ impl ExternalAgentLoop {
         ) {
             self.one_shot.end_rest(&input.turn.model_selection.provider);
         }
-        // The child work asked for goes on without the program.
-        let waits = handler.disposition == Some(BatchDisposition::Wait);
-        Ok(match outcome {
-            Some(PromptOutcome::RuntimeFailure(_)) if waits => Some(PromptOutcome::Waiting),
-            outcome => outcome,
-        })
+        Ok(outcome)
     }
 }
 
