@@ -53,8 +53,8 @@ pub use access::rules::{
 pub use access::{
     AccessDecision, AccessRequest, ApprovalExemptAction, CapabilityKind, CommandSandbox,
     DenyReason, FullOnlyAction, GrantUse, PLAN_MODE_REFUSAL, TargetScope, TurnTaint, decide,
-    needs_scope, same_origin, stored_binding_access_mode, types_text, web_read_carries_data,
-    web_search_carries_data,
+    needs_scope, outside_request_is_long, same_origin, stored_binding_access_mode, types_text,
+    web_read_carries_data, web_search_carries_data,
 };
 pub use contracts::{
     AcceptedWorkResult, AcceptedWorkStatus, AccessMode, AdmissionKind, AlreadyDeliveredOutcome,

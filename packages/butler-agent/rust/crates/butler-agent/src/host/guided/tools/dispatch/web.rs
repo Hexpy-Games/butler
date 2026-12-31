@@ -3,7 +3,10 @@ use serde_json::{Value, json};
 use super::GuidedTools;
 use butler_core::json::JsonDocument;
 use butler_core::tool_protocol::ToolName;
-use butler_turn::btcc::{GuidedInvocation, ModelRoundToolCall, ToolExecutionError};
+use butler_turn::btcc::{
+    GuidedInvocation, ModelRoundToolCall, ToolExecutionError, TurnTaint, outside_request_is_long,
+    web_read_carries_data, web_search_carries_data,
+};
 
 const READ_URLS: &str =
     "Read the useful results with web_read {url}; read different pages in one round.";
@@ -174,6 +177,9 @@ async fn fetch(
             .unwrap_or_else(|error| json!({"ok":false,"error":{"code":error.code()}}));
     }
     if call.name == ToolName::WebSearch {
+        if owner.taint() == TurnTaint::ConnectorEvent {
+            owner.web_session.plan_from_query();
+        }
         owner
             .web_session
             .web_search(arguments, invocation.cancellation)
@@ -203,6 +209,38 @@ async fn fetch(
     )
 }
 
+fn carries_data(
+    owner: &GuidedTools,
+    call: &ModelRoundToolCall,
+    arguments: &Value,
+    open_tab: bool,
+) -> bool {
+    let begun_outside = owner.taint() == TurnTaint::ConnectorEvent;
+    if call.name == ToolName::WebSearch {
+        let query = arguments["query"].as_str().unwrap_or("");
+        if !begun_outside {
+            return web_search_carries_data(query);
+        }
+        let mut text = query.to_owned();
+        for domain in ["allowed_domains", "blocked_domains"]
+            .into_iter()
+            .filter_map(|key| arguments[key].as_array())
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            text.push(' ');
+            text.push_str(domain);
+        }
+        return web_search_carries_data(&text) || outside_request_is_long(&text);
+    }
+
+    let target = arguments["url"].as_str().unwrap_or("");
+    // A page already open in a tab is read there; no request leaves.
+    let discovered = open_tab || owner.web_session.discovered(target);
+    web_read_carries_data(target, discovered)
+        || (begun_outside && !discovered && outside_request_is_long(target))
+}
+
 async fn authorize(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
@@ -211,22 +249,7 @@ async fn authorize(
     open_tab: bool,
     executor: bool,
 ) -> Result<super::file_observation::Gate, ToolExecutionError> {
-    let target = arguments[if call.name == ToolName::WebSearch {
-        "query"
-    } else {
-        "url"
-    }]
-    .as_str()
-    .unwrap_or("");
-    let carries_data = if call.name == ToolName::WebSearch {
-        butler_turn::btcc::web_search_carries_data(target)
-    } else {
-        // A page already open in a tab is read there; no request leaves.
-        butler_turn::btcc::web_read_carries_data(
-            target,
-            open_tab || owner.web_session.discovered(target),
-        )
-    };
+    let carries_data = carries_data(owner, call, arguments, open_tab);
     let decision = super::super::access::for_kind(
         owner,
         butler_turn::btcc::CapabilityKind::WebRequest { carries_data },
