@@ -46,6 +46,7 @@
 //! - [`stdio`]: this process's stdin and stdout as one async stream.
 //! - [`browser_profiles`]: other browsers' profiles and bookmark files, for import.
 //! - [`agent_homes`]: other AI agents' instruction and configuration files, for import.
+//! - [`agent_sessions`]: Claude Code conversation file discovery, for import.
 //! - [`powershell_text`]: PowerShell string literals, decoded values and encoded commands for the scripts Butler starts.
 //! - [`windows_args`]: MSVC-quoted arguments for Windows command lines Butler builds.
 //! - [`user_auth`]: asking the user to verify themselves (Touch ID, Windows
@@ -64,6 +65,7 @@
 
 pub mod account_dirs;
 pub mod agent_homes;
+pub mod agent_sessions;
 pub mod app_browser;
 pub mod app_update;
 pub mod browser_process;

@@ -3,6 +3,7 @@
 //! definitions become Butler MCP servers. Secret values (environment values,
 //! headers, tokens) are never copied; their names stay as empty slots the user
 //! fills in Settings. Source files are parsed in memory and never changed.
+pub mod claude_sessions;
 mod formats;
 mod jsonc;
 mod secrets;
