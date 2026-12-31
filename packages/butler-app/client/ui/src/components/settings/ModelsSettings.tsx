@@ -1,4 +1,7 @@
 import { useAppLocale } from "@/app/copy.ts";
+import { VoiceModelsSettings } from "./VoiceModelsSettings";
+import { VoiceModelManagementPage } from "./VoiceModelManagementPage";
+import { VoiceModelAddPage } from "./VoiceModelAddPage";
 import { ImageModelsSettings } from "./ImageModelsSettings";
 import { useState } from "react";
 import { DisclosureRow } from "@/butler-ds";
@@ -37,6 +40,8 @@ export function ModelsSettings() {
   if (modelRoute.page === "management") return <ChatModelManagementPage />;
   if (modelRoute.page === "imageManagement") return <ImageModelManagementPage />;
   if (modelRoute.page === "imageAdd") return <ImageModelAddPage />;
+  if (modelRoute.page === "voiceManagement") return <VoiceModelManagementPage />;
+  if (modelRoute.page === "voiceAdd") return <VoiceModelAddPage />;
   if (modelRoute.page === "add") return <ModelAddEditPage />;
   if (modelRoute.page === "edit") {
     return <ModelAddEditPage modelRef={modelRoute.modelRef} />;
@@ -73,6 +78,7 @@ function ModelsRootPage({ advancedOpen, onToggleAdvanced }: { advancedOpen: bool
       <SettingsSection id="image-models" kind="form" title={sections.imageModels}>
         <ImageModelsSettings />
       </SettingsSection>
+      {window.butlerApp && <VoiceModelsSettings />}
       {modelCredentialSections({ savedKeys, accounts, externalClis })}
       <SettingsSection id="advanced-models" kind="form" title={settingsCopy.modelsAdvanced.title}>
         <DisclosureRow

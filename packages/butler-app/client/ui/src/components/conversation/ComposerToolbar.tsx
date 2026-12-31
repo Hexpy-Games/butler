@@ -16,6 +16,9 @@ import { AccessModeMenu } from "./AccessModeMenu";
 import { ComposerAttachmentMenu } from "./ComposerAttachmentMenu";
 import { ComposerContextControl } from "./ComposerContextControl";
 import { ModelMenu } from "./ModelMenu";
+import { VoiceButton } from "../voice/VoiceButton";
+import { VoiceRecordingBar } from "../voice/VoiceRecordingBar";
+import { useVoiceStore } from "../voice/voiceStore";
 import { ComposerCompactPreview } from "./ComposerCompactPreview";
 import { ComposerPlanModeBadge } from "./ComposerPlanModeBadge";
 import { useComputerChanges, useComputerConnections } from "@/app/computerEvents";
@@ -29,6 +32,12 @@ export const ComposerToolbar = memo(function ComposerToolbar({ computerRemoved, 
   computerRemoved: boolean; location: ReturnType<typeof useComposerComputers>;
 }) {
   useAppLocale();
+  const draftSessionId = useComposerStore(store => store.draftSessionId);
+  const voicePhase = useVoiceStore(store => store.jobs.get(draftSessionId)?.phase);
+  const voiceErrorCode = useVoiceStore(store => store.jobs.get(draftSessionId)?.errorCode);
+  const voiceCopy = appCopy.conversation.voice;
+  const voiceStatus = voicePhase === "recording" ? voiceCopy.recording : voicePhase === "busy" ? voiceCopy.transcribing
+    : voicePhase === "failed" ? (voiceErrorCode === "voice_key_rejected" ? voiceCopy.keyRejected : voiceCopy.failed) : "";
   const isSending = useComposerStore((store) => store.isSending);
   const activeTurn = useComposerStore((store) => store.activeTurn);
   const canSend = useComposerStore((store) => store.canSend);
@@ -65,40 +74,44 @@ export const ComposerToolbar = memo(function ComposerToolbar({ computerRemoved, 
     <ComposerCardToolbarSpacer />
     <ComposerContextControl />
     <ModelMenu />
+    <VoiceButton />
   </>;
 
   return (
     <ComposerCardToolbar>
-      {!computerRemoved && <ComposerAttachmentMenu />}
-      <ComposerCompactPreview placeholder={computerRemoved ? appCopy.computers.removedComputerSend : undefined} />
-      {!computerRemoved && (
-        <ComposerCardExpandedControls>
-          {notice ? <Stack align="row" cross="center" gap="xs" grow wrap>{controls}</Stack> : controls}
-        </ComposerCardExpandedControls>
-      )}
-      {agentNotice ? (
-        <ComposerSendButton busy={agentNotice === "restarting"} disabled
-          aria-label={agentNoticeLabel(agentNotice)} title={agentNoticeLabel(agentNotice)} />
-      ) : computerRemoved ? (
-        <ComposerSendButton disabled aria-label={appCopy.composer.send}
-          disabledReason={appCopy.computers.removedComputerSend} />
-      ) : reconnecting ? (
-        <ComposerSendButton busy aria-label={appCopy.feedback.reconnectingShort}
-          title={appCopy.feedback.reconnectingShort} />
-      ) : computerUnreachable ? (
-        <ComposerSendButton disabled aria-label={appCopy.computers.status.disconnected}
-          disabledReason={appCopy.computers.status.disconnected} />
-      ) : (isSending || activeTurn) && canStop && !canSend ? (
-        <ComposerSendButton mode="stop" aria-label={appCopy.composer.stop} onClick={onStop} />
-      ) : (
-        <ComposerCardExpandedControls>
-          <ComposerSendButton
-            aria-label={appCopy.composer.send}
-            disabled={!canSend || Boolean(sendDisabledReason)}
-            disabledReason={sendDisabledReason ?? (blockedImage ? imageRefusalLabel(blockedImage) : undefined)}
-          />
-        </ComposerCardExpandedControls>
-      )}
+      <div className="sr-only" role="status">{voiceStatus}</div>
+      {voicePhase ? <VoiceRecordingBar key={draftSessionId} sessionId={draftSessionId} /> : <>
+        {!computerRemoved && <ComposerAttachmentMenu />}
+        <ComposerCompactPreview placeholder={computerRemoved ? appCopy.computers.removedComputerSend : undefined} />
+        {!computerRemoved && (
+          <ComposerCardExpandedControls>
+            {notice ? <Stack align="row" cross="center" gap="xs" grow wrap>{controls}</Stack> : controls}
+          </ComposerCardExpandedControls>
+        )}
+        {agentNotice ? (
+          <ComposerSendButton busy={agentNotice === "restarting"} disabled
+            aria-label={agentNoticeLabel(agentNotice)} title={agentNoticeLabel(agentNotice)} />
+        ) : computerRemoved ? (
+          <ComposerSendButton disabled aria-label={appCopy.composer.send}
+            disabledReason={appCopy.computers.removedComputerSend} />
+        ) : reconnecting ? (
+          <ComposerSendButton busy aria-label={appCopy.feedback.reconnectingShort}
+            title={appCopy.feedback.reconnectingShort} />
+        ) : computerUnreachable ? (
+          <ComposerSendButton disabled aria-label={appCopy.computers.status.disconnected}
+            disabledReason={appCopy.computers.status.disconnected} />
+        ) : (isSending || activeTurn) && canStop && !canSend ? (
+          <ComposerSendButton mode="stop" aria-label={appCopy.composer.stop} onClick={onStop} />
+        ) : (
+          <ComposerCardExpandedControls>
+            <ComposerSendButton
+              aria-label={appCopy.composer.send}
+              disabled={!canSend || Boolean(sendDisabledReason)}
+              disabledReason={sendDisabledReason ?? (blockedImage ? imageRefusalLabel(blockedImage) : undefined)}
+            />
+          </ComposerCardExpandedControls>
+        )}
+      </>}
     </ComposerCardToolbar>
   );
 });

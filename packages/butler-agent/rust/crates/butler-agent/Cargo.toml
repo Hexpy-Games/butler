@@ -42,7 +42,7 @@ butler-runtime = { path = "../butler-runtime" }
 butler-models = { path = "../butler-models" }
 butler-turn = { path = "../butler-turn" }
 butler-core = { path = "../butler-core" }
-butler-platform = { path = "../butler-platform" }
+butler-platform = { path = "../butler-platform", features = ["whisper-metal"] }
 base64.workspace = true
 axum.workspace = true
 bytes.workspace = true
@@ -68,6 +68,7 @@ tokio.workspace = true
 tokio-tungstenite.workspace = true
 tokio-util.workspace = true
 tz-rs.workspace = true
+whisper-rs.workspace = true
 thiserror.workspace = true
 unicode-normalization.workspace = true
 unicode-segmentation.workspace = true

@@ -3,14 +3,15 @@
     "bun.lock": "7505033ba44701211721a6f112324cde22bb1a52f5774144675096abb9c0bdcc",
     "deploy/licenses/disclosure.py": "84b72b567ee0374e99778f8c0c1a94859360c3993ff4717b8834aa078ee097cc",
     "deploy/licenses/generate.mjs": "f80be2484ac002294384a7a7dbb1252943fe413414084d1da35acdb99487b793",
-    "deploy/licenses/inputs.mjs": "f282a89347bb0417662fe569a01592cf263dd7ddbc7e983273e3d9cbe29fd668",
-    "deploy/licenses/refresh.py": "de7c6358869714f055d8e674e4f2d65a7117932a9bd9060eeb530ae3eb18d8d1",
-    "packages/butler-agent/rust/Cargo.lock": "3009dc2cf8ddea604a1b54e9704b818f94d98ece05ce57e73d0decc5b9169973",
-    "packages/butler-agent/rust/Cargo.toml": "b26a278e1e37a35a8fe5498ca38f4004a9bffe4480b4a6f6d3470c2a649d0b64",
+    "deploy/licenses/inputs.mjs": "1cfae804ebab45020a126c13c41d074efab9c8818c52f2e950bf3fb4ff72aded",
+    "deploy/licenses/refresh.py": "67621e96184d676cd597298b5feb1d2a980abeb3bc748db7abf98b6b5a044e25",
+    "packages/butler-agent/rust/Cargo.lock": "2fa5a0283fed4921abf049abef200ed510f711abed8058c3468cb47119e363e9",
+    "packages/butler-agent/rust/Cargo.toml": "c222db784896b32fb2355a6a36755d6ee3b8adbf6c59b560de2167fc1efcccc9",
     "packages/butler-agent/rust/crates/butler-agent-cli/Cargo.toml": "77bb87e59c2756ba40a4cfc08c24dfcdd6b082fab03e76a559225cedf6c9396a",
-    "packages/butler-agent/rust/crates/butler-agent/Cargo.toml": "c2f11b67a7de7171e2e22110f0d80f4d19acbc799202e05493a48f033311816d",
+    "packages/butler-agent/rust/crates/butler-agent/Cargo.toml": "dfdca4e5fa696299b830b6326bc16d5728c9e87434ce7c225b6657739568a466",
     "packages/butler-agent/rust/crates/butler-agent/resources/timezones/LICENSE-UNICODE.txt": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96",
     "packages/butler-agent/rust/crates/butler-agent/src/host/embedding/worker/assets.rs": "f11dc3b1952a178092fbf7da589b8c39e28021c4975f884e236cd71c78c8d7a9",
+    "packages/butler-agent/rust/crates/butler-agent/src/host/voice/downloads.rs": "424cb12a453129b1d2222ea24f1e7271144d00d931a89eb05c870111b0abe7a2",
     "packages/butler-agent/rust/crates/butler-backup/Cargo.toml": "06555e94c15ddf44638733ae80fbc320a02531b7e165fe66567210c0c31dde2a",
     "packages/butler-agent/rust/crates/butler-canon/Cargo.toml": "f016e6eb79da5cb281cd10ef5680c424ccfd62f61e9e4a20c160f550fbf1613d",
     "packages/butler-agent/rust/crates/butler-core/Cargo.toml": "5b2dffba459461c3955a4d027a25efdfa31743b8b0f22293c679d12f4d8088ee",
@@ -23,7 +24,7 @@
     "packages/butler-agent/rust/crates/butler-memory/Cargo.toml": "9bcae3a19141f79f4822ef7cb360a012df153adee82ec9d8f387da46cbc96749",
     "packages/butler-agent/rust/crates/butler-memory/src/cognition/embedding.rs": "4356081083793e9aaf34c237ce7c4d0c93b0b6d7ae75d9c197bb3f4202ba43b4",
     "packages/butler-agent/rust/crates/butler-models/Cargo.toml": "fa4be898855913afe9042c99ced1834ff56721e49eb7a89282c7d82679eb14f5",
-    "packages/butler-agent/rust/crates/butler-platform/Cargo.toml": "bb6bb689674b33d869da28a5f242febbfb81f4c86a8778af6edf29ae06005a18",
+    "packages/butler-agent/rust/crates/butler-platform/Cargo.toml": "063f1236f7993b60a9d0595329a452fc7a743846719131c53d6b8518cf555f2d",
     "packages/butler-agent/rust/crates/butler-runtime/Cargo.toml": "dea156ba9d90850d49799d410b91d271781913e32425bb8da2b3ac212447beed",
     "packages/butler-agent/rust/crates/butler-shell-client/Cargo.toml": "531abd531ef87b82656139147704b4dbb2cfffbc70d234345731d065165baa7b",
     "packages/butler-agent/rust/crates/butler-test-support/Cargo.toml": "bd00d9e10f316b15439795c96e624fae2a2ead9fb8f0bec5d0f9cb44a22c417f",
@@ -86,6 +87,28 @@
       ],
       "copyright": [
         "Copyright (c) 2022 staoxiao"
+      ]
+    },
+    {
+      "id": "model:ggerganov/whisper.cpp (OpenAI Whisper)@5359861c739e955e79d9a303bcbc70fb988958b1",
+      "name": "ggerganov/whisper.cpp (OpenAI Whisper)",
+      "version": "5359861c739e955e79d9a303bcbc70fb988958b1",
+      "license": "MIT",
+      "source": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1",
+      "artifacts": [
+        "Local voice models (downloaded, not in archive)"
+      ],
+      "evidenceSha256": [
+        "b5d65a59060e68c4ff940e1eddfa6f94b2d68fdf58ed7f4dd57721c997e35e9d"
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/openai/whisper/31243bad24cc746f07d4c8bfdd2d974872cb1803/LICENSE"
+      ],
+      "links": [
+        "https://raw.githubusercontent.com/openai/whisper/31243bad24cc746f07d4c8bfdd2d974872cb1803/LICENSE"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 OpenAI"
       ]
     },
     {
@@ -348,6 +371,31 @@
         "Copyright (c) 2021-2022, Advanced Micro Devices, Inc. (Jianfeng Yan)",
         "Copyright (c) 2018-2023, Advanced Micro Devices, Inc. All rights reserved.",
         "Copyright 2017-2023 The Dawn & Tint Authors"
+      ]
+    },
+    {
+      "id": "native:whisper.cpp@1.8.3",
+      "name": "whisper.cpp",
+      "version": "1.8.3",
+      "license": "MIT",
+      "source": "whisper-rs-sys 0.15.0/whisper.cpp",
+      "artifacts": [
+        "macOS App/Agent",
+        "Linux x64 DEB/Arch/Agent",
+        "Linux arm64 DEB/Agent",
+        "Unsigned Windows x64 Agent preview"
+      ],
+      "evidenceSha256": [
+        "e562a2ddfaf8280537795ac5ecd34e3012b6582a147ef69ba6a6a5c08c84757d"
+      ],
+      "files": [
+        "https://github.com/ggml-org/whisper.cpp/blob/v1.8.3/LICENSE"
+      ],
+      "links": [
+        "https://github.com/ggml-org/whisper.cpp/blob/v1.8.3/LICENSE"
+      ],
+      "copyright": [
+        "Copyright (c) 2023-2024 The ggml authors"
       ]
     },
     {
@@ -31228,6 +31276,54 @@
       "copyright": [
         "Copyright (c) HeroicKatora 2020"
       ]
+    },
+    {
+      "id": "rust:whisper-rs-sys@0.15.0",
+      "name": "whisper-rs-sys",
+      "version": "0.15.0",
+      "license": "Unlicense",
+      "source": "https://codeberg.org/tazz4843/whisper-rs",
+      "artifacts": [
+        "Linux arm64 DEB/Agent",
+        "Linux x64 DEB/Arch/Agent",
+        "Unsigned Windows x64 Agent preview",
+        "macOS App/Agent"
+      ],
+      "evidenceSha256": [
+        "e562a2ddfaf8280537795ac5ecd34e3012b6582a147ef69ba6a6a5c08c84757d"
+      ],
+      "files": [
+        "whisper.cpp/LICENSE"
+      ],
+      "links": [
+        "https://crates.io/crates/whisper-rs-sys/0.15.0"
+      ],
+      "copyright": [
+        "Copyright (c) 2023-2024 The ggml authors"
+      ]
+    },
+    {
+      "id": "rust:whisper-rs@0.16.0",
+      "name": "whisper-rs",
+      "version": "0.16.0",
+      "license": "Unlicense",
+      "source": "https://codeberg.org/tazz4843/whisper-rs",
+      "artifacts": [
+        "Linux arm64 DEB/Agent",
+        "Linux x64 DEB/Arch/Agent",
+        "Unsigned Windows x64 Agent preview",
+        "macOS App/Agent"
+      ],
+      "evidenceSha256": [
+        "6b0382b16279f26ff69014300541967a356a666eb0b91b422f6862f6b7dad17e"
+      ],
+      "files": [
+        "LICENSE"
+      ],
+      "links": [
+        "https://crates.io/crates/whisper-rs/0.16.0"
+      ],
+      "copyright": []
     },
     {
       "id": "rust:widestring@1.2.1",
