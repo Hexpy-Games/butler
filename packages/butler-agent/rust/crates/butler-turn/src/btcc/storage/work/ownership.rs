@@ -67,21 +67,16 @@ impl BtccStorage {
     /// Whether the turn would record Work that only Butler has worked on.
     pub async fn records_own_work(
         &self,
-        session: String,
         turn: String,
-        named: Option<String>,
+        work: Option<String>,
     ) -> Result<bool, BtccError> {
         self.read(move |db| {
             if asked_by(db, &turn)? != AskedBy::Butler {
                 return Ok(false);
             }
-            let target = match common::bound(db, &turn)? {
-                Some(bound) => Some(bound),
-                None => common::head(db, &session)?.filter(common::WorkRow::is_open),
-            };
-            match target {
-                Some(work) => Ok(named.is_none_or(|id| id == work.id) && !users(db, &work.id)?),
-                None => Ok(named.is_none()),
+            match work {
+                Some(work) => Ok(!users(db, &work)?),
+                None => Ok(true),
             }
         })
         .await

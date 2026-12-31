@@ -233,13 +233,17 @@ impl GuidedWorkTools {
             .await
     }
 
+    /// The card looks at the Work the record goes to.
     pub(crate) async fn records_own_work(&self, named: Option<&str>) -> Result<bool, BtccError> {
+        let Ok(context) = self.service.load_context(self.scope.clone()).await else {
+            return Ok(false);
+        };
+        let work = context.map(|context| context.work.work_id);
+        if named.is_some_and(|id| Some(id) != work.as_deref()) {
+            return Ok(false);
+        }
         self.canon
-            .records_own_work(
-                self.scope.session_id.clone(),
-                self.scope.turn_id.clone(),
-                named.map(str::to_owned),
-            )
+            .records_own_work(self.scope.turn_id.clone(), work)
             .await
     }
 

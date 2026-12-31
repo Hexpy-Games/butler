@@ -10,7 +10,7 @@ pub(in crate::btcc::storage) fn opened_below(
     db: &Connection,
     child_session: &str,
 ) -> StorageResult<bool> {
-    let opened = opened_below_sql("?1");
+    let opened = opened_below_sql("?1", "openedOutside");
     db.query_row(&format!("SELECT {opened}"), [child_session], |row| {
         row.get(0)
     })
