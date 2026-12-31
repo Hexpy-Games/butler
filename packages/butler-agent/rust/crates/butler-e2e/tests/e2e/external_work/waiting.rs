@@ -6,22 +6,32 @@ use serde_json::{Value, json};
 
 use super::support::{Cli, External, setup, start};
 
-pub(super) fn call(name: &str, arguments: &Value) -> Value {
+pub(crate) fn call(name: &str, arguments: &Value) -> Value {
     json!({ "call": { "name": name, "arguments": arguments } })
 }
 
-pub(super) fn say(text: &str) -> Value {
+pub(crate) fn say(text: &str) -> Value {
     json!({ "say": text })
 }
 
-fn delegate(request: &str) -> Value {
+pub(crate) fn delegate(request: &str) -> Value {
     call(
         "delegate_to_steward",
         &json!({"request":request,"checks":["Evidence verified"],"safe_title":request}),
     )
 }
 
-fn plan(mode: &str) -> Value {
+pub(crate) fn delegate_worker() -> Value {
+    call(
+        "delegate_to_worker",
+        &json!({"action_key":"check-0","objective":"Verify 0",
+            "acceptance_criteria":["Evidence verified"],"implementation_brief":"Verify 0",
+            "task":{"scope":{"owns":[{"subject":"batch","aspects":["check-0"]}],
+                "paths":["tasks/check-0"]},"output":{"format":"text","fields":["summary"]}}}),
+    )
+}
+
+pub(crate) fn plan(mode: &str) -> Value {
     call(
         "replace_work_plan",
         &json!({"subjects":[{"key":"batch","label":"Batch"}],"objective":"Verify the batch",
@@ -31,14 +41,14 @@ fn plan(mode: &str) -> Value {
     )
 }
 
-fn review() -> Value {
+pub(crate) fn review() -> Value {
     call(
         "record_work_review",
         &json!({"subject":"plan","verdict":"accept","summary":"Ready"}),
     )
 }
 
-pub(super) fn completed() -> Value {
+pub(crate) fn completed() -> Value {
     call(
         "record_work_disposition",
         &json!({"work_id":"$WORK_ID","disposition":"completed","summary":"Evidence verified",
@@ -48,7 +58,7 @@ pub(super) fn completed() -> Value {
 }
 
 /// The steps of a chat that records settled Work of its own.
-pub(super) fn settled_work() -> [Value; 3] {
+pub(crate) fn settled_work() -> [Value; 3] {
     [plan("direct"), review(), completed()]
 }
 
@@ -96,16 +106,9 @@ async fn chat_waits_and_answers_once(cli: Cli) -> Result<(), HarnessError> {
 async fn steward_waits_for_its_worker(cli: Cli) -> Result<(), HarnessError> {
     let setup = setup(cli, "EXW-02", Access::FullAccess)?;
     let release = setup.sandbox.home.join("release");
-    let worker = call(
-        "delegate_to_worker",
-        &json!({"action_key":"check-0","objective":"Verify 0",
-            "acceptance_criteria":["Evidence verified"],"implementation_brief":"Verify 0",
-            "task":{"scope":{"owns":[{"subject":"batch","aspects":["check-0"]}],
-                "paths":["tasks/check-0"]},"output":{"format":"text","fields":["summary"]}}}),
-    );
     let script = json!([
         [delegate("Verify the batch"), say("chat interim")],
-        [plan("workers"), review(), worker, call("wait_for_worker", &json!({})),
+        [plan("workers"), review(), delegate_worker(), call("wait_for_worker", &json!({})),
             call("list_todo_list", &json!({})), say("steward interim")],
         [plan("direct"), review(), { "wait_for": release }, completed(), say("worker says: verified")],
         [completed(), say("steward says: verified")],

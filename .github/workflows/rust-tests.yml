@@ -252,6 +252,7 @@ jobs:
             browser-input)
               smoke browser-pick-native-electron
               smoke browser-selection-electron
+              smoke browser-menus-electron
               smoke browser-pointer-input-electron
               smoke browser-scrap-native-electron
               smoke links-open-inapp-electron

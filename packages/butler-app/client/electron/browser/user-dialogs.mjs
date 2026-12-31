@@ -48,7 +48,6 @@ export function wireUserDialogs(browser, tab) {
       const entry = registries.get(event.sender.id);
       if (!entry || !event.senderFrame || event.senderFrame.isDestroyed()) { event.returnValue = null; return; }
       const { browser: host, tab: source } = entry;
-      const page = source.view.webContents;
       if (input?.type === "popup-finished") { source.programmaticPopup = false; event.returnValue = true; return; }
       if (input?.type === "popup" || input?.type === "gesture") {
         source.programmaticPopup = input.type === "popup";
@@ -62,16 +61,13 @@ export function wireUserDialogs(browser, tab) {
         event.returnValue = null;
         browserEvent(host, source, input.type === "file" ? "file_chooser" : "print_requested", { reason: "owner_required" }); return;
       }
+      if (input.type === "print") {
+        askPrint(host, source, event.senderFrame.url, answer => { event.returnValue = answer; });
+        return;
+      }
       beginDialog(host, source, { type: input.type, message: input.message, defaultPrompt: input.value, origin: event.senderFrame.url }, answer => {
         event.returnValue = input.type === "file" ? answer.accept ? answer.files : null : input.type === "prompt" ? answer.accept ? answer.value ?? "" : null : answer.accept;
-        if (input.type === "print" && answer.accept && source.dialog?.printers?.some(printer => printer.name === answer.printer)) {
-          page.print({ silent: true, deviceName: answer.printer }, success => browserEvent(host, source, "print_finished", { success }));
-        }
       });
-      if (input.type === "print") void page.getPrintersAsync().then(printers => {
-        if (source.dialog?.type !== "print") return;
-        source.dialog.printers = printers.map(printer => ({ name: printer.name, label: printer.displayName || printer.name })); host.publish(); host.sync(source);
-      }).catch(() => {});
     });
   }
   contents.on("login", (event, details, auth, callback) => {
@@ -97,6 +93,22 @@ export function wireUserDialogs(browser, tab) {
     beginDialog(browser, tab, { type: "beforeunload", message: tab.title, origin: contents.getURL(), navigation: tab.navigationIntent }, () => {});
   });
   contents.once("destroyed", () => { browser.detach(tab); tab.view = null; resolveDialog(browser, tab, { accept: false }, "tab_closed"); registries.delete(contents.id); if (!tab.closing) setImmediate(() => browser.close(tab.id)); });
+}
+export function askPrint(browser, tab, origin, done) {
+  const contents = tab.view?.webContents;
+  if (tab.dialog || !contents || contents.isDestroyed()) { done?.(false); return; }
+  beginDialog(browser, tab, { type: "print", origin }, answer => {
+    done?.(answer.accept);
+    if (answer.accept && tab.dialog?.printers?.some(printer => printer.name === answer.printer)) {
+      contents.print({ silent: true, deviceName: answer.printer }, success => browserEvent(browser, tab, "print_finished", { success }));
+    }
+  });
+  const dialog = tab.dialog;
+  void contents.getPrintersAsync().then(printers => {
+    if (tab.dialog !== dialog) return;
+    dialog.printers = printers.map(printer => ({ name: printer.name, label: printer.displayName || printer.name }));
+    browser.publish(); browser.sync(tab);
+  }).catch(() => {});
 }
 export function answerUserDialog(browser, input) {
   const tab = browser.tabs.get(input.id);

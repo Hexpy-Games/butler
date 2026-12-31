@@ -15,6 +15,7 @@ mod lifecycle;
 mod links;
 #[path = "message_quotes.rs"]
 mod message_quotes;
+mod nightly;
 mod own_work;
 mod results;
 mod review;

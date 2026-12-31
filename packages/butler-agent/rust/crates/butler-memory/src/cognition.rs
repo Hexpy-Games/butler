@@ -139,7 +139,8 @@ pub use sources::{
     PreparedConversationSource, RememberedRule, RememberedRuleOwner, RememberedRuleReceipt,
     RememberedRuleTarget, RuleCommitObserver, TaskMemoryIngestionResult, fence_instruction_project,
     hydrate_conversation_source, ingest_task_outcome_memory, list_chat_instructions,
-    list_remembered_rules, prepare_conversation_source, read_prior_public_context,
+    list_remembered_rules, may_read_turn_message, prepare_conversation_source,
+    read_prior_public_context,
 };
 pub use vector_optimize::{VectorOptimizeOutcome, VectorOptimizeService};
 pub(crate) use windows::{
