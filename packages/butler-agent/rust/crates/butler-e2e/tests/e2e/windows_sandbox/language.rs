@@ -99,6 +99,8 @@ fn host_state_attribution() -> Result<(), HarnessError> {
 // Throwaway diagnosis on a research branch; never merged.
 #[test]
 fn nested_shell_diagnosis() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    butler_e2e::skip_unless!(desktop(), "interactive Windows desktop required");
     let mut f = Fixture::new("WIN-NESTED")?;
     f.env
         .insert("BUTLER_COMMAND_TIMEOUT_MS".into(), "14000".into());
