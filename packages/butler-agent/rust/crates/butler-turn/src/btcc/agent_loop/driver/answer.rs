@@ -29,7 +29,7 @@ pub(super) async fn settle_answer(
     match review_answer(input, state, text.clone(), iteration).await? {
         Reviewed::Continue(reason) => {
             if !text.trim().is_empty() {
-                state.refused_answer = Some(text);
+                state.stall.refused_answer = Some(text);
             }
             continue_answer(input, state, prepared, &reason).await
         }
@@ -293,7 +293,7 @@ pub(super) async fn finish_stalled(
 ) -> Result<AgentLoopResult, AgentLoopError> {
     let reason = "turn_without_progress";
     record_continuation(input, state, "turn.continuation.limit_reached", reason).await;
-    let text = state.refused_answer.take();
+    let text = state.stall.refused_answer.take();
     let mut result = finish(
         input,
         state,

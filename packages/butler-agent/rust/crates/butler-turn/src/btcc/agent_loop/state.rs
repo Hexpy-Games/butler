@@ -49,8 +49,6 @@ pub(super) struct State {
     // Independent of projected messages, so compaction never resets repetition facts.
     pub feedback_counts: BTreeMap<String, u64>,
     pub stall: Stall,
-    /// The last answer a review sent back, delivered if the turn ends without a better one.
-    pub refused_answer: Option<String>,
     pub phase: LoopPhase,
     pub resumed_batch: Option<AuthorityBatch>,
     pub resumed_call: Option<ModelRoundToolCall>,
@@ -85,7 +83,6 @@ impl State {
             stop_hook_active: false,
             feedback_counts: BTreeMap::new(),
             stall: Stall::default(),
-            refused_answer: None,
             phase: LoopPhase::Working,
             resumed_batch: None,
             resumed_call: prepared.resumed_tool_call.take(),
@@ -162,7 +159,6 @@ impl State {
             stop_hook_active: restored.stop_hook_active,
             feedback_counts: restored.feedback_counts,
             stall: Stall::default(),
-            refused_answer: None,
             phase: LoopPhase::Working,
             resumed_batch: Some(restored.batch),
             resumed_call: prepared.resumed_tool_call.take(),
@@ -216,7 +212,6 @@ pub(super) fn append_observations(state: &mut State, observations: Vec<SteeringO
         if observation.request_segment_kind == CURRENT_USER_REQUEST {
             state.phase = LoopPhase::Working;
             state.stall.advanced();
-            state.refused_answer = None;
         }
         state.messages.push(ModelRoundMessage::user(
             observation.content,
@@ -285,6 +280,7 @@ pub(super) fn assistant_message(
 /// a child without them reports plain per-item facts its recipient presents.
 pub(super) fn begin_final_report(state: &mut State, offers_blocks: bool) {
     state.phase = LoopPhase::FinalReport;
+    state.stall.advanced();
     state.messages.push(ModelRoundMessage::user(
         final_report_instruction(offers_blocks),
         None,

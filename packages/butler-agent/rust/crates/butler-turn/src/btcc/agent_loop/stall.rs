@@ -7,6 +7,8 @@ const MAX_REPEATS: u32 = 5;
 pub(super) struct Stall {
     repeats: BTreeMap<String, (u32, u32)>,
     results: BTreeSet<String>,
+    /// The last answer a review sent back, delivered if the turn ends without a better one.
+    pub refused_answer: Option<String>,
 }
 
 impl Stall {
@@ -30,6 +32,7 @@ impl Stall {
 
     pub(super) fn advanced(&mut self) {
         self.repeats.clear();
+        self.refused_answer = None;
     }
 
     pub(super) fn reached(&self) -> bool {
