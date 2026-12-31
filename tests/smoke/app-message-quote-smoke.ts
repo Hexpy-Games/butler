@@ -9,11 +9,14 @@ const held = Promise.withResolvers<void>();
 const started = Promise.withResolvers<void>();
 const paragraph = "A passage to quote.";
 const tableText = "Loam\tClay";
+const reference = { id: "soil-reference", kind: "bookmark", title: "Soil reference", url: "https://soil.example/", capturedAt: new Date().toISOString() };
 const server = await createNativeAppServer({
   uiRoot: resolve("packages/butler-app/client/ui/dist"),
   config: { user: { name: "Smoke", language: "en" } },
   stubReply: async (call) => {
-    if (JSON.stringify(call.messages.at(-1)).includes("Hold this turn.")) {
+    const input = JSON.stringify(call.messages.at(-1));
+    if (input.includes("Compare these soils.")) return "Loam and clay retain different amounts of water.";
+    if (input.includes("Hold this turn.")) {
       started.resolve();
       await held.promise;
     }
@@ -33,6 +36,7 @@ try {
     method: "POST",
     body: JSON.stringify({ chat_id: "general", text: "Show two types of soil." }),
   });
+  await server.api("/library", { method: "POST", body: JSON.stringify(reference) });
   await page.goto(server.url);
   const copy = appCopy.conversation;
   const answer = page.locator('section[data-quote-source]').first();
@@ -49,14 +53,25 @@ try {
   assert.deepEqual(await menuItems.allTextContents(), [copy.messageActions.copyMessage, ...branches]);
   await page.keyboard.press("Escape");
 
-  await introduction.evaluate(element => {
-    const selection = window.getSelection()!;
-    selection.selectAllChildren(element);
-    element.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0 }));
-  });
   const bar = page.getByRole("toolbar", { name: copy.quotes.selectedText });
-  await bar.getByRole("button", { name: appCopy.common.copy, exact: true }).waitFor();
-  await bar.getByRole("button", { name: copy.quotes.quote, exact: true }).click();
+  const chrome = page.locator('[data-test-class="titlebar-title"]');
+  const selectIntroduction = () => introduction.click({ clickCount: 3, delay: 50 });
+  const copySelection = bar.getByRole("button", { name: appCopy.common.copy, exact: true });
+  const quoteSelection = bar.getByRole("button", { name: copy.quotes.quote, exact: true });
+  await selectIntroduction();
+  await copySelection.click();
+  await chrome.click();
+  await bar.waitFor({ state: "hidden" });
+
+  await selectIntroduction();
+  await introduction.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: copy.quotes.quote, exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await chrome.click();
+  await bar.waitFor({ state: "hidden" });
+
+  await selectIntroduction();
+  await quoteSelection.click();
   const draft = page.locator('[data-slot="composer-expanded-body"]');
   const draftQuotes = draft.locator('[data-slot="quoted-passage"]');
   await draftQuotes.getByText(paragraph, { exact: true }).waitFor();
@@ -78,32 +93,58 @@ try {
   await draftQuotes.nth(1).waitFor();
   await draftQuotes.first().getByRole("button", { name: copy.quotes.remove }).click();
 
+  await page.locator('[data-test-class="library-entry"]').click();
+  await page.locator(`[data-library-item="${reference.id}"]`).getByRole("button", { name: appCopy.browser.more }).click();
+  await page.getByRole("menuitem", { name: appCopy.browser.attach, exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: appCopy.space.general, exact: true }).click();
+  const attachment = draft.locator('[data-slot="attachment-item"]').filter({ hasText: reference.title });
+  await attachment.waitFor();
+
   await page.reload();
   const editable = page.locator('[contenteditable="true"]');
-  await draftQuotes.first().waitFor();
+  await attachment.waitFor();
+  await draftQuotes.getByText(tableText.replace("\t", " "), { exact: true }).waitFor();
   assert.equal(await draftQuotes.count(), 1);
+  await attachment.getByRole("button", { name: appCopy.browser.remove }).click();
   await editable.fill("Compare these soils.");
   const sent = page.waitForRequest(request => request.method() === "POST" && new URL(request.url()).pathname === "/messages");
   await editable.press("Control+Enter");
   assert.deepEqual((await sent).postDataJSON().content_parts.quotes, [sessionQuote(tableText)]);
   const bubble = page.locator('[data-test-class~="message"][data-test-class~="user"]').filter({ hasText: "Compare these soils." });
-  await bubble.locator('[data-slot="quoted-passage"]').waitFor();
-  await bubble.getByRole("button", { name: copy.quotes.openSource }).click();
+  const newest = page.getByText("Loam and clay retain different amounts of water.", { exact: true });
+  await newest.waitFor();
+
+  await page.addInitScript(() => localStorage.removeItem("butler:message-cache:v1:general"));
+  await page.route("**/session-view?session_id=general", async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.data.messages = json.data.messages.slice(2);
+    await route.fulfill({ response, json });
+  }, { times: 1 });
+  await page.reload();
+  await newest.waitFor();
+  assert.equal(await introduction.count(), 0);
+  const sourcePage = page.waitForResponse(response => new URL(response.url()).pathname === "/space/branch-source" && response.ok());
+  await bubble.locator('[data-slot="quoted-passage"]').getByRole("button", { name: tableText.replace("\t", " "), exact: true }).click();
+  await sourcePage;
   await page.waitForFunction(id => {
     const target = document.querySelector(`section[data-quote-source="${CSS.escape(id)}"]`);
     const bounds = target?.getBoundingClientRect();
     return bounds && bounds.top < window.innerHeight && bounds.bottom > 0;
   }, source);
-  await page.locator('section[data-quote-source]').nth(1).waitFor();
+  assert.equal(await newest.count(), 0);
+  await page.getByRole("button", { name: copy.scrollToBottom.ariaLabel }).click();
+  await newest.waitFor();
+  assert.ok(await newest.evaluate(element => {
+    const bounds = element.getBoundingClientRect();
+    return bounds.top < window.innerHeight && bounds.bottom > 0;
+  }));
 
   await editable.fill("Hold this turn.");
   await editable.press("Control+Enter");
   await started.promise;
-  await introduction.evaluate(element => {
-    window.getSelection()!.selectAllChildren(element);
-    element.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0 }));
-  });
-  await bar.getByRole("button", { name: copy.quotes.quote, exact: true }).click();
+  await selectIntroduction();
+  await quoteSelection.click();
   await editable.fill("A queued reply.");
   await editable.press("Control+Enter");
   const queued = page.locator('[data-test-class="queued-message"]').filter({ hasText: "A queued reply." });

@@ -7,4 +7,4 @@ A passage quoted in a draft or message. The list stacks passages in reading orde
 | `QuotedPassageList` | `children` |
 | `QuotedPassage` | `text`, `code`, `lines` (defaults to 2), `onOpen`, `openLabel`, `onRemove`, `removeLabel` |
 
-Use `onOpen` with a label for navigation to the source and `onRemove` with a label in an editable draft. Pass `code` for excerpts selected from a code block.
+Use `onOpen` to navigate to the source. The passage names the button, and `openLabel` describes what it does. Use `onRemove` with a label in an editable draft. Pass `code` for excerpts selected from a code block.

@@ -23,7 +23,7 @@ export function QuotedPassage({ text, code, lines = 2, onOpen, openLabel, onRemo
   const body = <Text as="span" wrap="pre" lineClamp={lines} tone="secondary">{text}</Text>;
   return <div className={styles.quote} data-slot="quoted-passage">
     <div className={styles.body}>
-      {onOpen ? <button type="button" className={styles.source} aria-label={openLabel} onClick={onOpen}>{body}</button> : body}
+      {onOpen ? <button type="button" className={styles.source} aria-description={openLabel} onClick={onOpen}>{body}</button> : body}
     </div>
     {onRemove && <span className={styles.remove}>
       <IconButton label={removeLabel ?? ""} onClick={onRemove}><X size="sm" /></IconButton>

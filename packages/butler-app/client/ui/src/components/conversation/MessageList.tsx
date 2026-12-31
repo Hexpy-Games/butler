@@ -44,7 +44,7 @@ function MessageListComponent({ messages, turnProgress, bottomReserve, isSending
     queuedKeys: queue.keys, branchSeed: summary?.branch_seed,
   });
 
-  const { parentRef, seedRef, topOffset, virtualListHeight, scrollState } = layout;
+  const { parentRef, seedRef, topOffset, virtualListHeight, scrollState, detached, returnToBottom } = layout;
 
   function onTranscriptLinkClick(event: MouseEvent<HTMLElement>) {
     if (event.defaultPrevented) return;
@@ -70,12 +70,10 @@ function MessageListComponent({ messages, turnProgress, bottomReserve, isSending
         </Box>
       </ConversationScroll>
       <ConversationSelectionBar />
-      {scrollState.isAwayFromBottom ? (
+      {scrollState.isAwayFromBottom || detached ? (
         <ScrollToBottomButton
           hasUnreadMessages={scrollState.hasUnreadMessages}
-          onScrollToBottom={() =>
-            scrollState.scrollToBottom({ behavior: "smooth" })
-          }
+          onScrollToBottom={() => void returnToBottom()}
         />
       ) : null}
     </>

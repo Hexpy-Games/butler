@@ -145,7 +145,7 @@ fn message_content_references(value: &Value) -> Option<String> {
     {
         let quotes = quotes.iter().map(|quote| {
             if quote["outside"] == true {
-                serde_json::json!({"from":quote["from"],"outside":true,"message_id":quote.pointer("/source/message_id")})
+                serde_json::json!({"from":quote["from"],"outside":true})
             } else {
                 serde_json::json!({"from":quote["from"],"text":quote["text"]})
             }

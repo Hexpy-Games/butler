@@ -17,6 +17,6 @@ export const guidance: ShowcaseGuidance = {
   doDont: [],
   internalExports: { QuotedPassageList: "Stacks quoted passages in reading order." },
   content: ["Use the selected text and preserve its line breaks.", "Use the code font for a passage from a code block."],
-  accessibility: ["Label the source and remove buttons and leave room for their focus rings."],
+  accessibility: ["Use the passage as the source button name and describe the action with openLabel. Label the remove button and leave room for both focus rings."],
   tokens: ["--line-strong", "--text-secondary", "--space-3", "--space-2", "--focus-ring"],
 };

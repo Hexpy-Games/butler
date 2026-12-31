@@ -309,7 +309,7 @@ fn rebuilt_context(
     context.insert("outputStore".into(), snapshot.output_store.clone().into());
     if let Some(parts) = snapshot.content_parts.as_ref() {
         let mut content = json!(parts);
-        if !quotes.is_empty() {
+        if content.get("quotes").is_some() {
             content["quotes"] = Value::Array(quotes);
         }
         context.insert("contentParts".into(), content);
