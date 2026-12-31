@@ -11,7 +11,6 @@ use butler_e2e::e2e::{
     cassette::{Cassette, ResponseRecord},
     gateway::turn_state,
     scenario::{Access, Scenario, Setup},
-    security::AdminClient,
 };
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
@@ -269,46 +268,7 @@ async fn a_page_the_worker_opened_opens_again_without_a_card() -> Result<(), Har
         "direct browser tools",
     )
     .await?;
-    let admin = AdminClient::new(s.gw.clone(), s.agent.launch.admin_credential().unwrap());
-    let mut stream = reqwest::Client::new()
-        .get(format!("{}/internal/browser-host", s.gw.base))
-        .bearer_auth(&s.gw.token)
-        .header("x-butler-admin", &admin.admin)
-        .send()
-        .await?;
-    assert_eq!(stream.status(), 200);
-    let host = tokio::spawn(async move {
-        let mut buffer = String::new();
-        while let Ok(frame) =
-            crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await
-        {
-            let Some(id) = frame["id"].as_str() else {
-                continue;
-            };
-            if frame["op"]
-                .as_str()
-                .is_some_and(|op| op.starts_with("use."))
-            {
-                continue;
-            }
-            let result = match frame["op"].as_str().unwrap() {
-                "tab.open" => json!({"status":"ok","tab":"fixture","url":OPENED,
-                    "title":"Form","epoch":1,"profile":"signed_out"}),
-                "tabs.list" => json!({"status":"ok","tabs":[]}),
-                _ => json!({"status":"refused","reason":"unsupported_op"}),
-            };
-            let reply = admin
-                .send(
-                    reqwest::Method::POST,
-                    &format!("/internal/browser-host/results/{id}"),
-                    Some(result),
-                    &[],
-                )
-                .await?;
-            assert_eq!(reply.status, 200, "{}", reply.text);
-        }
-        Ok::<(), HarnessError>(())
-    });
+    let host = returned::tabless_host(&s, OPENED).await?;
     script
         .wait_for_tools
         .store(true, std::sync::atomic::Ordering::Relaxed);
