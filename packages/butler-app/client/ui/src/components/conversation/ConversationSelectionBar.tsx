@@ -13,7 +13,7 @@ export function ConversationSelectionBar() {
     const inBar = (event: MouseEvent) => event.target instanceof Element &&
       event.target.closest('[data-slot="document-format-bar"]')?.getAttribute("aria-label") === appCopy.conversation.quotes.selectedText;
     const show = (event: MouseEvent) => {
-      if (event.button !== 0 || inBar(event)) return;
+      if (event.button !== 0 || event.ctrlKey || inBar(event)) return;
       const selection = window.getSelection();
       setAnchor(selection?.rangeCount && selectedQuotes().length
         ? selection.getRangeAt(0).getBoundingClientRect() : null);

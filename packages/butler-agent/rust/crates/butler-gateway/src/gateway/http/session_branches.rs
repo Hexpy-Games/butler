@@ -17,7 +17,7 @@ use super::{
 };
 use crate::gateway::application::{AppSessionBranchDestination, AppSessionBranchRequest};
 use crate::gateway::{
-    AppSessionViewPage, AppStartTopicConversationRequest, SendMessageCommand,
+    AppSessionViewPage, AppSourceQuery, AppStartTopicConversationRequest, SendMessageCommand,
     protocol::{APP_PROTOCOL_VERSION, ApiEnvelope},
 };
 
@@ -141,7 +141,10 @@ async fn post_source(state: Arc<HttpState>, request: Request<Body>) -> Result<Re
         .transpose()?;
     let source = state
         .application
-        .branch_source(session_id, message_id)
+        .branch_source(AppSourceQuery {
+            session_id,
+            message_id,
+        })
         .await?;
     let page = AppSessionViewPage {
         after_cursor: None,

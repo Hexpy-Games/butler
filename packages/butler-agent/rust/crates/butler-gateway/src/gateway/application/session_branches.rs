@@ -8,7 +8,8 @@ mod resolution;
 mod store;
 
 pub use contracts::{
-    AppBranchSourceLocation, AppSessionBranchResult, AppStartTopicConversationRequest,
+    AppBranchSourceLocation, AppSessionBranchResult, AppSourceQuery,
+    AppStartTopicConversationRequest,
 };
 pub(crate) use contracts::{
     AppSessionBranchDestination, AppSessionBranchRequest, AppSessionBranchSeed,
@@ -33,11 +34,12 @@ impl AppApplication {
     /// The source answer of a ready branch conversation, at its current owner.
     pub(crate) async fn branch_source_owned(
         &self,
-        session_id: String,
-        message_id: Option<String>,
+        query: AppSourceQuery,
     ) -> Result<AppBranchSourceLocation, GatewayApplicationError> {
         self.storage
-            .read(move |db| store::source_location(db, &session_id, message_id.as_deref()))
+            .read(move |db| {
+                store::source_location(db, &query.session_id, query.message_id.as_deref())
+            })
             .await
             .map_err(super::app_error)?
             .ok_or_else(|| GatewayApplicationError::Public {

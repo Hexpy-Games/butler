@@ -19,6 +19,7 @@ export function useComposerPresentation({
   protectedExpanded: boolean;
 }) {
   const hasElements = useElementDraft(s => s.session === activeChatId && s.items.length > 0);
+  const hasQuotes = useComposerStore((store) => store.quotes.length > 0);
   const draftSessionId = useComposerStore((store) => store.draftSessionId);
   const hasVoiceJob = useVoiceStore((store) => store.jobs.has(draftSessionId));
   const voicePopoverOpen = useVoiceStore((store) => store.downloadPopoverOpen);
@@ -87,7 +88,7 @@ export function useComposerPresentation({
   );
 
   return {
-    expanded: !collapse || engaged || protectedExpanded || hasElements || hasVoiceJob || voicePopoverOpen,
+    expanded: !collapse || engaged || protectedExpanded || hasElements || hasQuotes || hasVoiceJob || voicePopoverOpen,
     onBlurCapture,
     onFocusCapture,
     onPointerDownCapture,

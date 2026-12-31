@@ -80,9 +80,6 @@ try {
 
   await page.reload();
   const editable = page.locator('[contenteditable="true"]');
-  const compact = page.locator('[data-slot="composer-compact-preview"]');
-  await editable.or(compact).first().waitFor();
-  if (await compact.isVisible()) await compact.click();
   await draftQuotes.first().waitFor();
   assert.equal(await draftQuotes.count(), 1);
   await editable.fill("Compare these soils.");

@@ -85,11 +85,7 @@ export function useComposerSubmit({
       const revision = submitted.draftRevision;
       const sessionId = submitted.draftSessionId;
       const contentParts = captureContent(submitted.contentParts, draftText, elements);
-      let messageContent: MessageContent | undefined;
-      if (contentParts) {
-        const { quotes: _quotes, ...parts } = contentParts;
-        messageContent = parts;
-      }
+      let messageContent: MessageContent | undefined = contentParts;
       if (rightSlot === "browser" && slotSessionId === sessionId) {
         const { activeId, tabs } = useBrowserState.getState();
         const tab = tabs.find((tab) => tab.id === activeId && tab.owner === `conversation:${sessionId}`);

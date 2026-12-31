@@ -23,14 +23,6 @@
   padding-left: var(--space-3);
 }
 
-/* The text clips inside the button so its focus ring can extend past it. */
-.body[data-single-line] span {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-  overflow: hidden;
-}
-
 .source {
   appearance: none;
   border: 0;

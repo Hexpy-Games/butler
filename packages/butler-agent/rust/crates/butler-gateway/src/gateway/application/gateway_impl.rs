@@ -132,13 +132,9 @@ impl GatewayApplication for AppApplication {
                 .await
         })
     }
-    fn branch_source(
-        &self,
-        session_id: String,
-        message_id: Option<String>,
-    ) -> ApplicationFuture<AppBranchSourceLocation> {
+    fn branch_source(&self, query: AppSourceQuery) -> ApplicationFuture<AppBranchSourceLocation> {
         let this = self.clone_handle();
-        Box::pin(async move { this.branch_source_owned(session_id, message_id).await })
+        Box::pin(async move { this.branch_source_owned(query).await })
     }
     fn list_chats(&self, page: Option<AppListPage>) -> ApplicationFuture<Vec<AppChatSummary>> {
         self.list_chats_read(page)
