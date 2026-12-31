@@ -225,12 +225,18 @@ pub(super) async fn cancel(
 async fn read_prior_delegation(owner: &GuidedTools) -> Result<JsonDocument, ToolExecutionError> {
     let prior = owner
         .subsessions
-        .prior_delegation(&owner.binding.source_session_id)
+        .prior_delegation(&owner.binding.source_session_id, &owner.binding.turn_id)
         .await
         .map_err(ToolExecutionError::Integrity)?;
     encoded(&match prior {
-        Some(prior) => json!({"ok":true,"prior_delegation":
-            serde_json::from_str::<Value>(&prior).unwrap_or(Value::String(prior))}),
+        Some((prior, read_outside)) => {
+            let mut result = json!({"ok":true,"prior_delegation":
+                serde_json::from_str::<Value>(&prior).unwrap_or(Value::String(prior))});
+            if read_outside {
+                result["read_outside"] = Value::Bool(true);
+            }
+            result
+        }
         None => json!({"ok":true,"prior_delegation":null}),
     })
 }

@@ -123,7 +123,11 @@ impl SubsessionService {
 
     /// The full prior delegation context of `child_session`'s own packet; its
     /// input shows only an excerpt.
-    pub async fn prior_delegation(&self, child_session: &str) -> Result<Option<String>, BtccError> {
+    pub async fn prior_delegation(
+        &self,
+        child_session: &str,
+        viewer: &str,
+    ) -> Result<Option<(String, bool)>, BtccError> {
         let Some(relation) = self
             .repository
             .by_child(child_session.into())
@@ -141,9 +145,23 @@ impl SubsessionService {
         if relation.packet.child_role == crate::btcc::ChildRole::Steward
             && relation.root_work_id != first_work
         {
-            return Ok(Some(self.prior_context(&relation).await?.to_string()));
+            let prior = self.prior_context(&relation).await?.to_string();
+            let read_outside = self
+                .child_text_withheld(viewer, &relation.child_session_id)
+                .await?;
+            return Ok(Some((prior, read_outside)));
         }
-        Ok(relation.packet.prior_context)
+        let Some(prior) = relation.packet.prior_context else {
+            return Ok(None);
+        };
+        let mut read_outside = false;
+        if let Ok(context) = serde_json::from_str::<Value>(&prior)
+            && let Some(id) = context.get("relation_id").and_then(Value::as_str)
+            && let Some(child) = self.relation_child(id.into()).await?
+        {
+            read_outside = self.child_text_withheld(viewer, &child).await?;
+        }
+        Ok(Some((prior, read_outside)))
     }
 
     /// The message of a direction's own turn. A Steward's closed Work stays

@@ -32,7 +32,11 @@ pub(super) async fn mark(
             continue;
         };
         let turn_id = turn_id.to_owned();
-        if let Ok(Some(outside)) = journal.outside_text(turn_id.clone()).await {
+        if let Some(outside) = journal
+            .outside_text(turn_id.clone())
+            .await
+            .unwrap_or(Some(true))
+        {
             action["metadata"]["outside_text"] = outside.into();
         }
         if !connector && !scheduled {
