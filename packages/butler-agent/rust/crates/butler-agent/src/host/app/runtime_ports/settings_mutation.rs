@@ -74,15 +74,19 @@ impl AppSettingsMutation {
         let environment_key = api_key.and_then(|_| environment_key(provider));
 
         let mut destinations = Vec::new();
-        let writes_config = [
-            "proactive_level",
-            "proactive_research_enabled",
-            "proactive_research_browser",
-            "quiet_hours_start",
-            "quiet_hours_end",
-        ]
-        .iter()
-        .any(|k| patch.contains_key(*k))
+        let writes_briefing = ["briefing_enabled", "briefing_times", "briefing_place"]
+            .iter()
+            .any(|key| patch.contains_key(*key));
+        let writes_config = writes_briefing
+            || [
+                "proactive_level",
+                "proactive_research_enabled",
+                "proactive_research_browser",
+                "quiet_hours_start",
+                "quiet_hours_end",
+            ]
+            .iter()
+            .any(|k| patch.contains_key(*k))
             || patch.contains_key("consolidation_time")
             || patch.contains_key("consolidation_model")
             || patch.contains_key("consolidation_reasoning_effort")
@@ -100,6 +104,12 @@ impl AppSettingsMutation {
         let root = self.validated_root(&destinations)?;
 
         self.apply_source_settings(&patch, &root).await?;
+        if writes_briefing {
+            self.configuration
+                .set_briefing_settings(&patch, &root)
+                .await
+                .map_err(GatewayApplicationError::internal_from)?;
+        }
         if let (Some(key), Some(value)) = (environment_key, api_key) {
             self.configuration
                 .upsert_private_environment_value(key, value, &root)

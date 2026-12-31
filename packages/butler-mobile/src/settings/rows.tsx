@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { getAppCopy } from "../../../butler-i18n/src/index.ts";
 import { Icon, icons, ListGroup, ListRow, Sheet, Switch, Text, TextField, useTokens } from "@/ds";
@@ -22,10 +22,13 @@ export function usePicked() {
     : {};
 }
 
-export function SelectRow<T extends string>({ title, value, options, onSelect, onReselect, disabled, search }: {
-  title: string; value: T;
-  options: { value: T; label: string; description?: string; meta?: string; disabled?: boolean }[];
-  onSelect(value: T): void; onReselect?(): void; disabled?: boolean; search?: { label: string; empty: string };
+type SelectRowOption<T> = { value: T; label: string; description?: string; meta?: string; disabled?: boolean };
+
+export function SelectRow<T extends string>({ title, description, value, options, onSelect, onReselect, disabled, search }: {
+  title: string; description?: string; value: T;
+  options: SelectRowOption<T>[];
+  onSelect(value: T): void; onReselect?(): void; disabled?: boolean;
+  search?: { label: string; empty: string; load?: (query: string, signal: AbortSignal) => Promise<SelectRowOption<T>[]> };
 }) {
   const M = useMobileCopy();
   const t = useTokens();
@@ -33,14 +36,30 @@ export function SelectRow<T extends string>({ title, value, options, onSelect, o
   const picked = usePicked();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const visible = search ? options.filter(o => o.label.toLowerCase().includes(query.toLowerCase())) : options;
+  const [results, setResults] = useState<{ query: string; options: SelectRowOption<T>[] }>();
+  const load = search?.load;
+  const term = query.trim();
+  useEffect(() => {
+    if (!load || !open || disabled || !term) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void load(term, controller.signal).then(options => {
+        if (!controller.signal.aborted) setResults({ query: term, options });
+      }).catch(() => {
+        if (!controller.signal.aborted) setResults(undefined);
+      });
+    }, 250);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [disabled, load, open, term]);
+  const visible = load ? (term && results?.query === term ? results.options : options)
+    : search ? options.filter(o => o.label.toLowerCase().includes(query.toLowerCase())) : options;
   return <>
-    <ListRow title={title}
+    <ListRow title={title} description={description} descriptionLines={description ? 3 : undefined}
       meta={options.find(o => o.value === value)?.label} disabled={disabled}
-      onPress={() => { setQuery(""); setOpen(true); }} />
-    <Sheet open={open} onClose={() => setOpen(false)} title={title} cancelLabel={M.settings.cancel}>
+      onPress={() => { setResults(undefined); setQuery(""); setOpen(true); }} />
+    <Sheet open={open && !disabled} onClose={() => setOpen(false)} title={title} cancelLabel={M.settings.cancel}>
       <View style={{ gap: t.length("--space-4"), minHeight: search ? height : undefined }}>
-        {search ? <TextField label={search.label} value={query} onChangeText={setQuery} /> : null}
+        {search ? <TextField label={search.label} value={query} onChangeText={value => { setResults(undefined); setQuery(value); }} /> : null}
         {visible.length ? <ListGroup>
           {visible.map(o => <ListRow key={o.value} title={o.label} description={o.description} meta={o.meta} disabled={o.disabled}
             {...picked(o.value === value, [o.label, o.description, o.meta])}

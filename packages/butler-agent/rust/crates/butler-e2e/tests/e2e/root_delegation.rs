@@ -5,6 +5,7 @@
 )]
 //! E2E scenarios of the delegation domain (one test binary per domain; see Cargo.toml).
 mod ask_user;
+mod briefing;
 mod chats_initiated;
 mod chats_replies;
 mod chats_work;

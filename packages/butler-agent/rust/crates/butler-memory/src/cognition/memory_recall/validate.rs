@@ -15,15 +15,17 @@ use butler_core::segmentation::grapheme_segments;
 pub(super) fn normalize(
     mut input: RecallRequest,
     parse_date: impl Fn(&str) -> Option<i64>,
+    bound: bool,
 ) -> CognitionResult<RecallRequest> {
-    if [
-        &input.runtime.session_id,
-        &input.runtime.turn_id,
-        &input.runtime.current_user_message,
-        &input.runtime.native_operation_id,
-    ]
-    .iter()
-    .any(|value| butler_core::public_text::trim_js_whitespace(value).is_empty())
+    if bound
+        && [
+            &input.runtime.session_id,
+            &input.runtime.turn_id,
+            &input.runtime.current_user_message,
+            &input.runtime.native_operation_id,
+        ]
+        .iter()
+        .any(|value| butler_core::public_text::trim_js_whitespace(value).is_empty())
     {
         return Err(failure(CognitionCode::InvalidRuntimeBinding));
     }

@@ -72,7 +72,28 @@ import GoBackward10SecIcon from "@hugeicons/core-free-icons/GoBackward10SecIcon"
 import GoForward10SecIcon from "@hugeicons/core-free-icons/GoForward10SecIcon";
 import UnfoldMoreIcon from "@hugeicons/core-free-icons/UnfoldMoreIcon";
 
+import CloudIcon from "@hugeicons/core-free-icons/CloudIcon";
+import CloudSlowWindIcon from "@hugeicons/core-free-icons/CloudSlowWindIcon";
+import CloudMidRainIcon from "@hugeicons/core-free-icons/CloudMidRainIcon";
+import CloudSnowIcon from "@hugeicons/core-free-icons/CloudSnowIcon";
+import CloudAngledZapIcon from "@hugeicons/core-free-icons/CloudAngledZapIcon";
+import Calendar03Icon from "@hugeicons/core-free-icons/Calendar03Icon";
+import Location01Icon from "@hugeicons/core-free-icons/Location01Icon";
+import SecurityIcon from "@hugeicons/core-free-icons/SecurityIcon";
+import StarIcon from "@hugeicons/core-free-icons/StarIcon";
+import Sun03Icon from "@hugeicons/core-free-icons/Sun03Icon";
+
 export const icons = {
+  Cloud: CloudIcon,
+  CloudFog: CloudSlowWindIcon,
+  CloudRain: CloudMidRainIcon,
+  CloudSnow: CloudSnowIcon,
+  CloudLightning: CloudAngledZapIcon,
+  Calendar: Calendar03Icon,
+  MapPin: Location01Icon,
+  ShieldQuestion: SecurityIcon,
+  Star: StarIcon,
+  Sun: Sun03Icon,
   Scrap: Album02Icon,
   Bookmark: Bookmark02Icon,
   Share: Share08Icon,

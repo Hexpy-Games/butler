@@ -545,6 +545,19 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
       projectId: url.searchParams.get("project_id") ?? undefined,
     });
   }
+  if (method === "GET" && url.pathname === "/places") {
+    const signal = options.signal;
+    let abort: (() => void) | undefined;
+    try {
+      return await callBridge<T>(bridge, "searchPlaces", { query: url.searchParams.get("q") ?? "", onCancel: (cancel: () => void) => {
+        abort = cancel;
+        if (signal?.aborted) cancel();
+        else signal?.addEventListener("abort", cancel, { once: true });
+      } });
+    } finally {
+      if (abort) signal?.removeEventListener("abort", abort);
+    }
+  }
   if (method === "GET" && url.pathname === "/settings") return await callBridge<T>(bridge, "getSettings");
   if (method === "GET" && url.pathname === "/app-info") return await callBridge<T>(bridge, "getAppInfo");
   if (method === "GET" && url.pathname === "/updates") return await callBridge<T>(bridge, "getUpdates");

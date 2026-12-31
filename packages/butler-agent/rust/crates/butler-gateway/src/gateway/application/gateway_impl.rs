@@ -275,6 +275,10 @@ impl GatewayApplication for AppApplication {
     fn accept_full_reset(&self, input: Value) -> ApplicationFuture<Value> {
         self.reset_data_owned(input)
     }
+    fn search_places(&self, query: String) -> ApplicationFuture<Value> {
+        let this = self.clone_handle();
+        Box::pin(async move { this.search_places_owned(query).await })
+    }
     fn read_settings(&self) -> ApplicationFuture<serde_json::Value> {
         self.settings_read_owned()
     }
