@@ -1,7 +1,7 @@
 //! Whether a child has ended, and stopping one by its relation alone.
 use super::control::SubsessionCancelRequest;
 use super::{SubsessionService, error};
-use crate::btcc::{BtccCode, BtccError, ChildRole, StoredSubsessionDelegation};
+use crate::btcc::{BtccCode, BtccError, StoredSubsessionDelegation};
 use crate::workspace::SessionRole;
 use serde_json::Value;
 
@@ -36,24 +36,14 @@ impl SubsessionService {
                 .map_err(BtccError::from)?)
     }
 
-    /// A Steward continues only the Work its relation follows or its pending
-    /// direction's new Work; with both gone it has nothing left to continue.
     pub(super) async fn steward_closed(
         &self,
         relation: &StoredSubsessionDelegation,
     ) -> Result<bool, BtccError> {
-        Ok(relation.packet.child_role == ChildRole::Steward
-            && self
-                .repository
-                .open_relation_by_work(relation.root_work_id.clone())
-                .await
-                .map_err(BtccError::from)?
-                .is_none()
-            && !self
-                .repository
-                .has_pending_direction(relation.relation_id.clone())
-                .await
-                .map_err(BtccError::from)?)
+        self.repository
+            .steward_closed(relation)
+            .await
+            .map_err(BtccError::from)
     }
 
     /// Whether a child turn may start: its delegation's first turn, or any turn

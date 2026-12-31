@@ -34,6 +34,8 @@ impl Gate {
 pub(super) enum Repeat {
     /// It asks for the same delegation again.
     Request,
+    /// It does so once its Work is closed.
+    Closed,
     /// It answers without closing its Work; the first answer is held.
     Answer,
     /// It also does so in the turn that brings the result.
@@ -251,10 +253,11 @@ async fn reply(
     let repeats = repeats.filter(|repeat| {
         role == "steward"
             && (*repeat == Repeat::Always && result_turn
-                || !result_turn && step >= script.count + 2)
+                || !result_turn
+                    && step >= script.count + if *repeat == Repeat::Closed { 4 } else { 2 })
     });
     let item = if let Some(repeat) = repeats {
-        if repeat == Repeat::Request {
+        if matches!(repeat, Repeat::Request | Repeat::Closed) {
             steward(2, group, script.count, &body)
         } else {
             script.steward_closing.add_permits(1);

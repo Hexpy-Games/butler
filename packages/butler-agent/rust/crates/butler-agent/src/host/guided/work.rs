@@ -98,13 +98,13 @@ impl GuidedWorkAdapter {
         if !requested {
             return Ok(false);
         }
-        self.has_active_child().await
+        self.awaits_result().await
     }
 
-    async fn has_active_child(&self) -> Result<bool, BtccError> {
+    async fn awaits_result(&self) -> Result<bool, BtccError> {
         let unfinished = self
             .subsessions
-            .has_active_child(self.scope.session_id.clone())
+            .awaits_result(self.scope.session_id.clone())
             .await?;
         // Results commit with a durable outbox entry. The session's active queue
         // claim keeps their continuation queued until this execution settles,
@@ -288,7 +288,7 @@ impl WorkPort for GuidedWorkAdapter {
             if !self.delegated {
                 return Ok(false);
             }
-            self.has_active_child().await
+            self.awaits_result().await
         })
     }
 

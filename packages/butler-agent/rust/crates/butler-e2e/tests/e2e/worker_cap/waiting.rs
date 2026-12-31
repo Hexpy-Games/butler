@@ -200,7 +200,7 @@ async fn a_repeating_steward_gets_the_result_that_lands_as_its_turn_ends()
     closed(&s, rows[0]["session_id"].as_str().unwrap()).await?;
     pause.write_all(b"1").await?;
     assert_final(&s, &script, &steward, 1).await?;
-    assert_ended_once(&s, &steward, "success")?;
+    assert_ended_once(&s, &steward, 1, "success")?;
     s.finish().await?;
     server.abort();
     barrier.abort();
@@ -227,7 +227,7 @@ async fn a_repeating_steward_gets_the_result_that_came_first_and_then_ends_once(
         closed(&s, rows[0]["session_id"].as_str().unwrap()).await?;
         script.steward_close_release.add_permits(1);
         wait_until(&s, "SELECT EXISTS(SELECT 1 FROM btcc_subsession_outbox o JOIN btcc_steward_results x USING(result_id) WHERE x.child_session_id=?1 AND o.status='delivered')", &steward).await?;
-        assert_ended_once(&s, &steward, status)?;
+        assert_ended_once(&s, &steward, 1, status)?;
         let asked = script
             .requests
             .lock()
@@ -245,8 +245,29 @@ async fn a_repeating_steward_gets_the_result_that_came_first_and_then_ends_once(
     Ok(())
 }
 
-/// The Worker's result started one Steward turn, and the Steward ended once.
-fn assert_ended_once(s: &Scenario, steward: &str, status: &str) -> Result<(), HarnessError> {
+#[tokio::test]
+async fn a_repeating_steward_whose_work_is_closed_waits_for_nothing() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (s, script, server) = start(1, None).await?;
+    script.close_before_worker.store(true, Ordering::SeqCst);
+    *script.repeats.lock().unwrap() = Some(stub::Repeat::Closed);
+    s.gw.say("general", "Verify batch red").await?;
+    let (steward, rows) = workers(&s, "general", 1).await?;
+    wait_until(&s, "SELECT EXISTS(SELECT 1 FROM btcc_steward_results WHERE child_session_id=?1 AND status='cancelled')", rows[0]["session_id"].as_str().unwrap()).await?;
+    wait_until(&s, "SELECT EXISTS(SELECT 1 FROM btcc_subsession_outbox o JOIN btcc_steward_results x USING(result_id) WHERE x.child_session_id=?1 AND o.status='delivered')", &steward).await?;
+    assert_ended_once(&s, &steward, 0, "failed")?;
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}
+
+/// Worker results started this many Steward turns, and the Steward ended once.
+fn assert_ended_once(
+    s: &Scenario,
+    steward: &str,
+    result_turns: usize,
+    status: &str,
+) -> Result<(), HarnessError> {
     let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
     let turns: usize = db.query_row(
         "SELECT count(*) FROM btcc_turns WHERE session_id=?1 AND turn_id LIKE 'worker-result-turn-%'",
@@ -259,7 +280,7 @@ fn assert_ended_once(s: &Scenario, steward: &str, status: &str) -> Result<(), Ha
         .collect::<Result<_, _>>()?;
     assert_eq!(
         (turns, ends),
-        (1, vec![status.to_owned()]),
+        (result_turns, vec![status.to_owned()]),
         "{}",
         s.agent.logs()
     );
