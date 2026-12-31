@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
-import { useMessageNavigation } from "@/app/messageNavigation";
+import { showLatestMessages, useMessageNavigation } from "@/app/messageNavigation";
 import type { ConversationScrollState } from "./useConversationAutoScroll";
 
 export function useMessagePage(
@@ -12,7 +12,7 @@ export function useMessagePage(
   useLayoutEffect(() => { latestScroll.current = scrollToBottom; }, [scrollToBottom]);
 
   const returnToBottom = useCallback(() => {
-    if (detached) useMessageNavigation.setState({ page: null });
+    if (detached) showLatestMessages();
     else latestScroll.current({ behavior: "smooth" });
   }, [detached]);
 

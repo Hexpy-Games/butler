@@ -23,8 +23,6 @@ interface MessageListProps {
   isSending: boolean;
 }
 
-const EMPTY_TURN_PROGRESS: Record<string, TurnProgressSnapshot> = {};
-
 function MessageListComponent({ messages, turnProgress, bottomReserve, isSending, onColumnRect }: MessageListProps) {
   const activeChatId = useButlerStore((state) => state.activeChatId);
   const summary = useButlerStore((state) => state.summary);
@@ -32,7 +30,7 @@ function MessageListComponent({ messages, turnProgress, bottomReserve, isSending
   const turns = useAnswerDrafts(state => draftTurns(state, activeChatId));
   const displayMessages = useMemo(() => page ? page.messages : withDraftMessages(messages, turns, activeChatId), [page, messages, turns, activeChatId]);
   const sending = !page && isSending;
-  const list = useMessageList(displayMessages, page ? null : summary, page ? EMPTY_TURN_PROGRESS : turnProgress, sending);
+  const list = useMessageList(displayMessages, summary, turnProgress, sending, !page);
   const { visibleMessages, progressRows, turnState, turnStartedAt, turnId, showTurnActivity, itemCount: messageItemCount } = list;
 
   const liveActivity = useMemo(() => ({ rows: progressRows, state: turnState, startedAt: turnStartedAt, turnId }),
@@ -77,7 +75,7 @@ function MessageListComponent({ messages, turnProgress, bottomReserve, isSending
       <ConversationSelectionBar />
       {scrollState.isAwayFromBottom || detached ? (
         <ScrollToBottomButton
-          hasUnreadMessages={scrollState.hasUnreadMessages}
+          hasUnreadMessages={!detached && scrollState.hasUnreadMessages}
           onScrollToBottom={returnToBottom}
         />
       ) : null}

@@ -6,6 +6,7 @@ import { parseAnswerBlocks } from "../../../../../../butler-protocol/src/answer-
 import { answerMetricTrend } from "../../../../../../butler-protocol/src/answer-metric-trend";
 import { Button, Popup, Inline, KeyValueRow, MetricCard, MetricGrid, Notice, PillButton, Presence, usePresence, Reply, ItemCardSkeleton, Skeleton, Stack } from "@/butler-ds";
 import { useAppLocale } from "@/app/copy";
+import { showLatestMessages } from "@/app/messageNavigation";
 import { useButlerStore } from "@/app/store";
 import { receiptEpicIds, type ReplyProposal } from "@/app/canonProposals";
 import { useAnswerDrafts, draftBlocks } from "@/app/answerDrafts";
@@ -42,7 +43,10 @@ const Block = memo(function Block({ block, path, streaming, incoming }: { block:
     case "chart": return <AnswerChart block={block} />;
     case "callout": return <Notice tone={block.tone ?? "neutral"} message={block.text} />;
     case "actions": return <Inline>{block.items.map((item, index) => <AnswerItem key={index} superseded={incoming !== undefined && !incoming.includes(item)}>{"ask" in item
-      ? <PillButton surface="glass" icon={<Reply size="sm" />} onClick={() => runAnswerAction(() => sendMessage(item.ask, substitutedModel()))}>{item.ask}</PillButton>
+      ? <PillButton surface="glass" icon={<Reply size="sm" />} onClick={() => runAnswerAction(() => {
+        showLatestMessages();
+        return sendMessage(item.ask, substitutedModel());
+      })}>{item.ask}</PillButton>
       : <Button variant="secondary" iconStart={<Popup size="sm" />} onClick={() => runAnswerAction(() => openConversationLink(item.open, sessionId))}>{item.label}</Button>}</AnswerItem>)}</Inline>;
   }
 });

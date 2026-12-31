@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { withQuestionAnswers } from "@/components/conversation/userQuestions";
 import { appCopy } from "./copy";
 import { notifyError } from "./notifications";
 import { api } from "./api";
@@ -9,6 +10,10 @@ export const useMessageNavigation = create<{
   target: { sessionId: string; messageId: string } | null;
   page: { sessionId: string; messages: MessageRecord[] } | null;
 }>(() => ({ target: null, page: null }));
+
+export function showLatestMessages() {
+  useMessageNavigation.setState({ page: null });
+}
 
 export async function openBranchSource(sessionId: string): Promise<void> {
   const result = await api<{ view: SessionView; messageId: string }>("/space/branch-source", {
@@ -40,7 +45,10 @@ export async function openMessage(sessionId: string, messageId: string): Promise
     });
     if (useButlerStore.getState().activeChatId !== sessionId) return;
     useMessageNavigation.setState({
-      page: { sessionId, messages: messageListViewFromSessionView(result.view).messages },
+      page: {
+        sessionId,
+        messages: withQuestionAnswers(messageListViewFromSessionView(result.view).messages, result.view.question_answers ?? []),
+      },
       target: { sessionId, messageId: result.messageId },
     });
   } catch {

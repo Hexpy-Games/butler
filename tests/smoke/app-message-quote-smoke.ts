@@ -9,6 +9,7 @@ const held = Promise.withResolvers<void>();
 const started = Promise.withResolvers<void>();
 const paragraph = "A passage to quote.";
 const tableText = "Loam\tClay";
+const newestText = "Loam and clay retain different amounts of water.";
 const reference = { id: "soil-reference", kind: "bookmark", title: "Soil reference", url: "https://soil.example/", capturedAt: new Date().toISOString() };
 const server = await createNativeAppServer({
   uiRoot: resolve("packages/butler-app/client/ui/dist"),
@@ -20,7 +21,7 @@ const server = await createNativeAppServer({
       await held.promise;
       return "Done.";
     }
-    if (input.includes("Compare these soils.")) return "Loam and clay retain different amounts of water.";
+    if (input.includes("Compare these soils.")) return newestText;
     return paragraph + "\n\n| First | Second |\n| --- | --- |\n| Loam | Clay |";
   },
 });
@@ -112,7 +113,7 @@ try {
   await editable.press("Control+Enter");
   assert.deepEqual((await sent).postDataJSON().content_parts.quotes, [sessionQuote(tableText)]);
   const bubble = page.locator('[data-test-class~="message"][data-test-class~="user"]').filter({ hasText: "Compare these soils." });
-  const newest = page.getByText("Loam and clay retain different amounts of water.", { exact: true });
+  const newest = page.getByText(newestText, { exact: true });
   await newest.waitFor();
 
   await page.addInitScript(() => localStorage.removeItem("butler:message-cache:v1:general"));
@@ -148,14 +149,14 @@ try {
   await editable.fill("Hold this turn.");
   await editable.press("Control+Enter");
   await started.promise;
-  await selectIntroduction();
+  await newest.click({ clickCount: 3, delay: 50 });
   await quoteSelection.click();
   await editable.fill("A queued reply.");
   await editable.press("Control+Enter");
   const queued = page.locator('[data-test-class="queued-message"]').filter({ hasText: "A queued reply." });
-  await queued.locator('[data-slot="quoted-passage"]').getByText(paragraph, { exact: true }).waitFor();
+  await queued.locator('[data-slot="quoted-passage"]').getByText(newestText, { exact: true }).waitFor();
   await queued.getByRole("button", { name: appCopy.composer.editQueuedMessage }).click();
-  await draftQuotes.getByText(paragraph, { exact: true }).waitFor();
+  await draftQuotes.getByText(newestText, { exact: true }).waitFor();
   assert.equal(await editable.innerText(), "A queued reply.");
 
   console.log(JSON.stringify({ ok: true, service: "butler-app-message-quote-smoke" }));
