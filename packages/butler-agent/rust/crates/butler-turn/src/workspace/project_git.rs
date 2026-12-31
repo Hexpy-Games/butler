@@ -22,7 +22,12 @@
 //! - a filter or hook name with `=` or non-ASCII text cannot be overridden
 //!   reliably on the command line and is refused;
 //! - a new checkout is refused when the repository has a conditional include,
-//!   which may match only there.
+//!   which may match only there, or an include in a worktree's own config,
+//!   which is copied there and may then resolve to another file.
+//!
+//! The config is read before the call, so a command still running in the
+//! background can change it in between; only running Git inside the command
+//! sandbox would close that.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -182,7 +187,9 @@ fn program_overrides(listing: &str, files: GitFiles) -> Option<Vec<String>> {
         if scope.is_some_and(|scope| !matches!(scope, "local" | "worktree")) {
             continue;
         }
-        if scope.is_some() && key.starts_with("includeif.") {
+        if scope.is_some_and(|scope| {
+            key.starts_with("includeif.") || (scope == "worktree" && key == "include.path")
+        }) {
             return None;
         }
         let Some((name, variable)) = named(key, "filter.") else {
