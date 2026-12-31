@@ -38,7 +38,7 @@ pub(super) async fn read(
     let prior_tools = super::prior_tool::render(prior)?;
     let earlier_steps = earlier_steps::read(state, turn).await?;
     let effects = match state.work.context.as_ref() {
-        Some(work) if !work.withheld => state
+        Some(work) if !work.withheld && !work.read_outside => state
             .effects
             .list_for_work(work.work.work_id.clone(), None)
             .await

@@ -41,3 +41,9 @@ pub fn outside_text_below_sql(session: &str) -> String {
          WHERE {outside})"
     )
 }
+
+/// Whether the writer's text is marked and the reader's turn is clear.
+pub fn outside_text_test_sql(writer: &str, reader: &str) -> String {
+    let reader = outside_text_sql(reader);
+    format!("({writer} AND NOT {reader})")
+}

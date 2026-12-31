@@ -1,4 +1,5 @@
 pub(in crate::btcc::storage) use butler_canon::store::outside_turn_sql;
+use butler_canon::store::{outside_text_sql, outside_text_test_sql};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::super::{StorageError, StorageResult};
@@ -54,6 +55,32 @@ pub(in crate::btcc::storage) fn withheld(
     })?;
     db.query_row(
         &format!("SELECT NOT {viewer_outside} AND EXISTS(SELECT 1 FROM btcc_turns writer WHERE writer.turn_id IN (SELECT value FROM json_each(?2)) AND {writer_outside}) FROM btcc_turns viewer WHERE viewer.turn_id=?1"),
+        params![viewer, turns],
+        |row| row.get(0),
+    )
+    .map_err(StorageError::sqlite)
+}
+
+pub(in crate::btcc::storage) fn text_withheld(
+    db: &Connection,
+    viewer: &str,
+    turns: &[String],
+) -> StorageResult<bool> {
+    let writer = outside_text_sql("writer");
+    let marked = format!(
+        "EXISTS(SELECT 1 FROM btcc_turns writer
+        WHERE writer.turn_id IN (SELECT value FROM json_each(?2)) AND {writer})"
+    );
+    let test = outside_text_test_sql(&marked, "viewer");
+    let turns = serde_json::to_string(turns).map_err(|source| {
+        StorageError::new(
+            StorageCode::DurableWorkSerializationFailed,
+            source.to_string(),
+        )
+        .with_source(source)
+    })?;
+    db.query_row(
+        &format!("SELECT {test} FROM btcc_turns viewer WHERE viewer.turn_id=?1"),
         params![viewer, turns],
         |row| row.get(0),
     )

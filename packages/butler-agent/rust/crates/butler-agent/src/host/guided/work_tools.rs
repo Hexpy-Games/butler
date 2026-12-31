@@ -92,8 +92,13 @@ impl GuidedWorkTools {
     /// Marks an answer about Work that holds outside text. continue_work also returns the text.
     async fn mark_outside(&self, name: &str, mut response: Value) -> Value {
         match self.service.load_context(self.scope.clone()).await {
-            Ok(Some(context)) if context.withheld => {
-                response["outside_content"] = true.into();
+            Ok(Some(context)) if context.withheld || context.read_outside => {
+                let key = if context.withheld {
+                    "outside_content"
+                } else {
+                    "read_outside"
+                };
+                response[key] = true.into();
                 if name == ToolName::ContinueWork && response["ok"] == true {
                     response["context"] =
                         json!(work_context::render(Some(&context), &self.scope.turn_id));
@@ -257,11 +262,11 @@ impl GuidedWorkTools {
             .await
     }
 
-    pub(crate) async fn holds_outside_text(&self, work: &str) -> bool {
+    pub(crate) async fn holds_outside_text(&self, work: &str) -> (bool, bool) {
         self.canon
             .work_holds_outside(self.scope.turn_id.clone(), work.to_owned())
             .await
-            .unwrap_or(true)
+            .unwrap_or((true, false))
     }
 
     pub(crate) async fn bound_work(&self) -> Result<Option<WorkView>, BtccError> {
