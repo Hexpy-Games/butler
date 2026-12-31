@@ -84,9 +84,16 @@ pub(super) fn discover(env: &BTreeMap<String, String>, input: &mut Discovery) ->
         return Ok(());
     };
     let root = PathBuf::from(root).join("Lib");
+    // Lib also holds driver kit folders.
     let latest = fs::read_dir(&root)?
         .filter_map(Result::ok)
-        .filter(|e| e.path().is_dir())
+        .filter(|e| {
+            e.path()
+                .join("um")
+                .join(architecture)
+                .join("kernel32.lib")
+                .is_file()
+        })
         .map(|e| e.path())
         .max();
     let Some(latest) = latest else {
