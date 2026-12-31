@@ -13,6 +13,8 @@ mod icons;
 mod intake;
 mod lifecycle;
 mod links;
+#[path = "message_quotes.rs"]
+mod message_quotes;
 mod nightly;
 mod own_work;
 mod read_outside;

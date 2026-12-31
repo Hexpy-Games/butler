@@ -9,7 +9,7 @@ import type { ConversationMessage, ProgressSummaryRow, SessionViewTurn, StewardC
 import { escapeMarkdown, toMarkdown } from "../../../butler-protocol/src/answer-blocks-markdown.ts";
 import { reportBlock } from "../../../butler-protocol/src/answer-blocks-parse.ts";
 import { getAppCopy } from "../../../butler-i18n/src/index.ts";
-import { AttachmentTiles, Button, IconButton, icons, Markdown, MessageBubble, showToast, Text, TextSelectionScope, useTokens } from "@/ds";
+import { AttachmentTiles, Button, IconButton, icons, Markdown, MessageBubble, QuotedPassage, showToast, Text, TextSelectionScope, useTokens } from "@/ds";
 import { useAppLocale, useMobileCopy } from "@/i18n";
 import { useConversation } from "./live";
 import { documentKindLabel } from "./documents";
@@ -34,11 +34,17 @@ export function UserMessage({ message, children, selectable }: {
   const appCopy = getAppCopy(useAppLocale());
   const t = useTokens();
   const { access } = useConversation();
+  const quotes = message.content_parts?.quotes ?? [];
   const references = message.content_parts?.parts.filter(part => part.type === "project_source_ref") ?? [];
   const text = message.content_parts ? message.content_parts.parts.filter(part => part.type === "text").map(part => part.text).join("") : message.text;
   return <View style={{ alignSelf: "flex-end", maxWidth: "80%", gap: t.length("--space-1") }}>
     <MessageBody selectable={selectable} style={{ gap: t.length("--space-1") }}>
-      {text.trim() ? <MessageBubble><Text selectable>{text}</Text></MessageBubble> : null}
+      {text.trim() || quotes.length > 0 ? <MessageBubble>
+        {quotes.length > 0 && <View style={{ gap: t.length("--space-3"), marginBottom: t.length("--space-2") }}>
+          {quotes.map((quote, index) => <QuotedPassage key={index} text={quote.text} code={quote.code} />)}
+        </View>}
+        {text.trim() ? <Text selectable>{text}</Text> : null}
+      </MessageBubble> : null}
       {message.attachments?.length ? <AttachmentTiles layout="wrap" items={message.attachments.map(file => ({
         key: file.file_id, name: file.safe_name, kind: file.kind === "image" || file.mime_type.startsWith("image/") ? "image" : "file",
         image: access && (file.kind === "image" || file.mime_type.startsWith("image/"))

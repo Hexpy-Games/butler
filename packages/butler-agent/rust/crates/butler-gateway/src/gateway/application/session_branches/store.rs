@@ -125,7 +125,24 @@ pub(super) fn resolve_source_session(
 pub(super) fn source_location(
     db: &Connection,
     target_session_id: &str,
+    message_id: Option<&str>,
 ) -> Result<Option<AppBranchSourceLocation>, AppStorageError> {
+    if let Some(message_id) = message_id {
+        return db
+            .query_row(
+                "SELECT rowid FROM app_owned_messages WHERE id=?1 AND chat_id=?2",
+                params![message_id, target_session_id],
+                |row| {
+                    Ok(AppBranchSourceLocation {
+                        session_id: target_session_id.to_owned(),
+                        message_id: message_id.to_owned(),
+                        cursor: row.get(0)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(AppStorageError::sqlite);
+    }
     let seed_json: Option<String> = db
         .query_row(
             "SELECT seed_json FROM app_session_branches WHERE target_session_id=?1 AND state='ready'",

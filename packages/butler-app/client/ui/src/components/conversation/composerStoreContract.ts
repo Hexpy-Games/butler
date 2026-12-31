@@ -16,7 +16,7 @@ import type {
 } from "@/app/types.ts";
 import type { KeyboardEventLike } from "./hooks/composerEventTypes";
 import type { ComposerAttachment } from "./hooks/useFileAttachments";
-import type { MessageContent } from "@/app/messageContent";
+import type { MessageContent, MessageQuote } from "@/app/messageContent";
 import type { AttachmentPickerKind, ImageRefusal } from "./composerImagePolicy";
 
 type AttachmentSetter = Dispatch<SetStateAction<ComposerAttachment[]>>;
@@ -28,16 +28,21 @@ export interface ComposerStore {
   setWorkspaceMode: (mode: "local" | "worktree") => void;
   draftRevision: number;
   draftSessionId: string;
-  activateDraftSession: (sessionId: string, text: string, contentParts?: MessageContent) => number;
+  activateDraftSession: (sessionId: string, text: string, contentParts?: MessageContent, quotes?: MessageQuote[]) => number;
   restoreDraftSession: (input: {
     revision: number;
     sessionId: string;
     text: string;
     contentParts?: MessageContent;
+    quotes?: MessageQuote[];
   }) => boolean;
   engaged: boolean;
   setEngaged: (engaged: boolean) => void;
   text: string;
+  quotes: MessageQuote[];
+  addQuotes: (quotes: MessageQuote[]) => void;
+  removeQuote: (index: number) => void;
+  setQuotes: (quotes: MessageQuote[]) => void;
   contentParts?: MessageContent;
   setContentParts: (content: MessageContent) => void;
   insertSessionReference: ((reference: { sessionId: string; titleSnapshot: string }) => void) | null;

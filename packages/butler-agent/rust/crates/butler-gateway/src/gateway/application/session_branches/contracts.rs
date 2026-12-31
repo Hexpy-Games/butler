@@ -62,6 +62,11 @@ pub struct AppSessionBranchResult {
     pub seed: AppSessionBranchSeed,
 }
 
+pub struct AppSourceQuery {
+    pub session_id: String,
+    pub message_id: Option<String>,
+}
+
 /// Where a branch conversation's source answer is shown now: the session that
 /// owns the message and its message cursor.
 #[derive(Clone, Debug)]

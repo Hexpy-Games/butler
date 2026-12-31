@@ -9,10 +9,17 @@ use butler_turn::btcc::{
     user_schedule, user_typed,
 };
 use parking_lot::Mutex;
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use std::sync::Arc;
 
 use super::GuidedTools;
+
+mod unattended;
+
+pub(super) use unattended::{
+    schedule_browser_feedback, unattended_denial, unattended_feedback, unattended_question,
+    unattended_result,
+};
 
 /// The continuation extension that carries the taint across a suspension.
 const TAINT_KEY: &str = "turnTaint";
@@ -155,7 +162,19 @@ fn initial_taint(context: &Value, restored: Option<&AuthorityLoopContinuation>) 
         .get("attachments")
         .and_then(Value::as_array)
         .is_some_and(|items| !items.is_empty());
-    if resumed == Some("external") || attached || context["messageOrigin"] == "command_event" {
+    let outside_quote = context
+        .pointer("/messageContent/quotes")
+        .and_then(Value::as_array)
+        .is_some_and(|quotes| {
+            quotes
+                .iter()
+                .any(|quote| quote.get("outside").and_then(Value::as_bool) == Some(true))
+        });
+    if resumed == Some("external")
+        || attached
+        || outside_quote
+        || context["messageOrigin"] == "command_event"
+    {
         TurnTaint::External
     } else {
         TurnTaint::Clean
@@ -396,95 +415,4 @@ impl GuidedTools {
         result.scheduled_at = None;
         Some(result)
     }
-}
-
-/// What a grant for `capability` would cover, for the run report.
-fn grant_kind(capability: &str) -> &'static str {
-    match capability {
-        // A remote observation is a contained writing command; network is open.
-        "run_command" | "run_command_remote_observation" => "command",
-        "call_mcp_tool" => "connector",
-        "web_search" | "web_read" | "browser_read" => "web_request",
-        "write_file" | "edit_file" => "file_edit",
-        "read_file" | "list_files" | "grep_files" => "file_read",
-        "create_automation" | "update_automation" | "delete_automation" | "run_due_automations" => {
-            "schedule"
-        }
-        "set_wallpaper" | "save_wallpaper_module" => "settings",
-        "start_topic_conversation" | "manage_conversation_sessions" => "conversation",
-        name if name.starts_with("browser_") => "browser",
-        _ => "other",
-    }
-}
-
-/// D8: the result an unattended run gets instead of an approval it cannot
-/// receive. No authority request exists; the run reports the skipped step.
-pub(super) fn unattended_result(
-    owner: &GuidedTools,
-    capability: &str,
-    subject: &str,
-) -> Result<JsonDocument, ToolExecutionError> {
-    let value = unattended_feedback(owner, capability, subject);
-    JsonDocument::from_value(&value).map_err(super::effect::wire_error)
-}
-
-pub(super) fn unattended_feedback(owner: &GuidedTools, capability: &str, subject: &str) -> Value {
-    json!({"ok":false,"error":{
-        "reason": (owner.taint() != TurnTaint::Clean)
-            .then_some("This run read outside content, so the step needs a fresh permission."),
-        "code":"schedule_permission_required",
-        "message":"This scheduled run cannot ask for permission, so this step did not run.",
-        "recoverable":true,
-        "required_grant":{"kind":grant_kind(capability),"subject":subject},
-        "next_action":super::feedback::repair("schedule_permission_required"),
-    }})
-}
-
-/// D8 for questions: an unattended run cannot wait for an answer either.
-pub(super) fn unattended_question() -> Value {
-    json!({"ok":false,"error":{
-        "code":"schedule_question_unavailable",
-        "message":"This scheduled run cannot ask the user.",
-        "recoverable":true,
-        "next_action":super::feedback::repair("schedule_question_unavailable"),
-    }})
-}
-
-/// A denied scheduled action needs a different mode, rather than a waiting review.
-pub(super) async fn unattended_denial(
-    owner: &GuidedTools,
-    call: &butler_turn::btcc::ModelRoundToolCall,
-) -> Result<JsonDocument, ToolExecutionError> {
-    super::attention::skipped_call(owner, call).await;
-    let subject = call
-        .arguments
-        .get("path")
-        .and_then(Value::as_str)
-        .unwrap_or(&call.name);
-    unattended_result(owner, &call.name, subject)
-}
-
-/// The same fail-fast response and run attention for scheduled and Run now turns.
-pub(super) async fn schedule_browser_feedback(
-    owner: &GuidedTools,
-    call: &butler_turn::btcc::ModelRoundToolCall,
-    input: &Value,
-    target: &str,
-    code: &str,
-) -> Option<Value> {
-    let message = match code {
-        "schedule_signin_off" => {
-            "This schedule's Use sign-in info option (로그인 정보 사용) is off, so this run cannot use signed-in sites."
-        }
-        "schedule_payment_off" => {
-            "This schedule's Use payment info option (결제 정보 사용) is off, so this run cannot pay."
-        }
-        _ => return None,
-    };
-    super::attention::skipped_input(owner, call, input.clone(), target, code).await;
-    Some(
-        json!({"ok":false,"status":"not_dispatched","reason":code,"error":{
-            "code":code,"message":message,"recoverable":true,"next_action":super::feedback::repair(code)
-        }}),
-    )
 }

@@ -2,7 +2,8 @@ import { fileSource } from "@/connection/access";
 import { useState } from "react";
 import { getAppCopy } from "../../../butler-i18n/src/index.ts";
 import { GatewayError } from "../../../butler-protocol/src/client/index.ts";
-import { AttachmentTiles, QueuedMessage, showToast } from "@/ds";
+import { View } from "react-native";
+import { AttachmentTiles, QueuedMessage, QuotedPassage, showToast, useTokens } from "@/ds";
 import { useAppLocale, useMobileCopy } from "@/i18n";
 import { useConversation } from "./live";
 import type { QueuedConversationItem } from "./queue";
@@ -39,9 +40,14 @@ export function QueuedMessageItem({ item, onEdit, refresh }: {
       }
     } finally { setSending(false); await refresh(); }
   };
+  const t = useTokens();
+  const quotes = item.record.content_parts?.quotes ?? [];
   const status = failed ? copy.failedMessageStatus
     : item.total > 1 ? copy.queuedPosition(item.position, item.total) : copy.queuedMessageStatus;
   return <QueuedMessage text={item.record.text} status={status} tone={failed ? "failed" : sending ? "sending" : "queued"}
+    quotes={quotes.length > 0 ? <View style={{ gap: t.length("--space-3"), marginBottom: t.length("--space-2") }}>
+      {quotes.map((quote, index) => <QuotedPassage key={index} text={quote.text} code={quote.code} />)}
+    </View> : undefined}
     sendNowLabel={copy.sendNow} onSendNow={item.canSendNow ? sendNow : undefined}
     editLabel={failed ? copy.retryFailedMessage : copy.editQueuedMessage}
     onEdit={!item.record.attachments?.length && !item.record.content_parts?.parts.length ? edit : undefined}

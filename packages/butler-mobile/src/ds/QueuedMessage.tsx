@@ -10,6 +10,7 @@ import { Text } from "./Text";
 export interface QueuedMessageProps {
   text: string;
   attachments?: ReactNode;
+  quotes?: ReactNode;
   status: string;
   tone?: "queued" | "sending" | "failed";
   sendNowLabel?: string;
@@ -21,7 +22,7 @@ export interface QueuedMessageProps {
 }
 
 export function QueuedMessage({
-  text, attachments, status, tone = "queued", sendNowLabel, onSendNow, editLabel, onEdit, deleteLabel, onDelete,
+  text, attachments, quotes, status, tone = "queued", sendNowLabel, onSendNow, editLabel, onEdit, deleteLabel, onDelete,
 }: QueuedMessageProps) {
   const t = useTokens();
   const failed = tone === "failed";
@@ -31,8 +32,9 @@ export function QueuedMessage({
       <Icon glyph={failed ? icons.AlertCircle : icons.Clock3} size="xs" tone={failed ? "danger" : "secondary"} />
       <Text variant="caption" tone={failed ? "danger" : "secondary"}>{status}</Text>
     </View>
-    {text ? <MessageBubble variant={failed ? "failed" : "queued"}>
-      <Text tone="secondary" selectable>{text}</Text>
+    {text || quotes ? <MessageBubble variant={failed ? "failed" : "queued"}>
+      {quotes}
+      {text ? <Text tone="secondary" selectable>{text}</Text> : null}
     </MessageBubble> : null}
     {attachments}
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: t.length("--space-1") }}>

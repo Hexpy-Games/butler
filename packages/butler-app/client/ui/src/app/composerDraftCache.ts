@@ -1,5 +1,5 @@
 import { APP_CACHE_BUDGET } from "./cacheBudget.ts";
-import { isMessageContent, type MessageContent } from "./messageContent";
+import { isMessageContent, type MessageContent, type MessageQuote } from "./messageContent";
 
 const COMPOSER_DRAFT_SCHEMA = "butler.composer-draft.v1";
 const COMPOSER_DRAFT_KEY_PREFIX = "butler:composer-draft:v1:";
@@ -9,6 +9,7 @@ export interface ComposerDraftSnapshot {
   session_id: string;
   text: string;
   content_parts?: MessageContent;
+  quotes?: MessageQuote[];
   element_attachments?: import("../../../../../butler-protocol/src/browser-element").ElementAttachment[];
   updated_at: string;
 }
@@ -46,6 +47,9 @@ export function normalizeComposerDraft(
     draft.session_id !== expectedSessionId ||
     typeof draft.text !== "string" ||
     (draft.content_parts !== undefined && !isMessageContent(draft.content_parts)) ||
+    (draft.quotes !== undefined && (!Array.isArray(draft.quotes) || !draft.quotes.every(quote =>
+      quote && typeof quote.text === "string" && quote.source?.kind === "message" &&
+      typeof quote.source.message_id === "string" && (quote.code === undefined || typeof quote.code === "boolean")))) ||
     typeof draft.updated_at !== "string" ||
     !Number.isFinite(Date.parse(draft.updated_at)) ||
     (draft.element_attachments !== undefined && (!Array.isArray(draft.element_attachments) || !draft.element_attachments.every(item => item && typeof item.id === "string" && typeof item.title === "string" && typeof item.site === "string" && item.file?.file_id && (item.crop === undefined || item.crop?.file_id)))) ||
@@ -112,8 +116,9 @@ export function writeCachedComposerDraft(
   text: string,
   contentParts?: MessageContent,
   elementAttachments = readLocalComposerDraft(sessionId)?.element_attachments,
+  quotes = readLocalComposerDraft(sessionId)?.quotes,
 ): ComposerDraftSnapshot | null {
-  const snapshot = { ...composerDraftSnapshot(sessionId, text, undefined, contentParts), element_attachments: elementAttachments };
+  const snapshot = { ...composerDraftSnapshot(sessionId, text, undefined, contentParts), element_attachments: elementAttachments, quotes };
   if (!normalizeComposerDraft(snapshot, sessionId)) return null;
   writeLocalComposerDraft(snapshot);
   void composerDraftBridge()?.writeCachedComposerDraft?.({ snapshot }).catch(

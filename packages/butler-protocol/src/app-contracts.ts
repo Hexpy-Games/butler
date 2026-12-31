@@ -12,6 +12,7 @@ export type {
   ChatSummary,
   MessageContent,
   MessageContentPart,
+  MessageQuote,
   ProgressDetailRow,
   ProgressSummaryRow,
   ProjectReferenceContentPart,
