@@ -124,6 +124,7 @@ fn acts_in_the_next_worker(body: &Value) -> Option<ResponseRecord> {
 }
 
 /// The steward asks for the same assignment until it returns the finished result.
+/// It looks at something new in between, since a turn that only repeats itself ends.
 fn acts_on_a_repeated_answer(body: &Value) -> Option<ResponseRecord> {
     if !steward(body) {
         return reporting(body);
@@ -136,7 +137,12 @@ fn acts_on_a_repeated_answer(body: &Value) -> Option<ResponseRecord> {
     } else {
         std::thread::sleep(Duration::from_millis(100));
         in_order(begins().into_iter().chain(
-            (0..60).map(|n| delegate(&format!("again-{n}"), "report", "Report", &json!([]))),
+            (1..=60).flat_map(|n| {
+                [
+                    delegate(&format!("again-{n}"), "report", "Report", &json!([])),
+                    json!({"id":format!("look-{n}"),"name":"list_conversation_sessions","arguments":{"limit":n}}),
+                ]
+            }),
         ))
     };
     act(body, &step)
