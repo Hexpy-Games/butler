@@ -424,11 +424,11 @@ async function renewalAndRerun(page: Page) {
   assert.equal(await page.locator("#first-run-start").count(), 0, "rerun cancellation returns to the App");
 }
 
-/** The landing at a desktop and a phone width; the desktop one goes on to use the first cards. */
-async function landing(page: Page, width: number) {
+/** The landing at a phone width in dark and a desktop width in light; the desktop one goes on to use the first cards. */
+async function landing(page: Page, width: number, theme: "light" | "dark") {
   const copy = firstRunCopy.ko;
   await page.setViewportSize({ width, height: width < 600 ? 844 : 800 });
-  await reset(page, "ko", "light");
+  await reset(page, "ko", theme);
   stub.state.local = true; stub.state.localModels = 1;
   await reachProviders(page, "ko");
   await page.locator('[data-test-class="first-run-top-cards"] [data-card-id="other"]').click();
@@ -475,8 +475,8 @@ try {
   await reset(page, "ko", "light");
   await reachProviders(page, "ko");
   await backWhileChecking(page, firstRunCopy.ko, server, stub);
-  await landing(page, 390);
-  await landing(page, 1280);
+  await landing(page, 390, "dark");
+  await landing(page, 1280, "light");
   await firstCards(page, server, stub);
   console.log(JSON.stringify({ ok: true, transport: "Electron 44.5.1 / CDP / native gateway", captures: measurements.length, oauthStarts: stub.state.started, oauthCancels: stub.state.cancelled, modelCalls: server.stubModelCalls.length }));
 } catch (error) {

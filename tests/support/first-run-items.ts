@@ -4,6 +4,7 @@ import type { Page } from "playwright";
 import { getAppCopy } from "../../packages/butler-i18n/src/index";
 import { waitBrowser } from "./browser-agent-app";
 import type { firstRunStub } from "./first-run-stub";
+import { recordLanding } from "./landing-frames";
 import { answer, atScreen, press, question, type FirstRunCopy } from "./first-run-screens";
 import type { NativeAppServerHandle } from "./native-app-server";
 
@@ -89,7 +90,7 @@ type Landing = { frames: number; bare: number; carried: boolean; titles: string[
 
 /**
  * Presses Start on the last screen and watches every frame until 버틀러's conversation has settled: a Butler mark is
- * always on screen, the movement carries it, and the title it arrives with never changes.
+ * always on screen, the movement carries it, the title it arrives with never changes, and the window never goes dark.
  */
 export async function land(page: Page, copy: FirstRunCopy, title: string) {
   await page.evaluate(() => {
@@ -120,6 +121,7 @@ export async function land(page: Page, copy: FirstRunCopy, title: string) {
     };
     sample();
   });
+  const checkBrightness = await recordLanding(page);
   await press(page, copy.readyStart);
   await page.locator('[data-test-class="new-chat-suggestion"]').nth(3).waitFor();
   await page.waitForFunction(() => !document.documentElement.dataset.setupLanding);
@@ -133,6 +135,7 @@ export async function land(page: Page, copy: FirstRunCopy, title: string) {
   assert(seen.frames > 0 && seen.bare === 0, `a Butler mark in every frame: ${JSON.stringify(seen)}`);
   assert(seen.carried, "the movement carries the mark");
   assert.deepEqual(seen.titles, [title], "the title never changes");
+  await checkBrightness();
   return seen.frames;
 }
 
