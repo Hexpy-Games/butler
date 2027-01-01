@@ -69,7 +69,7 @@ fn continues(body: &Value) -> Value {
     ])
 }
 
-fn respond(body: &Value) -> Option<ResponseRecord> {
+pub(super) fn respond(body: &Value) -> Option<ResponseRecord> {
     let text = request(body);
     let all = body.to_string();
     let steward = all.contains("role: steward");
