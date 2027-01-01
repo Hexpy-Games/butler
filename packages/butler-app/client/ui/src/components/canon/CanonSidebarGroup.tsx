@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { appCopy, useAppLocale } from "@/app/copy.ts";
 import type { CanonSidebarGroup as Group, EpicCard } from "@/app/canonApi.ts";
+import { epicWaits, useCanonSidebarState } from "@/app/canonSidebarState.ts";
 import { useOrganization } from "@/app/space/organization.ts";
-import { ButtonContainer, Flag, Folder, IconButton, NavDropTarget, NavListAdd, NavListSection, NavRowSwap, OverflowActionMenu, Plus, Typo } from "@/butler-ds";
+import { projectSpace } from "@/app/space/projection.ts";
+import { useButlerStore } from "@/app/store.ts";
+import { ButtonContainer, Flag, Folder, IconButton, NavAttentionBadge, NavDropTarget, NavListAdd, NavListSection, NavRowSwap, OverflowActionMenu, Plus, Typo, UnreadDot } from "@/butler-ds";
 import { useRowMenuGesture } from "../layout/useRowMenuGesture.ts";
 import { dueText, type PlanProgress } from "@/app/planProgress.ts";
 import { SidebarSessionLoadMore } from "../layout/SidebarSessionLoadMore.tsx";
@@ -33,8 +36,15 @@ export function CanonSidebarGroup({ projectId, group, plan, works, folds, busy, 
   const listed = new Set(group.rows.map(epic => epic.id));
   const waiting = works.filter(epic => !listed.has(epic.id));
   const rows = [...works.filter(epic => listed.has(epic.id)), ...waiting.slice(0, limit)];
+  const chats = useButlerStore(state => projectSpace(state.navigation));
+  const shared = useCanonSidebarState(state => state.sessions);
+  const marks = expanded ? [] : works.map(epic => epicWaits(epic, chats, shared));
+  const mark = marks.includes("attention") ? "attention" : marks.includes("unread") ? "unread" : undefined;
   const rest = group.kind === "plan" && plan ? [`${plan.done}/${plan.total}`, plan.due && appCopy.canon.due(dueText(plan.due, locale))].filter(Boolean).join(" · ") : String(works.length);
-  const actions = <NavRowSwap open={menuOpen} rest={<Typo.Caption as="span" tone="secondary" wrap="nowrap">{rest}</Typo.Caption>}><ButtonContainer size="icon-sm" wrap={false}>
+  const restSlot = mark === "attention" ? <NavAttentionBadge>{appCopy.space.attention}</NavAttentionBadge>
+    : mark === "unread" ? <UnreadDot label={appCopy.space.unread} />
+    : <Typo.Caption as="span" tone="secondary" wrap="nowrap">{rest}</Typo.Caption>;
+  const actions = <NavRowSwap open={menuOpen} rest={restSlot}><ButtonContainer size="icon-sm" wrap={false}>
     <IconButton label={locked ?? appCopy.canon.newEpic} aria-label={appCopy.canon.newInGroup(title)} disabled={busy || Boolean(locked)} onClick={onCreate}><Plus /></IconButton>
     <OverflowActionMenu label={appCopy.space.rowMenu(title)} open={menuOpen} onOpenChange={setMenuOpen}
       items={[{ label: appCopy.canon.overview, onSelect: overview }, ...(group.kind === "plan" && !locked ? [{ label: appCopy.canon.edit, onSelect: onEdit }] : []),
@@ -61,7 +71,7 @@ export function CanonSidebarGroup({ projectId, group, plan, works, folds, busy, 
         setOver(false); useCanonSidebarDrag.getState().end();
       }}>
       <NavListSection dataTestClass="canon-sidebar-group" icon={group.kind === "backlog" ? <Folder /> : <Flag />} title={title}
-        expanded={expanded} onToggle={toggle} actions={actions}>
+        expanded={expanded} description={mark && appCopy.space[mark]} onToggle={toggle} actions={actions}>
         {rows.map(epic => <CanonEpicRow key={epic.id} projectId={projectId} groupKey={group.key} epic={epic} busy={busy} locked={Boolean(locked)} onDrop={reorder} />)}
         {waiting.length > limit && <SidebarSessionLoadMore remainingCount={waiting.length - limit} onClick={() => setLimit(limit + PAGE)} />}
         {!rows.length && <NavListAdd indent={1} label={appCopy.canon.newEpic} disabled={busy || Boolean(locked)} onClick={onCreate} />}

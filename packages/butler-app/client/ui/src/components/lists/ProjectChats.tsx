@@ -5,6 +5,7 @@ import { matchesFilter, useLists } from "@/app/lists";
 import { useOrganization } from "@/app/space/organization";
 import { projectSpace, spaceChildren, type SpaceRowData } from "@/app/space/projection";
 import { routeActiveChatId } from "@/app/space/routeActive";
+import { lastWaiting } from "@/app/space/unread";
 import { useButlerStore } from "@/app/store";
 import { CollapsibleList, IconButton, NavListAdd, NavListGroup, Plus } from "@/butler-ds";
 import { SidebarSessionLoadMore } from "../layout/SidebarSessionLoadMore";
@@ -28,7 +29,8 @@ export function ProjectChats({ row }: { row: SpaceRowData }) {
   const children = spaceChildren(rows, key).filter(child => !nested.has(child.node.entityId)
     && (whole || (child.session && matchesFilter(filter, child.pinned, [child.session]))));
   if (!whole && !children.length) return null;
-  const limit = Math.max(count, children.findIndex(child => child.node.entityId === active || revealed.includes(child.node.key)) + 1);
+  const limit = Math.max(count, children.findIndex(child => child.node.entityId === active || revealed.includes(child.node.key)) + 1,
+    lastWaiting(rows, children) + 1);
   const create = () => useButlerStore.getState().openNewProjectChat(id);
   return <NavListGroup title={appCopy.lists.chats} actions={<IconButton label={appCopy.space.newChat} onClick={create}><Plus /></IconButton>}>
     <SpaceDropScope enabled={whole} ariaLabel={appCopy.space.conversationList}>
