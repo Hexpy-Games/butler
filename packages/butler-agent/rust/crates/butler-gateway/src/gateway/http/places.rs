@@ -1,4 +1,4 @@
-//! Authenticated place search.
+//! Authenticated place search, by name (`q`) or by time zone (`zone`).
 use super::*;
 use crate::gateway::protocol::{APP_PROTOCOL_VERSION, ApiEnvelope};
 
@@ -9,15 +9,13 @@ pub(super) async fn route(
     if request.method() != Method::GET {
         return Err(HttpError::public(404, "not_found", "Route not found."));
     }
-    let query = query(request.uri()).remove("q").unwrap_or_default();
-    if query.chars().count() > 100 {
-        return Err(HttpError::public(
-            400,
-            "invalid_query",
-            "Query is too long.",
-        ));
+    let mut params = query(request.uri());
+    let data = match (params.remove("q"), params.remove("zone")) {
+        (Some(text), None) => state.application.search_places(bounded(text)?),
+        (None, Some(zone)) => state.application.places_for_zone(bounded(zone)?),
+        _ => return Err(invalid_query("Give either q or zone.")),
     }
-    let data = state.application.search_places(query).await?;
+    .await?;
     json(
         StatusCode::OK,
         ApiEnvelope {
@@ -25,4 +23,15 @@ pub(super) async fn route(
             data,
         },
     )
+}
+
+fn bounded(value: String) -> Result<String, HttpError> {
+    if value.chars().count() > 100 {
+        return Err(invalid_query("Query is too long."));
+    }
+    Ok(value)
+}
+
+fn invalid_query(message: &'static str) -> HttpError {
+    HttpError::public(400, "invalid_query", message)
 }

@@ -95,13 +95,29 @@ impl AppApplication {
         &self,
         query: String,
     ) -> Result<Value, GatewayApplicationError> {
+        self.places_owned(move || almanac::search(&query, 8)).await
+    }
+
+    pub(in crate::gateway::application) async fn places_for_zone_owned(
+        &self,
+        zone: String,
+    ) -> Result<Value, GatewayApplicationError> {
+        self.places_owned(move || Ok(almanac::for_zone(&zone)?.into_iter().collect()))
+            .await
+    }
+
+    /// Runs a place lookup off the async workers and labels it in the UI language.
+    async fn places_owned(
+        &self,
+        lookup: impl FnOnce() -> std::io::Result<Vec<almanac::Place>> + Send + 'static,
+    ) -> Result<Value, GatewayApplicationError> {
         let facts = self.dependencies.settings_facts.snapshot()?;
         let language = self
             .storage
             .read(move |db| super::ui_language(db, &facts))
             .await
             .map_err(app_error)?;
-        let places = tokio::task::spawn_blocking(move || almanac::search(&query, 8))
+        let places = tokio::task::spawn_blocking(lookup)
             .await
             .map_err(GatewayApplicationError::internal_from)?
             .map_err(GatewayApplicationError::internal_from)?;

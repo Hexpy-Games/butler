@@ -1,10 +1,10 @@
 {
   "inputs": {
     "bun.lock": "7505033ba44701211721a6f112324cde22bb1a52f5774144675096abb9c0bdcc",
-    "deploy/licenses/disclosure.py": "84b72b567ee0374e99778f8c0c1a94859360c3993ff4717b8834aa078ee097cc",
-    "deploy/licenses/generate.mjs": "f80be2484ac002294384a7a7dbb1252943fe413414084d1da35acdb99487b793",
-    "deploy/licenses/inputs.mjs": "1cfae804ebab45020a126c13c41d074efab9c8818c52f2e950bf3fb4ff72aded",
-    "deploy/licenses/refresh.py": "67621e96184d676cd597298b5feb1d2a980abeb3bc748db7abf98b6b5a044e25",
+    "deploy/licenses/disclosure.py": "526f1cb3ca6487866411f27af5bdc132446ed5a59ae12152bfce3e6826cae899",
+    "deploy/licenses/generate.mjs": "efe17f4b163bb0013aeda2b381400eeabeced5149b078b4d8171d780537e2759",
+    "deploy/licenses/inputs.mjs": "d8555d7cf5668e101fc4eef47feaf05f2fe5de305c1b1141e25577ba0645faa6",
+    "deploy/licenses/refresh.py": "53dcf23647bd3391a9d59baf6869eb89c1c78f5c0f60108500c637fe0f8e10fe",
     "packages/butler-agent/rust/Cargo.lock": "2fa5a0283fed4921abf049abef200ed510f711abed8058c3468cb47119e363e9",
     "packages/butler-agent/rust/Cargo.toml": "c222db784896b32fb2355a6a36755d6ee3b8adbf6c59b560de2167fc1efcccc9",
     "packages/butler-agent/rust/crates/butler-agent-cli/Cargo.toml": "77bb87e59c2756ba40a4cfc08c24dfcdd6b082fab03e76a559225cedf6c9396a",
@@ -26,6 +26,7 @@
     "packages/butler-agent/rust/crates/butler-models/Cargo.toml": "fa4be898855913afe9042c99ced1834ff56721e49eb7a89282c7d82679eb14f5",
     "packages/butler-agent/rust/crates/butler-platform/Cargo.toml": "063f1236f7993b60a9d0595329a452fc7a743846719131c53d6b8518cf555f2d",
     "packages/butler-agent/rust/crates/butler-runtime/Cargo.toml": "dea156ba9d90850d49799d410b91d271781913e32425bb8da2b3ac212447beed",
+    "packages/butler-agent/rust/crates/butler-runtime/data/LICENSE-TZDATA.txt": "4791a138eaf8384fceb4b27f496ff1c7d2dd5bd89ed278bf4bace703fed7ea1c",
     "packages/butler-agent/rust/crates/butler-shell-client/Cargo.toml": "531abd531ef87b82656139147704b4dbb2cfffbc70d234345731d065165baa7b",
     "packages/butler-agent/rust/crates/butler-test-support/Cargo.toml": "bd00d9e10f316b15439795c96e624fae2a2ead9fb8f0bec5d0f9cb44a22c417f",
     "packages/butler-agent/rust/crates/butler-turn/Cargo.toml": "903198093baa32ec325e11b783b26ac82b8a06847d49e64fe4c466ed1ba1aba4",
@@ -33359,6 +33360,29 @@
       "copyright": [
         "Data from GeoNames, filtered with localized labels and rounded coordinates."
       ]
+    },
+    {
+      "id": "vendored:IANA time zone database zone.tab@2026f",
+      "name": "IANA time zone database zone.tab",
+      "version": "2026f",
+      "license": "LicenseRef-Public-Domain",
+      "source": "packages/butler-agent/rust/crates/butler-runtime/data/LICENSE-TZDATA.txt",
+      "artifacts": [
+        "macOS App/Agent",
+        "Linux x64 DEB/Arch/Agent",
+        "Linux arm64 DEB/Agent",
+        "Unsigned Windows x64 Agent preview"
+      ],
+      "evidenceSha256": [
+        "4791a138eaf8384fceb4b27f496ff1c7d2dd5bd89ed278bf4bace703fed7ea1c"
+      ],
+      "files": [
+        "packages/butler-agent/rust/crates/butler-runtime/data/LICENSE-TZDATA.txt"
+      ],
+      "links": [
+        "https://www.iana.org/time-zones"
+      ],
+      "copyright": []
     },
     {
       "id": "vendored:IBM Plex Mono@2.5.0",

@@ -206,6 +206,8 @@ pub trait GatewayApplication:
         ))
     }
     fn search_places(&self, query: String) -> ApplicationFuture<serde_json::Value>;
+    /// The place a time zone is named after, in the shape of a search result.
+    fn places_for_zone(&self, zone: String) -> ApplicationFuture<serde_json::Value>;
     fn read_settings(&self) -> ApplicationFuture<serde_json::Value>;
     fn update_settings(&self, input: serde_json::Value) -> ApplicationFuture<serde_json::Value> {
         let _ = input;

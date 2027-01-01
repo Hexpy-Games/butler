@@ -282,6 +282,10 @@ impl GatewayApplication for AppApplication {
         let this = self.clone_handle();
         Box::pin(async move { this.search_places_owned(query).await })
     }
+    fn places_for_zone(&self, zone: String) -> ApplicationFuture<Value> {
+        let this = self.clone_handle();
+        Box::pin(async move { this.places_for_zone_owned(zone).await })
+    }
     fn read_settings(&self) -> ApplicationFuture<serde_json::Value> {
         self.settings_read_owned()
     }

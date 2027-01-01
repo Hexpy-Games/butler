@@ -8226,6 +8226,11 @@ License: https://download.geonames.org/export/dump/readme.txt
 Data from GeoNames, filtered with localized labels and rounded coordinates.
 
 =====
+IANA time zone database zone.tab 2026f
+LicenseRef-Public-Domain
+License: https://www.iana.org/time-zones
+
+=====
 IBM Plex Mono 2.5.0
 OFL-1.1
 License: https://github.com/IBM/plex/blob/2f9ba1b25957d958db71a849e85d72e3ecfb845a/LICENSE.txt
