@@ -1,4 +1,4 @@
-# Throwaway research check; never merged. Uses packages built by run 53111301762.
+# Throwaway diagnosis; never merged. Uses packages built by run 53111301762.
 name: Windows ARM64 Store research
 on:
   push:
@@ -6,111 +6,39 @@ on:
 permissions:
   contents: read
   actions: read
-env:
-  VERSION_UNDER_TEST: 0.1.12
 jobs:
-  verify:
+  diagnose:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { arch: arm64, runner: windows-11-arm }
-          - { arch: x64, runner: windows-latest }
-    runs-on: ${{ matrix.runner }}
+          - { name: ping, command: 'ping -n 600 127.0.0.2' }
+          - { name: steps, command: 'Write-Output inside; whoami; cmd /c ver; ping -n 2 127.0.0.2; Write-Output code=$LASTEXITCODE; Start-Sleep 150' }
+    runs-on: windows-11-arm
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: windows-${{ matrix.arch }}-candidate
+          name: windows-arm64-candidate
           path: dist/release/app-windows
           run-id: 53111301762
           github-token: ${{ github.token }}
+      - name: Look for the certification kit
+        shell: pwsh
+        run: |
+          Get-ChildItem 'C:\Program Files','C:\Program Files (x86)' -Recurse -Filter 'appcert*.exe' -ErrorAction SilentlyContinue | ForEach-Object { "KIT $($_.FullName)" }
+          Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10' -ErrorAction SilentlyContinue | ForEach-Object { "KITS $($_.Name)" }
       - uses: ./.github/actions/windows-store-msix
+        env:
+          DIAG_COMMAND: ${{ matrix.command }}
         with:
-          version: ${{ env.VERSION_UNDER_TEST }}
+          version: 0.1.12
           output: ${{ runner.temp }}/store-package
           check-output: ${{ runner.temp }}/store-check
-      - name: Refuse a sandbox executable for the other architecture
-        if: matrix.arch == 'arm64'
-        shell: pwsh
-        env:
-          APP_VERSION: ${{ env.VERSION_UNDER_TEST }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $work = Join-Path $env:RUNNER_TEMP ('butler-store-refusal-' + [guid]::NewGuid())
-          $zip = "dist/release/app-windows/butler-app-${env:APP_VERSION}-windows-arm64-portable.zip"
-          Expand-Archive -LiteralPath $zip -DestinationPath $work
-          $app = (Get-ChildItem $work -Recurse -Filter Butler.exe | Select-Object -First 1).DirectoryName
-          $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\makeappx.exe" -ErrorAction SilentlyContinue |
-              Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
-          if (-not $makeappx) { throw 'makeappx.exe not found in the Windows SDK' }
-          $sandbox = Join-Path $app 'resources\bundled-agent\bin\butler-sandbox.exe'
-          Copy-Item -LiteralPath $makeappx.FullName -Destination $sandbox -Force
-          $out = Join-Path $work 'Butler-refused.msix'
-          $output = bun run packages/butler-app/scripts/windows/store/pack-msix.ts --app $app --out $out --app-version $env:APP_VERSION 2>&1
-          $packExit = $LASTEXITCODE
-          $output | Write-Host
-          if ($packExit -eq 0 -or -not ($output -join "`n").Contains("Expected a Windows arm64 executable: $sandbox") -or
-              (Test-Path -LiteralPath $out)) {
-              throw "Expected packaging to refuse $sandbox without writing an MSIX (exit $packExit)"
-          }
-          exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: store-check-${{ matrix.arch }}
+          name: diagnose-${{ matrix.name }}
           path: ${{ runner.temp }}/store-check/
           retention-days: 7
-  move:
-    strategy:
-      fail-fast: false
-      matrix:
-        next: ['0.1.12', '0.1.13']
-    runs-on: windows-11-arm
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: windows-*-candidate
-          path: pkgs
-          run-id: 53111301762
-          github-token: ${{ github.token }}
-      - uses: oven-sh/setup-bun@v2
-      - name: Install the ARM64 package over the x64 one
-        shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}"
-        env:
-          NEXT: ${{ matrix.next }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $store = 'packages/butler-app/scripts/windows/store'
-          $id = Get-Content -Raw "$store/identity.json" | ConvertFrom-Json
-          $work = Join-Path $env:RUNNER_TEMP 'move'; New-Item -ItemType Directory $work | Out-Null
-          $cert = New-SelfSignedCertificate -Type Custom -Subject $id.publisher -KeyUsage DigitalSignature -CertStoreLocation 'Cert:\CurrentUser\My' -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
-          Export-Certificate -Cert $cert -FilePath "$work\c.cer" | Out-Null
-          Import-Certificate -FilePath "$work\c.cer" -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople' | Out-Null
-          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" | Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
-          function Pack($arch, $version) {
-            $zip = Get-ChildItem "pkgs/windows-$arch-candidate/butler-app-*-windows-$arch-portable.zip"
-            Expand-Archive -LiteralPath $zip.FullName -DestinationPath "$work\$arch"
-            $app = (Get-ChildItem "$work\$arch" -Recurse -Filter Butler.exe | Select-Object -First 1).DirectoryName
-            bun run "$store/pack-msix.ts" --app $app --out "$work\$arch.msix" --app-version $version | Out-Null
-            if ($LASTEXITCODE) { throw "pack $arch failed" }
-            & $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint /s My "$work\$arch.msix" | Out-Null
-            if ($LASTEXITCODE) { throw "sign $arch failed" }
-          }
-          Pack 'x64' '0.1.12'; Pack 'arm64' $env:NEXT
-          function Show($label) { Get-AppxPackage -Name $id.name | ForEach-Object { Write-Host "RESULT $label arch=$($_.Architecture) version=$($_.Version) family=$($_.PackageFamilyName)" } }
-          Add-AppxPackage -Path "$work\x64.msix"; Show 'before'
-          $family = (Get-AppxPackage -Name $id.name).PackageFamilyName
-          Start-Process "shell:AppsFolder\$family!Butler"; Start-Sleep -Seconds 60
-          $before = @(Get-Process -Name Butler, butler-agent -ErrorAction SilentlyContinue | ForEach-Object Id)
-          Write-Host "RESULT running before: $($before.Count)"
-          try { Add-AppxPackage -Path "$work\arm64.msix"; Write-Host 'RESULT while running: accepted' } catch { Write-Host "RESULT while running: refused $($_.Exception.Message)" }
-          Show 'after, App was running'
-          Write-Host "RESULT old processes left: $(@(Get-Process -Id $before -ErrorAction SilentlyContinue).Count)"
-          Get-Process -Id $before -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Start-Sleep -Seconds 10
-          try { Add-AppxPackage -Path "$work\arm64.msix"; Write-Host 'RESULT App closed: accepted' } catch { Write-Host "RESULT App closed: refused $($_.Exception.Message)" }
-          Show 'after, App closed'

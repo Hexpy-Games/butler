@@ -16,7 +16,7 @@ $run = [guid]::NewGuid().ToString('N')
 $previewTitle = "preview-$run"
 $storeTitle = "store-$run"
 $mxcMarker = "store-check-mxc-$run"
-$mxcCommand = 'ping -n 600 127.0.0.2'
+$mxcCommand = if ($env:DIAG_COMMAND) { $env:DIAG_COMMAND } else { 'ping -n 600 127.0.0.2' }
 $sentinel = "$Data\sentinel-$run.txt"
 
 function Check([string]$Name, [bool]$Ok, [string]$Detail) {
