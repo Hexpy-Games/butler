@@ -277,6 +277,73 @@ fn turns_holding(s: &Scenario, text: &str) -> Result<Vec<String>, HarnessError> 
     Ok(turns)
 }
 
+/// Sends the request that asks two cards and waits for card A.
+async fn asks_card_a(s: &Scenario, client: &str) -> Result<(String, Value), HarnessError> {
+    let accepted =
+        s.gw.send_message(json!({"chat_id":"general","text":"ASK-TWO","client_message_id":client}))
+            .await?;
+    let turn = s.gw.accepted_turn(&accepted).await?;
+    let waiting = s.gw.wait_turn("general", &turn, &STOPPED, LIMIT).await?;
+    assert_eq!(waiting["state"], "waiting_for_form", "{waiting}");
+    let view = s.gw.get("/session-view?session_id=general").await?;
+    Ok((turn, view.data()["pending_questions"][0].clone()))
+}
+
+/// The card after `first`. The turn's state can still show the first wait, so
+/// this waits for the card itself.
+async fn next_card(s: &Scenario, first: &Value) -> Result<Value, HarnessError> {
+    until(async || {
+        let view = s.gw.get("/session-view?session_id=general").await?;
+        let card = view.data()["pending_questions"][0].clone();
+        Ok(
+            (card.is_object() && card["request_ref"] != first["request_ref"])
+                .then(|| card.clone())
+                .ok_or_else(|| view.text.clone()),
+        )
+    })
+    .await
+}
+
+/// The place in the chat of the message that holds `text`.
+fn place(s: &Scenario, text: &str) -> Result<i64, HarnessError> {
+    Ok(store(s)?.query_row(
+        "SELECT MIN(m.seq) FROM conversation_messages m JOIN conversation_parts p ON p.message_id=m.id
+         WHERE instr(p.content_json,?1)>0",
+        [text],
+        |row| row.get(0),
+    )?)
+}
+
+#[tokio::test]
+async fn two_cards_of_one_turn_are_kept_once() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = setup("CARD-TWO")?
+        .access(Access::FullAccess)
+        .start()
+        .await?;
+    s.provider()?.set_chat_responder(asks_two_cards);
+    let (turn, first) = asks_card_a(&s, "card-two").await?;
+    crate::ask_user_support::reply(&s, &first, typed(FIRST_CARD)).await?;
+    let second = next_card(&s, &first).await?;
+    crate::ask_user_support::reply(&s, &second, typed(SECOND_CARD)).await?;
+    s.gw.wait_terminal("general", &turn, LIMIT).await?;
+    assert_eq!(turns_holding(&s, FIRST_CARD)?, std::slice::from_ref(&turn));
+    assert_eq!(turns_holding(&s, SECOND_CARD)?, std::slice::from_ref(&turn));
+    assert!(place(&s, FIRST_CARD)? < place(&s, SECOND_CARD)?);
+    // The chat's history quotes the first request, so this model only answers.
+    s.provider()?.set_chat_responder(reads_back);
+    let from = s.provider()?.requests().len();
+    s.turn("general", "AGAIN What did we decide?").await?;
+    let sent = s.provider()?.requests()[from..]
+        .iter()
+        .map(|body| body["input"].to_string())
+        .find(|input| input.contains("AGAIN"))
+        .unwrap();
+    let earlier = sent.find(FIRST_CARD).unwrap();
+    assert!(earlier < sent.find(SECOND_CARD).unwrap(), "{sent}");
+    s.finish().await
+}
+
 #[tokio::test]
 async fn card_answers_are_kept_once() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -286,30 +353,12 @@ async fn card_answers_are_kept_once() -> Result<(), HarnessError> {
         .await?;
     s.provider()?.set_chat_responder(asks_two_cards);
     let after_first = s.provider()?.hold_after_tool("ASK-TWO");
-    let accepted = s
-        .gw
-        .send_message(json!({"chat_id":"general","text":"ASK-TWO","client_message_id":"card-once"}))
-        .await?;
-    let turn = s.gw.accepted_turn(&accepted).await?;
-    let waiting = s.gw.wait_turn("general", &turn, &STOPPED, LIMIT).await?;
-    assert_eq!(waiting["state"], "waiting_for_form", "{waiting}");
-    let view = s.gw.get("/session-view?session_id=general").await?;
-    let first = view.data()["pending_questions"][0].clone();
+    let (turn, first) = asks_card_a(&s, "card-once").await?;
     crate::ask_user_support::reply(&s, &first, json!({"status":"deferred"})).await?;
     // The turn waits on the model while card A is answered.
     crate::ask_user_support::reply(&s, &first, typed(FIRST_CARD)).await?;
     after_first.release();
-    // The turn's state can still show the first wait, so wait for the card itself.
-    let second = until(async || {
-        let view = s.gw.get("/session-view?session_id=general").await?;
-        let card = view.data()["pending_questions"][0].clone();
-        Ok(
-            (card.is_object() && card["request_ref"] != first["request_ref"])
-                .then(|| card.clone())
-                .ok_or_else(|| view.text.clone()),
-        )
-    })
-    .await?;
+    let second = next_card(&s, &first).await?;
     crate::ask_user_support::reply(&s, &second, typed(SECOND_CARD)).await?;
     let followup = next_stopped(&s, &json!(turn)).await?;
     assert_eq!(followup["state"], "delivered", "{followup}");
