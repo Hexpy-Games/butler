@@ -8,7 +8,7 @@ export interface NewChat {
   mailConnected: boolean | null;
 }
 
-async function mailConnected(): Promise<boolean> {
+export async function readMailConnected(): Promise<boolean> {
   const { connectors } = await listConnectors();
   return connectors.some((entry) => entry.plugin === "mail" && entry.connector === "mail"
     && entry.accounts.some((account) => account.enabled));
@@ -17,7 +17,7 @@ async function mailConnected(): Promise<boolean> {
 /** The general new chat's briefing with the mail state, or a project's briefing. A failed read is logged. */
 export async function readNewChat(projectId?: string): Promise<NewChat> {
   const query = projectId ? `?${new URLSearchParams({ project_id: projectId })}` : "";
-  const mail = projectId ? Promise.resolve(null) : mailConnected().catch(() => null);
+  const mail = projectId ? Promise.resolve(null) : readMailConnected().catch(() => null);
   try {
     const briefing = await api<NewChatBriefingView>(`/new-chat-briefing${query}`);
     return { briefing, mailConnected: await mail };

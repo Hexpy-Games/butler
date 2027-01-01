@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { setAppCopyLanguage } from "@/app/copy.ts";
 import { detectFirstRunLanguage, firstRunCopy, type FirstRunLanguage } from "@/app/firstRunSetup.ts";
-import type { FirstRunProviderCardId } from "@/app/setupProviders.ts";
 import { useButlerStore } from "@/app/store.ts";
 import { savedConnection } from "./useConnectionCommit";
 import { useFirstRunBack } from "./useFirstRunBack";
@@ -22,9 +21,6 @@ import { useWelcomeConsent } from "./useWelcomeConsent";
  */
 export type FirstRunMode = "first-run" | "consent" | "rerun";
 
-/** What the first run connected, for the landing toast; null when no connection changes. */
-export type FirstRunResult = { cardId: FirstRunProviderCardId } | null;
-
 function initialLanguage(mode: FirstRunMode): FirstRunLanguage {
   if (mode !== "first-run") return useButlerStore.getState().settings.language;
   return detectFirstRunLanguage(typeof navigator === "undefined" ? [] : navigator.languages);
@@ -38,7 +34,7 @@ function initialScreen(mode: FirstRunMode): FirstRunScreen {
 /** Each screen asks one thing and saves its own answer before moving on; what shows is what is stored. */
 export function useFirstRunFlow({ mode, onComplete, onCancel }: {
   mode: FirstRunMode;
-  onComplete: (result: FirstRunResult) => void;
+  onComplete: () => void;
   /** Rerun only: leave without changing anything. */
   onCancel?: () => void;
 }) {

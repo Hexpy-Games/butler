@@ -7,6 +7,8 @@ export type RememberedNewChat = NewChat & { language: string };
 
 interface NewChatStore {
   last: RememberedNewChat | null;
+  /** The latest known mail state; null until read. */
+  mailConnected: boolean | null;
   /** Read for the landing: the first new chat shows it without asking again. */
   fresh: boolean;
   /** The setup is landing here: called once the title and suggestions are on screen. */
@@ -16,9 +18,10 @@ interface NewChatStore {
 
 export const useNewChatStore = create<NewChatStore>((set) => ({
   last: null,
+  mailConnected: null,
   fresh: false,
   shown: null,
-  remember: (last, fresh = false) => set({ last, fresh }),
+  remember: (last, fresh = false) => set((state) => ({ last, fresh, mailConnected: last.mailConnected ?? state.mailConnected })),
 }));
 
 // The title can carry the names and the tone: a change to them, made anywhere, drops it.

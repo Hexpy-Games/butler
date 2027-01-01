@@ -9,6 +9,7 @@ import butlerMarkDarkSrc from "@/assets/butler-mark-white.png";
 import butlerMarkLightSrc from "@/assets/butler-mark.png";
 import { activeProjectId } from "./composerProjectContext";
 import { useNewChat } from "./useNewChat";
+import { useNewChatStore } from "@/stores/newChatStore.ts";
 import {
   fillComposerWithTemplate,
   generalFallbackSuggestions,
@@ -52,16 +53,20 @@ export function EmptyState({
     language: settings.language,
   });
   const briefing = read?.briefing;
+  const mailConnected = useNewChatStore((state) => state.mailConnected);
   const listed: Array<NewChatBriefingSuggestion & { open?: () => void }> = isProjectNewChat
     ? (briefing?.suggestions ?? projectFallbackSuggestions(activeChat.project))
     : (briefing?.suggestions ?? generalFallbackSuggestions());
   // Until there is mail, connecting it leads the cards Butler has not written itself.
   const offersMail = isGeneralNewChat && read?.mailConnected === false
     && briefing?.source.content_origin === "heuristic_fallback";
-  const suggestions = offersMail ? [
+  const withMail = offersMail ? [
     { id: "connect-mail", ...appCopy.briefing.mailSuggestion, text: "", open: () => openSettings("connections") },
     ...listed.filter((suggestion) => suggestion.id !== "daily-news"),
   ].slice(0, 4) : listed;
+  // No cards before the first answer, so none moves under the pointer; connecting mail takes only its card away.
+  const suggestions = isNewChat && !read ? []
+    : mailConnected ? withMail.filter((suggestion) => suggestion.id !== "connect-mail") : withMail;
   const description = briefing?.description;
   const titleIconSrc =
     markTheme === "dark" ? butlerMarkDarkSrc : butlerMarkLightSrc;

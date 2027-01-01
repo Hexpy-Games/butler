@@ -76,18 +76,32 @@ export function useFirstRunConnection({ mode, language, screens, setup, accepted
     setAdvanceOnConnect(true);
     commit.submit(connection);
   };
+  /** The AI this setup has connected, or saved and waiting for the agent. */
+  const live = commit.connected?.cardId ?? commit.savedCardId;
   const backToList = () => {
     screens.cancel();
     signing.leave();
-    commit.clear();
+    // A connection that works stays; picking another card is what drops it.
+    if (!live) commit.clear();
     setAdvanceOnConnect(false);
     setView({ kind: "list" });
   };
-  const actions = connectionActions({ commit, connect, current, setView });
+  const actions = connectionActions({ connect, current, setView });
+  /** Selecting a provider opens its connection screen; the connected one just goes on. */
+  const pick = (cardId: FirstRunProviderCardId) => {
+    if (cardId === live) {
+      if (commit.connected) leave.current();
+      else screens.go("finishing");
+      return;
+    }
+    commit.clear();
+    setView(connectionView(cardId));
+  };
   return {
     view, commit, local, online, ...signing, ...imports, bring,
     ...actions,
-    currentCardId: commit.connected?.cardId ?? current,
+    pick,
+    currentCardId: live ?? current,
     backToList,
     leaveAi: () => leave.current(),
     /** Shows the live connection's own screen again, also after a resume, which has none yet. */
@@ -108,8 +122,7 @@ function useFirstRunSignIns() {
   return { chatgpt, signIn, codexAccount, codexSignIn, leave: () => { signIn.leave(); codexSignIn.leave(); } };
 }
 
-function connectionActions({ commit, connect, current, setView }: {
-  commit: ReturnType<typeof useConnectionCommit>;
+function connectionActions({ connect, current, setView }: {
   connect: ReturnType<typeof useConnectionCommit>["submit"];
   current: FirstRunProviderCardId | null;
   setView: (view: ConnectView) => void;
@@ -121,11 +134,6 @@ function connectionActions({ commit, connect, current, setView }: {
       keepDefaults: current === cardId,
     });
   return {
-    /** Selecting a provider only opens its connection screen. */
-    pick: (cardId: FirstRunProviderCardId) => {
-      commit.clear();
-      setView(connectionView(cardId));
-    },
     showCustomModels: (options: LocalModelOption[], apiKey?: string) => setView({ kind: "customModels", options, apiKey }),
     connectAndAdvance: (cardId: FirstRunProviderCardId, option: LocalModelOption, apiKey?: string) => connect({ kind: "local", cardId, option, apiKey }),
     connectKey: (cardId: FirstRunProviderCardId, credentialId: string) => hosted(cardId, "api_key", PROVIDER_CARDS[cardId].providerId ?? cardId, credentialId),

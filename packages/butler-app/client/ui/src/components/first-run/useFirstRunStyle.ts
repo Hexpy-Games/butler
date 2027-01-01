@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { FirstRunLanguage } from "@/app/firstRunSetup.ts";
 import { notifyError } from "@/app/notifications.ts";
 import type { Personalization } from "./usePersonalization";
@@ -6,7 +6,10 @@ import { useBriefingPlace } from "./useBriefingPlace";
 import type { FirstRunScreens } from "./useFirstRunScreens";
 import { useToneChoice } from "./useToneChoice";
 
-/** Saves, shows the picked answer, then moves, unless the save failed or the user went elsewhere. */
+/**
+ * Saves, shows the picked answer, then moves, unless the save failed or the user went elsewhere. Saves run one after
+ * another, so the last answer is the one stored.
+ */
 export type SaveThenMove = (save: () => Promise<void>, move: () => void) => void;
 
 /** The questions after the AI step: profile building, the weather city, the fork and the name and tone. */
@@ -17,12 +20,14 @@ export function useFirstRunStyle({ screens, stored, language, address, saveFaile
   address: string;
   saveFailed: string;
 }) {
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const saveThenMove: SaveThenMove = (save, move) => {
     const still = screens.here();
-    const saved = save().then(() => true, (error: unknown) => {
+    const saved = queue.current.then(save).then(() => true, (error: unknown) => {
       notifyError(error, saveFailed, { id: "first-run-choice" });
       return false;
     });
+    queue.current = saved;
     screens.then(() => void saved.then((ok) => { if (ok && still()) move(); }));
   };
   const [learned, setLearned] = useState<boolean | null>(null);

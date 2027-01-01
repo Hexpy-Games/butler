@@ -104,10 +104,10 @@ function AppOnboardingShell() {
             key={mode}
             mode={mode}
             onCancel={closeRerun}
-            onComplete={(result) => {
+            onComplete={() => {
               // The new chat opens before the workspace mounts, so nothing else shows first.
               const enter = () => {
-                if (result) useButlerStore.getState().openNewChat();
+                useButlerStore.getState().openNewChat();
                 markComplete();
                 closeRerun();
               };

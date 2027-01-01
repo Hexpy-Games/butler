@@ -6,8 +6,8 @@ import { useNewChatStore } from "@/stores/newChatStore.ts";
 type Shown = NewChat & { key: string; live: boolean };
 
 /**
- * The new chat's title and cards. The general one starts from the last answer, so what is on screen does not change
- * under the user; null until there is something to show.
+ * The new chat's title and cards; null until there is something to show. What is shown stays for this new chat: a
+ * newer answer is only remembered, for the next one.
  */
 export function useNewChat({ general, projectId, language }: {
   general: boolean;
@@ -17,14 +17,19 @@ export function useNewChat({ general, projectId, language }: {
   const target = general ? "" : projectId;
   const key = target === undefined ? null : `${target}:${language}`;
   const remembered = (): Shown | null => {
-    const { last, fresh } = useNewChatStore.getState();
+    const { last, fresh, mailConnected } = useNewChatStore.getState();
     if (!general || !key || last?.language !== language || (!last.briefing && !fresh)) return null;
-    return { ...last, key, live: false };
+    return { ...last, mailConnected: mailConnected ?? last.mailConnected, key, live: false };
   };
   const [read, setRead] = useState<Shown | null>(remembered);
   /** The landing's answer is not asked for again. */
   const landed = useRef(useNewChatStore.getState().fresh && read ? key : null);
-  const current = read && read.key === key ? read : remembered();
+  let current = read?.key === key ? read : null;
+  if (!current) {
+    current = remembered();
+    // Held from its first render, so a newer answer stored meanwhile does not replace it.
+    if (current) setRead(current);
+  }
 
   useEffect(() => {
     if (!key) return undefined;
@@ -35,7 +40,7 @@ export function useNewChat({ general, projectId, language }: {
     let cancelled = false;
     readNewChat(general ? undefined : projectId).then((next) => {
       if (cancelled) return;
-      setRead({ ...next, key, live: true });
+      setRead((shown) => shown?.key === key ? shown : { ...next, key, live: true });
       if (general) useNewChatStore.getState().remember({ ...next, language });
     }).catch(() => {
       // Nothing on screen yet: the fixed title and cards take its place.

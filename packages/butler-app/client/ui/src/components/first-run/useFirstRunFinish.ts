@@ -2,13 +2,12 @@ import { useRef, useState } from "react";
 import { api } from "@/app/api.ts";
 import type { FirstRunLanguage } from "@/app/firstRunSetup.ts";
 import { onboardingCompletedPatch } from "@/app/onboarding.ts";
-import type { FirstRunProviderCardId } from "@/app/setupProviders.ts";
 import { useButlerStore } from "@/app/store.ts";
 import type { SettingsView } from "@/app/types.ts";
-import type { FirstRunMode, FirstRunResult } from "./useFirstRunFlow";
+import type { FirstRunMode } from "./useFirstRunFlow";
 import type { Personalization } from "./usePersonalization";
 
-type Connected = { cardId: FirstRunProviderCardId; settings: SettingsView };
+type Connected = { settings: SettingsView };
 
 /** The reply language on the last screen; Start saves it and then marks setup complete. */
 export function useFirstRunFinish({ mode, language, connected, stored, onComplete }: {
@@ -16,7 +15,7 @@ export function useFirstRunFinish({ mode, language, connected, stored, onComplet
   language: FirstRunLanguage;
   connected: Connected | null;
   stored: Personalization;
-  onComplete: (result: FirstRunResult) => void;
+  onComplete: () => void;
 }) {
   const [chosen, setReply] = useState<FirstRunLanguage | null>(null);
   const [saving, setSaving] = useState(false);
@@ -38,10 +37,10 @@ export function useFirstRunFinish({ mode, language, connected, stored, onComplet
       const patch = { language, ...onboardingCompletedPatch(current.onboarding, current.onboarding?.accepted_at ?? now, now) };
       const saved = await api<Partial<SettingsView>>("/settings", { method: "PATCH", body: JSON.stringify(patch) });
       useButlerStore.getState().setSettings({ ...current, ...patch, ...saved });
-      onComplete({ cardId: connected.cardId });
+      // Start stays taken: the setup is leaving.
+      onComplete();
     } catch {
       setFailed(true);
-    } finally {
       inFlight.current = false;
       setSaving(false);
     }

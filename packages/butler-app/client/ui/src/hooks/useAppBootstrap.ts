@@ -1,8 +1,7 @@
 import { DEFAULT_RIGHT_PANEL_WIDTH } from "@/app/panelSizing.ts";
 import { isSettingsWindow } from "@/app/settingsWindow";
 import { startupResourceReady } from "@/app/startupReady";
-import { useEffect, useRef, useState } from "react";
-import { useNewChatStore } from "@/stores/newChatStore.ts";
+import { useEffect, useRef } from "react";
 import { connectBrowser } from "@/components/browser/browserBridge";
 import { api, apiErrorCode } from "@/app/api.ts";
 import { appCopy } from "@/app/copy.ts";
@@ -67,7 +66,6 @@ export function useAppBootstrap() {
   >(undefined);
   const uiStateHydratedRef = useRef(false);
   const restoredChatRef = useRef<string | null>(null);
-  const [landing] = useState(() => Boolean(useNewChatStore.getState().shown));
   const outageNotifiedRef = useRef(false);
   const uiStateTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
@@ -86,8 +84,7 @@ export function useAppBootstrap() {
       try {
         const snapshot = await readCachedAppUiState();
         if (!cancelled && snapshot) {
-          // A setup landing on the new chat keeps it; the saved chat would show the waiting screen in between.
-          hydrateUiState(landing ? { ...snapshot, active_session_id: "draft:chat" } : snapshot);
+          hydrateUiState(snapshot);
           useOrganization.setState({ tab: snapshot.space_tab, collapsed: snapshot.space_collapsed_keys });
         } else if (!cancelled) {
           hydrateFreshUiState();

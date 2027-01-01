@@ -2,7 +2,7 @@ import { useState } from "react";
 import { appLocaleFromLanguage, getAppCopy } from "@/app/copy.ts";
 import type { FirstRunLanguage } from "@/app/firstRunSetup.ts";
 import { TONE_IDS } from "@/app/personaTones.ts";
-import type { UpdatePersonalizationRequest } from "@/app/types.ts";
+import type { PersonalizationView, UpdatePersonalizationRequest } from "@/app/types.ts";
 import type { Personalization } from "./usePersonalization";
 
 /** The card of a tone that matches no preset: the document as it was at the start. */
@@ -32,9 +32,9 @@ export function useToneChoice({ stored, language, address, saveThenMove, next }:
   const ready = Boolean(view && (selected === CURRENT_TONE || preset));
 
   /** The persona to write, or nothing when the stored document already is the choice. */
-  function persona(): string | undefined {
-    if (selected === CURRENT_TONE) return view!.persona === first!.persona ? undefined : first!.persona;
-    const saved = view!.persona_preset;
+  function persona(now: PersonalizationView): string | undefined {
+    if (selected === CURRENT_TONE) return now.persona === first!.persona ? undefined : first!.persona;
+    const saved = now.persona_preset;
     return saved?.id === preset!.name && saved.locale === preset!.locale ? undefined : preset!.content;
   }
   return {
@@ -50,9 +50,10 @@ export function useToneChoice({ stored, language, address, saveThenMove, next }:
     nameOf: (id: string) => id === CURRENT_TONE ? copy.currentTone : names[id]!,
     submit: () => {
       if (!ready) return;
-      const nickname = me.trim(), content = persona(), tone = selected;
-      const patch: UpdatePersonalizationRequest = { profile: { butler_nickname: nickname }, ...(content === undefined ? {} : { persona: content }) };
+      const nickname = me.trim(), tone = selected;
       saveThenMove(async () => {
+        const content = persona(stored.latest()!);
+        const patch: UpdatePersonalizationRequest = { profile: { butler_nickname: nickname }, ...(content === undefined ? {} : { persona: content }) };
         await stored.save(patch);
         setSavedTone({ me: nickname, tone });
       }, next);

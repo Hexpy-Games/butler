@@ -11,8 +11,10 @@ export function usePersonalization(agentReady: boolean, screen: string) {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const first = useRef<PersonalizationView | null>(null);
+  const latest = useRef<PersonalizationView | null>(null);
   const keep = (next: PersonalizationView) => {
     first.current ??= next;
+    latest.current = next;
     setView(next);
     setFailed(false);
   };
@@ -27,6 +29,8 @@ export function usePersonalization(agentReady: boolean, screen: string) {
   return {
     view,
     first: first.current,
+    /** The newest view, for a save that waited behind another. */
+    latest: () => latest.current,
     failed,
     reload: () => { setFailed(false); setAttempt((count) => count + 1); },
     save: async (patch: UpdatePersonalizationRequest) => {

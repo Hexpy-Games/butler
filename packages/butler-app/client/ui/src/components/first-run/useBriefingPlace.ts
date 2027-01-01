@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/app/api.ts";
 import { suggestedPlace, type Place } from "@/app/places.ts";
 import { useButlerStore } from "@/app/store.ts";
@@ -30,12 +30,20 @@ export function useBriefingPlace({ screen, saveThenMove, next }: {
     if (!wanted) return;
     suggestedPlace().then(setSuggested).catch(() => setSuggested(null));
   }, [wanted]);
+  /** A city was sent from this screen, so "not now" has something to clear even before it is stored. */
+  const sent = useRef(false);
+  const send = (id: string) => {
+    sent.current = true;
+    return savePlace(id);
+  };
   const answer = answered ?? (stored ? (stored.id === suggested?.id ? "yes" : "other") : null);
   const chosen = picked ?? stored;
   const none = () => {
     setAnswered("later");
     setPicked(null);
-    saveThenMove(async () => { if (stored) await savePlace(null); }, next);
+    saveThenMove(async () => {
+      if (sent.current || useButlerStore.getState().settings.briefing_place) await savePlace(null);
+    }, next);
   };
   return {
     suggested,
@@ -46,10 +54,10 @@ export function useBriefingPlace({ screen, saveThenMove, next }: {
     yes: (place: Place) => {
       setAnswered("yes");
       setPicked(place);
-      saveThenMove(() => savePlace(place.id), next);
+      saveThenMove(() => send(place.id), next);
     },
     other: () => setAnswered("other"),
     later: none,
-    next: () => { if (chosen) saveThenMove(() => savePlace(chosen.id), next); },
+    next: () => { if (chosen) saveThenMove(() => send(chosen.id), next); },
   };
 }

@@ -15,14 +15,14 @@ import { FirstRunPlace } from "./FirstRunPlace";
 import { FirstRunStyle } from "./FirstRunStyle";
 import { FirstRunWelcome } from "./FirstRunWelcome";
 import { FirstRunReady } from "./FirstRunReady";
-import { useFirstRunFlow, type FirstRunFlow, type FirstRunMode, type FirstRunResult } from "./useFirstRunFlow";
+import { useFirstRunFlow, type FirstRunFlow, type FirstRunMode } from "./useFirstRunFlow";
 import type { FirstRunStep } from "./useFirstRunScreens";
 
-export type { FirstRunMode, FirstRunResult };
+export type { FirstRunMode };
 
 interface FirstRunSetupProps {
   mode: FirstRunMode;
-  onComplete: (result: FirstRunResult) => void;
+  onComplete: () => void;
   /** Rerun from Settings: leave without changes. */
   onCancel?: () => void;
 }
