@@ -1,3 +1,4 @@
+use rusqlite::Connection;
 use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -52,6 +53,7 @@ impl AppApplication {
                     &now,
                 )?;
                 model_edit::replace_automation_model(&tx, &subscribers, &old_ref, &new_ref, &now)?;
+                replace_queued_model(&tx, &old_ref, &new_ref, &now)?;
                 tx.commit().map_err(AppStorageError::sqlite)
             })
             .await
@@ -69,6 +71,36 @@ impl AppApplication {
     }
 }
 
+fn replace_queued_model(
+    db: &Connection,
+    from: &str,
+    to: &str,
+    now: &str,
+) -> Result<(), AppStorageError> {
+    db.execute(
+        "UPDATE session_queued_messages
+         SET control_resolution_json = CASE
+                 WHEN (CASE WHEN json_valid(control_resolution_json)
+                     THEN json_extract(control_resolution_json, '$.controls.model') END) = ?1
+                 THEN json_set(control_resolution_json, '$.controls.model', ?2)
+                 ELSE control_resolution_json END,
+             controls_json = CASE
+                 WHEN (CASE WHEN json_valid(controls_json)
+                     THEN json_extract(controls_json, '$.model') END) = ?1
+                 THEN json_set(controls_json, '$.model', ?2)
+                 ELSE controls_json END,
+             updated_at = ?3
+         WHERE state = 'queued' AND state IN ('queued','dispatching')
+           AND ((CASE WHEN json_valid(control_resolution_json)
+                     THEN json_extract(control_resolution_json, '$.controls.model') END) = ?1
+             OR (CASE WHEN json_valid(controls_json)
+                     THEN json_extract(controls_json, '$.model') END) = ?1)",
+        [from, to, now],
+    )
+    .map_err(AppStorageError::sqlite)?;
+    Ok(())
+}
+
 fn settings_patch(settings: &Value, from: &str, to: &str) -> Map<String, Value> {
     let mut patch = Map::new();
     for key in ["model", "recall_judge_model", "consolidation_model"] {
@@ -80,12 +112,16 @@ fn settings_patch(settings: &Value, from: &str, to: &str) -> Map<String, Value> 
         patch.insert("browser".into(), json!({"browsing_agent": to}));
     }
     if let Some(profiles) = settings["worker_profiles"].as_array()
-        && profiles.iter().any(|profile| profile["model"] == from)
+        && profiles
+            .iter()
+            .any(|profile| profile["model"] == from || profile["fallback_model"] == from)
     {
         let mut profiles = profiles.clone();
         for profile in &mut profiles {
-            if profile["model"] == from {
-                profile["model"] = to.into();
+            for key in ["model", "fallback_model"] {
+                if profile[key] == from {
+                    profile[key] = to.into();
+                }
             }
         }
         patch.insert("worker_profiles".into(), Value::Array(profiles));

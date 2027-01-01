@@ -10,10 +10,11 @@ use butler_e2e::e2e::{
     fake_servers::{ChatBehavior, FakeServer},
     fixtures,
     gateway::{TERMINAL, turn_state},
+    matching,
     scenario::{Fixture, Setup, turn_timeout},
 };
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[tokio::test]
 async fn editing_a_model_changes_it_in_place() -> Result<(), HarnessError> {
@@ -22,7 +23,11 @@ async fn editing_a_model_changes_it_in_place() -> Result<(), HarnessError> {
     let model_b = "qwen/qwen3.7-max";
     let model_c = "qwen/qwen3.7-plus";
     let model_d = "qwen/qwen3.6-plus";
-    let server = FakeServer::local_models(ChatBehavior::default()).await?;
+    let server = FakeServer::local_models(ChatBehavior {
+        hold_later_streams: Duration::from_secs(5),
+        ..ChatBehavior::default()
+    })
+    .await?;
     let setup = Setup::new("MODEL-EDIT")?.fixture(Fixture::Empty);
     fixtures::scheduler_ran_today(&setup.sandbox.data, fixtures::FIXTURE_TIME)?;
     fixtures::onboarding_complete(&setup.sandbox.data)?;
@@ -47,6 +52,14 @@ async fn editing_a_model_changes_it_in_place() -> Result<(), HarnessError> {
             "recall_judge_model":model_a, "browser":{"browsing_agent":model_a},
             "model_fallback":{"enabled":true, "models":[model_b]}}),
         "initial model settings",
+    )
+    .await?;
+    let settings = s.gw.get("/settings").await?;
+    let mut worker_profiles = settings.data()["worker_profiles"].clone();
+    worker_profiles[0]["fallback_model"] = model_b.into();
+    s.patch_settings(
+        json!({"worker_profiles": worker_profiles}),
+        "initial worker fallback model",
     )
     .await?;
 
@@ -140,7 +153,14 @@ async fn editing_a_model_changes_it_in_place() -> Result<(), HarnessError> {
             );
         } else if from == model_b {
             let settings = s.gw.get("/settings").await?;
-            assert_eq!(settings.data()["model_fallback"]["models"], json!([model_d]));
+            assert_eq!(
+                settings.data()["model_fallback"]["models"],
+                json!([model_d])
+            );
+            assert_eq!(
+                settings.data()["worker_profiles"][0]["fallback_model"],
+                model_d
+            );
         }
     }
 
@@ -160,6 +180,16 @@ async fn editing_a_model_changes_it_in_place() -> Result<(), HarnessError> {
         s.gw.patch(&controls_path, json!({"model":model_ref}))
             .await?;
     assert_eq!(selected.status, 200, "{}", selected.text);
+    let served = server.chat_requests().len();
+    s.gw.say_turn(first, "Tell me more.").await?;
+    wait_for_stream(&server, served, "Tell me more.").await;
+    let queued =
+        s.gw.post(
+            "/session-queue",
+            json!({"chat_id":first,"text":"Then one more."}),
+        )
+        .await?;
+    assert_eq!(queued.status, 202, "{}", queued.text);
     local["model_id"] = "updated-custom-model".into();
     let edited =
         s.gw.patch(
@@ -183,5 +213,28 @@ async fn editing_a_model_changes_it_in_place() -> Result<(), HarnessError> {
         controls.data()["controls"]["model"],
         edited.data()["model"]["model_ref"]
     );
+    let request = wait_for_stream(&server, served, "Then one more.").await;
+    assert_eq!(request["model"], "updated-custom-model");
     s.finish().await
+}
+
+async fn wait_for_stream(server: &FakeServer, served: usize, text: &str) -> Value {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        if let Some(request) = server
+            .chat_requests()
+            .into_iter()
+            .skip(served)
+            .find(|request| {
+                request["stream"] == true
+                    && matching::key("/v1/chat/completions", request, &Default::default())
+                        .user_request
+                        == text
+            })
+        {
+            return request;
+        }
+        assert!(Instant::now() < deadline, "reply never reached the model");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
 }
