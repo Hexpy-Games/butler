@@ -28,7 +28,7 @@ function Start-SandboxedCommand([int]$Port, [string]$Title) {
 }
 function Find-SandboxedPing {
     foreach ($helper in (Get-CimInstance Win32_Process -Filter "Name = 'butler-sandbox.exe'")) {
-        $ping = Get-Tree @($helper.ProcessId) | Where-Object { $_.Name -eq 'PING.EXE' -and $_.CommandLine -like '*127.0.0.2*' } | Select-Object -First 1
+        $ping = Get-Tree @($helper.ProcessId) | Where-Object { $_.Name -eq 'powershell.exe' -and $_.CommandLine -like '*NoProfile Start-Sleep 600*' } | Select-Object -First 1
         if ($ping) { return @{ Helper = $helper; Ping = $ping } }
     }
 }

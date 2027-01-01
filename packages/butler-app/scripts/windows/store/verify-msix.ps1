@@ -16,7 +16,7 @@ $run = [guid]::NewGuid().ToString('N')
 $previewTitle = "preview-$run"
 $storeTitle = "store-$run"
 $mxcMarker = "store-check-mxc-$run"
-$mxcCommand = 'ping -n 600 127.0.0.2'
+$mxcCommand = 'powershell -NoProfile Start-Sleep 600'
 $sentinel = "$Data\sentinel-$run.txt"
 
 function Check([string]$Name, [bool]$Ok, [string]$Detail) {
@@ -263,9 +263,9 @@ try {
     $helperPid = $mxcPingPid = $helperPackage = $mxcPingPackage = $null
     try {
         Start-SandboxedCommand $port $storeTitle
-        $null = Wait-Until { Get-CimInstance Win32_Process | Where-Object CommandLine -like '*#code=*' } 90
+        $null = Wait-Until { Get-CimInstance Win32_Process | Where-Object CommandLine -like '*NoProfile Start-Sleep 600*' } 90
         foreach ($helper in (Get-CimInstance Win32_Process -Filter "Name = 'butler-sandbox.exe'")) {
-            foreach ($p in (Get-Tree @($helper.ProcessId))) { Write-Host "DIAG $($p.Name) pid=$($p.ProcessId) parent=$($p.ParentProcessId) package='$([PkgId]::OfPid([int]$p.ProcessId))' line=$($p.CommandLine)" }
+            foreach ($p in (Get-Tree @($helper.ProcessId))) { Write-Host "DIAG $($p.Name) pid=$($p.ProcessId) parent=$($p.ParentProcessId) package='$([PkgId]::OfPid([int]$p.ProcessId))' line=$("$($p.CommandLine)".Substring(0, [Math]::Min(160, "$($p.CommandLine)".Length)))" }
         }
         if (Wait-Until { Find-SandboxedPing } 120) {
             $sandboxed = Find-SandboxedPing
