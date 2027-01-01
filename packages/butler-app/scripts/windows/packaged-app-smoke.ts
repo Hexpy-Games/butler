@@ -163,14 +163,12 @@ try {
 }
 
 function prepareData() {
-  for (const directory of ["home", "local", "roaming", "data/personalization", "data/state/scheduler"]) {
+  for (const directory of ["home", "local", "roaming", "data/state/scheduler"]) {
     mkdirSync(join(root, directory), { recursive: true });
   }
   writeFileSync(join(data, "butler.config.json"), JSON.stringify({ user: { name: "E2E", language: "en" },
     system: { defaultModel: "openai/gpt-6-luna" }, metrics: { enabled: false } }));
   const now = new Date().toISOString();
-  writeFileSync(join(data, "personalization/onboarding.json"), JSON.stringify({ schema: "butler.first_chat_onboarding.v1",
-    status: "complete", gateway: "any", fields: {}, skipped_fields: [], created_at: now, updated_at: now, completed_at: now }));
   for (const id of ["session-sync", "consolidation-cycle"]) {
     writeFileSync(join(data, `state/scheduler/${id}.json`), JSON.stringify({ lastRunDate: now.slice(0, 10), lastRunAt: now, status: "ok" }));
   }

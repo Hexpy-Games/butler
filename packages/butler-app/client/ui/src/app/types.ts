@@ -1622,7 +1622,7 @@ export interface NewChatBriefingView {
   description?: string;
   suggestions: NewChatBriefingSuggestion[];
   source: {
-    scope: "general" | "project" | "onboarding";
+    scope: "general" | "project";
     content_origin: "generated" | "heuristic_fallback";
     consolidation_run_id: string | null;
     generated_at: string;
