@@ -12,7 +12,6 @@ interface FirstRunCopy {
   welcomeTitle: string;
   welcomeLede: string;
   start: string;
-  steps: { welcome: string; consent: string; memory: string; vault: string; connect: string; ready: string };
   /** `address` is the form of address, "" when there is none. */
   consentTitle: (address: string) => string;
   consentItems: Array<{ body: string; caption?: string }>;
@@ -44,7 +43,6 @@ interface FirstRunCopy {
     off: string;
     offDescription: string;
     /** Download size beside the memory-model choice. */
-    continue: string;
     saveFailed: string;
   };
   memoryModel: {
@@ -106,7 +104,6 @@ interface FirstRunCopy {
   next: string;
   /** Tooltip on ② Next while it waits for the connection. */
   connectFirst: string;
-  doneTitle: string;
   /** Welcome: the greeting and the two fields. */
   greeting: string;
   greetingBody: string;
@@ -172,7 +169,6 @@ interface FirstRunCopy {
     /** Only the nonzero counts ("MCP 서버 2개"); the row is hidden when both are zero. */
     agentCounts: (instructions: number, servers: number) => string;
   };
-  finish: string;
   finishFailed: string;
   /** Other ②: models on this computer and a typed server, on one screen. */
   otherTitle: string;
@@ -204,7 +200,7 @@ export interface NewChatBriefingSuggestion {
   template?: boolean;
 }
 
-export interface BriefingFallbackCopy { title: string; description: string; suggestions: NewChatBriefingSuggestion[]; }
+export interface BriefingFallbackCopy { suggestions: NewChatBriefingSuggestion[]; }
 
 type CountFormatter = (count: number) => string;
 

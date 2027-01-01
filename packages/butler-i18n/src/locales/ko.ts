@@ -31,8 +31,6 @@ const libraryGroupKo = (word: string, unit: string) => ({
 const addressed = (address: string, rest: string) => address ? `${address}, ${rest}` : rest;
 
 const generalFallback: BriefingFallbackCopy = {
-    title: "오늘의 일을 같이 펼쳐볼까요",
-    description: "짧게 열어볼 만한 시작점 몇 가지가 있습니다.",
     suggestions: [
       {
         id: "organize-download-folder",
@@ -203,7 +201,6 @@ const firstRun = {
     welcomeTitle: "반갑습니다",
     welcomeLede: "버틀러는 이 컴퓨터에서 파일을 정리하고, 명령을 실행하고, 예약 작업을 챙기며 일을 대신합니다.",
     start: "시작하기",
-    steps: { welcome: "환영", consent: "동의", memory: "기억 방식", vault: butlerVault.name, connect: "AI 연결", ready: "마무리" },
     consentTitle: (address: string) => addressed(address, "시작하기 전에 확인해 주세요"),
     consentItems: [
       { body: "버틀러는 무료로 제공되는 오픈소스 소프트웨어입니다." },
@@ -259,7 +256,6 @@ const firstRun = {
       on: "기억 모델 사용",
       off: "사용 안 함",
       offDescription: "같은 낱말이 있는 대화를 찾습니다. 다른 기능은 그대로입니다.",
-      continue: "계속",
       saveFailed: "선택을 저장하지 못했습니다",
     },
     memoryModel: {
@@ -342,7 +338,6 @@ const firstRun = {
     readyTitle: (name: string) => `${name}에 연결했습니다`,
     next: "다음",
     connectFirst: "먼저 연결하세요",
-    doneTitle: "준비를 마쳤습니다",
     greeting: "안녕하세요, 버틀러입니다.\n성함이 어떻게 되십니까?",
     greetingBody: "호칭을 비워 두시면 이름에 '님'을 붙여 부르겠습니다.",
     nameLabel: "이름",
@@ -404,7 +399,6 @@ const firstRun = {
       agentCounts: (instructions: number, servers: number) =>
         [instructions ? `지침 ${instructions}개` : "", servers ? `MCP 서버 ${servers}개` : ""].filter(Boolean).join(" · "),
     },
-    finish: "시작하기",
     finishing: "버틀러 준비가 끝나면 바로 시작합니다",
     finishFailed: "연결을 마치지 못했습니다. 다시 시도하세요.",
     otherTitle: "어떤 모델을 쓸까요?",

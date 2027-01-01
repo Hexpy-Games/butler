@@ -25,8 +25,6 @@ const libraryGroupEn = (word: string, unit: string) => ({
 const addressed = (address: string) => address ? `, ${address}` : "";
 
 const generalFallback: BriefingFallbackCopy = {
-    title: "What should we open today?",
-    description: "A few simple starting points are ready.",
     suggestions: [
       {
         id: "organize-download-folder",
@@ -197,7 +195,6 @@ const firstRun = {
     welcomeTitle: "Welcome to Butler",
     welcomeLede: "Butler works for you on this computer. It organizes files, runs commands and keeps your schedules.",
     start: "Get started",
-    steps: { welcome: "Welcome", consent: "Consent", memory: "Memory", vault: butlerVault.name, connect: "Connect AI", ready: "Finish" },
     consentTitle: (address: string) => address ? `${address}, please read this before we start` : "Please read this before we start",
     consentItems: [
       { body: "Butler is free, open-source software." },
@@ -253,7 +250,6 @@ const firstRun = {
       on: "Use memory model",
       off: "Don't use it",
       offDescription: "Finds past chats by matching words. Everything else works the same.",
-      continue: "Continue",
       saveFailed: "Couldn't save the choice",
     },
     memoryModel: {
@@ -336,7 +332,6 @@ const firstRun = {
     readyTitle: (name: string) => `Connected to ${name}`,
     next: "Next",
     connectFirst: "Connect first",
-    doneTitle: "You're all set",
     greeting: "Hello, I'm Butler.\nWhat's your name?",
     greetingBody: "I'll call you by your name unless you'd like something else.",
     nameLabel: "Name",
@@ -400,7 +395,6 @@ const firstRun = {
         servers ? `${servers} MCP server${servers === 1 ? "" : "s"}` : "",
       ].filter(Boolean).join(" · "),
     },
-    finish: "Get started",
     finishing: "Starting as soon as Butler is ready",
     finishFailed: "Couldn't finish connecting. Try again.",
     otherTitle: "Which model should Butler use?",
