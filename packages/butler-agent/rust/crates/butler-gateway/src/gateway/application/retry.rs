@@ -203,6 +203,7 @@ impl AppApplication {
             plan_mode: source.plan_mode.map(Value::Bool),
             subsession_result: source.subsession_result,
             schedule_run,
+            started_by: None,
         };
         self.send_with_reused_attachments(
             SendMessageCommand {

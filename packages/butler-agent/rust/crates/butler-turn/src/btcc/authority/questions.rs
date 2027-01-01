@@ -475,7 +475,7 @@ impl PrincipalAuthority {
     pub async fn question_origin(
         &self,
         request_ref: String,
-    ) -> AuthorityResult<Option<ScheduleRunContext>> {
+    ) -> AuthorityResult<(Option<String>, Option<ScheduleRunContext>)> {
         self.in_lane(move |repo| repo.question_origin(&request_ref))
             .await
     }

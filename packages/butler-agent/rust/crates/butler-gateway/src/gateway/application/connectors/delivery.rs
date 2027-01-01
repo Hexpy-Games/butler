@@ -81,6 +81,7 @@ impl AppApplication {
                 browser: None,
                 scheduled_at: None,
             }),
+            started_by: None,
         };
         let (key, now) = (id.clone(), self.dependencies.identity_clock.now_iso());
         self.storage
