@@ -1,0 +1,39 @@
+# Throwaway check on a research branch; never merged.
+name: Windows x64 unchanged by ARM64
+on: push
+permissions:
+  contents: read
+  packages: read
+jobs:
+  x64:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/windows-release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Runtime name on main and on this branch
+        shell: bash
+        run: |
+          git worktree add -q "$RUNNER_TEMP/main" origin/main
+          a=$(python "$RUNNER_TEMP/main/packages/butler-agent/rust/scripts/prepare-static-ort.py" --fingerprint)
+          b=$(python packages/butler-agent/rust/scripts/prepare-static-ort.py --fingerprint)
+          echo "main   windows-x64-$a"; echo "branch windows-x64-$b"
+          grep -q "windows-x64-$b" packages/butler-agent/rust/scripts/static-ort-published.json && echo "PINNED yes" || echo "PINNED no"
+          test -n "$a" && test "$a" = "$b" && echo "NAMES EQUAL"
+      - uses: ./.github/actions/build-windows-agent
+        with:
+          profile: release
+          cache-key: package-windows
+          artifact-base-url: https://example.invalid/none
+      - name: Files
+        shell: powershell
+        run: |
+          foreach ($b in 'butler-agent','butler-sandbox') { dumpbin /headers "$env:CARGO_TARGET_DIR\x86_64-pc-windows-msvc\release\$b.exe" | Select-String machine }
+          Get-ChildItem dist/release/agent | Format-Table Name,Length
+          Get-Content dist/release/agent/*.json | Select-String '"(platform|arch|name|file)"'
