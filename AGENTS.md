@@ -26,7 +26,7 @@ Never add work documents (plans, specs, reports, audits, handoffs, checkpoints, 
 
 ## Working rules
 
-- **Isolation.** Run every test and check command with `HOME` and `BUTLER_DATA` pointed at a fresh temp dir. This covers Bun lint/typecheck, lifecycle-check and E2E. Use, for example, `export HOME=$(mktemp -d) BUTLER_DATA=$(mktemp -d)` in the same shell.
+- **Isolation.** Run every test and check command with `HOME` and `BUTLER_DATA` pointed at a fresh temp dir. This covers Bun lint/typecheck, lifecycle-check and E2E. Use, for example, `python3 .github/scripts/isolated.py <command>` (path from the repo root), which removes both when the command ends.
 - **Installed Butler.** Never touch a Butler that someone uses: its data folder (`~/.butler`), its port, its install folder or its service.
   - Only an explicit request in the task changes that. Then back up the databases first and stop the agent gracefully with `butler-agent stop --data <folder>`.
   - When the task grants read access, read through Butler's own APIs or a read-only copy. Never open state, token or secret files directly.

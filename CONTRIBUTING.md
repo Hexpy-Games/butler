@@ -53,15 +53,15 @@ Paths in this table are relative to `packages/butler-agent/rust`. `tools/source-
 
 The Agent is Rust; Bun runs repository tooling, not a second Agent. The App (desktop or browser) is the only conversation gateway.
 
+`.github/scripts/isolated.py` runs one command with a temporary `HOME` and `BUTLER_DATA`, keeps the Cargo, Rustup and ONNX Runtime caches, and removes both folders when the command ends.
+
 ```sh
-export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
-export HOME="$(mktemp -d)" BUTLER_DATA="$(mktemp -d)"
 git clone https://github.com/Hexpy-Games/butler.git
 cd butler
-bun install                 # also points git at the hooks in .githooks
-bun run app:client:install  # Electron and UI dependencies (npm)
-bun run app:ui:build        # the agent payload includes the built UI
-node packages/butler-app/client/electron/scripts/prepare-native-agent.mjs darwin arm64
+python3 .github/scripts/isolated.py bun install                 # also points git at the hooks in .githooks
+python3 .github/scripts/isolated.py bun run app:client:install  # Electron and UI dependencies (npm)
+python3 .github/scripts/isolated.py bun run app:ui:build        # the agent payload includes the built UI
+python3 .github/scripts/isolated.py node packages/butler-app/client/electron/scripts/prepare-native-agent.mjs darwin arm64
 ```
 
 `prepare-native-agent.mjs` builds a pinned static ONNX Runtime and a release build of `butler-agent`, then stages the binary and its resources in `packages/butler-app/client/electron/.native-agent-payload/bundled-agent`. The first run is slow. Later runs reuse the cache in `${CARGO_TARGET_DIR:-packages/butler-agent/rust/target}/native-deps`. Run it again after you change the agent or its resources.
@@ -72,10 +72,11 @@ The development app doesn't build the agent. It starts the executable named by `
 
 ```sh
 export BUTLER_NATIVE_AGENT_EXECUTABLE="$PWD/packages/butler-app/client/electron/.native-agent-payload/bundled-agent/bin/butler-agent"
-export HOME="$(mktemp -d)" BUTLER_DATA="$(mktemp -d)"
 export BUTLER_APP_SERVER_PORT=28765
-bun run app:client:dev
+python3 .github/scripts/isolated.py bash -ic 'bun run app:client:dev'
 ```
+
+Every run starts with empty data. `bash -ic` sends Ctrl-C to the app alone, so it shuts down before the folders are removed.
 
 `app:client:dev` starts Vite for the UI with hot reload and opens Electron against it. `bun run app:client` builds the UI and starts Electron without Vite. Both need `BUTLER_NATIVE_AGENT_EXECUTABLE`. Use a separate development port as above; leave the installed Butler service running. Unset `BUTLER_NATIVE_AGENT_EXECUTABLE` before you rebuild the payload, since it points inside it.
 
@@ -84,10 +85,11 @@ bun run app:client:dev
 Read [AGENTS.md](AGENTS.md) before changing code. Run every test or check with a fresh temporary `HOME` and `BUTLER_DATA`; never use your real `~/.butler`. Before you open a pull request, run:
 
 ```sh
-export HOME="$(mktemp -d)" BUTLER_DATA="$(mktemp -d)"
-bun install --frozen-lockfile --ignore-scripts
-bun run check
+python3 .github/scripts/isolated.py bun install --frozen-lockfile --ignore-scripts
+python3 .github/scripts/isolated.py bun run check
 ```
+
+lifecycle-check renders in Playwright's Chromium: set `PLAYWRIGHT_BROWSERS_PATH` to an installed browser cache, since the temporary `HOME` has none.
 
 | Command | What it runs |
 | --- | --- |
@@ -101,12 +103,11 @@ The pre-commit hook runs `lint` and `typecheck`. When you change dependencies, r
 
 ### Rust
 
-Run these from `packages/butler-agent/rust`, keeping `CARGO_HOME` and `RUSTUP_HOME` on their existing cache/toolchain paths:
+Run these from `packages/butler-agent/rust`; `isolated.py` keeps `CARGO_HOME` and `RUSTUP_HOME` on their existing cache/toolchain paths:
 
 ```sh
-export HOME="$(mktemp -d)" BUTLER_DATA="$(mktemp -d)"
-cargo fmt --all -- --check
-cargo run --locked -p butler-source-check -- .
+python3 ../../../.github/scripts/isolated.py cargo fmt --all -- --check
+python3 ../../../.github/scripts/isolated.py cargo run --locked -p butler-source-check -- .
 ```
 
 Development and CI default to official prebuilt ONNX Runtime binaries. Prepare pinned protoc and CMake for those builds with `python3 scripts/prepare-static-ort.py --protoc-only` and export the reported paths as `PROTOC` and `CMAKE`. Generating the Whisper bindings requires libclang. On Linux, set `WHISPER_DONT_GENERATE_BINDINGS=1` to use the packaged bindings.
@@ -114,19 +115,18 @@ Development and CI default to official prebuilt ONNX Runtime binaries. Prepare p
 Release payloads use the pinned static build. `prepare-static-ort.py` prepares it for the host, or reuses its cache:
 
 ```sh
-export HOME="$(mktemp -d)" BUTLER_DATA="$(mktemp -d)"
-prepared="$(python3 scripts/prepare-static-ort.py)"
+prepared="$(python3 ../../../.github/scripts/isolated.py python3 scripts/prepare-static-ort.py)"
 export ORT_LIB_PATH="$(jq -r .ort_lib_path <<<"$prepared")"
 export PROTOC="$(jq -r .protoc <<<"$prepared")"
 export CMAKE="$(jq -r .cmake <<<"$prepared")"
 export ORT_PREFER_DYNAMIC_LINK=0 ORT_SKIP_DOWNLOAD=1
 
-cargo clippy -p butler-host -p butler-agent --all-targets --locked --no-default-features --features static-ort -- -D warnings
+python3 ../../../.github/scripts/isolated.py cargo clippy -p butler-host -p butler-agent --all-targets --locked --no-default-features --features static-ort -- -D warnings
 ```
 
 Run Clippy on the crates you changed; the example selects the Agent's static build. For default prebuilt builds, omit those feature flags.
 
-Test changed behavior E2E first: `BUTLER_E2E_TIER=stub cargo test --locked -p butler-e2e`. Use stub or replay only. Butler has no unit tests: never add a test outside `butler-e2e`; source-check and `.github/scripts/no-unit-tests.py` reject them. Live cassette recording, when explicitly required, uses only the model in the `live-e2e` environment variable `BUTLER_E2E_LIVE_MODEL`. The [harness README](packages/butler-agent/rust/crates/butler-e2e/README.md) covers tiers and recording.
+Test changed behavior E2E first: `BUTLER_E2E_TIER=stub python3 ../../../.github/scripts/isolated.py cargo test --locked -p butler-e2e`. Use stub or replay only. Butler has no unit tests: never add a test outside `butler-e2e`; source-check and `.github/scripts/no-unit-tests.py` reject them. Live cassette recording, when explicitly required, uses only the model in the `live-e2e` environment variable `BUTLER_E2E_LIVE_MODEL`. The [harness README](packages/butler-agent/rust/crates/butler-e2e/README.md) covers tiers and recording.
 
 Keep source files at most 500 lines and production functions at most 80 lines. OS-specific code belongs only in `butler-platform`; unsafe code is forbidden. Performance checks must verify complete, current results. Follow the detailed request-path and idle-work rules in [AGENTS.md](AGENTS.md).
 
