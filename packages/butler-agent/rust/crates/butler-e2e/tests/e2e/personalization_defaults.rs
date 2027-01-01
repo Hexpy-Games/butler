@@ -271,6 +271,12 @@ async fn naming_request(
         .expect("the turn's request carries the naming section"))
 }
 
+/// What the row starting with `label` gives, in a request read as JSON text.
+fn row_value<'a>(request: &'a str, label: &str) -> Option<&'a str> {
+    let row = request[request.find(label)?..].split("\\n").next()?;
+    row.rsplit_once(": ").map(|(_, value)| value)
+}
+
 async fn new_chat_title(s: &Scenario) -> Result<serde_json::Value, HarnessError> {
     Ok(s.gw.get("/new-chat-briefing").await?.data()["title"].clone())
 }
@@ -312,8 +318,7 @@ async fn persona_preset_follows_the_text(s: &Scenario) -> Result<(), HarnessErro
 #[tokio::test]
 async fn default_address_follows_name_and_reply_language() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    const DEFAULT_ROW: &str =
-        "Default form of address, unless a saved instruction or the persona sets or uses another:";
+    const DEFAULT_ROW: &str = "Default form of address";
     let cassette = Cassette::load("Q-02")?;
     let prompt = cassette.exchanges[0].request.key.user_request.clone();
     let model = cassette.meta.model.clone();
@@ -342,8 +347,9 @@ async fn default_address_follows_name_and_reply_language() -> Result<(), Harness
         json!({"principal_name":"지수", "preferred_address":""}),
     )
     .await?;
-    assert!(
-        request.contains(&format!("{DEFAULT_ROW} 지수 님")),
+    assert_eq!(
+        row_value(&request, DEFAULT_ROW),
+        Some("지수 님"),
         "{request}"
     );
     assert!(!request.contains("Address the principal as"), "{request}");
@@ -352,8 +358,9 @@ async fn default_address_follows_name_and_reply_language() -> Result<(), Harness
     assert_eq!(new_chat_title(&s).await?, "What should I start on, 지수?");
 
     let request = naming_request(&s, &prompt, json!({"principal_name":"민지 님"})).await?;
-    assert!(
-        request.contains(&format!("{DEFAULT_ROW} 민지 님")),
+    assert_eq!(
+        row_value(&request, DEFAULT_ROW),
+        Some("민지 님"),
         "{request}"
     );
     assert!(!request.contains("민지 님 님"), "{request}");
