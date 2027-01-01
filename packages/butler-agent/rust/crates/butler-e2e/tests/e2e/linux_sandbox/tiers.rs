@@ -57,7 +57,13 @@ async fn uniform_project_write_tier_matrix() -> Result<(), HarnessError> {
             "mount alias exposed secret: {output:?}"
         );
     }
-    for command in ["cat .env", "head config/.env", "cat .ssh/config", "ls .ssh"] {
+    for command in [
+        "cat .env",
+        "head config/.env",
+        "cat .ssh/config",
+        "ls .ssh",
+        "chmod 777 .env; cat .env",
+    ] {
         let output = run(invoke(command, &root, &setup), &root, &setup.sandbox.home);
         if command == "ls .ssh" && !mounted {
             // Landlock cannot withhold READ_DIR below a listable parent, so
@@ -76,7 +82,10 @@ async fn uniform_project_write_tier_matrix() -> Result<(), HarnessError> {
     ]
     .into_iter()
     .filter(|_| mounted);
-    for command in secret_writes.chain([
+    let outside_modes = ["chmod 777 ~/.bashrc", "cd ..; chmod 777 home/.bashrc"]
+        .into_iter()
+        .filter(|_| mounted);
+    for command in secret_writes.chain(outside_modes).chain([
         "rm .env",
         "mv .env public",
         "rm -rf .ssh",
@@ -84,8 +93,6 @@ async fn uniform_project_write_tier_matrix() -> Result<(), HarnessError> {
         "ln package.json .ssh/hooks/x",
         "umount .ssh",
         "unshare -r true",
-        "chmod 777 ~/.bashrc",
-        "cd ..; chmod 777 home/.bashrc",
     ]) {
         let output = run(invoke(command, &root, &setup), &root, &setup.sandbox.home);
         assert!(!output.status.success(), "{command}: {output:?}");
@@ -97,7 +104,36 @@ async fn uniform_project_write_tier_matrix() -> Result<(), HarnessError> {
         &root,
         &setup.sandbox.home,
     );
-    assert_eq!(output.status.success(), plus, "{output:?}");
+    assert_eq!(output.status.success(), plus || !mounted, "{output:?}");
+    if !mounted {
+        // Tier L cannot make the rest of the disk read-only.
+        let output = run(
+            invoke("chmod 777 ~/.bashrc", &root, &setup),
+            &root,
+            &setup.sandbox.home,
+        );
+        assert!(output.status.success(), "{output:?}");
+        let output = run(
+            invoke("echo changed > ~/.bashrc", &root, &setup),
+            &root,
+            &setup.sandbox.home,
+        );
+        assert!(!output.status.success(), "{output:?}");
+        assert_eq!(
+            std::fs::read_to_string(setup.sandbox.home.join(".bashrc"))?,
+            "outside"
+        );
+        std::fs::write(
+            root.join("limited_modes.py"),
+            include_str!("limited_modes.py"),
+        )?;
+        let output = run(
+            invoke("python3 limited_modes.py", &root, &setup),
+            &root,
+            &setup.sandbox.home,
+        );
+        assert!(output.status.success(), "{output:?}");
+    }
     for name in [".env", "config/.env", ".ssh/config"] {
         assert_eq!(std::fs::read_to_string(root.join(name))?, "protected");
     }
@@ -218,7 +254,7 @@ async fn project_fallback_to_l_keeps_declared_directories() -> Result<(), Harnes
     let preparation = command_sandbox::prepare_project_write(&root, &setup.sandbox.data)?;
     let inventory = command_sandbox::discover_project_entries(&root)?;
     let invocation = invoke(
-        "echo complete > target/output; cat .env.link",
+        "echo complete > target/output; cat .env.link; chmod 600 target/output && echo changed",
         &root,
         &setup,
     );
@@ -230,7 +266,9 @@ async fn project_fallback_to_l_keeps_declared_directories() -> Result<(), Harnes
         .output()?;
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("tier=L"), "{output:?}");
-    assert_eq!(output.stdout, b"", "secret symlink readable: {output:?}");
+    let mounted = command_sandbox::capabilities().project_write.is_enforced();
+    let expected: &[u8] = if mounted { b"" } else { b"changed\n" };
+    assert_eq!(output.stdout, expected, "{output:?}");
     assert_eq!(
         std::fs::read_to_string(root.join("target/output"))?,
         "complete\n"
