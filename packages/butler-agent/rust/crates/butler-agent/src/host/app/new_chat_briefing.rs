@@ -233,6 +233,13 @@ fn card(id: &str, title: &str, description: &str, text: &str) -> Value {
     json!({"id":id,"title":title,"description":description,"text":text})
 }
 
+/// A card whose text the user finishes: it fills the composer instead of sending.
+fn template_card(id: &str, title: &str, description: &str, text: &str) -> Value {
+    let mut card = card(id, title, description, text);
+    card["template"] = true.into();
+    card
+}
+
 fn general_cards_en() -> Vec<Value> {
     vec![
         card(
@@ -241,13 +248,13 @@ fn general_cards_en() -> Vec<Value> {
             "Butler checks files on this computer and asks before moving them.",
             "Sort my Downloads folder by type. Show me the plan before moving anything.",
         ),
-        card(
+        template_card(
             "summarize-document",
             "Document summary",
             "Attach or paste a document to get the key points.",
             "Summarize this in a few key points: ",
         ),
-        card(
+        template_card(
             "draft-reply",
             "Reply draft",
             "Turn a short note into a clear reply.",
@@ -269,13 +276,13 @@ fn general_cards_ko() -> Vec<Value> {
             "이 컴퓨터의 파일을 살펴보고 옮기기 전에 묻습니다.",
             "다운로드 폴더를 종류별로 정리해줘. 옮기기 전에 계획부터 보여줘.",
         ),
-        card(
+        template_card(
             "summarize-document",
             "문서 요약하기",
             "첨부하거나 붙여 넣은 문서의 핵심을 정리합니다.",
             "이 내용을 핵심만 요약해줘: ",
         ),
-        card(
+        template_card(
             "draft-reply",
             "답장 초안 쓰기",
             "짧은 메모를 바탕으로 답장 초안을 씁니다.",
