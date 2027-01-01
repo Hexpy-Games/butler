@@ -303,6 +303,7 @@ impl AppApplication {
             // A scheduler-started run has nobody to answer an approval (D8);
             // "run now" is attended and asks as usual.
             schedule_run: Some(context),
+            started_by: None,
         };
         let result = match self
             .send(SendMessageCommand {
