@@ -70,7 +70,7 @@ pub(in crate::models::provider) fn authorize(
     carrier: Carrier,
 ) -> RequestBuilder {
     match auth {
-        ProviderAuth::None => request,
+        ProviderAuth::None | ProviderAuth::LocalKeyLocked => request,
         ProviderAuth::ApiKey(value) if matches!(carrier, Carrier::Anthropic) => request
             .header("x-api-key", value.as_str())
             .header("anthropic-version", "2023-06-01"),
