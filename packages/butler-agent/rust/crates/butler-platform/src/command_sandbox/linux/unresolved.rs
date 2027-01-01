@@ -48,7 +48,7 @@ pub(in crate::command_sandbox) fn target(path: &Path, refuse_locked: bool) -> io
                                 return Err(io::Error::new(
                                     io::ErrorKind::PermissionDenied,
                                     format!(
-                                        "a protected path cannot be resolved through locked directory {}",
+                                        "a protected path cannot be resolved through locked directory {}; restore its owner's search permission",
                                         parent.display()
                                     ),
                                 ));

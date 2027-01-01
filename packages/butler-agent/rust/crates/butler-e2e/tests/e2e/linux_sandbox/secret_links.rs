@@ -160,6 +160,7 @@ async fn locked_credential_alias_denies_real_target() -> Result<(), HarnessError
     butler_e2e::gate!();
     butler_e2e::skip_unless!(command_sandbox::linux_test_host(), "Linux secret links");
     use butler_platform::secure_fs::{FileMode, file_mode, set_file_mode, symlink};
+    use butler_turn::workspace::{Commands, GuidedAccess, GuidedCommandInput};
 
     let mut s = Setup::new("LINUX-SECRET-LINK-LOCKED")?;
     let home = &s.sandbox.home;
@@ -191,6 +192,37 @@ async fn locked_credential_alias_denies_real_target() -> Result<(), HarnessError
             }
             assert!(!output.status.success(), "{output:?}");
             assert!(output.stdout.is_empty(), "{output:?}");
+        }
+        if locked {
+            let owner = Commands::new();
+            let mut host_environment = environment(&s);
+            host_environment.insert("PATH".into(), std::env::var("PATH").unwrap());
+            set_file_mode(&dot, FileMode::from_bits(0)).unwrap()?;
+            let result = match owner.submit_guided(GuidedCommandInput {
+                attachments: Vec::new(),
+                computer_environment: Default::default(),
+                allowed_folders: Vec::new(),
+                extra_write_roots: Vec::new(),
+                extra_roots_only: false,
+                protected_roots: Vec::new(),
+                installation_root: None,
+                command: command.clone(),
+                cwd: None,
+                workspace_root: root.clone(),
+                butler_data: s.sandbox.data.clone(),
+                timeout_ms: Some(10_000.0),
+                access: GuidedAccess::ProjectWrite,
+                host_environment,
+                background: false,
+                abort: tokio_util::sync::CancellationToken::new(),
+            }) {
+                Ok(completion) => completion.await,
+                Err(error) => Ok(Err(error)),
+            };
+            set_file_mode(&dot, mode).unwrap()?;
+            owner.close().await;
+            let error = result.unwrap().unwrap_err();
+            assert!(error.message().contains(dot.to_str().unwrap()), "{error}");
         }
     }
     s.sandbox.mark_success();

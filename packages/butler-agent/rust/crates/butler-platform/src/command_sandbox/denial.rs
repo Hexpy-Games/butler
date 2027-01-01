@@ -93,10 +93,16 @@ pub fn contained_failure(write: &[&std::path::Path], read: &[&std::path::Path]) 
     )
 }
 
-/// Recognizes a trampoline setup failure without confusing a shell's exit 125.
-pub fn isolation_failure(exit_code: Option<i32>, stderr: &[u8]) -> bool {
-    isolation_failure_exit(exit_code)
-        && stderr.starts_with(b"command_observation_isolation_unavailable:")
+/// Prefix emitted by the sandbox helper when policy setup fails.
+pub const ISOLATION_FAILURE_MARKER: &str = "command_observation_isolation_unavailable:";
+
+/// Returns the reason from a trampoline setup failure, including an empty reason.
+pub fn isolation_failure(exit_code: Option<i32>, stderr: &[u8]) -> Option<String> {
+    if !isolation_failure_exit(exit_code) {
+        return None;
+    }
+    let reason = stderr.strip_prefix(ISOLATION_FAILURE_MARKER.as_bytes())?;
+    Some(String::from_utf8_lossy(reason).trim().to_owned())
 }
 
 /// Whether this host can report a trampoline setup failure at this exit code.
