@@ -3,7 +3,7 @@ import { appCopy, appLocaleFromLanguage, getAppCopy } from "@/app/copy.ts";
 import { acknowledgeChatGptNotice } from "@/app/setupSignIn";
 import { useButlerStore } from "@/app/store.ts";
 import { ManageChatGptUsage } from "../chatgpt/ChatGptPlanUsage";
-import { NativeSelect, NativeSelectOption, SetupFacts, SetupWizardStepAction, Stack, Typo } from "@/butler-ds";
+import { NativeSelect, NativeSelectOption, SetupFacts, SetupWizardStepAction, Stack, Tooltip, Typo } from "@/butler-ds";
 import { SUPPORTED_UI_LANGUAGES, type FirstRunLanguage } from "@/app/firstRunSetup.ts";
 import { FirstRunFinishing } from "./FirstRunConnect";
 import { FirstRunStepCard } from "./FirstRunStepCard";
@@ -38,6 +38,17 @@ export function FirstRunReady({ flow }: { flow: FirstRunFlow }) {
   );
 }
 
+/** An address is one word: it keeps one line, and the tooltip holds all of it. */
+function AccountLine({ account }: { account: string }) {
+  return (
+    <Tooltip label={account} wrap>
+      <Stack as="span" gap="none" minWidth="0" tabIndex={0} aria-label={account}>
+        <Typo.Text truncate>{account}</Typo.Text>
+      </Stack>
+    </Tooltip>
+  );
+}
+
 /** Rows only for what happened or was chosen. */
 function useReadyFacts(flow: FirstRunFlow) {
   const { copy, commit, finish, style, imported } = flow;
@@ -53,7 +64,7 @@ function useReadyFacts(flow: FirstRunFlow) {
   const agents = flow.mode === "first-run" && imported.agents && imported.agents.instructions + imported.agents.servers > 0 ? imported.agents : null;
   const first = city && briefing !== false && times.length ? firstBriefing(times, appLocaleFromLanguage(flow.language)) : null;
   return [
-    { label: text.rowAi, value: account ? `${name} · ${account}` : name },
+    { label: text.rowAi, value: account ? <>{name}<AccountLine account={account} /></> : name },
     { label: copy.replyRow, value: (
       <NativeSelect aria-label={copy.replyRow} id="first-run-reply-language" size="sm" value={finish.reply ?? flow.language}
         onChange={(event) => finish.setReply(event.target.value as FirstRunLanguage)}>
