@@ -162,7 +162,6 @@ try {
   await assertOnlyUpdatedApp();
   page = await appPage();
   await proof(to);
-  assert.equal(otherPackageRequests, 0, "Update must never request the other architecture's package");
   assert.notEqual(digest(agentPath(to)), oldHash, "Bundled Agent was not replaced");
   assert.ok(existsSync(oldBinary), "Squirrel rollback version missing");
   assert.ok((await bridge(page, "listSessions")).sessions.some((item: any) => item.id === session.id));
@@ -188,6 +187,7 @@ try {
   assert.equal(powershell("[bool](Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run' -ErrorAction SilentlyContinue).'com.squirrel.butler-app.Butler'", env), "False");
   assert.equal(readFileSync(join(data, "sentinel.txt"), "utf8"), "retained");
   assert.ok(existsSync(join(data, "butler.config.json")));
+  assert.equal(otherPackageRequests, 0, "Update must never request the other architecture's package");
   assert.equal(calls.chat, 1); assert.equal(calls.memory, 2);
   assert.deepEqual([...calls.memorySpeakers].sort(), ["assistant", "user"]);
   console.log(JSON.stringify({ ok: true, from, to, arch, shellIntegration: true, nativeNotification: !publishedBuilds, stubCalls: calls.chat + calls.memory,
