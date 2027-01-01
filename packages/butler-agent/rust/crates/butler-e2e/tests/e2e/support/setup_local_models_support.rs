@@ -14,7 +14,7 @@ use butler_e2e::e2e::scenario::{Fixture, Scenario, Setup};
 use serde_json::{Value, json};
 
 /// A fresh install that finds `ollama` (and no LM Studio: its address is a
-/// closed port), with first-conversation onboarding already done.
+/// closed port), with setup already done.
 pub(crate) async fn with_local_server(
     id: &str,
     ollama: &FakeServer,
