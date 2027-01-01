@@ -63,6 +63,7 @@ pub(super) async fn post(
                     plan_mode: None,
                     subsession_result: None,
                     schedule_run: None,
+                    started_by: None,
                 },
             })
             .await?;

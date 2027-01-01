@@ -15,7 +15,7 @@ const TYPED: &str = "Make it three o'clock and copy Mina";
 const TITLE: &str = "When should TITLE-7 start?";
 const PICKED: &str = "Two LABEL-7";
 /// What a card shows or names besides the user's answer.
-const CARD_ONLY: [&str; 6] = [
+pub(super) const CARD_ONLY: [&str; 6] = [
     "TITLE-7",
     "EYEBROW-7",
     "LABEL-7",
@@ -24,15 +24,15 @@ const CARD_ONLY: [&str; 6] = [
     "question-id-7",
 ];
 const ASKED: &str = "The user answered a question card:";
-const NOTICE: &str = "so its text is left out";
+pub(super) const NOTICE: &str = "so its text is left out";
 const LIMIT: Duration = Duration::from_secs(30);
 
-fn questions() -> Value {
+pub(super) fn questions() -> Value {
     json!({"questions":[{"id":"question-id-7","eyebrow":"EYEBROW-7","title":TITLE,"kind":"single","allow_custom":true,
         "options":[{"id":"option-id-7a","label":PICKED,"description":"DESCRIPTION-7"},{"id":"option-id-7b","label":"Four LABEL-7"}]}]})
 }
 
-fn answered(pick: bool) -> Value {
+pub(super) fn answered(pick: bool) -> Value {
     let (selected, custom) = if pick {
         (json!(["option-id-7a"]), Value::Null)
     } else {
@@ -44,7 +44,7 @@ fn answered(pick: bool) -> Value {
 
 /// Reads the conversation from the message the request names.
 /// The later read comes first: its request still quotes the earlier one.
-fn reads_back(body: &Value) -> Option<ResponseRecord> {
+pub(super) fn reads_back(body: &Value) -> Option<ResponseRecord> {
     let last = request(body);
     for (marker, id, limit) in [("READ-REPLY ", "reply", 1), ("READ-BACK ", "back", 20)] {
         let Some(rest) = last.split(marker).nth(1) else {
@@ -78,7 +78,7 @@ fn message_id(s: &Scenario, order: &str) -> Result<String, HarnessError> {
 }
 
 /// The result of the read the model made, whichever way the tool was called.
-fn read(s: &Scenario, id: &str) -> Value {
+pub(super) fn read(s: &Scenario, id: &str) -> Value {
     let value = result(s, id);
     value.get("output").cloned().unwrap_or(value)
 }

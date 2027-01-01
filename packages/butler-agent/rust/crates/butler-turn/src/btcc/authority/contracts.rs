@@ -440,7 +440,11 @@ pub(crate) trait AuthorityRepository {
         response: &str,
         now: &str,
     ) -> AuthorityResult<()>;
-    fn question_origin(&self, request: &str) -> AuthorityResult<Option<ScheduleRunContext>>;
+    /// The turn that asked, and the outside run it belongs to.
+    fn question_origin(
+        &self,
+        request: &str,
+    ) -> AuthorityResult<(Option<String>, Option<ScheduleRunContext>)>;
     fn claim_question_apply(&mut self, request_ref: &str) -> AuthorityResult<bool>;
     fn finish_question_apply(&mut self, request_ref: &str) -> AuthorityResult<()>;
     fn record_outcome(&mut self, write: OutcomeWrite) -> AuthorityResult<()>;

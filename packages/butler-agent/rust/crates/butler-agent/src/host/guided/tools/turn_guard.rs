@@ -6,7 +6,7 @@ use butler_core::json::JsonDocument;
 use butler_turn::btcc::{
     AccessDecision, AccessMode, AuthorityLoopContinuation, BtccError, CapabilityKind, GrantUse,
     InheritedReading, PolicyRole, ScheduleRunContext, ToolExecutionError, TurnTaint, outside_run,
-    user_schedule, user_typed,
+    read_outside_answer, user_schedule, user_typed,
 };
 use parking_lot::Mutex;
 use serde_json::{Map, Value};
@@ -174,6 +174,7 @@ fn initial_taint(context: &Value, restored: Option<&AuthorityLoopContinuation>) 
         || attached
         || outside_quote
         || context["messageOrigin"] == "command_event"
+        || read_outside_answer(context)
     {
         TurnTaint::External
     } else {

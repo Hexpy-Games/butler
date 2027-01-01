@@ -124,25 +124,27 @@ impl AuthorityRepository for SqliteAuthorityRepository<'_> {
     ) -> AuthorityResult<()> {
         write::record_question_followup(self.db, request_ref, response, now)
     }
-    fn question_origin(&self, request_ref: &str) -> AuthorityResult<Option<ScheduleRunContext>> {
-        let context: Option<String> = self
+    fn question_origin(
+        &self,
+        request_ref: &str,
+    ) -> AuthorityResult<(Option<String>, Option<ScheduleRunContext>)> {
+        let asked: Option<(String, String)> = self
             .db
             .query_row(
-                "SELECT t.context_json FROM btcc_authority_requests a \
+                "SELECT t.turn_id, t.context_json FROM btcc_authority_requests a \
                  JOIN btcc_turns t ON a.source_turn_id=t.turn_id WHERE a.request_ref=?1",
                 [request_ref],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()
             .map_err(query::sql)?;
-        let context = context
-            .map(|json| serde_json::from_str(&json))
-            .transpose()
-            .map_err(|error| {
-                AuthorityError::storage("authority_context_json", error.to_string())
-                    .with_source(error)
-            })?;
-        Ok(context.as_ref().and_then(outside_run))
+        let Some((turn, context)) = asked else {
+            return Ok((None, None));
+        };
+        let context = serde_json::from_str(&context).map_err(|error| {
+            AuthorityError::storage("authority_context_json", error.to_string()).with_source(error)
+        })?;
+        Ok((Some(turn), outside_run(&context)))
     }
     fn claim_question_apply(&mut self, request_ref: &str) -> AuthorityResult<bool> {
         write::claim_question_apply(self.db, request_ref)

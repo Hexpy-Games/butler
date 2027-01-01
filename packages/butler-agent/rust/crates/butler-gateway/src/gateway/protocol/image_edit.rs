@@ -67,4 +67,7 @@ pub struct MessageSendRequest {
     /// parsed from a client body): the schedule run this message belongs to,
     /// and whether nobody attends it.
     pub schedule_run: Option<butler_turn::btcc::ScheduleRunContext>,
+    /// Set only for a later answer (never parsed from a client body): the
+    /// turn that asked.
+    pub started_by: Option<Vec<String>>,
 }
