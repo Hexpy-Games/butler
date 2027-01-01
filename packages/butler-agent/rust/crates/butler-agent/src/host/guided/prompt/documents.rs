@@ -265,19 +265,14 @@ async fn project_profile(
     let governing_sources: HashSet<_> = ["role", "runtime-system-contract", "chats-reply-rules"]
         .into_iter()
         .collect();
+    // An earlier version may have stored a section this one no longer has; it is left out.
     let others = admitted
         .into_iter()
-        .filter(|document| document.source_id != "eol")
+        .filter(|document| {
+            persona_sources.contains(document.source_id.as_str())
+                || governing_sources.contains(document.source_id.as_str())
+        })
         .collect::<Vec<_>>();
-    if others.iter().any(|document| {
-        !persona_sources.contains(document.source_id.as_str())
-            && !governing_sources.contains(document.source_id.as_str())
-    }) {
-        return Err(BtccError::relayed(
-            "guided_profile_instruction_document_invalid",
-            "guided_profile_instruction_document_invalid",
-        ));
-    }
     let bounded = bounded_non_eol(others, profile_limit);
     let join = |accepted: &HashSet<&str>| {
         bounded
