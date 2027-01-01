@@ -114,7 +114,7 @@ jobs:
           $failed = 0
           foreach ($filter in 'turn::turn_01', 'windows_commands::', 'windows_sandbox::', 'voice_input::', 'browser_headless::') {
             "== $filter"
-            $threads = if ($filter -eq 'windows_sandbox::') { 1 } else { 4 }
+            $threads = if ($filter -in 'windows_sandbox::', 'windows_commands::') { 1 } else { 4 }
             python ..\..\..\.github\scripts\isolated.py cargo test --locked -p butler-e2e --no-fail-fast --test 'e2e_*' $filter -- --test-threads=$threads --skip ::requires_e2e_fixtures::
             if ($LASTEXITCODE) { $failed = 1 }
           }
