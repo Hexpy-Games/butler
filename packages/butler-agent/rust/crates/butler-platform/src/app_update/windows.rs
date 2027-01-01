@@ -30,10 +30,10 @@ pub(super) fn install(
         .and_then(|name| name.strip_suffix("-full.nupkg"))
         .ok_or("Expected a full Butler Squirrel package.")?;
     let (arch, version) = match version.strip_suffix("-arm64") {
-        Some(version) => ("arm64", version),
-        None => ("x64", version),
+        Some(version) => ("aarch64", version),
+        None => ("x86_64", version),
     };
-    if arch != crate::launcher::node_architecture() {
+    if arch != std::env::consts::ARCH {
         return Err("This update package is for another Windows architecture.".into());
     }
     if std::env::var("BUTLER_APP_DISABLE_SHELL_REGISTRATION").as_deref() == Ok("1") {
