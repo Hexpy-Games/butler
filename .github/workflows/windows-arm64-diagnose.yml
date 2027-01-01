@@ -1,0 +1,87 @@
+# Throwaway diagnosis on a research branch; never merged.
+name: Windows ARM64 failure diagnosis
+on: push
+permissions:
+  contents: read
+  packages: read
+  actions: read
+jobs:
+  diagnose:
+    strategy:
+      fail-fast: false
+      matrix:
+        record: [none, pwsh]
+        machine: [1, 2, 3]
+    runs-on: windows-11-arm
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: powershell
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release executables already built from this code
+        run: |
+          gh run download 53044987509 --repo Hexpy-Games/butler -n agent-windows-arm64 --dir arm
+          if ($LASTEXITCODE) { exit 1 }
+          Expand-Archive (Get-ChildItem arm/*-windows-arm64.zip).FullName bin-arm
+      - uses: oven-sh/setup-bun@v2
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: arm64
+      - uses: ./.github/actions/rust-agent-setup
+        with:
+          native-deps: prebuilt-ort
+          cache-key: arm64-verify
+          restore-cargo-target: 'false'
+      - name: Module set of an ordinary PC and the policy probe
+        if: ${{ !cancelled() }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $m = "$env:ProgramFiles\WindowsPowerShell\Modules"
+          $keep = 'Microsoft.PowerShell.Operation.Validation', 'PackageManagement', 'Pester', 'PowerShellGet', 'PSReadLine'
+          Get-ChildItem $m -Directory | Where-Object { $keep -notcontains $_.Name } | Remove-Item -Recurse -Force
+          $path = "$m;$env:SystemRoot\system32\WindowsPowerShell\v1.0\Modules"
+          [Environment]::SetEnvironmentVariable('PSModulePath', $path, 'Machine')
+          "PSModulePath=$path" | Add-Content $env:GITHUB_ENV
+          $probe = "$env:RUNNER_TEMP\windows-policy-probe.exe"
+          Add-Type -TypeDefinition (Get-Content -Raw packages\butler-agent\rust\crates\butler-platform\tests\support\windows-policy-probe.cs) -OutputAssembly $probe -OutputType ConsoleApplication
+          "BUTLER_E2E_WINDOWS_POLICY_PROBE=$probe" | Add-Content $env:GITHUB_ENV
+      - name: The sequence that failed, on a fresh machine
+        working-directory: packages/butler-agent/rust
+        env:
+          BUTLER_E2E_TIER: stub
+          BUTLER_E2E_SKIP_BUILD: '1'
+          BUTLER_E2E_WITHOUT_FIXTURES: '1'
+          BUTLER_E2E_BROWSER_BACKEND: headless
+          BUTLER_E2E_WINDOWS_SANDBOX_DESKTOP: '1'
+          BUTLER_E2E_FAILURES: ${{ github.workspace }}\failures
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_INCREMENTAL: '0'
+          RUST_TEST_THREADS: 4
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $out = "$env:RUNNER_TEMP\diag"; New-Item -ItemType Directory $out | Out-Null
+          & "$env:GITHUB_WORKSPACE\bin-arm\butler-sandbox.exe" --probe; "probe exit=$LASTEXITCODE"
+          powershell.exe -NoProfile -NonInteractive -Command "Set-Content -LiteralPath '$env:RUNNER_TEMP\warm.txt' -Value x"
+          $env:BUTLER_E2E_BIN = "$env:GITHUB_WORKSPACE\bin-arm\butler-agent.exe"
+          [Environment]::SetEnvironmentVariable('NEXTEST_BIN_EXE_butler-sandbox', "$env:GITHUB_WORKSPACE\bin-arm\butler-sandbox.exe")
+          if ('${{ matrix.record }}' -eq 'pwsh') {
+            $snap = Start-Process pwsh.exe -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', "$env:GITHUB_WORKSPACE\.github\arm64-diag\snap2.ps1", "$out\snap.log"
+          }
+          foreach ($filter in 'turn::turn_01', 'windows_commands::') {
+            "== $filter $([DateTime]::UtcNow.ToString('HH:mm:ss.fff'))"
+            $log = "$out\$($filter -replace ':', '').log"
+            python ..\..\..\.github\scripts\isolated.py cargo test --locked -p butler-e2e --no-fail-fast --test 'e2e_*' $filter -- --test-threads=4 --skip ::requires_e2e_fixtures:: *> $log
+            Select-String -Path $log -Pattern 'FAILED', '^Error', '^test result: .* [1-9]\d* passed' | ForEach-Object Line
+          }
+          if ($snap) { Stop-Process -Id $snap.Id }
+          Copy-Item "$env:GITHUB_WORKSPACE\failures" "$out\failures" -Recurse -ErrorAction SilentlyContinue
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arm64-diag-${{ matrix.record }}-${{ matrix.machine }}
+          path: ${{ runner.temp }}/diag
+          retention-days: 3
