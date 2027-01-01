@@ -72,11 +72,13 @@ The development app doesn't build the agent. It starts the executable named by `
 
 ```sh
 export BUTLER_NATIVE_AGENT_EXECUTABLE="$PWD/packages/butler-app/client/electron/.native-agent-payload/bundled-agent/bin/butler-agent"
+dev="$(mktemp -d)" && mkdir "$dev/home" "$dev/data"
+export HOME="$dev/home" BUTLER_DATA="$dev/data"
 export BUTLER_APP_SERVER_PORT=28765
-python3 .github/scripts/isolated.py bash -ic 'bun run app:client:dev'
+bun run app:client:dev
 ```
 
-Every run starts with empty data. `bash -ic` sends Ctrl-C to the app alone, so it shuts down before the folders are removed.
+Run the app commands below in the same shell, so they share these folders. After the app has quit, remove them with `rm -rf "$dev"` and close the shell.
 
 `app:client:dev` starts Vite for the UI with hot reload and opens Electron against it. `bun run app:client` builds the UI and starts Electron without Vite. Both need `BUTLER_NATIVE_AGENT_EXECUTABLE`. Use a separate development port as above; leave the installed Butler service running. Unset `BUTLER_NATIVE_AGENT_EXECUTABLE` before you rebuild the payload, since it points inside it.
 
