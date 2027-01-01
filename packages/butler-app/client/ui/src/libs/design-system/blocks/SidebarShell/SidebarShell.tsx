@@ -16,6 +16,8 @@ export interface SidebarShellProps extends DsPrivateStyleProps {
    * and coarse pointers.
    */
   density?: SidebarDensity;
+  /** `list`: a list column: its title (`titlebar`: NavListTitle) in the window row, over a card with its NavListBar (`header`) and rows. */
+  surface?: "plain" | "list";
   titlebar?: ReactNode;
   header?: ReactNode;
   scrollHeader?: ReactNode;
@@ -41,6 +43,7 @@ export function SidebarShell({
   scrollFade = true,
   scrollRef,
   density = "comfortable",
+  surface = "plain",
 }: SidebarShellProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   const edgesRef = useScrollEdges("y", scrollFade);
@@ -66,6 +69,7 @@ export function SidebarShell({
       className={cn(styles.shell, className)}
       data-collapsed={collapsed ? "true" : undefined}
       data-sidebar-density={density}
+      data-surface={surface}
       data-has-titlebar={Boolean(titlebar) || undefined}
       data-test-class="app-sidebar"
       aria-label={ariaLabel}
@@ -73,7 +77,7 @@ export function SidebarShell({
       {titlebar ? (
         <div className={cn(styles.titlebar, "drag-region")}>{titlebar}</div>
       ) : null}
-      <div className={cn(styles.content, collapsed && styles.contentCollapsed)}>
+      <div className={cn(styles.content, collapsed && styles.contentCollapsed)} data-slot="sidebar-content">
         {header ? (
           <div className={styles.header} data-test-class="sidebar-fixed-header">
             {header}

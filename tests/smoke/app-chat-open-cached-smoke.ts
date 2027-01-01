@@ -6,6 +6,7 @@ import { snapshotForCache } from "../../packages/butler-app/client/ui/src/app/me
 import { APP_CACHE_BUDGET } from "../../packages/butler-app/client/ui/src/app/cacheBudget.ts";
 import { HARNESS_SS03_SUMMARY } from "../../packages/butler-app/client/ui/src/app/fixtures";
 import type { MessageRecord } from "../../packages/butler-app/client/ui/src/app/types.ts";
+import { openGeneralChat } from "../support/app-lists.ts";
 
 const messages: MessageRecord[] = [];
 for (let i = 0; i < 60; i++) {
@@ -71,9 +72,7 @@ try {
     await route.fallback();
   });
   await page.goto("http://127.0.0.1:43827/");
-  const general = page.locator('[data-tree-item="s:general"] [data-test-class~="tree-row"]');
-  await general.waitFor();
-  await general.click();
+  await openGeneralChat(page);
   await page.getByText("59번째 브리핑", { exact: true }).waitFor();
   const lastAnswer = page.locator('[data-test-class~="message"][data-test-class~="assistant"]').last();
   assert.equal(await lastAnswer.locator("time").count(), 0, "no bare footer before the card");

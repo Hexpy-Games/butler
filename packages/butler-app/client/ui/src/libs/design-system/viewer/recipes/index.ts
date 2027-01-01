@@ -26,10 +26,10 @@ export const RECIPES: ScreenRecipe[] = [
   },
   {
     id: "sidebar", title: "Sidebar", Screen: SidebarRecipe,
-    description: "The App's space sidebar: actions and Favorites that scroll away, sticky view tabs and Space heading, project and group folders with their actions, chat rows whose glyph pins and whose menu replaces the rest status on hover.",
+    description: "The app's places as icons on the rail; beside them one list, here a project: the way back and its dashboard in the bar, its works by plan, then its conversations.",
     uses: [
-      "SidebarShell", "SidebarNav", "NavRow", "GlyphToggle", "Tabs", "NavSectionHeading", "CollapsibleNavGroup", "NavRowSwap",
-      "OverflowActionMenu", "ButtonContainer", "IconButton", "DropdownMenu", "IconSlot",
+      "AdaptiveShell", "NavRail", "NavRailItem", "SidebarStage", "SidebarShell", "NavListTitle", "NavListBar", "NavListGroup",
+      "NavListSection", "NavListRow", "NavListStatus", "NavRowSwap", "OverflowActionMenu",
     ],
   },
   {

@@ -23,6 +23,8 @@ export interface KeyValueRowProps extends DsBaseProps<HTMLAttributes<HTMLDivElem
    */
   onHighlightChange?: (highlighted: boolean) => void;
   valueTextSize?: "body" | "caption";
+  /** plain: a select in the value drops its box and reads as the value itself, its chevron at the row's end. */
+  controls?: "boxed" | "plain";
   detailAlign?: "center" | "start";
   detailLayout?: "row" | "stack";
 }
@@ -54,6 +56,7 @@ export function KeyValueRow({
   swatchPattern = "solid",
   onHighlightChange,
   valueTextSize = "body",
+  controls = "boxed",
   detailAlign = "center",
   detailLayout = "row",
   className,
@@ -68,6 +71,7 @@ export function KeyValueRow({
     <div
       className={cn(styles.row, hasSwatch && styles.hasSwatch, className)}
       data-test-class="key-value-row"
+      data-controls={controls === "plain" ? "plain" : undefined}
       {...props}
       {...link.rowProps}
     >

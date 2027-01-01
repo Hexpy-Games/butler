@@ -1,3 +1,4 @@
+import { closeToasts } from "../support/app-lists";
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { appLocaleFromLanguage, getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 /** S4 through the real Electron App and durable public approval lane; stub only. */
@@ -223,7 +224,7 @@ try {
   for (const locale of captureCells(["ko", "en"])) for (const theme of captureCells(["light", "dark"])) for (const width of captureCells([1440, 1100])) {
     await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: locale, appearance_theme: theme }) });
     await app.main(`${app.win}.setContentSize(${width},900)`); await app.page.reload();
-    await app.click(getAppCopy(appLocaleFromLanguage(locale)).space.general);
+    await app.click(getAppCopy(appLocaleFromLanguage(locale)).lists.butler);
     await app.page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="composer-authority-decision"]')));
     assertApprovalLayout(await app.page.evaluate(approvalLayout));
     assert.equal(await app.main(`[...globalThis.browserAgentSubject.tabs.values()].some(t=>t.attached===${app.win})`), false, "no native page obscures the conversation approval");
@@ -232,13 +233,13 @@ try {
   const browser = await launchSmokeBrowser();
   try {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } }); await app.gateway.signIn(context);
-    const phone = await context.newPage();
+    const phone = await context.newPage(); await closeToasts(phone);
     let allowOnce = "";
     for (const locale of captureCells(["ko", "en"])) for (const theme of captureCells(["light", "dark"])) {
       await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: locale, appearance_theme: theme }) });
       await phone.goto(app.gateway.url);
       await phone.getByRole("button", { name: locale === "ko" ? "사이드바 보기" : "Show sidebar", exact: true }).click();
-      await phone.getByRole("button", { name: getAppCopy(appLocaleFromLanguage(locale)).space.general, exact: true }).click();
+      await phone.getByRole("button", { name: getAppCopy(appLocaleFromLanguage(locale)).lists.butler, exact: true }).click();
       allowOnce = locale === "ko" ? "이번만 허용" : "Allow once";
       await phone.getByRole("button", { name: allowOnce, exact: true }).waitFor();
       assert.ok((await phone.locator('[data-test-class="composer-authority-decision"]').innerText()).includes("Continue?"));

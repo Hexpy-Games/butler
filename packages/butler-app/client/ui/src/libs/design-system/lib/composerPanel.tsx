@@ -20,7 +20,7 @@ export function ComposerPanelFrame({ panelRef, className, placement = "composer"
   panelRef?: Ref<HTMLDivElement>; placement?: ComposerPanelPlacement;
 }) {
   const frame = <div ref={panelRef} className={dsClass(styles.surface, className)} data-placement={placement} {...props} />;
-  return placement === "conversation" ? <Card radius="lg" padding="none" className={dsClass(styles.conversationCard)}>{frame}</Card> : frame;
+  return placement === "conversation" ? <Card surface="message" radius="lg" padding="none" className={dsClass(styles.conversationCard)}>{frame}</Card> : frame;
 }
 export function ComposerPanelHeader({ icon, eyebrow, title, aside, tabbed = false, dataSlot, hasDetails }: {
   icon: ReactNode; eyebrow?: string; title: ReactNode; aside?: ReactNode; tabbed?: boolean; dataSlot?: string; hasDetails?: boolean;
@@ -34,8 +34,12 @@ export function ComposerPanelHeader({ icon, eyebrow, title, aside, tabbed = fals
     {aside && <div className={styles.aside} data-slot="composer-decision-aside">{aside}</div>}
   </Inline>;
 }
-export function ComposerPanelBody({ children, dataSlot, single = false }: { children: ReactNode; dataSlot: string; single?: boolean }) {
-  return <div className={styles.body} data-panel-part="body"><ScrollArea maxHeight="xs" dataSlot={dataSlot} contentClassName={single ? dsClass(styles.singleContent) : undefined}>
+export function ComposerPanelBody({ children, dataSlot, single = false, content }: {
+  children: ReactNode; dataSlot: string; single?: boolean;
+  /** In the conversation: `options` are numbered rows, `rows` plain rows, `field` an input. */
+  content?: "options" | "rows" | "field";
+}) {
+  return <div className={styles.body} data-panel-part="body" data-content={content}><ScrollArea maxHeight="xs" dataSlot={dataSlot} contentClassName={single ? dsClass(styles.singleContent) : undefined}>
     <div className={styles.scrollContent}>{children}</div>
   </ScrollArea></div>;
 }

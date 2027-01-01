@@ -7,6 +7,7 @@ import { basename, join, resolve } from "node:path";
 import type { Page } from "playwright";
 import { createNativeAppServer } from "../support/native-app-server.ts";
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
+import { list, openSchedules, showChats, showProjects } from "../support/app-lists.ts";
 
 const output = process.env.BUTLER_SMOKE_SCREENSHOTS;
 assert(output, "Set BUTLER_SMOKE_SCREENSHOTS to a temporary screenshot directory");
@@ -34,11 +35,8 @@ async function settle(page: Page) {
 }
 
 async function openDialog(page: Page) {
-  const showSidebar = page.getByRole("button", { name: "사이드바 보기", exact: true });
-  if (await showSidebar.isVisible()) await showSidebar.click();
-  await page.getByRole("button", { name: "스페이스 메뉴", exact: true }).click();
-  assert.deepEqual(await page.getByRole("menuitem").allTextContents(), ["새 그룹", "새 프로젝트", "아카이브"]);
-  await page.getByRole("menuitem", { name: "새 프로젝트", exact: true }).click();
+  await showProjects(page);
+  await list(page).getByRole("button", { name: "새 프로젝트", exact: true }).click();
   await page.getByRole("dialog").waitFor();
   await settle(page);
 }
@@ -64,7 +62,7 @@ async function captureMatrix(page: Page) {
     await server.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "ko", appearance_theme: theme }) });
     await page.goto(server.url);
     await page.locator('[data-test-class="composer-card"]').waitFor();
-    if (width === 375) await page.getByRole("button", { name: "사이드바 보기", exact: true }).click();
+    await showChats(page);
     const shot = async (state: string) => {
       await page.mouse.move(0, 0);
       if (smokeCapture) {
@@ -73,14 +71,13 @@ async function captureMatrix(page: Page) {
         await page.screenshot({ path }); screenshots.push(path);
       }
     };
-    const nav = page.getByRole("navigation", { name: "대화 시작과 검색", exact: true });
-    assert.deepEqual((await nav.locator('[data-slot="nav-row-label"]').allTextContents()).slice(0, 3),
-      ["새 대화", "검색", "예약 작업"]);
-    await shot("header"); await shot("top-nav");
-    await page.getByRole("button", { name: "스페이스 메뉴", exact: true }).click();
-    assert.deepEqual(await page.getByRole("menuitem").allTextContents(), ["새 그룹", "새 프로젝트", "아카이브"]);
+    await shot("header");
+    await list(page).locator('[data-test-class="list-more"]').click();
+    assert.deepEqual(await page.getByRole("menuitem").allTextContents(), ["새 그룹", "아카이브"]);
     await shot("menu");
-    await page.getByRole("menuitem", { name: "새 프로젝트", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await showProjects(page);
+    await list(page).getByRole("button", { name: "새 프로젝트", exact: true }).click();
     await page.getByRole("dialog").waitFor();
     await shot("dialog-empty");
     assert.equal(await page.evaluate(() => Boolean(window.butlerApp)), false);
@@ -126,15 +123,14 @@ async function exerciseCreation(page: Page) {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(server.url);
   await page.locator('[data-test-class="composer-card"]').waitFor();
-  const showSidebar = page.getByRole("button", { name: "사이드바 보기", exact: true });
-  if (await showSidebar.isVisible()) await showSidebar.click();
-  await page.getByRole("button", { name: "스페이스 메뉴", exact: true }).click();
+  await showChats(page);
+  await list(page).locator('[data-test-class="list-more"]').click();
   await page.getByRole("menuitem", { name: "새 그룹", exact: true }).click();
   await page.getByLabel("그룹 이름", { exact: true }).waitFor();
   assert.equal(await page.getByLabel("그룹 이름", { exact: true }).inputValue(), "");
   await page.getByRole("button", { name: "취소", exact: true }).click();
   await settle(page);
-  await page.getByText("예약 작업", { exact: true }).first().click();
+  await openSchedules(page);
   await page.locator('[data-test-class="automations-view"]').waitFor();
   await openDialog(page);
   const input = page.getByLabel("프로젝트 이름", { exact: true });

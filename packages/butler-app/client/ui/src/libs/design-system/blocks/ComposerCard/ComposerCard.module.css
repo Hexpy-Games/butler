@@ -70,6 +70,9 @@
 .card {
   --composer-inner-padding-block: var(--space-3);
   --composer-inner-padding-inline: var(--space-4);
+  /* The composer keeps its own paper and shadow; only the edge is shared. */
+  --tinted-glass-bg: var(--composer-glass-bg);
+  --tinted-glass-shadow: var(--composer-glass-shadow);
 
   position: relative;
   isolation: isolate;

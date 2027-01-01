@@ -8,7 +8,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout};
 use tokio_util::sync::CancellationToken;
 
-use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccCode, BtccError, ReasoningEffort};
+use crate::btcc::{AgentLoopError, BtccCode, BtccError, ReasoningEffort};
 
 use super::super::continuation::AuthorityLoopContinuation;
 use super::super::ports::propagated;
@@ -17,8 +17,8 @@ use super::acp_launch::{
     tool_report, write_agent_definition,
 };
 use super::shared::{
-    ExternalContext, ExternalLaunchConfig, ExternalToolHandler, LoopStep, PromptOutcome,
-    StreamAccumulator, io_err, next_child_event, spawn_unless_stopped,
+    ExternalContext, ExternalLaunchConfig, ExternalToolHandler, LoopStep, PromptOutcome, io_err,
+    next_child_event, spawn_unless_stopped,
 };
 
 mod prompt;
@@ -276,7 +276,7 @@ impl AcpClient {
         params: Value,
         context: &mut ExternalContext<'_, H>,
     ) -> Result<ControlOutcome<Value>, AgentLoopError> {
-        match self.request(method, params, None, context).await? {
+        match self.request(method, params, false, context).await? {
             RpcOutcome::Response(response) => Ok(ControlOutcome::Value(response)),
             RpcOutcome::Eof(message) => Ok(ControlOutcome::Eof(message)),
             RpcOutcome::Suspended(_) | RpcOutcome::Waiting => Err(rpc_err(format!(
@@ -311,7 +311,7 @@ impl AcpClient {
         &mut self,
         method: &str,
         params: Value,
-        mut stream: Option<&mut StreamAccumulator>,
+        prompting: bool,
         context: &mut ExternalContext<'_, H>,
     ) -> Result<RpcOutcome, AgentLoopError> {
         let id = self.next_id;
@@ -340,16 +340,20 @@ impl AcpClient {
                         continue;
                     };
                     // Loading a session replays old updates; only a prompt's count.
-                    if stream.is_some()
-                        && starts_reply(&parsed)
-                        && context.handler.reply_started(None)
-                    {
-                        self.cancel_and_kill().await;
-                        return Ok(RpcOutcome::Waiting);
+                    if prompting && starts_reply(&parsed) {
+                        if context.handler.reply_started(None) {
+                            self.cancel_and_kill().await;
+                            return Ok(RpcOutcome::Waiting);
+                        }
+                        if context.stream.has_calls() {
+                            context
+                                .stream
+                                .next_reply(None, context.progress, context.model_ref)
+                                .await;
+                        }
                     }
-                    if let Some(outcome) = self
-                        .handle_message(parsed, id, stream.as_deref_mut(), context.progress)
-                        .await?
+                    if let Some(outcome) =
+                        self.handle_message(parsed, id, prompting, context).await?
                     {
                         if matches!(outcome, RpcOutcome::ForeignTool(_)) {
                             self.cancel_and_kill().await;
@@ -361,25 +365,25 @@ impl AcpClient {
         }
     }
 
-    async fn handle_message(
+    async fn handle_message<H>(
         &mut self,
         message: Value,
         expected_id: u64,
-        stream: Option<&mut StreamAccumulator>,
-        progress: &dyn AgentLoopProgress,
+        prompting: bool,
+        context: &mut ExternalContext<'_, H>,
     ) -> Result<Option<RpcOutcome>, AgentLoopError> {
         if let Some(method) = message.get("method").and_then(Value::as_str) {
             if let Some(request_id) = message.get("id").cloned() {
                 self.handle_agent_request(method, request_id, message.get("params"))
                     .await?;
             } else if method == "session/update"
-                && let Some(stream) = stream
+                && prompting
                 && let Some(params) = message.get("params")
             {
                 if let Some(name) = self.foreign_tool(params) {
                     return Ok(Some(RpcOutcome::ForeignTool(name)));
                 }
-                observe_acp_update(stream, params, progress).await;
+                observe_acp_update(params, context).await;
             }
             return Ok(None);
         }

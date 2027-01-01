@@ -60,6 +60,30 @@
   padding-left: calc(var(--shell-card-inset) - var(--border-hairline));
 }
 
+/* The shell beside and below the cards moves the window, like the title row.
+   Strips over the inset alone: a drag region swallows clicks, so it never
+   reaches a card or the sidebar's controls. */
+.root[data-frame="cards"][data-panel-layout="docked"]::before,
+.root[data-frame="cards"][data-panel-layout="docked"]::after {
+  position: absolute;
+  z-index: 4;
+  right: 0;
+  bottom: 0;
+  content: "";
+  app-region: drag;
+  -webkit-app-region: drag;
+}
+
+.root[data-frame="cards"][data-panel-layout="docked"]::before {
+  top: var(--titlebar-safe-area-top);
+  width: var(--shell-card-inset);
+}
+
+.root[data-frame="cards"][data-panel-layout="docked"]::after {
+  left: var(--adaptive-left-track);
+  height: var(--shell-card-inset);
+}
+
 /* The docked sidebar column keeps the same top frame as the workspace (its
    transparent 1px edge), so the sidebar's title row and first row sit level
    with the workspace's title row and the cards' top edge. A peeked sidebar

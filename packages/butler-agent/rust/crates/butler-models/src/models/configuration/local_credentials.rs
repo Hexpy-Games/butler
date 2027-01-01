@@ -19,6 +19,35 @@ pub(super) async fn read(root: &Path) -> Result<HashMap<String, String>, ModelCa
         .map_err(read_failed)?
 }
 
+/// [`read`], with `None` when the product vault holds the keys and cannot be
+/// opened or read: they are unknown, not absent.
+pub(super) async fn read_unless_locked(
+    root: &Path,
+) -> Result<Option<HashMap<String, String>>, ModelCatalogError> {
+    let root = root.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        if !sealed::is_enabled() {
+            match vault(&root) {
+                Ok(Some(vault)) => {
+                    return Ok(vault_keys(&vault)
+                        .inspect_err(|error| {
+                            tracing::debug!(%error, "Local model credential read failed");
+                        })
+                        .ok());
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    tracing::debug!(%error, "Local model credential vault unavailable");
+                    return Ok(None);
+                }
+            }
+        }
+        read_sync(&root).map(Some)
+    })
+    .await
+    .map_err(read_failed)?
+}
+
 fn vault(root: &Path) -> Result<Option<Arc<ProductVault>>, ModelCatalogError> {
     let vault = shared(root);
     if !vault.unattended() {
@@ -49,6 +78,10 @@ pub(super) fn read_sync(root: &Path) -> Result<HashMap<String, String>, ModelCat
     let Some(vault) = vault(root)? else {
         return read_file(root);
     };
+    vault_keys(&vault)
+}
+
+fn vault_keys(vault: &ProductVault) -> Result<HashMap<String, String>, ModelCatalogError> {
     Ok(vault
         .items_with_prefix(VAULT_PREFIX)
         .map_err(read_failed)?

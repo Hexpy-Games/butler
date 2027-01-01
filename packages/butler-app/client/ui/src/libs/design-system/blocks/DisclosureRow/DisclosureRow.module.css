@@ -28,7 +28,7 @@
 .trigger:is([data-slot="clickable"], [data-static="true"]) {
   display: grid;
   grid-template-columns:
-    var(--disclosure-line) minmax(0, 1fr)
+    var(--disclosure-icon, var(--disclosure-line)) minmax(0, 1fr)
     fit-content(50%);
   gap: var(--space-xs) var(--space-sm);
   align-items: baseline;
@@ -66,7 +66,7 @@
 .icon {
   display: inline-grid;
   align-self: start;
-  width: var(--disclosure-line);
+  width: var(--disclosure-icon, var(--disclosure-line));
   height: var(--disclosure-line);
   place-items: center;
   color: var(--text-tertiary);
@@ -116,7 +116,7 @@
 .panel[data-icon="true"] {
   padding-left: calc(
     var(--disclosure-inset) + var(--disclosure-indent) +
-      var(--disclosure-line) + var(--space-sm)
+      var(--disclosure-icon, var(--disclosure-line)) + var(--space-sm)
   );
 }
 

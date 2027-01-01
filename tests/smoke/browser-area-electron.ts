@@ -1,3 +1,4 @@
+import { showList } from "../support/electron-list-row";
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 import { spawnElectron, stopElectronChild } from "../support/electron-child";
@@ -247,8 +248,8 @@ async function artifact(page: Page) {
     return publication.latest_turn?.state === "delivered" && publication.messages.some(message=>message.artifacts?.some(item=>item.id===outputId));
   }, "delivered output message");
   await page.reload();
-  await waitUntil(() => page.expression(`Array.from(document.querySelectorAll('[data-test-class="app-sidebar"] button, [data-test-class="app-sidebar"] [role="button"]')).some(e=>e.textContent?.trim()===${JSON.stringify(appCopy.space.general)})`), "general navigation loaded");
-  await page.clickText(appCopy.space.general, '[data-test-class="app-sidebar"] button, [data-test-class="app-sidebar"] [role="button"]');
+  await waitUntil(() => page.expression(`Array.from(document.querySelectorAll('[data-test-class="rail-butler"]')).some(e=>e.getAttribute("aria-label")===${JSON.stringify(appCopy.lists.butler)})`), "general navigation loaded");
+  await page.clickText(appCopy.lists.butler, '[data-test-class="rail-butler"]');
   await page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="message-artifact-list"] [aria-label="Output"]')));
   await page.clickText("Output", '[data-test-class="message-artifact-list"] *');
   await page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="artifact-viewer"] iframe')));
@@ -275,6 +276,7 @@ async function screenStates(page: Page, locale: string, theme: string) {
   await page.reload();
   await click(page, locale === "ko" ? "브라우저" : "Browser");
   await shot(page, `${locale}-${theme}-idle`);
+  await showList(page); // Search is a tool of the lists.
   await click(page, locale === "ko" ? "검색" : "Search");
   await page.waitForFunction(() => Boolean(document.querySelector('[data-slot="native-view-slot"][data-occluded] img')));
   await page.waitForFunction(() => {
@@ -285,6 +287,8 @@ async function screenStates(page: Page, locale: string, theme: string) {
   assert.ok(await main<boolean>(`${nativeCount} === 0`), "covered page detached");
   await shot(page, `${locale}-${theme}-overlay-still`);
   await escape(page);
+  await page.waitForFunction(() => document.querySelector('[data-slot="dialog-overlay"]') === null);
+  await page.clickSelector('[data-test-class="chrome-floating-toggle-layer"] button');
   await waitUntil(() => main<boolean>(`${nativeCount} === 1`), "overlay native view restored");
 }
 try {
@@ -301,7 +305,7 @@ try {
   await shot(page, "before-en-light-workspace");
   await waitUntil(() => main<boolean>(`${electronModule}.webContents.getAllWebContents().length === 1`), "startup auxiliary contents closed");
   assert.equal(await main<number>(`${electronModule}.webContents.getAllWebContents().length`), 1, "no web tab process before Browser activation");
-  await page.clickText(getAppCopy("en-US").space.general, '[data-test-class="app-sidebar"] button, [data-test-class="app-sidebar"] [role="button"]');
+  await page.clickText(getAppCopy("en-US").lists.butler, '[data-test-class="rail-butler"]');
   await click(page, "Browser");
   await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Address");
   assert.equal((await state(page)).tabs.length, 1, "hub creates exactly one new tab");
@@ -330,7 +334,7 @@ try {
   await click(page, "Back"); await waitTitle(page, "Fixture");
   await click(page, "Forward"); await waitTitle(page, "Second");
   await click(page, "Reload"); await waitTitle(page, "Second");
-  await page.clickText(getAppCopy("en-US").space.general, '[data-test-class="app-sidebar"] button, [data-test-class="app-sidebar"] [role="button"]');
+  await page.clickText(getAppCopy("en-US").lists.butler, '[data-test-class="rail-butler"]');
   await click(page, "Browser");
   await waitTitle(page, "Second");
   await alignment(page, main, win, evidence);

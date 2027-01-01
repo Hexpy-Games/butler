@@ -45,7 +45,7 @@ export const guidance: ShowcaseGuidance = {
       dont: { caption: "A sentence hides the value you scan for.", render: () => <Stack><Typo.Body>The conversation uses 38.1K tokens (54%).</Typo.Body></Stack> },
     },
   ],
-  content: ["Labels are nouns; values are formatted (38.1K, Ready, -)."],
+  content: ["controls=\"plain\" shows a value's select as text (session details).", "Labels are nouns; values are formatted (38.1K, Ready, -)."],
   accessibility: [
     "Label and value read together; the swatch is decorative.",
     "A linked row (onHighlightChange) is one tab stop, a group named by its label and value, with the shared focus ring; keyboard focus and mouse hover give the same emphasis.",

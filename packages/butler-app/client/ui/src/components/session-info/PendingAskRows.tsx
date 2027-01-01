@@ -9,8 +9,8 @@ export function PendingAskRows({ asks }: { asks: PendingAsk[] }) {
   useMinuteClock(asks.length > 0);
   return asks.map(ask => {
     const row = <Stack align="row" cross="start" gap="sm">
-      <IconSlot size="sm" minHeight="line" tone="secondary">
-        {ask.kind === "approval" ? <ShieldQuestion size="sm" /> : ask.kind === "canon_proposal" ? <Notebook size="sm" /> : <MessageSquare size="sm" />}
+      <IconSlot size="md" minHeight="line" tone="secondary">
+        {ask.kind === "approval" ? <ShieldQuestion size="md" /> : ask.kind === "canon_proposal" ? <Notebook size="md" /> : <MessageSquare size="md" />}
       </IconSlot>
       <Stack gap="xs">
         <Typo.Body wrap="anywhere">{ask.title}</Typo.Body>

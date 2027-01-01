@@ -1,3 +1,4 @@
+import { isSettingsWindow } from "@/app/settingsWindow";
 import { publishCanonQueueEvent } from "@/app/canonQueue.ts";
 import { publishCanonTrustEvent } from "@/app/canonTrust.ts";
 import { reportBlock } from "../../../../../../butler-protocol/src/answer-blocks-parse";
@@ -111,7 +112,7 @@ export function useLiveSessionEvents(): void {
         const device = event.payload as Pick<PairedDevice, "name" | "kind" | "origin">;
         notifyStatus(appCopy.interfaceDetails.devicePaired(deviceLabel(device)), { id: `device-paired-${event.id}` });
       }
-      if (["hook.blocked", "hook.failed"].includes(event.type) && isRecentEvent(event)) notifyHookBlocked(event);
+      if (["hook.blocked", "hook.failed"].includes(event.type) && isRecentEvent(event) && !isSettingsWindow()) notifyHookBlocked(event);
       receiveUpdateProgress(event);
       publishMemoryEvent(event);
       publishChatGptEvent(event);
@@ -221,7 +222,7 @@ export function useLiveSessionEvents(): void {
       navigationReconciliation.noteLiveEvent();
       state.applyTimelineEvents([event]);
       advanceEventCursor(eventCursorRef, event.id);
-      notifyDesktopEvent(event, notifiedMessageIdsRef, notifiedTurnIdsRef);
+      if (!isSettingsWindow()) notifyDesktopEvent(event, notifiedMessageIdsRef, notifiedTurnIdsRef);
       const activeSessionId = activeChatIdRef.current;
       const directChildSessionIds = directStewardChildSessionIds(
         state,

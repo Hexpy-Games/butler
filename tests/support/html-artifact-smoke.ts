@@ -7,6 +7,7 @@ import type { Browser, Page } from "playwright";
 import { verifyBrowserHtmlRefresh } from "./html-artifact-client-smoke";
 import { appCopy } from "../../packages/butler-app/client/ui/src/app/copy.ts";
 import type { NativeAppServerHandle } from "./native-app-server";
+import { list, showChats } from "./app-lists.ts";
 
 export async function htmlArtifactSmoke(server: NativeAppServerHandle, browser: Browser, baseline: boolean, sessionId: string, sessionTitle: string) {
   const evidence = process.env.BUTLER_SMOKE_SCREENSHOTS;
@@ -29,10 +30,8 @@ export async function htmlArtifactSmoke(server: NativeAppServerHandle, browser: 
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   try {
     await server.signIn(page); await page.goto(server.url);
-    const showSidebar = page.getByRole("button", { name: appCopy.titlebar.showLeftPanel, exact: true });
-    await showSidebar.or(page.getByRole("button", { name: appCopy.titlebar.hideLeftPanel, exact: true })).waitFor();
-    if (await showSidebar.isVisible()) await showSidebar.click();
-    await page.locator('[data-test-class="app-sidebar"]').getByText(sessionTitle, { exact: true }).click();
+    await showChats(page);
+    await list(page).getByText(sessionTitle, { exact: true }).click();
     await page.locator('[data-test-class="message-artifact-list"]').getByText("standalone.HTML", { exact: true }).click();
     await verify(page, "file-card");
     // The file viewer holds the right slot; close it and open the same file from 세션 정보's results.

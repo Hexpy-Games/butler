@@ -2,10 +2,10 @@
 
 ## What is this block
 `ItemCard` is one found item of any subject (a paper, a place, a recipe, a
-product, a code library) on a `Card padding="sm"` inside an `article`:
+product, a code library) on the conversation's card (`Card surface="message"`) inside an `article`:
 
 - `media`: a `MediaFrame` (the container picks one aspect for the set)
-- `eyebrow` (an accent `Tag`: rank or reason), `subtitle`, `title` (2 lines)
+- `eyebrow` (an accent caption: rank or reason), `subtitle`, `title` (2 lines)
 - `value`: `amount`, a struck-through `was` (with `wasLabel` for screen
   readers) and a `note` line
 - `facts`: one dot-separated line that wraps

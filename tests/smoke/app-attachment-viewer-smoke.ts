@@ -6,6 +6,7 @@
 // tiles and the open viewer into BUTLER_SMOKE_SCREENSHOTS. BUTLER_SMOKE_BASELINE=1 captures the old UI
 // (BUTLER_SMOKE_UI_ROOT) and reports how its attachment link and tab close behave; BUTLER_SMOKE_ELECTRON_ONLY=1
 // skips the renderer cells.
+import { openListRow } from "../support/electron-list-row";
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -17,6 +18,7 @@ import { allowStubImages, drawPhoto, mixedFixtures, sendWithFiles, uploadFixture
 import { browserAgentApp, waitBrowser } from "../support/browser-agent-app.ts";
 import { createNativeAppServer, type NativeAppServerHandle } from "../support/native-app-server.ts";
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
+import { list, showChats } from "../support/app-lists.ts";
 
 const baseline = process.env.BUTLER_SMOKE_BASELINE === "1";
 const shots = process.env.BUTLER_SMOKE_SCREENSHOTS;
@@ -42,10 +44,8 @@ async function seed(server: NativeAppServerHandle, fixtures: FixtureFile[]): Pro
 }
 
 async function openSession(page: Page, name = title) {
-  const show = page.getByRole("button", { name: copy.titlebar.showLeftPanel, exact: true });
-  await show.or(page.getByRole("button", { name: copy.titlebar.hideLeftPanel, exact: true })).waitFor();
-  if (await show.isVisible()) await show.click();
-  await page.locator('[data-test-class="app-sidebar"]').getByText(name, { exact: true }).click();
+  await showChats(page);
+  await list(page).getByText(name, { exact: true }).click();
   if (name === title) await page.locator('[data-test-class="message-attachment-list"]').waitFor();
 }
 
@@ -141,10 +141,7 @@ async function click(app: App, selector: string) {
 }
 
 async function openElectronSession(app: App) {
-  await app.page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="app-sidebar"]')));
-  await waitBrowser(() => app.page.expression(`Boolean(document.querySelector('[data-test-class="app-sidebar"] [aria-label="${title}"]'))`), "session in the sidebar");
-  await app.page.expression(`document.querySelector('[data-test-class="app-sidebar"] [aria-label="${title}"]').focus()`);
-  await app.page.press("Enter");
+  await openListRow(app.page, title);
   await waitBrowser(() => app.page.expression("Boolean(document.querySelector('[data-test-class=\"message-attachment-list\"]'))"), "sent attachments");
 }
 

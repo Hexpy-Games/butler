@@ -4,8 +4,8 @@ Glossary: 컴포저 / composer (`ComposerCard`); 메시지 입력칸 / message i
 
 ## What is this component
 
-`ComposerCard` is the Butler composer surface. It owns the glass card,
-textarea rhythm, adjunct panel inset, toolbar row, plan toggle alignment, and
+`ComposerCard` is the Butler composer surface. It owns the Liquid Glass
+card (`LiquidGlass`: its lens follows the card as it grows), textarea rhythm, adjunct panel inset, toolbar row, plan toggle alignment, and
 send/stop control.
 
 On compact screens it also owns idle and engaged presentation. Idle keeps one
@@ -73,7 +73,7 @@ card radius, with no pointer events. It paints above the glass fill and below
 every editor and toolbar node. The card is `position: relative;
 isolation: isolate`, so the art never escapes it. The slot adds no scrim:
 readability comes from the scene's own grade, never from a layer behind the
-text. TintedGlass redraws its top highlight above the art.
+text. The glass redraws its top highlight above the art.
 
 `ComposerDecoration` scenes carry their approved tuning, so product code only
 picks a name (`COMPOSER_DECORATION_SCENES`: `shoreline`, `cherry`) and passes

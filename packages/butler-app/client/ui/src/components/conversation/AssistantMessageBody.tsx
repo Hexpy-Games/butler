@@ -127,7 +127,7 @@ function AssistantAttachments({ message, proposals, refresh, children }: {
       </Stack>
     ))}
     {message.plan_document ? (
-      <PlanDocumentMessage plan={message.plan_document} bubble={isGeneralChat(message.chat_id)} />
+      <PlanDocumentMessage plan={message.plan_document} />
     ) : null}
     {(message.status === "cancelled" || message.incomplete === true) && (
       <div role="status">

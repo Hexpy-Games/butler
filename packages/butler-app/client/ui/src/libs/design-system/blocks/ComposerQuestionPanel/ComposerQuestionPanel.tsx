@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Clickable } from "../../components/Clickable";
+import { FieldError } from "../../components/Field";
 import { IconButton } from "../../components/IconButton";
 import { IconSlot } from "../../components/IconSlot";
 import { Clock3, ListChecks, MessageSquare, Pencil } from "../../components/Icons";
@@ -47,19 +48,20 @@ function QuestionPanelBody(props: ComposerQuestionPanelProps) {
   const labels = props.labels ?? questionPanelLabels;
   const { className, style, state = "open", error, questions, onExpand, placement } = props;
   if (state === "collapsed") return <PillButton disabled={!onExpand} onClick={onExpand} icon={<MessageSquare size="md" aria-hidden="true" />}>{labels.pending}</PillButton>;
+  const Title = placement === "conversation" ? Typo.Body : Typo.Label;
   const body = <>
     <ComposerPanelHeader icon={<ListChecks size="sm" aria-hidden="true" />} tabbed={questions.length > 1}
       eyebrow={m.review ? labels.review : m.question.header}
-      title={<Typo.Label weight="medium" wrap="anywhere">{m.review ? labels.send : m.question.text}</Typo.Label>}
-      aside={later && <IconButton label={labels.later} disabled={m.busy} onClick={later}><Clock3 size="md" /></IconButton>} />
-    <ComposerPanelBody single={questions.length === 1} dataSlot="question-options-scroll">
+      title={<Title weight="medium" wrap="anywhere">{m.review ? labels.send : m.question.text}</Title>}
+      aside={later && <IconButton opticalAlign={placement === "conversation" ? "top-end" : undefined} label={labels.later} disabled={m.busy} onClick={later}><Clock3 size="md" /></IconButton>} />
+    <ComposerPanelBody content={m.review ? "rows" : m.question.type === "text" ? "field" : "options"} single={questions.length === 1 || placement === "conversation"} dataSlot="question-options-scroll">
       {m.review ? <Stack gap="xs">{questions.map((q, i) => <Clickable key={q.id} disabled={m.busy} stretch className={dsClass(styles.option)} onClick={() => m.go(i)}>
         <Inline cross="start" wrap={false} grow><Stack grow minWidth="0" gap="none"><Typo.Caption tone="tertiary">{q.header}</Typo.Caption>
           <Typo.Label wrap="anywhere">{answerText(q, m.answers[i]) || labels.skipped}</Typo.Label></Stack>
           <IconSlot minHeight="line" tone="tertiary"><Pencil size="md" aria-hidden="true" /></IconSlot></Inline>
       </Clickable>)}</Stack> : <QuestionOptions model={m} labels={labels} />}
     </ComposerPanelBody>
-    {state === "error" && error && <Typo.Caption className={dsClass(styles.error)} tone="secondary" role="alert">{error}</Typo.Caption>}
+    {state === "error" && error && <FieldError className={dsClass(styles.error)}><Typo.Caption as="p" tone="inherit">{error}</Typo.Caption></FieldError>}
     <QuestionActions model={m} props={props} labels={labels} />
   </>;
   return <ComposerPanelFrame panelRef={panel} placement={placement} className={className} style={style} tabIndex={m.busy ? -1 : 0} onKeyDownCapture={m.keyDown}

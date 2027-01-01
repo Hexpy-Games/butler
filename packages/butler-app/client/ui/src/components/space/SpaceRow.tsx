@@ -44,7 +44,7 @@ export const SpaceRow = memo(function SpaceRow({ rowKey, flat = false, shortcut 
   const subtasks = !flat && !shortcut && row.node.kind === "session" ? row.session?.subtasks ?? [] : [];
   const actions = (
     <SpaceRowActions row={row} collapsible={row.node.kind !== "session" && !shortcut}
-      menuOpen={menuOpen} onMenuChange={setMenuOpen} nested={subtasks.length > 0} />
+      menuOpen={menuOpen} onMenuChange={setMenuOpen} nested={subtasks.length > 0} timed={!flat} />
   );
   const computerName = row.session?.computer_name
     ?? (row.session?.computer_id ? appCopy.computers.removedComputer : undefined);
@@ -57,7 +57,7 @@ export const SpaceRow = memo(function SpaceRow({ rowKey, flat = false, shortcut 
         {...rowMenu}
       >
         {row.node.kind !== "session" && !shortcut ? (
-          <SpaceRowBranch row={row} depth={depth} label={label} actions={actions} />
+          <SpaceRowBranch row={row} depth={depth} actions={actions} />
         ) : (
           <NavRow
             dataTestClass="tree-row"

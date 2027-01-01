@@ -83,6 +83,15 @@
   display: block;
 }
 
+/* Messages run to the pane's own edges and are cut there, as a window cuts its
+   content. A fade is a mask, and a mask on the scroller would hide the
+   background from the cards inside, so their blur would have nothing to blur. */
+.scroll[data-scroll-fade="y"],
+.aside[data-layout="docked"] > [data-scroll-fade="y"] {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
 .lockedScroll {
   overflow: hidden;
 }
@@ -243,7 +252,8 @@
   position: absolute;
   z-index: 11;
   right: calc(50% + var(--conversation-column-shift, 0px));
-  bottom: max(96px, calc(var(--composer-reserve) - 12px));
+  /* A fixed gap above the composer, folded or grown: the reserve follows its height. */
+  bottom: calc(var(--composer-reserve) - 1px);
   max-width: calc(100% - 32px);
   transform: translateX(50%);
   transition:
@@ -265,7 +275,7 @@
 
 @media (width <=720px) {
   .scrollToBottomButton {
-    bottom: max(88px, calc(var(--composer-reserve) - 10px));
+    bottom: calc(var(--composer-reserve) - 10px);
     max-width: calc(100% - var(--space-6));
   }
 }
@@ -322,6 +332,18 @@
   width: var(--conversation-aside-width);
   min-height: 0;
   flex-direction: column;
+}
+
+/* Docked, its scroller runs to the pane's edges too, so a card is never cut in
+   the middle of the pane. */
+.aside[data-layout="docked"] {
+  --aside-scroll-block-start: calc(
+    var(--tab-rail-top) + var(--scroll-fade-size)
+  );
+  --aside-scroll-block-end: var(--space-lg);
+
+  top: 0;
+  bottom: 0;
 }
 
 /* Floating: no room for the margin. Glass over the conversation, above the

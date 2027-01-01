@@ -29,7 +29,7 @@ export const guidance: ShowcaseGuidance = {
       dont: { caption: "Hand-built rows drift the icon from the title baseline.", render: () => <Stack align="row" gap="sm" cross="center"><CheckIcon size="md" /><Typo.Body>Read the settings pages and the tokens</Typo.Body></Stack> },
     },
   ],
-  content: ["Past tense for done items, imperative for pending ones."],
+  content: ["surface=\"plain\" on a card; the default draws its own surface.", "Past tense for done items, imperative for pending ones."],
   accessibility: ["A list with a heading; icons are decorative, the title states the item."],
   tokens: ["--icon-size-md", "--text-secondary", "--space-sm"],
 };

@@ -20,6 +20,9 @@ a trailing Open button (dashboard plan and spec lists).
 Pass display-ready document title, description, metadata, and either an open
 handler or a safe open href.
 
+`surface="row"` drops the card: a flat row for a list that already stands on a
+card (session details), with a hover fill reaching past the text.
+
 ## Who can use this component
 Management and project containers.
 

@@ -1,4 +1,5 @@
 import type { ShowcaseMeta, ShowcaseRenderContext, ShowcaseStory } from "../../showcase";
+import { Card } from "../../components/Card";
 import { CheckIcon, Circle, CircleAlert } from "../../components/Icons";
 import { Spinner } from "../../components/Spinner";
 import { ActivityFeed } from "./ActivityFeed";
@@ -50,6 +51,18 @@ export const stories: ShowcaseStory[] = [
         { id: "1", icon: <CircleAlert size="md" />, title: text(context).plan, description: text(context).design, meta: text(context).planMeta },
         { id: "2", icon: <CheckIcon size="md" />, title: text(context).validation, meta: text(context).validationMeta },
       ]} />
+    ),
+  },
+  {
+    // Session details: the card is the frame.
+    name: "Plain, inside a card",
+    render: (context) => (
+      <Card surface="message">
+        <ActivityFeed surface="plain" title={text(context).progress} items={[
+          { id: "1", icon: <CheckIcon size="md" />, title: text(context).rows[0] },
+          { id: "2", icon: <Spinner size={16} />, title: text(context).rows[2] },
+        ]} />
+      </Card>
     ),
   },
   { name: "Empty", render: (context) => <ActivityFeed title={text(context).progress} emptyLabel={text(context).empty} items={[]} /> },

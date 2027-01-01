@@ -30,7 +30,7 @@ export async function verifyVisibleClipping(page: ElectronPage) {
     for (const cell of cases) {
       const html = `<style>body{margin:20px}#clip{width:100px;${cell.css}}#text{box-sizing:border-box;${cell.child}}</style><div id="clip" ${cell.attribute ?? ""}><div id="text">${cell.text ?? "Readable text"}</div></div>`;
       const actual = await page.expression<Array<{ side:string }>>(`(()=>{const doc=document.querySelector('#clipping-checker-fixture').contentDocument;
-        doc.open();doc.write(${JSON.stringify(html)});doc.close();return doc.defaultView.eval('('+${JSON.stringify(visibleClipping.toString())}+')()')})()`);
+        doc.open();doc.write(${JSON.stringify(html)});doc.close();with(doc.defaultView)return (${visibleClipping.toString()})()})()`);
       assert.deepEqual([...new Set(actual.map(row=>row.side))].sort(), cell.expected.sort(), cell.name);
     }
     console.log(JSON.stringify({ visibleClippingCheckerCases:cases.length, result:"PASS" }));

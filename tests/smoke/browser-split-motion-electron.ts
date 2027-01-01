@@ -145,7 +145,7 @@ try {
   await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "en", appearance_theme: "light", reduce_motion: false }) });
   await app.page.emulateMedia([{ name: "prefers-reduced-motion", value: "no-preference" }]);
   await app.page.reload(); await shellReady(app, "en");
-  await app.click(getAppCopy("en-US").space.general);
+  await app.click(getAppCopy("en-US").lists.butler);
   for (let turn = 0; turn < 8; turn++) {
     await app.gateway.api("/messages", { method: "POST", body: JSON.stringify({ chat_id: "general", text: `${turn}: ${para}`, client_message_id: crypto.randomUUID() }) });
     await waitBrowser(async () => (await app.gateway.api<{ latest_turn?: { state: string } }>("/session-view?session_id=general")).latest_turn?.state === "delivered", "stub turn delivered");

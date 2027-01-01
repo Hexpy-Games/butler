@@ -41,10 +41,12 @@ export async function newTabHub(app: Awaited<ReturnType<typeof browserAgentApp>>
  */
 async function closeHoveredTab(app: Awaited<ReturnType<typeof browserAgentApp>>, label: string) {
   const close = `[...document.querySelectorAll('button,[role="button"]')].find(e=>e.getAttribute('aria-label')===${JSON.stringify(label)})`;
-  const point = await app.page.expression<{ x: number; y: number }>(`(() => {
-    const box=${close}.getBoundingClientRect();return {x:box.x+box.width/2,y:box.y+box.height/2};
-  })()`);
+  let point = { x: 0, y: 0 };
   await waitBrowser(async () => {
+    // Read each time: the tab moves while the list beside the last screen folds away.
+    point = await app.page.expression<{ x: number; y: number }>(`(() => {
+      const box=${close}.getBoundingClientRect();return {x:box.x+box.width/2,y:box.y+box.height/2};
+    })()`);
     await app.page.movePointer(point.x, point.y);
     return app.page.expression<boolean>(`(() => {
       const node=${close};

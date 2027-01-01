@@ -1,0 +1,70 @@
+.bar {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+}
+
+.bar button {
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+
+.title {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: var(--font-size-2);
+  font-weight: var(--typo-app-title-weight);
+  line-height: var(--typo-app-title-line-height);
+}
+
+.name {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.switcher {
+  display: inline-flex;
+  min-width: 0;
+  height: var(--control-height-md);
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 0 var(--space-sm);
+  margin-inline-start: calc(-1 * var(--space-sm));
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.switcher:hover,
+.switcher[data-state="open"] {
+  background: var(--nav-hover-bg, var(--selection));
+}
+
+.switcher:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: -2px;
+}
+
+.switcher svg[data-slot],
+.switcher svg {
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}

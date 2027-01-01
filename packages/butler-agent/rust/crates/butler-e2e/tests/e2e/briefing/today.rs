@@ -265,15 +265,13 @@ async fn briefing_today() -> Result<(), HarnessError> {
     assert_eq!(items[2]["condition"], "clear");
     assert_eq!(items[2]["state"], "4° / 13°");
     assert_eq!(items[2]["text"], place.en.name);
+    let health = s.gw.get("/health").await?;
+    let version = health.data()["agent_version"].as_str().unwrap();
     {
         let recorded = weather.requests.lock().unwrap();
         assert_eq!(recorded.len(), 4);
         let (query, agent) = &recorded[3];
-        let version = include_str!("../../../../../../../../VERSION").trim();
-        let (product, contact) = agent.split_once(' ').unwrap();
-        let suffix = product.strip_prefix(&format!("Butler/{version}")).unwrap();
-        assert!(suffix.is_empty() || suffix.starts_with(['-', '+']));
-        assert_eq!(contact, "https://butler-agent.com");
+        assert_eq!(agent, &format!("Butler/{version} https://butler-agent.com"));
         assert_eq!(query, &format!("lat={:.2}&lon={:.2}", place.lat, place.lon));
     }
     let calls = requests(&s)?;

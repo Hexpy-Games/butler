@@ -66,7 +66,7 @@ export function OverflowActionMenu({
             onSelect={item.onSelect}
             variant={item.variant}
           >
-            {item.icon && item.icon} {item.label}
+            {item.label}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

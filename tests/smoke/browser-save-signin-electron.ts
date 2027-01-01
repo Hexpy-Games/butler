@@ -1,4 +1,5 @@
 /** Saving a sign-in from the user's own tab; offline fixtures and a throwaway keychain. */
+import { pressHubConversation } from "../support/electron-list-row";
 import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
@@ -67,7 +68,7 @@ try {
   assert.equal(await app.main(`${tabOf(temp)}.profile`), "signed_out");
   const partition = await app.main<string>(`${tabOf(temp)}.partition`);
   await app.click("브라우저");
-  await app.page.clickSelector('[data-slot="titlebar-leading"] button');
+  await pressHubConversation(app.page);
   await waitBrowser(() => app.main(`Boolean(${tabOf(temp)}.attached && !${tabOf(temp)}.covered)`), "temporary conversation pane page attached");
   await app.call("control", { id: temp, holder: "user", sticky: true });
   await app.call("navigate", { id: temp, value: tempUrl });
@@ -173,7 +174,7 @@ try {
     if (pane) {
       tab = await app.call<string>("create", { owner: "conversation:general", url });
       assert.equal(await app.main(`${tabOf(tab)}.holder`), "user");
-      await app.page.clickSelector('[data-slot="titlebar-leading"] button');
+      await pressHubConversation(app.page);
       await waitBrowser(() => app.main(`Boolean(${tabOf(tab)}.attached && !${tabOf(tab)}.covered)`), "conversation pane page attached");
     } else {
       await app.call("navigate", { id: tab, value: url });
@@ -237,7 +238,7 @@ try {
   // Typed from the input card: a new password for the saved sign-in is offered for saving.
   const handoff = await app.call<string>("create", { owner: "conversation:general", url: fixtures.url("login.fixture-shop.test", "/login") });
   await app.click("브라우저");
-  await app.page.clickSelector('[data-slot="titlebar-leading"] button');
+  await pressHubConversation(app.page);
   await waitBrowser(() => app.main(`Boolean(${tabOf(handoff)}.attached && !${tabOf(handoff)}.covered)`), "hand-off page attached");
   await waitBrowser(() => page(handoff, "Boolean(document.querySelector('input[type=password]'))"), "hand-off login page");
   const postsBefore = fixtures.posts.length;

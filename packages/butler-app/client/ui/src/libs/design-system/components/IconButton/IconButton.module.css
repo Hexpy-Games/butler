@@ -166,7 +166,7 @@
 }
 
 /* Optical alignment: the icon, not the hit area, meets the top-end corner. */
-.moduleScope[data-optical-align="top-end"] {
+.moduleScope[data-optical-align] {
   --icon-button-optical-hit: var(--icon-button-size, var(--control-height-md));
   --icon-button-optical-offset: calc(
     (var(--icon-button-optical-hit) - var(--icon-size-md)) / 2
@@ -176,8 +176,16 @@
     calc(-1 * var(--icon-button-optical-offset));
 }
 
+.moduleScope[data-optical-align="end"] {
+  translate: var(--icon-button-optical-offset);
+}
+
+.moduleScope[data-optical-align="start"] {
+  translate: calc(-1 * var(--icon-button-optical-offset));
+}
+
 @media (width <= 640px) {
-  .moduleScope[data-optical-align="top-end"]:not(
+  .moduleScope[data-optical-align]:not(
       [data-viewport="desktop"],
       [data-viewport="desktop"] *
     ) {
@@ -189,7 +197,7 @@
 }
 
 @media (pointer: coarse) {
-  .moduleScope[data-optical-align="top-end"] {
+  .moduleScope[data-optical-align] {
     --icon-button-optical-hit: max(
       var(--icon-button-size, var(--control-height-md)),
       var(--control-hit-target)

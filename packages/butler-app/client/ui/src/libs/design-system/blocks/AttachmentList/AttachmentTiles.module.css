@@ -39,6 +39,10 @@
 }
 
 .tile {
+  /* A type and two lines of name fit a 64px face only at the note size. */
+  --typo-caption-size: var(--typo-note-size);
+  --typo-caption-line-height: var(--typo-note-line-height);
+
   position: relative;
   flex: none;
   width: var(--tile-size);

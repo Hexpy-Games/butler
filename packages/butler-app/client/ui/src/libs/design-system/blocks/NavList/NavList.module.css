@@ -1,0 +1,310 @@
+/* Rows of a list column. They share NavRow's fills and its rest/hover swap
+   (rowStyles.row), and set their own two-line box. */
+.row[data-slot="clickable"][data-size],
+.add[data-slot="clickable"][data-size],
+.header[data-slot="clickable"][data-size] {
+  position: relative;
+  min-height: 0;
+  border-radius: var(--radius-panel);
+}
+
+.row[data-slot="clickable"][data-size] {
+  display: block;
+}
+
+/* Inside a section a row is the same row, narrower: it starts past the
+   section's line, so its fill never crosses it. */
+.row,
+.add,
+.header,
+.inside {
+  --nav-list-inset: 0px;
+  --nav-list-pad: var(--space-lg);
+}
+
+:is(.row, .add, .header, .inside)[data-indent] {
+  --nav-list-pad: var(--space-md);
+}
+
+:is(.row, .add, .header, .inside)[data-indent="1"] {
+  --nav-list-inset: 32px;
+}
+
+:is(.row, .add, .header, .inside)[data-indent="2"] {
+  --nav-list-inset: 60px;
+}
+
+:is(.row, .add, .header, .inside)[data-indent="3"] {
+  --nav-list-inset: 88px;
+}
+
+:is(.row, .add, .header)[data-slot="clickable"][data-indent] {
+  width: calc(100% - var(--nav-list-inset));
+  margin-left: var(--nav-list-inset);
+}
+
+.row[data-slot="clickable"][data-size="lg"] {
+  padding: var(--space-md) var(--space-md) var(--space-md) var(--nav-list-pad);
+}
+
+.row[data-slot="clickable"][data-size="lg"][data-marked] {
+  padding-left: calc(var(--nav-list-pad) + var(--space-lg) + var(--space-sm));
+}
+
+/* Beside the title's line, not the row's middle. */
+.mark {
+  position: absolute;
+  top: var(--space-md);
+  left: var(--nav-list-pad);
+  display: grid;
+  width: 16px;
+  height: var(--typo-label-line-height);
+  place-items: center;
+}
+
+.dot {
+  position: absolute;
+  z-index: 2;
+  top: 19px;
+  left: var(--space-xs);
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  transition:
+    opacity var(--motion-base) var(--motion-ease-decelerate),
+    transform var(--motion-base) var(--motion-ease-decelerate);
+}
+
+/* A new reply's dot scales in, as UnreadDot does. */
+@starting-style {
+  .dot {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot {
+    transition: none;
+  }
+}
+
+[data-indent] > .dot {
+  left: 2px;
+}
+
+.first {
+  display: flex;
+  min-width: 0;
+  height: var(--typo-label-line-height);
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.title {
+  overflow: hidden;
+  min-width: 0;
+  flex: 0 1 auto;
+  font-size: var(--font-size-3);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--typo-label-line-height);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail {
+  display: block;
+  overflow: hidden;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-1);
+  line-height: var(--typo-caption-line-height);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A time ends at the row's inset (NavRowSwap keeps 8px beside it). */
+.end {
+  display: flex;
+  height: var(--typo-label-line-height);
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  margin-inline: auto calc(-1 * var(--space-sm));
+}
+
+.end time,
+.count {
+  font-size: var(--typo-note-size);
+  line-height: var(--typo-note-line-height);
+}
+
+.heading {
+  margin: 0;
+  padding: var(--space-md) var(--space-lg) var(--space-xs);
+  color: var(--text-secondary);
+  font-size: var(--typo-note-size);
+  font-weight: var(--font-weight-medium);
+  line-height: 18px;
+}
+
+.attention {
+  margin-inline-end: var(--space-sm);
+  padding: 0 var(--space-sm);
+  border-radius: var(--radius-pill);
+  background: var(--blue-07);
+  color: var(--neutral-white);
+  font-size: var(--badge-font-size);
+  font-weight: var(--font-weight-semibold);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.groupTitle {
+  display: flex;
+  height: 30px;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: var(--space-lg) var(--space-xs);
+  color: var(--text-secondary);
+}
+
+.groupTitle h3 {
+  margin: 0;
+  font-size: var(--typo-note-size);
+  font-weight: var(--font-weight-medium);
+  line-height: 18px;
+}
+
+/* Its button is touch-sized on a phone; the title holds all of it. */
+@media (width <= 640px) {
+  .groupTitle {
+    height: var(--touch-target);
+  }
+}
+
+.header .end {
+  margin-inline-end: 0;
+}
+
+/* A time brings its own 8px, as on the rows. */
+.header .end:has(time) {
+  margin-inline-end: calc(-1 * var(--space-sm));
+}
+
+.header .end > * > :first-child {
+  justify-items: end;
+}
+
+.header[data-slot="clickable"][data-size] {
+  position: sticky;
+  container-type: scroll-state;
+  z-index: 2;
+  top: 0;
+  display: flex;
+  height: calc(var(--typo-label-line-height) + 2 * var(--space-md));
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 0 var(--space-md) 0 var(--nav-list-pad);
+}
+
+/* Only a pinned title row has a ground: rows pass under it, blurred. */
+@container scroll-state(stuck: top) {
+  .section[data-expanded="true"] > .header::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: var(--nav-list-pinned-bg, transparent);
+    backdrop-filter: blur(14px);
+    content: "";
+  }
+}
+
+.mark svg {
+  width: 16px;
+  height: 16px;
+  color: var(--text-secondary);
+}
+
+.mark .status:is([data-status="in_progress"], [data-status="in_review"]) {
+  color: var(--accent);
+}
+
+/* The last row, header or add button directly inside is the one this name
+   finds; what a section inside holds stays its own. */
+.row,
+.add,
+.header {
+  anchor-name: --nav-list-item;
+}
+
+.inside {
+  position: relative;
+  anchor-scope: --nav-list-item;
+}
+
+/* From the middle of the section's icon down to its last item, turning in to
+   it. It ends where
+   their fills start. */
+.inside::before {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: anchor(--nav-list-item center);
+  left: calc(var(--nav-list-inset) + var(--nav-list-pad) + 7px);
+  width: 9px;
+  border-bottom: 2px solid var(--line-strong);
+  border-left: 2px solid var(--line-strong);
+  border-bottom-left-radius: var(--radius-panel);
+  content: "";
+  pointer-events: none;
+}
+
+.icon {
+  display: grid;
+  width: 16px;
+  flex: none;
+  place-items: center;
+  color: var(--text-secondary);
+}
+
+.name {
+  overflow: hidden;
+  min-width: 0;
+  flex: 0 1 auto;
+  font-size: var(--font-size-3);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--typo-label-line-height);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.header > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.add[data-slot="clickable"][data-size] {
+  display: flex;
+  height: calc(var(--typo-label-line-height) + 2 * var(--space-md));
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 0 var(--space-md) 0 var(--nav-list-pad);
+  color: var(--text-secondary);
+  font-size: var(--font-size-1);
+  line-height: var(--typo-caption-line-height);
+}
+
+.add .icon svg {
+  width: 14px;
+  height: 14px;
+}

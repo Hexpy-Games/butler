@@ -2,6 +2,7 @@
  * throwaway keychain (optionally BUTLER_E2E_KEYCHAINS, never the user's). MFA → hand-off card → Open to check →
  * Give back to Butler → the call resumes; Stop task cancels. Desktop pages get a recording
  * browser bridge; the phone page has none. */
+import { closeToasts } from "../support/app-lists";
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { spawnSync } from "node:child_process";
 import { strict as assert } from "node:assert";
@@ -189,6 +190,7 @@ try {
 
   // 2. Screenshots: desktop 1440/1100 with the browser, phone 375 without; light/dark; KO/EN.
   const phone = await newPage(375, false);
+  await closeToasts(phone);
   for (const lang of captureCells(["ko", "en"] as const)) for (const theme of captureCells(["light", "dark"] as const)) {
     await settings(lang, theme);
     for (const width of captureCells([1440, 1100])) {

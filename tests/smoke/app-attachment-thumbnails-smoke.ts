@@ -10,6 +10,7 @@
 // KO/EN × light/dark × 1440/390 crops at 2× go to BUTLER_SMOKE_SCREENSHOTS.
 // Every check is reported; the run fails at the end on any failed check. BUTLER_SMOKE_BASELINE=1 captures the old
 // build (BUTLER_SMOKE_UI_ROOT, BUTLER_NATIVE_AGENT_EXECUTABLE) and reports its checks without failing.
+import { openListRow } from "../support/electron-list-row";
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -178,10 +179,7 @@ async function openComposer(app: App) {
 }
 
 async function openSession(app: App, title: string) {
-  const row = `document.querySelector('[data-test-class="app-sidebar"] [aria-label="${title}"]')`;
-  await waitBrowser(() => app.page.expression(`Boolean(${row})`), `${title} in the sidebar`);
-  await app.page.expression(`${row}.focus()`);
-  await app.page.press("Enter");
+  await openListRow(app.page, title);
   await waitBrowser(() => app.page.expression(`document.querySelector('[data-test-class="conversation"]')?.textContent.length > 0`), `${title} open`);
   // Settled: the message list stops changing (a draft started while the session still loads is reset with it).
   let last = "";

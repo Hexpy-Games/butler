@@ -2,8 +2,10 @@
   z-index: var(--z-popover);
   min-width: 8rem;
   overflow: hidden;
-  padding: 6px;
+  padding: var(--space-xs);
   color: var(--text-primary);
+  font-size: var(--font-size-2);
+  line-height: var(--typo-label-line-height);
 
   --context-menu-enter-x: 0px;
   --context-menu-enter-y: calc(-1 * var(--motion-distance-xs));
@@ -22,15 +24,24 @@
   padding: 0 9px;
   padding-block: var(--menu-item-padding-block);
   line-height: var(--menu-item-line-height);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-item);
   color: var(--text-primary);
   cursor: pointer;
   outline: none;
 }
 
-.item:not([data-disabled]):focus,
-.item:not([data-disabled]):hover {
-  background: var(--selection);
+.item:not([data-disabled]):focus {
+  --text-primary: var(--menu-highlight-fg);
+  --text-secondary: var(--menu-highlight-fg-quiet);
+  --text-tertiary: var(--menu-highlight-fg-quiet);
+  --icon-muted: var(--menu-highlight-fg-quiet);
+  --accent-text: var(--menu-highlight-fg);
+  --accent: var(--menu-highlight-fg);
+  --surface: var(--menu-highlight-badge-bg);
+  --line: var(--menu-highlight-badge-line);
+
+  background: var(--menu-highlight-bg);
+  color: var(--menu-highlight-fg);
 }
 
 /* Disabled items keep their place but read as unavailable (DS disabled tone). */

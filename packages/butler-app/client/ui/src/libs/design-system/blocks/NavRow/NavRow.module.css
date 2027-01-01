@@ -87,7 +87,7 @@
 }
 
 .active .label {
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--sidebar-row-font-weight, var(--font-weight-semibold));
 }
 
 .active .icon {
@@ -111,7 +111,31 @@
   flex: none;
   place-items: center;
   color: currentColor;
-  opacity: 0.82;
+  opacity: 0.7;
+}
+
+.icon[data-tone] {
+  opacity: 1;
+}
+
+.icon[data-tone="sky"] {
+  color: var(--nav-icon-sky);
+}
+
+.icon[data-tone="lavender"] {
+  color: var(--nav-icon-lavender);
+}
+
+.icon[data-tone="green"] {
+  color: var(--nav-icon-green);
+}
+
+.icon[data-tone="indigo"] {
+  color: var(--nav-icon-indigo);
+}
+
+.icon[data-tone="violet"] {
+  color: var(--nav-icon-violet);
 }
 
 .iconReserve {
@@ -129,8 +153,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: var(--font-weight-regular);
-  font-size: var(--font-size-2);
+  font-weight: var(--sidebar-row-font-weight, var(--font-weight-regular));
+  font-size: var(--sidebar-row-font-size, var(--font-size-2));
   line-height: var(--typo-label-line-height);
 }
 
@@ -239,12 +263,22 @@
   }
 }
 
+.icon svg [stroke-width="1.5"] {
+  stroke-width: var(--icon-stroke-row);
+}
+
 /* NavRowChildren: nested rows joined by a 1px guide centred on the parent's
    icon column (the density's row inset plus half its icon size). */
 .children {
   position: relative;
   display: flex;
   flex-direction: column;
+}
+
+.children[data-parent="nav-list-row"] .row {
+  padding-inline-end: calc(
+    var(--sidebar-row-padding-inline, var(--space-sm)) - var(--space-xs)
+  );
 }
 
 .children::before {
@@ -276,8 +310,27 @@
   place-items: center;
 }
 
-/* Kept in keyboard order: focus inside reveals it. */
+/* Status marks share one column; a time ends at the row's inset. */
+.swapRest {
+  min-width: var(--sidebar-action-size);
+}
+
+.swapRest:empty {
+  display: none;
+}
+
+.swapRest:has(time) {
+  justify-items: end;
+  padding-inline-end: var(--space-sm);
+}
+
+/* Kept in keyboard order: focus inside reveals it. At rest it takes no width,
+   so the title runs up to the rest content; its own width grows from the end. */
 .swapReveal {
+  position: absolute;
+  width: max-content;
+  inset-block: 0;
+  inset-inline-end: 0;
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--motion-fast) var(--motion-ease-standard);
@@ -286,19 +339,44 @@
 @media (width > 640px) {
   .row:is(:hover, :focus-visible, :has(:focus-visible)) .swapReveal,
   .swap[data-open] > .swapReveal {
+    position: static;
     opacity: 1;
     pointer-events: auto;
   }
 
   .row:is(:hover, :focus-visible, :has(:focus-visible)) .swapRest,
   .swap[data-open] > .swapRest {
+    position: absolute;
     visibility: hidden;
   }
 }
 
 @media (width > 640px) and (not ((hover: hover) and (pointer: fine))) {
   .swap:not([data-has-rest]) > .swapReveal {
+    position: static;
     opacity: 1;
     pointer-events: auto;
   }
+}
+
+/* A folding row's chevron sits right after its title and stays quiet. */
+.titled {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.titled > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.titled > svg.disclosure {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: var(--text-tertiary);
 }

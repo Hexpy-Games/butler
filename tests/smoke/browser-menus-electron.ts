@@ -66,13 +66,32 @@ async function rightPage(id: string, selector: string, opens = true) {
   })()`);
   if (opens) await waitBrowser(async () => Boolean((await state()).pageMenu) && (await labels()).length > 0, "page menu displayed");
 }
+/** On a zoomed page, a link in the page's far corner opens its menu at the pointer and inside the window. */
+async function menuNearClick(id: string, selector: string) {
+  const link = `document.querySelector(${JSON.stringify(selector)})`;
+  await app.main(`${contents(id)}.setZoomFactor(1.25);${contents(id)}.executeJavaScript(${JSON.stringify(`Object.assign(${link}.style,{position:"fixed",right:"16px",bottom:"16px"});new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))`)})`);
+  const click = await app.main<{ x: number; y: number }>(`(async()=>{const t=${browser}.tabs.get(${JSON.stringify(id)}),c=t.view.webContents,b=t.view.getBounds(),z=c.getZoomFactor();
+    const r=await c.executeJavaScript(${JSON.stringify(`${link}.getBoundingClientRect().toJSON()`)});
+    const x=Math.round((r.x+r.width/2)*z), y=Math.round((r.y+r.height/2)*z);
+    for(const type of ['mouseDown','mouseUp']) c.sendInputEvent({type,x,y,button:'right',clickCount:1});
+    return {x:b.x+x,y:b.y+y};
+  })()`);
+  await waitBrowser(async () => (await labels()).length > 0, "zoomed page menu displayed");
+  const { rect, width, height } = await app.page.expression<{ rect: { left: number; top: number; right: number; bottom: number }; width: number; height: number }>(
+    `({rect:document.querySelector('${menu}').getBoundingClientRect().toJSON(),width:innerWidth,height:innerHeight})`);
+  const distance = Math.hypot(Math.max(rect.left - click.x, click.x - rect.right, 0), Math.max(rect.top - click.y, click.y - rect.bottom, 0));
+  assert.ok(distance <= 24, `menu is ${distance}px from the click: ${JSON.stringify({ click, rect })}`);
+  assert.ok(rect.left >= 0 && rect.top >= 0 && rect.right <= width && rect.bottom <= height, JSON.stringify({ rect, width, height }));
+  await dismiss();
+  await app.main(`${contents(id)}.setZoomFactor(1);${contents(id)}.executeJavaScript(${JSON.stringify(`${link}.removeAttribute("style")`)})`);
+}
 
 try {
   await app.main(`${electron}.app.setPath("downloads", ${JSON.stringify(downloads)})`);
   await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "en", appearance_theme: "light" }) });
   await app.page.reload();
   await shellReady(app, "en");
-  await app.click(getAppCopy("en-US").space.general);
+  await app.click(getAppCopy("en-US").lists.butler);
   await app.click("Browser");
   await app.call("open");
   const first = await app.call<string>("create", { url });
@@ -146,6 +165,15 @@ try {
   const linked = await state();
   assert.equal(linked.tabs.find(tab => tab.id === linked.activeId)?.url, new URL("/next", local).href);
   await app.call("activate", { id: chat });
+
+  await app.main(`(()=>{globalThis.externalLinks=[];${electron}.shell.openExternal=async url=>{globalThis.externalLinks.push(url)}})()`);
+  await rightPage(chat, "#link");
+  const outside = (await labels()).find(label => label.startsWith("Open in ") && label !== "Open in new tab");
+  assert.ok(outside);
+  await select(outside);
+  await waitBrowser(() => app.main("globalThis.externalLinks.length>0"), "link opened outside");
+  assert.deepEqual(await app.main("globalThis.externalLinks"), [new URL("/next", local).href]);
+  await menuNearClick(chat, "#link");
 
   await rightPage(chat, "#image");
   await app.shot("image", true);

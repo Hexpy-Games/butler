@@ -6,9 +6,13 @@ export function positionWindowButtons(window, factor, base) {
   if (process.platform === "darwin") window.setWindowButtonPosition(scaledWindowButtonPosition(factor, base));
 }
 
-/** The macOS application menu supplies the standard Quit and Hide commands. */
-export function appMenuPrefix() {
-  return process.platform === "darwin" ? [{ role: "appMenu" }] : [];
+/** The macOS application menu: the standard commands, with Settings… where macOS apps keep it. */
+export function appMenuPrefix({ name, settingsLabel, openSettings }) {
+  if (process.platform !== "darwin") return [];
+  const separator = { type: "separator" };
+  return [{ label: name, submenu: [{ role: "about" }, separator,
+    { label: settingsLabel, accelerator: "Command+,", click: openSettings }, separator,
+    { role: "services" }, separator, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, separator, { role: "quit" }] }];
 }
 
 export function usesTextSizeMenu(platform = process.platform) {
