@@ -37,6 +37,8 @@ const agentSources = [
   { key: "hermes", name: "Hermes", instructions: true, instructions_file: "~/.hermes/SOUL.md", servers: 0, needs_secret: 0, skipped: 0, unreadable: false }];
 const agentRuns: string[] = [];
 let page: import("playwright").Page;
+/** The App's main window; `page` is the window under test. */
+let main: typeof page;
 const proxy = createServer((request, response) => {
   void handle(request, response).catch(() => { if (!response.headersSent) response.writeHead(500); response.end(); });
 });
@@ -132,9 +134,15 @@ async function wizardFlow(copy: AppCopy) {
   await press(page, text.readyStart);
   await page.locator("[data-test-class=\"first-run-setup\"]").waitFor({ state: "detached" });
 }
+/** The old UI shows settings as a page; the App has its own window, which `page` then is. */
+async function goSettings(section: string) {
+  if (before) return void await page.goto(`app://butler/?settings=${section}`);
+  await main.evaluate((section) => (window as unknown as { butlerSettingsWindow: { open(request: { section: string }): Promise<unknown> } })
+    .butlerSettingsWindow.open({ section }), section);
+}
 /** Settings → Personalization: other AI tools as rows, one import, then its result row (no undo) and Import more. */
 async function agentSettings(copy: AppCopy) {
-  await page.goto("app://butler/?settings=personalization");
+  await goSettings("personalization");
   const section = page.locator("[data-settings-section-id=\"agent-import\"]");
   await section.locator("[data-agent-import-source]").nth(3).waitFor();
   // The memory import is the last row of the same section; no second import heading.
@@ -158,7 +166,7 @@ try {
   await new Promise<void>(done => proxy.listen(0, "127.0.0.1", done));
   const address = proxy.address(); assert.ok(address && typeof address !== "string");
   app = await firstRunElectron(server, `http://127.0.0.1:${address.port}`);
-  page = app.page;
+  page = main = app.page;
   await app.main(`(()=>{const {dialog}=process.getBuiltinModule('module').createRequire(${JSON.stringify(resolve("packages/butler-app/client/electron/main.mjs"))})("electron");dialog.showOpenDialog=async(_window,options)=>{
     if(options.properties.length!==1 || options.properties[0]!=="openDirectory") throw new Error("folder picker options");
     return {canceled:globalThis.importFolderCanceled===true,filePaths:[${JSON.stringify(resolve("/tmp/browser-import-picked"))}]};
@@ -189,6 +197,7 @@ try {
       const current = await server.api<{ onboarding: Record<string, unknown> }>("/settings");
       await server.api("/settings", { method: "PATCH", body: JSON.stringify({ onboarding: { ...current.onboarding, completed_at: new Date().toISOString() } }) });
     } else await wizardFlow(copy);
+    page = main;
     await page.goto("app://butler/");
     if (await page.locator('[data-test-class="mac-window"]').getAttribute("data-left-open") === "false") {
       await page.getByRole("button", { name: copy.titlebar.showLeftPanel, exact: true }).click();
@@ -203,10 +212,10 @@ try {
       await emptyBookmarks.getByRole("button", { name: copy.settings.pageSections.browserImport, exact: true }).click();
       const settings = await opened;
       await settings.locator('[data-settings-section-id="browser-import"]').waitFor();
-      await settings.close();
+      page = settings;
+      await agentSettings(copy);
     }
-    if (!before) await agentSettings(copy);
-    await page.goto("app://butler/?settings=browser");
+    await goSettings("browser");
     const section = page.locator('[data-settings-section-id="browser-import"]');
     await section.waitFor();
     if (before) await section.locator("[data-import-source]").nth(3).waitFor();
@@ -303,6 +312,7 @@ try {
     await choose("chrome:work"); await runImport();
     await dialog.getByText(bi.result(120, 34, 5, 240, 2), { exact: true }).waitFor();
     for (const width of captureCells([320, 390, 430])) { await page.setViewportSize({ width, height: 1000 }); await capture(`result-${width}`); }
+    await page.close();
   }
   if (!before) assert.ok(runs.every(run => run.history === true), "history is selected by default");
   assert.equal(server.stubModelCalls.length, 0);

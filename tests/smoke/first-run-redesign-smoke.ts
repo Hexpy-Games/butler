@@ -456,6 +456,8 @@ try {
     for (const kind of ["key", "local", "custom"] as const) await otherConnection(page, language, theme, kind);
   await preparationStates(page);
   page = await resumeImport(page);
+  // The relaunched window has no probe of the opening and the landing yet.
+  await installIntroProbe(page);
   await renewalAndRerun(page);
   for (const width of captureCells([320, 375, 390, 430])) {
     await page.setViewportSize({ width, height: 710 });
