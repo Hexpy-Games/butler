@@ -6,6 +6,13 @@ const address = "app://butler/index.html?window=settings";
 
 export const settingsWindowPage = (debugPort: number): Promise<ElectronPage> => electronPage(debugPort, address);
 
+/** A published baseline from before the settings window opens settings inside its main page. */
+export async function openedSettings(page: ElectronPage, debugPort: number, allowInPage = true): Promise<ElectronPage> {
+  if (!allowInPage) return settingsWindowPage(debugPort);
+  const inPage = page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="settings-navigation-scroll"]'))).then(() => page);
+  return Promise.any([inPage, settingsWindowPage(debugPort)]);
+}
+
 export async function closeSettingsWindow(debugPort: number, settings: ElectronPage): Promise<void> {
   await settings.expression("setTimeout(() => window.close(), 0)");
   const open = () => fetch(`http://127.0.0.1:${debugPort}/json/list`).then(r => r.json())
