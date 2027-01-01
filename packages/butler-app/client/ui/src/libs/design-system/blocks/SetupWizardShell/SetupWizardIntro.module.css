@@ -42,7 +42,7 @@
   pointer-events: none;
 }
 
-/* The plain Butler logo in the 64px slot of the welcome card. */
+/* The plain Butler logo: 64px, the welcome card's slot. */
 .mark {
   display: block;
   width: 64px;
