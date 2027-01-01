@@ -24,6 +24,7 @@ mod turn_outcome;
 mod turns;
 mod types;
 
+pub(crate) use admission::AnswerText;
 pub use admission::{
     AdmissionEventVisibility, AdmissionMetric, AdmissionSource, CompletionObservation,
     ConversationAdmissionObserver, ConversationAdmissionTurn, ConversationAdmissionTurnInput,

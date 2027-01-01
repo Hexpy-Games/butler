@@ -132,6 +132,10 @@ pub fn prompt(previous: &str, turns: &[ContinuityTurn]) -> String {
             "\n[turn {}, {}]\nuser: {}",
             turn.number, turn.status, turn.user
         ));
+        if !turn.card_answers.is_empty() {
+            text.push('\n');
+            text.push_str(&turn.card_answers);
+        }
         if !turn.hook_context.is_empty() {
             text.push('\n');
             text.push_str(&turn.hook_context);

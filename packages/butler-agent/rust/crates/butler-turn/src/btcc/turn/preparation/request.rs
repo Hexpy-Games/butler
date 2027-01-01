@@ -2,6 +2,7 @@ use serde_json::{Map, Value};
 
 use super::{js_truthy, object};
 use crate::btcc::BtccCode;
+use crate::btcc::authority::questions::question_followup_answer;
 use crate::btcc::identity::digest;
 use crate::btcc::{
     BtccError, CommandMessage, CommandModelSelection, CommandTrigger, ProgressDestination,
@@ -286,6 +287,11 @@ pub(super) fn conversation_envelope(request: &TurnRequest) -> ConversationEnvelo
         event_id: request.event_id.clone(),
         message_text: request.message.content.clone(),
         content_parts,
+        answer_only: request
+            .app_turn_context
+            .as_ref()
+            .filter(|context| context["messageOrigin"] == "question_followup")
+            .and_then(|_| question_followup_answer(&request.message.content)),
         hook_context: request
             .app_turn_context
             .as_ref()

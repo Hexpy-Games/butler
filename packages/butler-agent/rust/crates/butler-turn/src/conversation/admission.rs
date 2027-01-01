@@ -1,8 +1,10 @@
+mod card_answers;
 mod classifier;
 mod origin;
 pub(super) mod sanitizer;
 mod state;
 
+pub(crate) use card_answers::AnswerText;
 pub use classifier::AdmissionSource;
 pub(crate) use classifier::ConversationAdmissionInput;
 pub use origin::{
@@ -99,6 +101,8 @@ pub struct ConversationEnvelope {
     pub content_parts: Option<Value>,
     /// Labelled hook output of this turn, kept beside its user message.
     pub hook_context: Option<String>,
+    /// A later answer to a card, as it is kept when the turn's text is left out.
+    pub answer_only: Option<String>,
     /// The turn resumes an admitted turn: its stored user message is accepted
     /// whatever content parts it carries, as this envelope only names it.
     pub resume: bool,
@@ -134,7 +138,7 @@ pub struct ConversationAdmissionTurn {
 
 impl ConversationAdmissionTurn {
     /// Begins the conversation turn; the origin must be classified from verified ingress.
-    pub async fn begin(input: ConversationAdmissionTurnInput) -> ConversationResult<Self> {
+    pub async fn begin(mut input: ConversationAdmissionTurnInput) -> ConversationResult<Self> {
         if input.origin.reference.as_deref().is_none_or(str::is_empty)
             || !matches!(
                 input.origin.kind,
@@ -169,6 +173,28 @@ impl ConversationAdmissionTurn {
                 now: Some(input.timestamp.clone()),
             })
             .await?;
+        // A turn that goes on is asked for without an origin: it keeps the one
+        // its message was stored with.
+        if let Some(stored) = input
+            .store
+            .read_turn_message_by_source_ref(&turn.id, &input.envelope.event_id)
+            .await?
+            .map(|stored| stored.message)
+        {
+            let origin = &mut input.origin;
+            origin.kind = stored.origin_kind;
+            origin.reference = stored.origin_ref.or(origin.reference.take());
+            if let Some(reason) = stored.origin_reason {
+                origin.reason = reason;
+            }
+            if let Some(version) = stored.origin_version {
+                origin.version = version;
+            }
+            if let Some(evidence) = stored.origin_evidence_json {
+                origin.evidence =
+                    serde_json::from_str(&evidence).map_err(ConversationError::json)?;
+            }
+        }
         Ok(Self {
             input,
             turn,

@@ -12,6 +12,8 @@ pub struct ContinuityTurn {
     pub user: String,
     /// The turn's labelled hook output, empty without one.
     pub hook_context: String,
+    /// What the user answered on the turn's question cards.
+    pub card_answers: String,
     pub answer: String,
     pub tools: Vec<String>,
     /// The turn began with content from outside Butler, so its text is left out.
@@ -138,12 +140,19 @@ fn project(turn: &ConversationTurn, material: &PromptMaterial) -> ContinuityTurn
         .map(|m| text_for_message(m, ToolParts::Exclude))
         .collect::<Vec<_>>()
         .join("\n");
-    let hook_context = messages
-        .iter()
-        .filter(|m| m.message.role == ConversationRole::Developer)
-        .map(|m| text_for_message(m, ToolParts::Exclude))
-        .collect::<Vec<_>>()
-        .join("\n");
+    let developer = |card_answer: bool| {
+        messages
+            .iter()
+            .filter(|m| {
+                m.message.role == ConversationRole::Developer
+                    && m.message.is_card_answer() == card_answer
+            })
+            .map(|m| text_for_message(m, ToolParts::Exclude))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let hook_context = developer(false);
+    let card_answers = developer(true);
     let final_id = material
         .outcomes
         .iter()
@@ -181,6 +190,7 @@ fn project(turn: &ConversationTurn, material: &PromptMaterial) -> ContinuityTurn
         },
         user,
         hook_context,
+        card_answers,
         answer,
         tools: tools.into_iter().collect(),
         outside: messages.iter().any(|m| m.message.from_outside()),

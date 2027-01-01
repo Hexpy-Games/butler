@@ -207,6 +207,15 @@ fn render_excerpted_at(
             main_excerpt(request, max_chars)
         ));
     }
+    lines.extend(
+        turn.messages
+            .iter()
+            .filter(|message| {
+                message.card_answer
+                    || message.role == butler_turn::conversation::ConversationRole::System
+            })
+            .map(|message| format!("{}: {}", message.speaker, main_excerpt(message, max_chars))),
+    );
     if let Some(reply) = turn
         .messages
         .iter()
@@ -230,7 +239,10 @@ fn render_excerpted_at(
     let hook_messages = turn
         .messages
         .iter()
-        .filter(|message| message.role == butler_turn::conversation::ConversationRole::Developer)
+        .filter(|message| {
+            message.role == butler_turn::conversation::ConversationRole::Developer
+                && !message.card_answer
+        })
         .count();
     if hook_messages > 0 {
         lines.push(format!("developer: [{hook_messages} hook context omitted]"));
