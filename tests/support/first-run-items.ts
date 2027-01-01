@@ -81,6 +81,12 @@ async function leaveWhileHeld(page: Page, copy: FirstRunCopy, stub: Stub, hold: 
   await (await answered).finished();
   // Whatever the App does with an answer starts before it next paints.
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  // A save reaches the server some bridge calls later: two reads on that path, started after it, arrive after it.
+  await page.evaluate(async () => {
+    const bridge = (window as unknown as { butlerApp: { getPersonalization(): Promise<unknown> } }).butlerApp;
+    await bridge.getPersonalization();
+    await bridge.getPersonalization();
+  });
   assert.equal(await page.locator("#first-run-connect-title").count(), 1, "the list stays");
   assert.deepEqual(stub.state.writes.filter((write) => /^POST \/(credentials|model-catalog\/(registered-models|local-models))$|^PATCH \/settings$/.test(write)), [],
     "nothing saved or registered after Back");
@@ -89,8 +95,9 @@ async function leaveWhileHeld(page: Page, copy: FirstRunCopy, stub: Stub, hold: 
 type Landing = { frames: number; bare: number; carried: boolean; titles: string[]; done: boolean; gaps: string[] };
 
 /**
- * Presses Start on the last screen and watches every frame until 버틀러's conversation has settled: a Butler mark is
- * always on screen, the movement carries it, the title it arrives with never changes, and the window never goes dark.
+ * Presses Start on the last screen and watches every frame until 버틀러's conversation has settled: the page always has
+ * a Butler mark loaded and visible, the movement carries it, the title it arrives with never changes, and the painted
+ * window never goes dark.
  */
 export async function land(page: Page, copy: FirstRunCopy, title: string) {
   await page.evaluate(() => {
@@ -132,7 +139,7 @@ export async function land(page: Page, copy: FirstRunCopy, title: string) {
     state.done = true;
     return state;
   });
-  assert(seen.frames > 0 && seen.bare === 0, `a Butler mark in every frame: ${JSON.stringify(seen)}`);
+  assert(seen.frames > 0 && seen.bare === 0, `a Butler mark loaded and visible in the page at every frame: ${JSON.stringify(seen)}`);
   assert(seen.carried, "the movement carries the mark");
   assert.deepEqual(seen.titles, [title], "the title never changes");
   await checkBrightness();
