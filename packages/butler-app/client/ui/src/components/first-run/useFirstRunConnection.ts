@@ -81,15 +81,18 @@ export function useFirstRunConnection({ mode, language, screens, setup, accepted
   const backToList = () => {
     screens.cancel();
     signing.leave();
-    // A connection that works stays; picking another card is what drops it.
+    // A connection that works stays until a card is picked to replace it.
     if (!live) commit.clear();
     setAdvanceOnConnect(false);
     setView({ kind: "list" });
   };
   const actions = connectionActions({ connect, current, setView });
-  /** Selecting a provider opens its connection screen; the connected one just goes on. */
+  /**
+   * Selecting a provider opens its connection screen. The connected sign-in just goes on; a connected key or server
+   * opens its form again, to correct what was entered.
+   */
   const pick = (cardId: FirstRunProviderCardId) => {
-    if (cardId === live) {
+    if (cardId === live && PROVIDER_CARDS[cardId].kind === "signin") {
       if (commit.connected) leave.current();
       else screens.go("finishing");
       return;
