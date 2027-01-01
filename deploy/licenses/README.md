@@ -33,21 +33,21 @@ retain the runtime's existing byte-derived identity behavior.
 
 ## Validation and refresh
 
-Run checks with temporary HOME/BUTLER_DATA and preserve Cargo caches:
+Run checks with temporary HOME/BUTLER_DATA and preserve Cargo caches;
+`.github/scripts/isolated.py` does both and removes the folders afterwards:
 
 ```sh
-export CARGO_HOME="$HOME/.cargo" RUSTUP_HOME="$HOME/.rustup"
-export HOME=$(mktemp -d) BUTLER_DATA=$(mktemp -d)
-bun install --frozen-lockfile --ignore-scripts
-node deploy/licenses/generate.mjs --check
-node deploy/licenses/check.mjs
-node deploy/licenses/verify-packaging.mjs
-npm --prefix packages/butler-app/client/ui run build
-bun tests/smoke/open-source-licenses-smoke.ts
+python3 .github/scripts/isolated.py bun install --frozen-lockfile --ignore-scripts
+python3 .github/scripts/isolated.py node deploy/licenses/generate.mjs --check
+python3 .github/scripts/isolated.py node deploy/licenses/check.mjs
+python3 .github/scripts/isolated.py node deploy/licenses/verify-packaging.mjs
+python3 .github/scripts/isolated.py npm --prefix packages/butler-app/client/ui run build
+python3 .github/scripts/isolated.py bun tests/smoke/open-source-licenses-smoke.ts
 ```
 
 After dependency changes, install the locked packages (including Electron's
-runtime for evidence collection), run `python3 deploy/licenses/refresh.py`, review
+runtime for evidence collection), run
+`python3 .github/scripts/isolated.py python3 deploy/licenses/refresh.py`, review
 the updated inventory, then run `node deploy/licenses/generate.mjs`. Refresh
 fetches upstream evidence; generation and checks are offline and deterministic.
 The renderer inventory is derived only from `bun.lock`, including the union of
