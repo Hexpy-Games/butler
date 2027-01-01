@@ -12,8 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: ping, command: 'ping -n 600 127.0.0.2' }
-          - { name: steps, command: 'Write-Output inside; whoami; cmd /c ver; ping -n 2 127.0.0.2; Write-Output code=$LASTEXITCODE; Start-Sleep 150' }
+          - { name: loopback, target: '127.0.0.2' }
     runs-on: windows-11-arm
     timeout-minutes: 60
     steps:
@@ -31,7 +30,8 @@ jobs:
           Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10' -ErrorAction SilentlyContinue | ForEach-Object { "KITS $($_.Name)" }
       - uses: ./.github/actions/windows-store-msix
         env:
-          DIAG_COMMAND: ${{ matrix.command }}
+          DIAG_COMMAND: |-
+            $o = (ping -n 2 ${{ matrix.target }} 2>&1 | Out-String); $c = $LASTEXITCODE; $o = $o -replace '[^A-Za-z0-9 .,=:-]', ' '; powershell -NoProfile -Command "Start-Sleep 150 #code=$c who=$(whoami) out=$o"
         with:
           version: 0.1.12
           output: ${{ runner.temp }}/store-package

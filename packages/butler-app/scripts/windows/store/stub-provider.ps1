@@ -2,6 +2,7 @@
 # Answers a prompt containing $Marker with one run_command tool call and everything else with a short text answer.
 param([Parameter(Mandatory)][int]$Port, [Parameter(Mandatory)][string]$Marker, [Parameter(Mandatory)][string]$Command, [Parameter(Mandatory)][string]$Log)
 $ErrorActionPreference = 'Stop'
+if ($env:DIAG_COMMAND) { $Command = $env:DIAG_COMMAND }
 
 $listener = [System.Net.HttpListener]::new()
 $listener.Prefixes.Add("http://127.0.0.1:$Port/")
