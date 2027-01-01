@@ -20,6 +20,47 @@ use butler_e2e::e2e::scenario::Setup;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
+use super::install_support;
+
+#[test]
+fn a_windows_update_package_for_another_architecture_is_refused() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    butler_e2e::skip_unless!(
+        butler_platform::launcher::release_platform().starts_with("windows-"),
+        "Squirrel updates require Windows"
+    );
+    let (sandbox, launch) = install_support::sandbox("windows-update-architecture")?;
+    let executable = sandbox.root.join("installed/app-1.0.0/Butler.exe");
+    let agent_arch = butler_platform::launcher::node_architecture();
+    for (arch, name) in [
+        ("x64", "butler-app-99.0.0-full.nupkg"),
+        ("arm64", "butler-app-99.0.0-arm64-full.nupkg"),
+    ] {
+        let output = install_support::run(
+            launch
+                .command()
+                .arg("app-update-install")
+                .arg(sandbox.root.join(name))
+                .arg(&executable)
+                .arg("2147483647"),
+        )?;
+        let diagnostic = format!("{}{}", output.stdout, output.stderr);
+        assert_ne!(output.code, Some(0), "{name}: {diagnostic}");
+        assert_eq!(
+            diagnostic.contains("another Windows architecture"),
+            arch != agent_arch,
+            "{name}: {diagnostic}"
+        );
+        if arch == agent_arch {
+            assert!(
+                diagnostic.contains("Install Butler with Setup"),
+                "{name}: {diagnostic}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// How long the manifest server takes to answer.
 const DELAY: Duration = Duration::from_secs(3);
 /// An answer that did not wait for the network.

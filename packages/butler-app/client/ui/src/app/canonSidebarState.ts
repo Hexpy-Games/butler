@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import type { CanonSidebar, CanonOverview, EpicCard } from "./canonApi.ts";
 import { subscribeGeneralChatCleared } from "./generalChatEvents.ts";
+import type { SpaceRowData } from "./space/projection.ts";
+import { sessionWaits } from "./space/unread.ts";
 
 type SessionEpic = { projectId: string; group: string; epic: EpicCard };
 interface CanonSidebarState {
@@ -38,6 +40,18 @@ export function carriesSessionState(shared: SessionEpic[] | undefined, id: strin
 /** A 과제 nests the one chat that worked only on it; the project list then leaves that chat out. */
 export const nestsUnder = (epic: EpicCard, session: EpicCard["sessions"][number]) =>
   session.worked === 1 && session.session_id !== epic.home_session_id;
+export function epicWaits(epic: EpicCard, rows: Map<string, SpaceRowData>, shared: Record<string, SessionEpic[]>): ReturnType<typeof sessionWaits> {
+  const home = epic.home_session_id;
+  let waits = home && carriesSessionState(shared[home], epic.id) ? sessionWaits(rows.get(`s:${home}`)?.session) : undefined;
+  if (waits === "attention") return waits;
+  for (const chat of epic.sessions) {
+    if (!nestsUnder(epic, chat)) continue;
+    const state = sessionWaits(rows.get(`s:${chat.session_id}`)?.session);
+    if (state === "attention") return state;
+    if (state) waits = state;
+  }
+  return waits;
+}
 export function nestedChatIds(sidebar: CanonSidebar | undefined): Set<string> {
   return new Set(sidebar?.groups.flatMap(group => group.rows.flatMap(epic =>
     epic.sessions.filter(session => nestsUnder(epic, session)).map(session => session.session_id))) ?? []);

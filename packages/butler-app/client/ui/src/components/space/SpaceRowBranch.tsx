@@ -4,7 +4,7 @@ import { useButlerStore } from "@/app/store.ts";
 import { nestedChatIds, useCanonSidebarState } from "@/app/canonSidebarState.ts";
 import { useOrganization } from "@/app/space/organization.ts";
 import { projectSpace, spaceChildren, type SpaceRowData } from "@/app/space/projection.ts";
-import { unreadAncestors } from "@/app/space/unread.ts";
+import { lastWaiting, unreadAncestors } from "@/app/space/unread.ts";
 import { appCopy } from "@/app/copy.ts";
 import { useSpaceDrag } from "@/app/space/drag.ts";
 import { SidebarSessionLoadMore } from "../layout/SidebarSessionLoadMore.tsx";
@@ -25,10 +25,11 @@ export function SpaceRowBranch({ row, depth, actions }: { row: SpaceRowData; dep
   });
   const expanded = useOrganization(state => !state.collapsed.includes(rowKey));
   const unreadInside = useButlerStore(state => unreadAncestors(projectSpace(state.navigation)).has(rowKey));
+  const waitingIndex = useButlerStore(state => lastWaiting(projectSpace(state.navigation), children));
   const revealPath = useOrganization(state => state.revealPath);
   const [visibleCount, setVisibleCount] = useState(5);
   const limit = Math.max(visibleCount, children.findIndex(row => row.node.key === activeChild) + 1,
-    children.findIndex(row => revealPath.includes(row.node.key)) + 1);
+    children.findIndex(row => revealPath.includes(row.node.key)) + 1, waitingIndex + 1);
   return <NavListSection dataTestClass="tree-row" indent={depth} icon={<Folder />} title={row.title} expanded={expanded}
     description={!expanded && unreadInside ? appCopy.space.unread : undefined}
     onToggle={() => useOrganization.getState().toggle(rowKey)} actions={actions}>

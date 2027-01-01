@@ -6,7 +6,7 @@ import { chmodSync, cpSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, r
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { electronPage, type ElectronPage } from "../support/electron-page-cdp.ts";
-import { settingsWindowPage } from "../support/electron-settings-window.ts";
+import { openedSettings } from "../support/electron-settings-window.ts";
 import { createMacDmg, createMacZip, prepareBundledAgentResource } from "../../packages/butler-app/scripts/release/package-app-release.ts";
 import { verifyMacFrameworkLinks, verifyMacPackageMetadata } from "../../deploy/app/native-mac-package-smoke.ts";
 import { stageElectronPackageSource } from "../../packages/butler-app/scripts/release/electron-package-source.ts";
@@ -300,7 +300,7 @@ async function smoke() {
   }
   await page.waitForFunction(() => Array.from(document.querySelectorAll('button, [role="button"]')).some(e => e.getAttribute("aria-label") === "Settings" || e.textContent?.trim() === "Settings"));
   await clickNamed(page, "Settings");
-  const settings = await openedSettings(page, debugPort);
+  const settings = await openedSettings(page, debugPort, Boolean(process.env.BUTLER_UPDATE_SMOKE_FROM_BUNDLE));
   await settings.waitForFunction(() => Boolean(document.querySelector('[data-test-class="settings-navigation-scroll"]')));
   await clickNamed(settings, "Updates");
   await settings.waitForFunction(() => Boolean(document.querySelector("[data-test-id='update-component-app'] button")));
@@ -327,13 +327,6 @@ async function smoke() {
     return true;
   });
   console.log(`PASS packaged App ${from} -> ${to}: UI update, checksum/signature, relaunch, healthy Agent, same DATA/chat`);
-}
-
-/** A published baseline from before the settings window opens settings inside its main page. */
-async function openedSettings(page: ElectronPage, debugPort: number): Promise<ElectronPage> {
-  if (!process.env.BUTLER_UPDATE_SMOKE_FROM_BUNDLE) return settingsWindowPage(debugPort);
-  const inPage = page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="settings-navigation-scroll"]'))).then(() => page);
-  return Promise.any([inPage, settingsWindowPage(debugPort)]);
 }
 
 async function waitForOldExit() {

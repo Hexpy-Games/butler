@@ -8,8 +8,8 @@ import { cpSync, copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { windowsPowerShellEnvironment } from "../windows-powershell-environment.mjs";
 
-if (process.platform !== "win32" || process.arch !== "x64") {
-  throw new Error("Butler Squirrel packaging requires Windows x64");
+if (process.platform !== "win32" || !["x64", "arm64"].includes(process.arch)) {
+  throw new Error("Butler Squirrel packaging requires Windows x64 or ARM64");
 }
 
 const require = createRequire(import.meta.url);
@@ -91,7 +91,7 @@ try {
   const bundledVendor = join(dirname(require.resolve("electron-winstaller/package.json")), "vendor");
   cpSync(bundledVendor, vendor, { recursive: true });
   for (const extension of ["exe", "dll"]) {
-    copyFileSync(join(vendor, `7z-x64.${extension}`), join(vendor, `7z.${extension}`));
+    copyFileSync(join(vendor, `7z-${process.arch}.${extension}`), join(vendor, `7z.${extension}`));
   }
   process.env.SQUIRREL_TEMP = join(toolsRoot, "temp");
   await createWindowsInstaller({

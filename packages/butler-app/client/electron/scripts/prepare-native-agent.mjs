@@ -20,6 +20,7 @@ import {
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { unpackagedWindowsDlls, windowsImportedDlls } from "./windows-system-dlls.mjs";
+import { windowsExecutableArchitecture } from "./windows-executable-architecture.mjs";
 
 const requestedPlatform = process.argv[2] ?? process.platform;
 const requestedArch = process.argv[3] ?? process.arch;
@@ -28,6 +29,7 @@ const explicitPayloadRoot = process.argv[4] ? resolve(process.argv[4]) : null;
 // builds it (prepare-static-ort.py). Builds are native only.
 const ORT_TARGETS = {
   "win32/x64": "windows-x64",
+  "win32/arm64": "windows-arm64",
   "darwin/arm64": "macos-arm64",
   "linux/x64": "linux-x64",
   "linux/arm64": "linux-arm64",
@@ -64,7 +66,7 @@ const sourceBinary = prebuiltBinary ?? buildNativeAgent();
 const binaryName = requestedPlatform === "win32" ? "butler-agent.exe" : "butler-agent";
 if (requestedPlatform === "darwin") verifyMacDependencyClosure(sourceBinary);
 if (requestedPlatform === "linux") verifyLinuxDependencyClosure(sourceBinary, requestedArch);
-if (requestedPlatform === "win32") verifyWindowsDependencyClosure(sourceBinary);
+if (requestedPlatform === "win32") verifyWindowsDependencyClosure(sourceBinary, requestedArch);
 if (["darwin", "linux"].includes(requestedPlatform)) verifyHostLinks(sourceBinary);
 const sourceSha256 = createHash("sha256").update(readFileSync(sourceBinary)).digest("hex");
 process.stdout.write(
@@ -82,7 +84,7 @@ if (["linux", "win32"].includes(requestedPlatform)) {
   const helper = join(dirname(sourceBinary), helperName);
   accessSync(helper, constants.X_OK);
   if (requestedPlatform === "linux") verifyLinuxDependencyClosure(helper, requestedArch);
-  else verifyWindowsDependencyClosure(helper);
+  else verifyWindowsDependencyClosure(helper, requestedArch);
   if (requestedPlatform === "linux") verifyHostLinks(helper);
   copyFileSync(helper, join(binaryRoot, helperName));
 }
@@ -245,10 +247,9 @@ function verifyLinuxDependencyClosure(binary, arch) {
 
 // Inspect both regular and delay-load imports. Static ORT/CRT must not leave
 // development-machine DLLs behind. dumpbin is supplied by the MSVC build shell.
-function verifyWindowsDependencyClosure(binary) {
-  const header = run("dumpbin", ["/headers", binary], rustRoot);
-  if (!/8664 machine \(x64\)/iu.test(header)) {
-    throw new Error("Native Butler Agent is not a Windows x64 executable.");
+function verifyWindowsDependencyClosure(binary, arch) {
+  if (windowsExecutableArchitecture(binary) !== arch) {
+    throw new Error(`Native Butler Agent is not a Windows ${arch} executable.`);
   }
   const names = windowsImportedDlls(run("dumpbin", ["/imports", binary], rustRoot));
   if (names.length === 0) throw new Error("Native Butler Agent PE imports are missing.");
