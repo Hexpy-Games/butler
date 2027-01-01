@@ -10,6 +10,7 @@ import {
   SetupStageLine,
   SetupStageStep,
   SetupWizardStepAction,
+  Stack,
   Tooltip,
   Typo,
 } from "@/butler-ds";
@@ -57,13 +58,19 @@ export function FirstRunWelcome({ flow }: { flow: FirstRunFlow }) {
 
 function WelcomeFooter({ flow }: { flow: FirstRunFlow }) {
   const { copy } = flow;
-  if (flow.readiness.status === "failed") return <FirstRunPrepStatus flow={flow} />;
+  const language = (
+    <NativeSelect aria-label={copy.interfaceLanguage} id="first-run-language" size="sm" value={flow.language}
+      onChange={(event) => flow.setLanguage(event.target.value as FirstRunLanguage)}>
+      {SUPPORTED_UI_LANGUAGES.map(({ value, label }) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
+    </NativeSelect>
+  );
+  // After a failure the language stays in reach, for someone reading the wrong one.
+  if (flow.readiness.status === "failed") {
+    return <Stack gap="sm"><FirstRunPrepStatus flow={flow} /><Inline>{language}</Inline></Stack>;
+  }
   return (
     <Inline gap="md" cross="center" wrap>
-      <NativeSelect aria-label={copy.interfaceLanguage} id="first-run-language" size="sm" value={flow.language}
-        onChange={(event) => flow.setLanguage(event.target.value as FirstRunLanguage)}>
-        {SUPPORTED_UI_LANGUAGES.map(({ value, label }) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
-      </NativeSelect>
+      {language}
       <PreparationLine flow={flow} />
       <Typo.Caption as="span"><InlineReference kind="external" href={FIRST_RUN_GUIDE_URL} iconSrc={BUTLER_SITE_ICON}>{copy.learnMore}</InlineReference></Typo.Caption>
     </Inline>
