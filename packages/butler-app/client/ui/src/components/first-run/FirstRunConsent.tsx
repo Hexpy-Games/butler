@@ -26,7 +26,7 @@ export function FirstRunConsent({ flow }: { flow: FirstRunFlow }) {
   const { copy, savingConsent } = flow;
   const blocked = flow.readiness.status === "failed";
   return (
-    <FirstRunStepCard flow={flow} title={copy.consentTitle} titleId="first-run-consent-title"
+    <FirstRunStepCard flow={flow} title={copy.consentTitle("")} titleId="first-run-consent-title"
       onBack={flow.mode === "consent" ? undefined : flow.backToWelcome}
       footerStart={<FirstRunPrepStatus flow={flow} />}
       actions={<>

@@ -13,7 +13,8 @@ interface FirstRunCopy {
   welcomeLede: string;
   start: string;
   steps: { welcome: string; consent: string; memory: string; vault: string; connect: string; ready: string };
-  consentTitle: string;
+  /** `address` is the form of address, "" when there is none. */
+  consentTitle: (address: string) => string;
   consentItems: Array<{ body: string; caption?: string }>;
   consentProviderLink: string;
   consentClause: string;
@@ -110,6 +111,46 @@ interface FirstRunCopy {
   replyBody: string;
   doneTitle: string;
   doneBody: string;
+  /** Welcome: the greeting and the two fields. */
+  greeting: string;
+  greetingBody: string;
+  nameLabel: string;
+  namePlaceholder: string;
+  addressLabel: string;
+  addressPlaceholder: string;
+  /** Tooltip on the start button while there is no name. */
+  nameFirst: string;
+  /** Accessible name of the three dots. */
+  part: (part: number) => string;
+  /** 알아가기: profile building, asked with two answers. */
+  learnTitle: string;
+  learnBody: string;
+  learnYes: string;
+  learnNo: string;
+  /** The city of the morning briefing. */
+  placeAsk: (city: string) => string;
+  placeTitle: string;
+  placeBody: string;
+  placeYes: string;
+  placeOther: string;
+  placeLater: string;
+  placeNote: string;
+  placeLabel: string;
+  placeEmpty: string;
+  forkTitle: (address: string) => string;
+  forkSetUp: { title: string; description: string };
+  forkSkip: { title: string; description: string };
+  toneTitle: string;
+  botLabel: string;
+  toneLabel: string;
+  /** The tone that is saved now and matches no preset: its card and its line. */
+  currentTone: string;
+  currentToneLine: string;
+  toneRow: string;
+  replyRow: string;
+  briefingRow: string;
+  briefingValue: (day: "today" | "tomorrow", time: string, city: string) => string;
+  readyStart: string;
   import: {
     agentsTitle: string; agentsBody: string; agentsEmpty: string;
     importAction: string; importing: string; searching: string; skip: string;
@@ -797,7 +838,7 @@ export interface AppCopy {
     skills: string;
   };
   progress: { operations: Record<string, string>; fallback: string; storageRecovery: string; reconnecting: string; stopping: string; };
-  briefing: { general: BriefingFallbackCopy; onboarding: BriefingFallbackCopy; projectSuggestions: (name: string) => NewChatBriefingSuggestion[]; onboardingMoment: string; projectMoment: string; projectTitle: (name: string) => string; projectDescription: (name: string) => string; };
+  briefing: { general: BriefingFallbackCopy; mailSuggestion: { title: string; description: string }; onboarding: BriefingFallbackCopy; projectSuggestions: (name: string) => NewChatBriefingSuggestion[]; onboardingMoment: string; projectMoment: string; projectTitle: (name: string) => string; projectDescription: (name: string) => string; };
   interfaceTemplates: {
     relativeAge: (seconds: number) => string;
     workedFor: (duration: string) => string;
@@ -2287,6 +2328,11 @@ export interface AppCopy {
     };
     /** Names of the bundled persona presets, by preset id. */
     personaPresetNames: Record<string, string>;
+    /**
+     * What Butler says in each bundled preset, by preset id: an example line on the tone screen and the title of
+     * the last first-run screen. `me` is Butler's name, `address` the form of address or "".
+     */
+    personaPresetSpeech: Record<string, { line: (me: string, address: string) => string; done: (address: string) => string }>;
     placeholders: {
       butlerNickname: string;
       principalName: string;
