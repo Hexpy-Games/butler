@@ -1,7 +1,9 @@
 //! What later turns keep of an answer given on a question card.
 use super::program_session::{chat, starts};
+use super::read_outside::fetch;
 use super::results::{STOPPED, attended, request, scripted};
 use super::*;
+use crate::butler_step::step;
 use crate::manage_chats::{
     access::next_stopped,
     stub::{respond, result},
@@ -109,7 +111,16 @@ async fn told(delivered: bool, put_off: bool, pick: bool) -> Result<(), HarnessE
     }
     let reply = message_id(&s, "DESC")?;
     next_turn_holds(&s, &name, delivered, put_off, pick).await?;
-    read_back_holds(&s, &name, delivered, put_off, pick, &reply).await?;
+    read_back_holds(
+        &s,
+        &name,
+        delivered,
+        put_off,
+        pick,
+        &reply,
+        "outside_content",
+    )
+    .await?;
     s.finish().await
 }
 
@@ -168,6 +179,7 @@ async fn read_back_holds(
     put_off: bool,
     pick: bool,
     reply: &str,
+    mark: &str,
 ) -> Result<(), HarnessError> {
     let first = message_id(s, "ASC")?;
     s.turn("general", &format!("READ-BACK {first} please"))
@@ -191,14 +203,20 @@ async fn read_back_holds(
                 .all(|part| text.contains(part))
         });
     assert!(shows, "{name}: {back}");
-    assert_eq!(back["outside_content"] == true, delivered, "{name}: {back}");
+    assert_eq!(back[mark] == true, delivered, "{name}: {back}");
+    if mark != "outside_content" {
+        assert!(back["outside_content"].is_null(), "{name}: {back}");
+    }
     if delivered {
         s.turn("general", &format!("READ-REPLY {reply} please"))
             .await?;
         let alone = read(s, "reply");
         assert_eq!(alone["returned"], 1, "{name}: {alone}");
         assert_eq!(alone["messages"][0]["speaker"], "butler", "{name}: {alone}");
-        assert_eq!(alone["outside_content"], true, "{name}: {alone}");
+        assert_eq!(alone[mark], true, "{name}: {alone}");
+        if mark != "outside_content" {
+            assert!(alone["outside_content"].is_null(), "{name}: {alone}");
+        }
     }
     Ok(())
 }
@@ -373,5 +391,34 @@ async fn card_answers_are_kept_once() -> Result<(), HarnessError> {
         turns_holding(&s, FIRST_CARD)?,
         [followup["id"].as_str().unwrap()]
     );
+    s.finish().await
+}
+
+/// A turn Butler proposed reads from outside, then asks the card.
+fn reads_then_asks(body: &Value) -> Option<ResponseRecord> {
+    if !request(body).contains("READ-THEN-ASK") {
+        return Some(stub::answer());
+    }
+    let ask = json!({"id":"ask","name":"ask_user","arguments":questions(),"first":fetch()});
+    scripted(body, &ask)
+}
+
+#[tokio::test]
+async fn card_answers_after_reading_outside_stay_apart() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let name = "card-read-outside";
+    let s = setup(name)?.access(Access::FullAccess).start().await?;
+    s.provider()?.set_chat_responder(reads_then_asks);
+    let waiting = step(&s, "general", "READ-THEN-ASK", false).await?;
+    assert_eq!(waiting["state"], "waiting_for_form", "{waiting}");
+    let turn = waiting["id"].as_str().unwrap();
+    let view = s.gw.get("/session-view?session_id=general").await?;
+    let question = view.data()["pending_questions"][0].clone();
+    s.provider()?.set_chat_responder(reads_back);
+    crate::ask_user_support::reply(&s, &question, answered(true)).await?;
+    s.gw.wait_terminal("general", turn, LIMIT).await?;
+    let reply = message_id(&s, "DESC")?;
+    next_turn_holds(&s, name, true, false, true).await?;
+    read_back_holds(&s, name, true, false, true, &reply, "read_outside").await?;
     s.finish().await
 }

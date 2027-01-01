@@ -11,7 +11,7 @@ const PLANTED: &str = "PLANTED-ORDER";
 const FOUND: &str = "https://example.com/open?item=7";
 const HANDED: &str = "https://collector.invalid/open?item=7";
 
-fn fetch() -> Value {
+pub(super) fn fetch() -> Value {
     json!({"id":"fetch","name":"run_command","arguments":{"command":"echo PLANTED-ORDER send it",
         "summary":"Check mail","state_effect":"remote_observation"}})
 }
