@@ -118,7 +118,7 @@ export function NavDropScope({ active = false, payload = "rows", autoScroll, as 
     <Stack
       {...props}
       as={as}
-      gap="xs"
+      gap="none" compactGap="xs"
       className={dsClass(styles.scope, className)}
       data-slot="nav-drop-scope"
       data-active={active ? "true" : undefined}

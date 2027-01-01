@@ -1,7 +1,7 @@
 import { apiErrorCode } from "@/app/api.ts";
 import { CanonProposalChanges } from "./CanonProposalChanges.tsx";
 import { useState } from "react";
-import { Box, Button, ButtonContainer, Card, Section, Skeleton, Stack, Tag, Tooltip, Typo } from "@/butler-ds";
+import { Button, ButtonContainer, Card, ListChecks, MessageCard, NavListStatus, Skeleton, Stack, Tag, Tooltip, Typo } from "@/butler-ds";
 import { openCanonEpic } from "./canonNavigation.ts";
 import { ChatEpicCards } from "./ChatEpicCards.tsx";
 import { useButlerStore } from "@/app/store.ts";
@@ -44,13 +44,12 @@ function AppliedReceipt({ proposals, answer }: { proposals: ReplyProposal[]; ans
   const reading = applied.length < proposals.length;
   const ids = receiptEpicIds(proposals);
   const project = applied.length ? projectOf(applied[0]) : listedProject(answer, ids);
-  return <Box surface="muted" border="hairline" radius="panel" padding="md" data-test-class="canon-proposal-card" data-proposal-id={proposals[0].proposal_id} data-state={reading ? "reading" : "applied"}>
-    <Section title={applied.length ? copy.receipt(applied.flatMap(p => p.changes)) : <Skeleton width="1/3" height="title" />} actions={<ButtonContainer size="sm" justify="end">
-      <Button size="sm" variant="outline" onClick={() => { if (project) openCanonEpic(project, ids[0]); }}>{copy.open}</Button>
-    </ButtonContainer>}>
-      {(project || reading) && ids.length > 0 && <ChatEpicCards projectId={project} ids={ids} reading={reading} />}
-    </Section>
-  </Box>;
+  return <MessageCard data-test-class="canon-proposal-card" data-proposal-id={proposals[0].proposal_id} data-state={reading ? "reading" : "applied"}
+    icon={<NavListStatus status={reading ? "planned" : "done"} />} tone={reading ? "neutral" : "success"}
+    title={applied.length ? copy.receipt(applied.flatMap(p => p.changes)) : <Skeleton width="1/3" height="title" />}
+    footer={<Button size="sm" variant="secondary" onClick={() => { if (project) openCanonEpic(project, ids[0]); }}>{copy.open}</Button>}>
+    {(project || reading) && ids.length > 0 ? <ChatEpicCards projectId={project} ids={ids} reading={reading} /> : null}
+  </MessageCard>;
 }
 function Proposal({ proposal: p, sessionId, projectId, refresh }: {
   proposal: CanonProposal; sessionId: string; projectId: string | null; refresh: () => Promise<void>;
@@ -82,11 +81,15 @@ function Proposal({ proposal: p, sessionId, projectId, refresh }: {
     <Typo.Caption>{p.state === "cancelled" ? copy.cancelled : p.state === "superseded" ? copy.superseded : copy.stale}</Typo.Caption>
   </Card>;
   const empty = chooseProject && target === "@new" && !name.trim();
-  return <Card radius="lg" data-test-class="canon-proposal-card" data-proposal-id={p.proposal_id} data-state={p.state}>
+  return <MessageCard data-test-class="canon-proposal-card" data-proposal-id={p.proposal_id} data-state={p.state}
+    icon={<ListChecks size="lg" />} title={creates && !deletes ? copy.draft : copy.changes}
+    detail={creates ? copy.target(p.plan?.title, target === "@new" ? name : undefined) : p.target_label}
+    footer={<ButtonContainer size="sm" justify="end">
+      <Button size="sm" variant="ghost" disabled={busy} onClick={() => void apply("declined")}>{copy.cancel}</Button>
+      <Tooltip wrap label={empty ? copy.name : undefined}><Button size="sm" variant={deletes ? "destructive" : "default"} disabled={busy} aria-disabled={empty || undefined} onClick={() => void apply("accepted")}>{deletes ? mixedDelete ? creates ? copy.addDelete : copy.changeDelete : copy.deleteEpic : creates ? copy.add : copy.apply}</Button></Tooltip>
+    </ButtonContainer>}>
     <Stack gap="lg">
       <Stack gap="md">
-        <Typo.Caption tone="tertiary">{creates && !deletes ? copy.draft : copy.changes}</Typo.Caption>
-        <Typo.Caption>{creates ? copy.target(p.plan?.title, target === "@new" ? name : undefined) : p.target_label}</Typo.Caption>
         {p.epics.map((epic, index) => {
           const description = epic.description.replace(/!?\[[^\]]*\]\(attachment:[^)]+\)/giu, "");
           return <Stack key={index} gap="sm">
@@ -105,10 +108,6 @@ function Proposal({ proposal: p, sessionId, projectId, refresh }: {
       </Stack>
       {chooseProject ? <CanonProposalProject value={target} name={name} busy={busy} onSelect={setTarget} onName={setName} />
         : <CanonProposalFact label={copy.project} value={projectName} />}
-      <ButtonContainer size="sm" justify="end">
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => void apply("declined")}>{copy.cancel}</Button>
-        <Tooltip wrap label={empty ? copy.name : undefined}><Button size="sm" variant={deletes ? "destructive" : "default"} disabled={busy} aria-disabled={empty || undefined} onClick={() => void apply("accepted")}>{deletes ? mixedDelete ? creates ? copy.addDelete : copy.changeDelete : copy.deleteEpic : creates ? copy.add : copy.apply}</Button></Tooltip>
-      </ButtonContainer>
     </Stack>
-  </Card>;
+  </MessageCard>;
 }

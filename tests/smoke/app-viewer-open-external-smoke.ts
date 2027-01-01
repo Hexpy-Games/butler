@@ -1,4 +1,5 @@
 // Real Electron, isolated gateway and stub model: the file viewer's open-external action reaches the shell once per click, or shows a toast when there is no original to reveal.
+import { openListRow } from "../support/electron-list-row";
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
@@ -180,7 +181,7 @@ try {
     await app.page.reload();
     await app.page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="app-sidebar"]')));
     await waitBrowser(() => app.page.expression("innerWidth === 1280"), "1280 wide renderer");
-    await click(`[data-test-class="app-sidebar"] [aria-label="${sessionTitle}"]`);
+    await openListRow(app.page, sessionTitle);
     for (const fixture of fixtures) {
       await openFixture(fixture);
       await assertHeader(fixture); await assertShellAction(fixture);

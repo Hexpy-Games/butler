@@ -135,7 +135,8 @@ export class SplitPaneMotion extends Component<SplitPaneMotionProps> {
     this.holdUntilStandIn(pane, [
       chat && animateMotion(chat, [chatFrame(from.chat), chatFrame(CHAT_WIDTH)], MOTION),
       title && from.title ? animateMotion(title, [titleFrame(from.title), titleFrame(getComputedStyle(title).width)], MOTION) : null,
-      pane && animateMotion(pane, [{ left: from.pane ?? OFF_EDGE }, { left: "0px" }], MOTION),
+      // From the chat's edge on screen: when the sidebar steps aside too, the split is already wider than that.
+      pane && animateMotion(pane, [{ left: from.pane ?? `calc(${from.chat} - ${CHAT_WIDTH})` }, { left: "0px" }], MOTION),
     ]);
   }
 

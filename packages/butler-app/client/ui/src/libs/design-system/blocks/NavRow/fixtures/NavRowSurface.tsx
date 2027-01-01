@@ -11,7 +11,7 @@ export const NAV_ROW_SURFACE_VARIANTS: Record<string, { surface: NavRowSurfaceKi
   "Tinted shell · selected": { surface: "tinted", selected: true },
 };
 
-/** DS Viewer: rows on a white base (the --selection shades) or on a tinted shell (the white row family). */
+/** DS Viewer: rows on a white base (the --selection shades) or on the app shell (its ink tint). */
 export function NavRowSurface({ surface, children }: { surface: NavRowSurfaceKind; children: ReactNode }) {
   return <div className={[styles.surface, surface === "tinted" ? styles.tinted : styles.base].join(" ")} data-nav-row-surface={surface}>{children}</div>;
 }

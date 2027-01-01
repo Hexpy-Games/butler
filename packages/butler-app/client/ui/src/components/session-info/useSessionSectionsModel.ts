@@ -17,10 +17,11 @@ export function useSessionSectionsModel() {
   const summary = useButlerStore(state => state.summary?.session_id === sessionId ? state.summary : null);
   const loadSettled = useSessionViewLoad(state => state.settled === sessionId);
   const messages = useButlerStore(state => state.messages);
-  const firstEpic = useActiveCanonEpic();
   const asks = usePendingAsks(sessionId);
   const order = useSessionCanonQueue(sessionId);
-  const currentStep = order.view?.chains.flatMap(chain => chain.steps).flatMap(step => step.items).find(item => item.state === "running")?.epic_id;
+  const steps = order.view?.chains.flatMap(chain => chain.steps).flatMap(step => step.items);
+  const currentStep = steps?.find(item => item.state === "running")?.epic_id;
+  const firstEpic = useActiveCanonEpic(currentStep ?? steps?.[0]?.epic_id);
   const stepEpic = useCanonSidebarState(state => state.sessions[sessionId]?.find(match => match.epic.id === currentStep));
   const epic = stepEpic ?? firstEpic;
   const notDone = order.view?.chains.reduce((count, chain) => count + chain.steps.reduce((sum, step) => sum + step.items.filter(item => item.state !== "done").length, 0), 0) ?? 0;

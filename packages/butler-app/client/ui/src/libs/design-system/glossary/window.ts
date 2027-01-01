@@ -31,7 +31,7 @@ export const window: GlossaryPart[] = [
     en: "window controls area",
     desc: "macOS의 닫기·최소화·확대 버튼이 놓이는 영역입니다.",
     ds: [],
-    app: ["packages/butler-app/client/electron/main.mjs:2027", "packages/butler-app/client/ui/src/components/space/SpaceSidebar.tsx", "packages/butler-app/client/ui/src/components/layout/Titlebar.tsx"],
+    app: ["packages/butler-app/client/electron/main.mjs:2027", "packages/butler-app/client/ui/src/components/lists/AppRail.tsx", "packages/butler-app/client/ui/src/components/layout/Titlebar.tsx"],
     avoid: ["traffic lights"],
   },
   {

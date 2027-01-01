@@ -19,7 +19,9 @@
   min-height: 0;
   margin-inline: calc(-1 * var(--focus-ring-room))
     calc(-1 * (var(--scrollbar-width, 0px) + var(--focus-ring-room)));
-  padding: var(--scroll-fade-size) var(--focus-ring-room);
+  padding: var(--aside-scroll-block-start, var(--scroll-fade-size))
+    var(--focus-ring-room)
+    var(--aside-scroll-block-end, var(--scroll-fade-size));
   overflow: hidden auto;
   overscroll-behavior: contain;
   container-type: inline-size;
@@ -36,5 +38,8 @@
    scroll container's container width leaves its scrollbar out. Taken in the
    same layout that draws the scrollbar, so nothing moves for a frame. */
 .content {
+  /* One icon column and one text edge for every row in the aside. */
+  --disclosure-icon: var(--icon-size-md);
+
   padding-inline-end: max(0px, var(--aside-scroll-end) - (100cqw - 100%));
 }

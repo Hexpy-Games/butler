@@ -40,6 +40,7 @@ mod usage;
 mod usage_delegated;
 mod usage_history;
 mod usage_timeline;
+mod vault_locked_start;
 mod voice_input;
 // Test-free files shared with other E2E binaries.
 #[path = "support/agent_context_support.rs"]

@@ -15,6 +15,8 @@ It keeps scan-friendly key/value alignment reusable.
 ## How to use this component
 Pass display-ready label, value, description, meta, or swatch nodes.
 
+- `controls`: `boxed` (default) keeps a control's frame; `plain` shows a select in
+  the row as text, for a list of facts where a frame per row would shout.
 - `swatchColor`: a color for the 10px round swatch on the label line.
 - `swatchPattern`: `solid` (default) or `hatched`, the UsageBars subtask
   hatch on `swatchColor`:

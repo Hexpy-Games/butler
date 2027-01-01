@@ -5,7 +5,7 @@ import { SubtaskMark } from "../session-info/SubtaskMark.tsx";
 import { openSubtask, subtaskStatus } from "../session-info/subtasks.ts";
 
 /**
- * One unfinished subtask on one sidebar line; the reserved icon column lines its title up with the parent's.
+ * One unfinished subtask on one sidebar line; its title steps in one icon column from the parent's.
  * The trailing slot has the parent's shape: a status mark resting in a row-action swap (or the resume
  * action itself), so every mark centres on the parent's spinner column at every sidebar density.
  */
@@ -25,7 +25,7 @@ function SubtaskLine({ parentId, subtask }: { parentId: string; subtask: Subtask
 /** The parent's unfinished subtasks, joined to it by a guide line on its icon column. */
 export function SubtaskLines({ parentId, subtasks }: { parentId: string; subtasks: SubtaskView[] }) {
   if (subtasks.length === 0) return null;
-  return <NavRowChildren dataTestClass="subtask-lines">
+  return <NavRowChildren parent="nav-list-row" dataTestClass="subtask-lines">
     {subtasks.map(subtask => <SubtaskLine key={subtask.session_id} parentId={parentId} subtask={subtask} />)}
   </NavRowChildren>;
 }

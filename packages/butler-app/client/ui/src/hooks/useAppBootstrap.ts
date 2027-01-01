@@ -1,4 +1,5 @@
 import { DEFAULT_RIGHT_PANEL_WIDTH } from "@/app/panelSizing.ts";
+import { isSettingsWindow } from "@/app/settingsWindow";
 import { startupResourceReady } from "@/app/startupReady";
 import { useEffect, useRef } from "react";
 import { connectBrowser } from "@/components/browser/browserBridge";
@@ -77,6 +78,7 @@ export function useAppBootstrap() {
   }, []);
 
   useEffect(() => {
+    if (isSettingsWindow()) return; // The main window owns the saved UI state and the browser.
     let cancelled = false;
     async function restoreUiState() {
       try {

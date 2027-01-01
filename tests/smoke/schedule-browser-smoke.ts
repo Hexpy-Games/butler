@@ -7,6 +7,7 @@ import type { Locator, Page } from "playwright";
 import { createNativeAppServer, type NativeAppServerHandle } from "../support/native-app-server";
 import { launchSmokeBrowser } from "../support/smoke-browser";
 import { auditTabOrder, formatClips } from "../support/focus-ring-clipping";
+import { openSchedules } from "../support/app-lists.ts";
 
 const before = Bun.argv.includes("--before");
 const output = process.env.BUTLER_SCHEDULE_BROWSER_SHOTS ?? "/tmp/schedule-browser-crops";
@@ -130,11 +131,7 @@ try {
       // Capability fixture only: the screen and all schedule reads/writes use the real gateway.
       await page.route("**/security/vault", async route => route.fulfill({ json: { data: { available, reveal_available: false, cards: [], profiles: [], purchase_sites: [] } } }));
       await page.goto(server.url);
-      const scheduleNav = page.getByText("예약 작업", { exact: true }).first();
-      await scheduleNav.waitFor({ state: "attached" });
-      if (!await scheduleNav.isVisible()) await page.getByRole("button", { name: "사이드바 보기", exact: true }).click();
-      await scheduleNav.click();
-      if (width === 390) await page.getByRole("button", { name: "사이드바 숨기기", exact: true }).last().click();
+      await openSchedules(page);
       await page.locator('[data-slot="clickable"]').filter({ hasText: "아침 계정 확인" }).click();
       const editor = '[data-test-class="automation-detail-view"]';
       await page.locator(editor).waitFor();
@@ -155,11 +152,7 @@ try {
         await checkFocus(page, editor);
         available = false;
         await page.reload();
-        const nav = page.getByText("예약 작업", { exact: true }).first();
-        await nav.waitFor({ state: "attached" });
-        if (!await nav.isVisible()) await page.getByRole("button", { name: "사이드바 보기", exact: true }).click();
-        await nav.click();
-        if (width === 390) await page.getByRole("button", { name: "사이드바 숨기기", exact: true }).last().click();
+        await openSchedules(page);
         await page.locator('[data-slot="clickable"]').filter({ hasText: "아침 계정 확인" }).click();
         await page.locator("#schedule-browser-payment:disabled").waitFor();
         assert(await payment.isDisabled()); assert(!await payment.isChecked()); assert(await signin.isEnabled());

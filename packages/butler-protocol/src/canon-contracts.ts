@@ -62,6 +62,8 @@ export interface CanonWork {
   plan_rank: string | null;
   origin: "chat" | "dialog" | "board" | "mcp";
   revision: number;
+  /** Last edit, in milliseconds. */
+  updated_at?: number;
 }
 export interface EpicCard extends CanonWork {
   task_counts: TaskCounts;

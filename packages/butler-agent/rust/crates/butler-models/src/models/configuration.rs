@@ -167,7 +167,8 @@ pub struct ModelConfigurationRead {
     pub local: Vec<LocalModelConfig>,
     pub registered: Vec<RegisteredHostedModelConfig>,
     credentials: Vec<CredentialRecord>,
-    local_credentials: HashMap<String, String>,
+    /// `None`: locked in the product vault.
+    local_credentials: Option<HashMap<String, String>>,
     default_connection: Option<RegisteredHostedModelConfig>,
 }
 
@@ -186,7 +187,8 @@ impl ModelConfigurationRead {
     }
 
     pub(crate) fn local_credential_secret(&self, model_ref: &str) -> Option<&str> {
-        self.local_credentials.get(model_ref).map(String::as_str)
+        let keys = self.local_credentials.as_ref()?;
+        keys.get(model_ref).map(String::as_str)
     }
 }
 
@@ -245,7 +247,7 @@ impl ModelConfiguration {
         let (config, credential_file, local_credentials) = tokio::join!(
             read_object(&config_path),
             read_object(&credential_path),
-            local_credentials::read(root),
+            local_credentials::read_unless_locked(root),
         );
         let local_credentials = local_credentials?;
         let known = self.registration_catalog();

@@ -3,6 +3,7 @@ import { strict as assert } from "node:assert";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 import { waitBrowser } from "./browser-agent-app";
 import { nativeAligned, pane, type ShellApp } from "./browser-shell-acceptance";
+import { closeSettingsWindow, settingsWindowPage } from "./electron-settings-window";
 
 const FAVICON = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkqPhfDwAEhgHUZK2CdwAAAABJRU5ErkJggg==", "base64");
 
@@ -38,29 +39,37 @@ async function pageShown(app: ShellApp, id: string, icon: string, label: string)
   await nativeAligned(app);
 }
 
+async function openSettings(app: ShellApp, label: string) {
+  await app.click(label);
+  const settings = await settingsWindowPage(app.debug);
+  await settings.waitForFunction(() => Boolean(document.querySelector("[data-slot=settings-page]")));
+  return settings;
+}
+
 /** Five session round trips, five Settings round trips, then a reload: the page shows each time. */
 export async function routeReturnKeepsPage(app: ShellApp, id: string, icon: string, otherSession: string) {
   const copy = getAppCopy("en-US");
   const back = () => waitBrowser(() => app.page.expression(`Boolean(document.querySelector('${pane}'))`), "browser pane is back");
-  for (let round = 0; round < 5; round++) {
+  // The other session may have a browser pane of its own; the page belongs to this one.
+  const leave = async () => {
     await app.click(otherSession);
     await waitBrowser(() => app.page.expression(`document.querySelector('[data-test-class=custom-titlebar]')?.textContent.includes(${JSON.stringify(otherSession)})`), "other session shown");
-    await app.click(copy.space.general); await back();
+  };
+  for (let round = 0; round < 5; round++) {
+    await leave();
+    await app.click(copy.lists.butler); await back();
     await pageShown(app, id, icon, `session round trip ${round + 1}`);
   }
   for (let round = 0; round < 5; round++) {
-    await app.click(copy.sidebar.settings);
-    await waitBrowser(() => app.page.expression("Boolean(document.querySelector('[data-slot=settings-page]'))"), "Settings shown");
-    await app.click(copy.settings.back); await back();
+    await closeSettingsWindow(app.debug, await openSettings(app, copy.sidebar.settings)); await back();
     await pageShown(app, id, icon, `Settings round trip ${round + 1}`);
   }
   // The media stops while the user is away (a media key, headphones, the video ending): the page throttles again.
   const contents = `globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)}).view.webContents`;
-  await app.click(copy.sidebar.settings);
-  await waitBrowser(() => app.page.expression("Boolean(document.querySelector('[data-slot=settings-page]'))"), "Settings shown");
+  await leave();
   await app.main(`${contents}.executeJavaScript("document.querySelector('video').pause()")`);
   await waitBrowser(() => app.main(`${contents}.getBackgroundThrottling() === true`), "paused page throttles again");
-  await app.click(copy.settings.back); await back();
+  await app.click(copy.lists.butler); await back();
   await pageShown(app, id, icon, "media paused while away");
   await app.call("reload", { id });
   await waitBrowser(async () => (await app.call<{ tabs: Array<{ id: string; status: string; favicon: string }> }>("state")).tabs.some((tab) => tab.id === id && tab.status === "idle" && tab.favicon === icon), "reloaded page idle with its favicon");

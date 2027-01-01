@@ -46,7 +46,7 @@ export function EpicActivity({ epic, plans }: { epic: EpicDetail; plans: PlanCar
   };
   const copy = appCopy.canon.mcp;
   return <Stack gap="sm" data-test-class="canon-activity">
-    <ActivityFeed title={copy.activity} emptyLabel={copy.noActivity} items={page.activity.map(row => ({
+    <ActivityFeed surface="plain" title={copy.activity} emptyLabel={copy.noActivity} items={page.activity.map(row => ({
       id: String(row.seq), icon: activityIcon(row), title: canonActorLabel(row.actor, person), meta: relative(row.at),
       description: <Typo.Text wrap="pre">{activityDescription(row, person, plans)}</Typo.Text>,
     }))} />

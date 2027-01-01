@@ -8,6 +8,7 @@ import { createNativeAppServer } from "../support/native-app-server.ts";
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
 import type { CanonProposal } from "../../packages/butler-protocol/src/canon-proposal-contracts.ts";
 import { captureReviewCrops } from "../support/canon-registration-review.ts";
+import { list, openProjectDashboard } from "../support/app-lists.ts";
 
 if (process.env.BUTLER_SMOKE_REVIEW_CROPS === "1") {
   await captureReviewCrops();
@@ -100,16 +101,14 @@ try {
       await page.reload();
       await page.locator('[data-test-class~="mac-window"]').waitFor();
       await page.waitForFunction(() => document.documentElement.lang.startsWith("ko"));
-      const show = page.getByRole("button", { name: "사이드바 보기", exact: true });
-      if (await show.isVisible()) await show.click();
-      try { await page.getByRole("button", { name: /프로젝트 대시보드$/u }).first().click(); }
+      try { await openProjectDashboard(page, "제품 개선"); }
       catch (error) {
         await page.screenshot({ path: join(shots, `${baseline ? "before" : "after"}-sidebar-failure.png`) });
         console.error(await page.getByRole("button").evaluateAll(buttons => buttons.map(button => button.getAttribute("aria-label") ?? button.textContent)));
         throw error;
       }
       await page.getByRole("tab", { name: "보드", exact: true }).click();
-      await page.locator('[data-canon-epic] [data-test-class="canon-epic-title"]').getByText("입력 후 응답이 사라짐", { exact: true }).waitFor();
+      await list(page).locator("[data-canon-epic]").getByText("입력 후 응답이 사라짐", { exact: true }).waitFor();
       if (!baseline) assert.equal(await page.locator('[data-test-class="canon-bound-chats"]').count(), 0, "the registering chat is not nested under its 과제");
       if (smokeCapture) await page.screenshot({ path: join(shots, `${baseline ? "before" : "after"}-1440-${theme}-sidebar.png`) });
     }

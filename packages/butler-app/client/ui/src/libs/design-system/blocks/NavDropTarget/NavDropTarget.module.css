@@ -5,7 +5,7 @@
    zones are hit-tested on layout boxes (lib/dropZones), which translate never
    moves, so the feedback cannot feed back into the zones. */
 .scope {
-  --nav-drop-spacing: var(--space-xs);
+  --nav-drop-spacing: 0px;
   --nav-drop-gap: calc(var(--sidebar-row-height) + var(--nav-drop-spacing));
 }
 

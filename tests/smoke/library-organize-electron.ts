@@ -8,7 +8,7 @@ import { electronViewInput } from "../support/electron-view-input";
 import { redesignApp } from "../support/browser-redesign-app";
 import { waitBrowser } from "../support/browser-agent-app";
 import { nativeAligned, shellReady } from "../support/browser-shell-acceptance";
-import { showPickSidebar, overlayRead } from "../support/browser-pick-acceptance";
+import { overlayRead } from "../support/browser-pick-acceptance";
 
 const evidence = process.env.BUTLER_BROWSER_EVIDENCE!;
 const phase = process.env.BUTLER_LIBRARY_SMOKE_PHASE ?? "all";
@@ -60,14 +60,13 @@ async function fill(selector: string, text: string) {
   await app.page.expression(`(()=>{const n=document.querySelector(${JSON.stringify(selector)});n.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(n,${JSON.stringify(text)});n.dispatchEvent(new Event('input',{bubbles:true}));})()`);
 }
 async function library() {
-  await showPickSidebar(app);
   await app.click(await app.page.expression("document.documentElement.lang.startsWith('ko')?'서랍':'Library'"));
   await waitBrowser(() => app.page.expression("document.querySelector('[data-group-tile]')!==null && document.querySelector('[data-library-item]')!==null"), "groups and saved items loaded");
   await waitBrowser(() => app.main(`!${subject()}.attached`), "native browser detached from Library");
   await app.page.expression("document.fonts.ready.then(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))))");
 }
 async function picking() {
-  await app.click(getAppCopy("en-US").space.general); await app.call("activate", { id: tab });
+  await app.click(getAppCopy("en-US").lists.butler); await app.call("activate", { id: tab });
   if (!await app.page.expression("document.querySelector('[data-slot=browser-pane]')!==null")) await app.click("Show browser");
   await nativeAligned(app);
   await app.call("pick", { id: tab, value: true });
@@ -115,7 +114,7 @@ async function nativeDrops(group: string) {
     await waitBrowser(() => app.page.expression("document.querySelector('[data-test-class=library-saved-chooser]')===null"), "Enter keeps ungrouped save");
   }
   await picking();
-  const barPoint = await app.main<Point>(`(async()=>{const p=${browser}.pointer.view,b=p.getBounds();const r=await p.webContents.executeJavaScript("(()=>{const n=[...document.querySelectorAll('[data-slot=selection-bar] button')].find(n=>n.textContent.trim()==='Scrap');const r=n.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");return {x:b.x+r.x,y:b.y+r.y}})()`);
+  const barPoint = await app.main<Point>(`(async()=>{const p=${browser}.pointer.view,b=p.getBounds();const r=await p.webContents.executeJavaScript("(()=>{const n=[...document.querySelectorAll('[data-slot=selection-bar] button')].find(n=>n.checkVisibility({visibilityProperty:true})&&n.getBoundingClientRect().width>0&&(n.getAttribute('aria-label')||n.textContent).trim()==='Scrap');const r=n.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");return {x:b.x+r.x,y:b.y+r.y}})()`);
   const barSaved = (await rows()).length;
   await input("click", barPoint);
   await waitBrowser(() => app.page.expression("document.querySelector('[data-test-class=library-saved-chooser]')!==null"), "SelectionBar Scrap opens the same chooser");
@@ -126,7 +125,6 @@ async function nativeDrops(group: string) {
   const grouped = (await rows()).filter((item) => item.group === group).length;
   await carryToLibrary(point);
   await waitBrowser(() => app.page.expression("document.querySelector('[data-group-tile]')!==null"), "600ms dwell opens Library during native drag");
-  await waitBrowser(() => app.page.expression("document.querySelector('[data-test-class=mac-window]').dataset.leftOpen==='true'"), "sidebar docks beside the Library");
   await input("dragmove", await box(`[data-group-tile="${group}"]`));
   await input("up", await box(`[data-group-tile="${group}"]`));
   await waitBrowser(async () => (await rows()).filter((item) => item.group === group).length === grouped + 1, "dwelled pick to tile persisted");
@@ -269,7 +267,7 @@ async function matrix(group: string) {
   }
 }
 try {
-  await app.page.reload(); await shellReady(app, "en"); await app.click(getAppCopy("en-US").space.general); await app.call("open");
+  await app.page.reload(); await shellReady(app, "en"); await app.click(getAppCopy("en-US").lists.butler); await app.call("open");
   tab = await app.call<string>("create", { owner: "conversation:general", profile: "signed_out", url: app.url });
   await app.click("Show browser"); await app.call("activate", { id: tab }); await nativeAligned(app);
   const crop = await app.page.expression<string>("(()=>{const c=document.createElement('canvas');c.width=300;c.height=160;const x=c.getContext('2d');x.fillStyle='#f1f1f1';x.fillRect(0,0,300,160);x.fillStyle='#252525';x.font='bold 24px sans-serif';x.fillText('Saved heading',16,48);x.font='16px sans-serif';x.fillText('Complete saved content',16,90);return c.toDataURL('image/jpeg')})()");

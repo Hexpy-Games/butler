@@ -57,7 +57,7 @@ export const guidance: ShowcaseGuidance = {
     },
   ],
   content: [
-    "opticalAlign=\"top-end\" lines the icon, not the hit area, up with a card corner.",
+    "opticalAlign lines the icon, not the hit area, up: \"top-end\" with a card corner, \"end\" and \"start\" with the end or start of its row.",
     "Labels are imperative and specific: Hide left panel, Delete row, not Toggle or Action.",
     "tone colours the icon only: butler (ink blue) for an open Butler surface, riso while Butler acts; indicator adds the riso dot, badge a count (put the count in the label too).",
     "pane names the pane a title-bar toggle opens: aside (세션 정보, --tinted-glass-tint), browser (--browser-pane-bg), viewer (a card pane such as the file viewer, --shell-card-bg). While pressed, the fill is that token made opaque, resolved where the button sits, so a shell's override (the cards frame's browser sheet) applies. Toggles that open a dialog or a menu (the task graph, ⋯) declare no pane.",

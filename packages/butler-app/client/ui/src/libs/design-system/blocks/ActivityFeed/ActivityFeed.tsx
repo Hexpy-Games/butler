@@ -21,7 +21,8 @@ export interface ActivityFeedProps extends Omit<
   title?: ReactNode;
   items: ActivityFeedItem[];
   emptyLabel?: ReactNode;
-  surface?: "transparent" | "composer";
+  /** plain: no frame, for a feed inside a card or panel; its title is the panel's small heading. */
+  surface?: "transparent" | "composer" | "plain";
 }
 
 export function ActivityFeed({
@@ -35,11 +36,12 @@ export function ActivityFeed({
   return (
     <SurfacePanel
       elevation="none"
-      className={dsClass(styles.feed, surface === "composer" && styles.composer, className)}
+      className={dsClass(styles.feed, surface === "composer" && styles.composer, surface === "plain" && styles.plain, className)}
       {...props}
     >
       <Stack gap="sm">
-        {title ? <Typo.PanelSectionTitle className={dsClass(styles.feedTitle)}>{title}</Typo.PanelSectionTitle> : null}
+        {title && surface === "plain" ? <Typo.Caption tone="secondary" weight="medium">{title}</Typo.Caption>
+          : title ? <Typo.PanelSectionTitle className={dsClass(styles.feedTitle)}>{title}</Typo.PanelSectionTitle> : null}
         {items.length === 0 ? (
           <Typo.Caption className={dsClass(styles.empty)}>{emptyLabel}</Typo.Caption>
         ) : (

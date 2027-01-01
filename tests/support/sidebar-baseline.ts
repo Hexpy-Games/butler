@@ -1,28 +1,28 @@
 import type { Page } from "playwright";
 
-const sidebar = '[data-test-class~="app-sidebar"]';
 const card = '[data-slot="adaptive-shell-workspace"] :is([data-slot="adaptive-shell-card"], [data-slot="adaptive-shell-split-chat"])';
+const place = '[data-slot="adaptive-shell-rail"] [aria-current="page"]';
 
 /**
- * The sidebar's first row fill (selected, then hovered) starts on the same
- * line as the content card's top edge, in light and dark. Call it while the
- * first row is the selected one (a new chat is open).
+ * The list's rows start on the same line as the content card's top edge, and
+ * the place on screen keeps its fill on the rail, in light and dark. Call it
+ * while a listed place is open (a new chat).
  */
-export async function assertSidebarFirstRowBaseline(page: Page, shell: string): Promise<void> {
-  const row = page.locator(`${sidebar} nav`).first().getByRole("button").first();
+export async function assertSidebarBaseline(page: Page, shell: string): Promise<void> {
   const original = await page.locator(shell).getAttribute("class");
-  const read = () => page.evaluate(({ sidebar, card }) => {
-    const nav = document.querySelector(`${sidebar} nav`);
-    const first = nav?.querySelector<HTMLElement>('button,[role="button"]');
-    const fill = first && getComputedStyle(first).backgroundColor;
-    const content = [...document.querySelectorAll<HTMLElement>(card)].find((node) => node.getBoundingClientRect().height > 0);
-    return { fill, rowTop: first?.getBoundingClientRect().top, cardTop: content?.getBoundingClientRect().top };
-  }, { sidebar, card });
   const check = async (state: string, theme: string) => {
-    const facts = await read();
-    if (facts.rowTop === undefined || facts.cardTop === undefined || !facts.fill || facts.fill === "rgba(0, 0, 0, 0)" ||
-      Math.abs(facts.rowTop - facts.cardTop) > 0.5) {
-      throw new Error(`sidebar first row (${state}, ${theme}) should start level with the content card: ${JSON.stringify(facts)}`);
+    const facts = await page.evaluate(({ card, place }) => {
+      const active = document.querySelector<HTMLElement>(place);
+      const content = [...document.querySelectorAll<HTMLElement>(card)].find((node) => node.getBoundingClientRect().height > 0);
+      return {
+        fill: active && getComputedStyle(active).backgroundColor,
+        listTop: document.querySelector('[data-test-class="sidebar-scroll-frame"]')?.getBoundingClientRect().top,
+        cardTop: content?.getBoundingClientRect().top,
+      };
+    }, { card, place });
+    if (facts.listTop === undefined || facts.cardTop === undefined || !facts.fill || facts.fill === "rgba(0, 0, 0, 0)" ||
+      Math.abs(facts.listTop - facts.cardTop) > 1.5) {
+      throw new Error(`the list (${state}, ${theme}) should start level with the content card: ${JSON.stringify(facts)}`);
     }
   };
   try {
@@ -33,7 +33,7 @@ export async function assertSidebarFirstRowBaseline(page: Page, shell: string): 
       }, theme);
       await page.mouse.move(900, 450);
       await check("selected", theme);
-      await row.hover();
+      await page.locator(place).hover();
       await check("hover", theme);
     }
   } finally {

@@ -29,6 +29,8 @@ parent's label starts; give their trailing slot the parent's shape (a
 `NavRowSwap`, or an IconButton the width of the row menu) so their marks sit on
 the parent's status column. Inside a `SidebarShell` it follows the shell's
 density; standalone, pass the same `density` as the parent row.
+Under a `NavListRow`, pass `parent="nav-list-row"`: the children's marks then end
+where the parent's marks do.
 
 ```tsx
 <NavRow icon={<Notebook />} label="Find the sign-in error" onClick={open} actions={rowMenu} />
@@ -47,7 +49,7 @@ Use NavRow for sidebar navigation items, project rows, session rows, settings it
 
 ## Container vs Presenter
 
-**NavRow is a presenter block.** It owns visual layout, states (active, disabled), hover behavior, and accessibility slots. The active row has primary text, medium label weight and a full-opacity icon. It must not import Butler domain data, stores, routes, or app copy.
+**NavRow is a presenter block.** It owns visual layout, states (active, disabled), hover behavior, and accessibility slots. The active row has primary text, semibold label weight and a full-opacity icon. It must not import Butler domain data, stores, routes, or app copy.
 
 ### Fills
 
@@ -55,23 +57,34 @@ Fills are flat (no motion between rows, no shadow or edge) and come from the
 surface the row sits on. NavRow reads `--nav-hover-bg` and
 `--nav-selected-bg`; selected + hover and pressed show the selected fill.
 
-- **Shades** (the default, when the surface sets neither): hover
+- **On the app shell** (the docked sidebar, the rail, the settings navigation):
+  the shell maps its pair, `--sidebar-hover-bg` and `--sidebar-selected-bg`
+  (`--mac-sidebar-*` on macOS, `--windows-sidebar-*` on Windows). Both are the
+  ink over whatever is behind: 5% and 11% in light, white 6% and 14% in dark.
+  An ink tint reads the same over any desktop picture, and the label's contrast
+  holds; a white fill does neither.
+- **Elsewhere** (the peek card, the drawer, a list on a page): hover
   `--selection`, selected and pressed `--selection-strong` (75% of
-  `--selection` inside a `SidebarShell`). A white base keeps them: web and
-  Linux translucent, the hidden sidebar's peek card, the drawer, and all of
-  dark theme.
-- **White family** (light theme, a sidebar tinted against the content):
-  AdaptiveShell maps the shell's pair onto the docked sidebar, and SettingsShell
-  onto its nav in the cards frame. macOS translucent uses
-  `--mac-sidebar-hover-bg` (white 0.45), Windows translucent
-  `--windows-sidebar-hover-bg` (white 0.60), and the opaque sidebar setting
-  (`.sidebar-solid`, every platform) `--sidebar-hover-bg` (white 0.60);
-  selected is the workspace white (`--workspace-bg`). On the near-white
-  Windows and opaque shells hover is faint by design and the medium label
-  weight carries the selection.
+  `--selection` inside a `SidebarShell`).
+
+One fill at a time: never put a selected row on a tinted group.
 
 The rule is the surface, never a platform check. NavRow's fills outrank
 Clickable's.
+
+### Icons
+
+The icon stands in the row's quiet colour at 70%, and full on the active row.
+Line icons drawn at 1.5 take `--icon-stroke-row` (1.8) inside a `SidebarShell`,
+so they weigh as much as the letters beside them. `iconTone` (`indigo`,
+`lavender`, `green`, `sky`, `violet`) colours one entry's icon, for a menu of
+places only; rows of a list never take it.
+
+### Text
+
+Rows follow `--sidebar-row-font-size` and `--sidebar-row-font-weight` when a
+shell sets them (the settings window does); otherwise regular, semibold when
+active.
 
 **Container responsibilities:** Domain components inject project names, session titles, route matching for active state, click handlers that navigate, app copy for labels, and domain-specific actions.
 

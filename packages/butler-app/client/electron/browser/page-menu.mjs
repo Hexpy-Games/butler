@@ -15,6 +15,7 @@ const attachedCommands = [...editCommands, "copy-image", "attach-view", "attach-
 export async function openPageMenu(browser, tab, params) {
   const contents = tab.view?.webContents;
   const win = tab.popupWindow ?? browser.getWindow();
+  if (browser.held && !tab.popupWindow) return;
   if (!contents || contents.isDestroyed() || !win || win.isDestroyed() || tab.attached !== win ||
       !tab.view.getVisible() || tab.dialog || tab.busy || tabInUse(browser, tab)) return;
   const point = menuPoint(contents, params, tab.view.getBounds());
@@ -63,6 +64,12 @@ export function closePageMenu(browser, menuId, restoreFocus = false) {
   if (restoreFocus) menu.tab.takesFocus = true;
   if (menu.native && !menu.win.isDestroyed()) menu.native.closePopup(menu.win);
   menu.release();
+}
+
+/** Settings hold the main window: its page cannot answer a menu drawn in it. */
+export function holdBrowser(browser, held) {
+  browser.held = held;
+  if (held && !browser.pageMenu?.tab.popupWindow) closePageMenu(browser);
 }
 
 export async function runPageMenu(browser, menuId, itemId) {

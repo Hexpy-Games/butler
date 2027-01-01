@@ -1,5 +1,6 @@
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { verifySessionInfoWorkers } from "../support/session-info-workers.ts";
+import { openChat } from "../support/app-lists.ts";
 import { verifySessionInlineEdit } from "../support/session-inline-edit.ts";
 import { verifyNewChatSessionInfo } from "../support/session-info-new-chat.ts";
 import { verifyTaskOrder, verifyCompactContext, verifyDashboardTask, verifyResultsList } from "../support/session-pane-followups.ts";
@@ -152,7 +153,7 @@ try {
     view = await server.api<SessionView>(`/session-view?session_id=${empty.id}`);
     view = runningSession({ ...view, context: null, branch: null });
     const emptyLoaded = page.waitForResponse(response => response.url().includes(`/session-view?session_id=${empty.id}`));
-    await page.getByRole("button", { name: /다음 릴리스 준비/ }).first().click();
+    await openChat(page, empty.id);
     await emptyLoaded;
     await page.locator('[data-test-class="queued-message"]').getByText("검토 결과 정리", { exact: true }).waitFor();
     await toggle.waitFor({ state: "detached" });

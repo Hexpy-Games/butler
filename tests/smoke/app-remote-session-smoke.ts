@@ -8,6 +8,7 @@ import {
   installRemoteSessionGateway, remoteComputer, remoteSessionOrigin, unreachableComputer, unconfiguredComputer,
 } from "../support/remote-session-fixtures";
 import { launchSmokeBrowser } from "../support/smoke-browser";
+import { list, openNewChat, showChats, sortChats, filterList } from "../support/app-lists.ts";
 
 const output = process.env.BUTLER_SMOKE_SCREENSHOTS;
 const variants = [
@@ -27,9 +28,7 @@ async function verify(page: Page, [language, theme, width]: typeof variants[numb
   const composer = page.getByRole("textbox", { name: copy.composer.messageComposer });
   const picker = page.getByRole("combobox", { name: c.location });
   const title = language === "ko" ? "작업실에서 자료 정리" : "Organize notes in the studio";
-  const sidebar = page.locator('[data-test-class="sidebar-slot"]');
-  const row = sidebar.getByRole("button", { name: title, exact: true });
-  const tab = (name: string) => sidebar.getByRole("radio", { name, exact: true });
+  const row = list(page).getByRole("button", { name: title, exact: true });
 
   async function shot(state: string, target: Locator | Page = page) {
     if (!smokeCapture || !output) return;
@@ -42,9 +41,7 @@ async function verify(page: Page, [language, theme, width]: typeof variants[numb
   }
 
   async function openSidebar() {
-    const show = button(copy.titlebar.showLeftPanel);
-    if (await show.isVisible()) await show.click();
-    await tab(copy.space.all).waitFor();
+    await showChats(page);
   }
 
   const empty = page.waitForResponse(`${remoteSessionOrigin}/computers`);
@@ -91,26 +88,23 @@ async function verify(page: Page, [language, theme, width]: typeof variants[numb
   else await button(copy.common.close).click();
   await runLocation.waitFor({ state: "hidden" });
 
-  await openSidebar();
-  await tab(copy.space.all).click();
+  await sortChats(page, "group");
   const caption = row.getByText(remoteComputer.name, { exact: true });
   await caption.waitFor();
   assert((await caption.boundingBox())!.y > (await row.getByText(title, { exact: true }).boundingBox())!.y);
   await shot("C1");
-  const flatCaption = row.getByText(`${copy.space.space} · ${remoteComputer.name}`, { exact: true });
-  await tab(copy.space.recent).click();
-  await flatCaption.waitFor();
-  await tab(copy.space.running).click();
-  await flatCaption.waitFor();
+  await sortChats(page, "recent");
+  await caption.waitFor();
+  await filterList(page, copy.lists.attention);
+  await caption.waitFor();
   await row.getByText(copy.space.attention, { exact: true }).waitFor();
   await shot("C3");
 
-  const newChat = sidebar.getByRole("button", { name: copy.sidebar.newChat, exact: true }).first();
-  await newChat.click();
+  await filterList(page, copy.lists.all);
+  await openNewChat(page);
   await picker.waitFor();
   await openSidebar();
-  await tab(copy.space.all).click();
-  await row.getByRole("status", { name: copy.space.attention, exact: true }).waitFor();
+  await row.getByText(copy.space.attention, { exact: true }).waitFor();
   await shot("E1a");
 
   fake.approvalPending = true;
@@ -123,13 +117,11 @@ async function verify(page: Page, [language, theme, width]: typeof variants[numb
   await approval.waitFor({ state: "hidden" });
 
   await openSidebar();
-  await tab(copy.space.running).click();
-  await newChat.click();
+  await openNewChat(page);
   await picker.waitFor();
   await openSidebar();
   fake.unreachable = true;
-  await row.click();
-  if (width > 375) await button(copy.titlebar.hideLeftPanel).click();
+  await row.click(); // The list was hidden above: it floated for this pick and is gone again.
   const notice = page.getByText(c.unreachable(remoteComputer.name), { exact: true });
   await notice.waitFor();
   const blocked = button(c.status.disconnected);
@@ -210,8 +202,7 @@ async function verify(page: Page, [language, theme, width]: typeof variants[numb
   await page.locator('[data-test-class~="message"][data-test-class~="assistant"]').first().waitFor();
   assert.equal(fake.reconnects, 1, "the chat came back without the user reconnecting");
 
-  await openSidebar();
-  await newChat.click();
+  await openNewChat(page);
   await composer.fill(title);
   await picker.click();
   const needed = `${unconfiguredComputer.name} · ${c.modelState.needed}`;

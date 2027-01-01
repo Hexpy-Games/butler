@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import type { Page } from "playwright";
 import type { NativeAppServerHandle } from "./native-app-server.ts";
 import type { CanonQueueView } from "../../packages/butler-protocol/src/canon-queue-contracts.ts";
-import { apiOrderEdit, orderChat, orderShape, postOrder, readOrder, requestOrder, seedOrderPlan, stopOrderTurn, waitOrder } from "./session-order-fixtures.ts";
+import { apiOrderEdit, orderChat, orderProjects, orderShape, postOrder, readOrder, requestOrder, seedOrderPlan, stopOrderTurn, waitOrder } from "./session-order-fixtures.ts";
+import { showProject } from "./app-lists.ts";
 
 /** Includes accessible names, titles and the hidden text referenced by descriptions. */
 export async function assertNoCanonInstructions(page: Page) {
@@ -71,7 +72,7 @@ type RowMark = "spinner" | "attention" | "unread" | "none";
 async function rowMark(page: Page, epic: { id: string }, attention: string): Promise<RowMark> {
   return await page.locator(`[data-canon-epic="${epic.id}"]`).evaluate((row, label) => {
     const status = row.querySelector('[role="status"]');
-    if (status) return status.getAttribute("aria-label") === label ? "attention" : "spinner";
+    if (status) return (status.getAttribute("aria-label") ?? status.textContent) === label ? "attention" : "spinner";
     return row.querySelector('[data-slot="unread-dot"]') ? "unread" : "none";
   }, attention);
 }
@@ -86,15 +87,9 @@ async function expectMarks(page: Page, epics: { id: string }[], attention: strin
   } while (Date.now() < until);
   problems.push(`${name}: expected ${expected.join(",")}, saw ${seen.join(",")}`);
 }
-/** The sidebar may still be restoring after a load, so keep asking until the row shows. */
 async function revealRow(page: Page, epic: { id: string }) {
-  const row = page.locator(`[data-canon-epic="${epic.id}"]`), show = page.getByRole("button", { name: /^(사이드바 보기|Show sidebar)$/u });
-  const until = Date.now() + 30_000;
-  while (!await row.isVisible()) {
-    assert(Date.now() < until, "the 과제 row never showed");
-    if (await show.isVisible()) await show.click();
-    await new Promise(done => setTimeout(done, 100));
-  }
+  await showProject(page, orderProjects.get(epic.id)!);
+  await page.locator(`[data-canon-epic="${epic.id}"]`).waitFor();
 }
 type Crop = (page: Page, name: string) => Promise<void>;
 
@@ -148,8 +143,6 @@ export async function liveStepSurfaces(host: NativeAppServerHandle, open: (id: s
   const problems: string[] = [];
   const page = await open(id);
   try {
-    const show = page.getByRole("button", { name: /^(사이드바 보기|Show sidebar)$/u });
-    if (await show.isVisible()) await show.click();
     const reading = new Map<string, number>();
     let mostReading = 0;
     const sidebarRead = (url: string) => { const { pathname } = new URL(url); return pathname.endsWith("/canon/sidebar") ? pathname : null; };

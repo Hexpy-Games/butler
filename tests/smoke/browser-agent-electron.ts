@@ -1,4 +1,6 @@
 /** P2a-2 public guided tools, ownership, authority and native hand-back in the real App. */
+import { closeToasts } from "../support/app-lists";
+import { pressHubConversation } from "../support/electron-list-row";
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { Database } from "bun:sqlite";
 import { expectBrowserStills } from "../support/browser-still-delivery";
@@ -41,13 +43,13 @@ async function internal(op: string, tab?: string, args = {}, session = sessionId
 async function settings(language: string, theme: string) {
   await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language, appearance_theme: theme }) });
   await app.page.reload();
-  await app.page.waitForFunction(()=>Boolean(document.querySelector('[data-test-class="app-sidebar"]')));
+  await app.page.waitForFunction(()=>Boolean(document.querySelector('[data-test-class="rail-butler"]')));
   await app.click(language === "ko" ? "브라우저" : "Browser");
   await app.page.waitForFunction(()=>Boolean(document.querySelector('[data-test-class="browser-area"]')));
   await nativeAligned(app);
   await app.call("activate", { id: agentTab.id });
   await waitBrowser(()=>app.page.expression(`document.querySelector('[data-slot="titlebar-leading"] button')?.textContent.trim() === ${JSON.stringify(sessionTitle)}`), "owned hub conversation button");
-  await app.page.clickSelector('[data-slot="titlebar-leading"] button');
+  await pressHubConversation(app.page);
   await nativeAligned(app);
   try { await app.page.waitForFunction(()=>Boolean(document.querySelector('[data-test-class="message assistant"]'))); }
   catch(error) {writeFileSync(join(evidence!,`${language}-${theme}-ui-failure.json`),JSON.stringify(await app.page.expression("({text:document.body.innerText,classes:[...document.querySelectorAll('[data-test-class]')].map(e=>e.getAttribute('data-test-class'))})")));await app.shot(`${language}-${theme}-ui-failure`);throw error;}
@@ -162,7 +164,7 @@ try {
   const browser = await launchSmokeBrowser();
   try {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
-    await app.gateway.signIn(context); const phone = await context.newPage(); await phone.goto(app.gateway.url);
+    await app.gateway.signIn(context); const phone = await context.newPage(); await closeToasts(phone); await phone.goto(app.gateway.url);
     await phone.getByRole("button", {name:"Show sidebar",exact:true}).click();
     await phone.getByRole("button", { name: sessionTitle, exact: true }).click();
     await phone.getByText("Confirm", { exact: false }).first().waitFor();

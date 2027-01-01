@@ -23,6 +23,8 @@ export const useVoiceStore = create<{
   downloadPopoverOpen: boolean;
 }>()(() => ({ settings: null, jobs: new Map(), downloadPopoverOpen: false }));
 
+/** Settings hold this window; nothing in it could stop a recording. */
+let held = false;
 let settingsRead: Promise<VoiceSettings> | undefined;
 let recording: { sessionId: string; recorder: ReturnType<typeof recordVoice> } | undefined;
 const requests = new Map<string, AbortController>();
@@ -58,7 +60,7 @@ function setJob(sessionId: string, job?: VoiceJob) {
 }
 
 export function startVoiceRecording(sessionId: string) {
-  if (recording || useVoiceStore.getState().jobs.has(sessionId)) return;
+  if (held || recording || useVoiceStore.getState().jobs.has(sessionId)) return;
   const levels: number[] = [];
   const recorder = recordVoice(level => { levels.push(level); }, () => finishVoiceRecording(sessionId));
   recording = { sessionId, recorder };
@@ -79,6 +81,13 @@ export function finishVoiceRecording(sessionId: string) {
   const job = useVoiceStore.getState().jobs.get(sessionId);
   const wav = recorder.stop();
   if (job) void runTranscription(sessionId, { ...job, wav });
+}
+
+/** The settings window holds this one: its recording ends as it does when settings open as a page, and voice settings may have changed there. */
+export function settingsHoldVoice(next: boolean) {
+  held = next;
+  if (held) { if (recording) finishVoiceRecording(recording.sessionId); }
+  else void refreshVoiceSettings().catch(() => undefined);
 }
 
 export function cancelVoiceJob(sessionId: string) {

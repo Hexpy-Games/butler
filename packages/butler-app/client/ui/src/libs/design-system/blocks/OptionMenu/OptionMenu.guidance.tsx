@@ -53,5 +53,5 @@ export const guidance: ShowcaseGuidance = {
     "Items are buttons; selected items expose aria-pressed; tones never carry meaning alone.",
     "A disabledReason item is aria-disabled, not disabled, so hover and keyboard focus still open its tooltip.",
   ],
-  tokens: ["--menu-item-height", "--menu-group-label-size", "--access-full", "--access-ask", "--access-read-icon"],
+  tokens: ["--menu-item-height", "--menu-highlight-bg", "--menu-highlight-fg", "--radius-item", "--menu-group-label-size", "--access-full", "--access-ask", "--access-read-icon"],
 };

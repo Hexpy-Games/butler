@@ -119,3 +119,36 @@
   outline: var(--focus-ring-width) solid var(--focus-ring-color);
   outline-offset: calc(var(--focus-ring-room) - var(--focus-ring-width));
 }
+
+/* Plain controls: a property list reads as values, not as a column of boxes.
+   The fill comes with the pointer; the chevron ends at the row's end. */
+.row[data-controls="plain"]
+  :is([data-slot="native-select-trigger"], button[data-size="sm"]) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  transition: background-color var(--motion-fast) var(--motion-ease-standard);
+}
+
+.row[data-controls="plain"] [data-slot="native-select-wrapper"] {
+  min-width: 0;
+}
+
+.row[data-controls="plain"]
+  .value
+  :is([data-slot="native-select-wrapper"], button[data-size="sm"]) {
+  transform: translateX(10px);
+}
+
+.row[data-controls="plain"]
+  :is(
+    [data-slot="native-select-wrapper"]:hover
+      [data-slot="native-select-trigger"],
+    button[data-size="sm"]:is(:hover, [aria-expanded="true"])
+  ):not(:disabled) {
+  background: var(--selection);
+}
+
+.row[data-controls="plain"] [data-slot="button"][data-size^="icon"] {
+  margin-inline-end: calc((var(--icon-size-md) - var(--control-height-md)) / 2);
+}

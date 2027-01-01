@@ -189,7 +189,7 @@
 }
 
 .itemFrame {
-  --tinted-glass-bg: color-mix(in srgb, var(--surface-raised) 58%, transparent);
+  --tinted-glass-bg: color-mix(in srgb, var(--surface-raised) 80%, transparent);
   --tinted-glass-border: color-mix(
     in srgb,
     var(--composer-glass-border) 72%,
@@ -213,7 +213,7 @@
 
 .itemFrame:hover:not([data-disabled="true"]),
 .itemFrame:has(.item:focus-visible) {
-  --tinted-glass-bg: color-mix(in srgb, var(--surface-raised) 68%, transparent);
+  --tinted-glass-bg: color-mix(in srgb, var(--surface-raised) 88%, transparent);
   --tinted-glass-border: color-mix(
     in srgb,
     var(--composer-glass-border) 88%,

@@ -2,10 +2,14 @@ import type { ShowcaseGuidance } from "../../showcase";
 import { Box } from "../../components/Box";
 import { Typo } from "../../components/Typo";
 import { useRef } from "react";
+import { GeneralChat, Settings } from "../../components/Icons";
+import { NavListRow, NavListTitle } from "../NavList";
+import { NavRail, NavRailItem, NavRailMark } from "../NavRail";
+import { SidebarShell } from "../SidebarShell";
 import { TitlebarShell } from "../TitlebarShell";
 import {
-  AdaptiveShell, AdaptiveShellCard, AdaptiveShellInspector, AdaptiveShellPeekEdge, AdaptiveShellScrim, AdaptiveShellSidebar, AdaptiveShellSplit,
-  AdaptiveShellTitle, AdaptiveShellWorkspace, useSidebarPeek,
+  AdaptiveShell, AdaptiveShellCard, AdaptiveShellInspector, AdaptiveShellPeekEdge, AdaptiveShellRail, AdaptiveShellScrim, AdaptiveShellSidebar,
+  AdaptiveShellSplit, AdaptiveShellTitle, AdaptiveShellWorkspace, useSidebarPeek,
 } from "./index";
 
 // #region recipe: App frame
@@ -33,6 +37,31 @@ function ConversationFrame() {
       <AdaptiveShellWorkspace>
         <AdaptiveShellSplit paneOpen chatWidth={400} onChatWidthChange={() => undefined} resizeLabel="Resize conversation" resizeHint="Drag to resize"
           chat={<Box padding="md"><Typo.Body>Conversation</Typo.Body></Box>} pane={<Box padding="md"><Typo.Body>Browser pane</Typo.Body></Box>} />
+      </AdaptiveShellWorkspace>
+    </AdaptiveShell>
+  );
+}
+// #endregion
+
+// #region recipe: Rail and list column
+function RailFrame() {
+  return (
+    <AdaptiveShell frame="cards" rail leftOpen rightOpen={false}>
+      <AdaptiveShellRail>
+        <NavRail ariaLabel="Places" footer={<NavRailItem label="Settings" icon={<Settings />} onClick={() => undefined} />}>
+          <NavRailItem label="Butler" icon={<NavRailMark />} onClick={() => undefined} />
+          <NavRailItem label="Conversations" icon={<GeneralChat />} tone="indigo" active onClick={() => undefined} />
+        </NavRail>
+      </AdaptiveShellRail>
+      <AdaptiveShellSidebar open>
+        <SidebarShell surface="list" scrollFade={false} ariaLabel="Conversations" titlebar={<NavListTitle>Conversations</NavListTitle>}>
+          <NavListRow title="Weekly review" active onClick={() => undefined} />
+          <NavListRow title="Travel plan" onClick={() => undefined} />
+        </SidebarShell>
+      </AdaptiveShellSidebar>
+      <AdaptiveShellWorkspace>
+        <AdaptiveShellTitle><TitlebarShell title="Weekly review" dragRegion dataTestClass="custom-titlebar" /></AdaptiveShellTitle>
+        <AdaptiveShellCard><Box padding="md"><Typo.Body>Conversation</Typo.Body></Box></AdaptiveShellCard>
       </AdaptiveShellWorkspace>
     </AdaptiveShell>
   );
@@ -75,6 +104,11 @@ export const guidance: ShowcaseGuidance = {
       render: () => <div style={{ height: 240, contain: "layout paint" }}><ConversationFrame /></div>,
     },
     {
+      name: "Rail and list column",
+      description: "rail with AdaptiveShellRail: places on the left, their list beside them, joined to the content card.",
+      render: () => <div style={{ height: 300, contain: "layout paint" }}><RailFrame /></div>,
+    },
+    {
       name: "Cards frame",
       description: "frame=\"cards\": one shell surface (sidebar, window chrome, title row); content in rounded cards. Put the TitlebarShell in AdaptiveShellTitle and the content in AdaptiveShellCard; the split, the standalone BrowserPane, the inspector and the settings detail draw their own cards.",
       render: () => <div style={{ height: 240, contain: "layout paint" }}><CardsFrame /></div>,
@@ -86,7 +120,8 @@ export const guidance: ShowcaseGuidance = {
       dont: { caption: "Media queries in product CSS fork the breakpoints the shell already owns.", render: () => <Typo.Code>@media (width &lt;= 768px) {"{ .sidebar { … } }"}</Typo.Code> },
     },
   ],
-  content: ["Resizable panel widths go through UNSAFE_style={adaptivePanelStyle(...)}; theme applies the app theme classes.",
+  content: ["rail puts the app's places (NavRail in AdaptiveShellRail) at the leading edge; the sidebar beside it is one list column (SidebarShell surface=\"list\"), joined to the content card.",
+    "Resizable panel widths go through UNSAFE_style={adaptivePanelStyle(...)}; theme applies the app theme classes.",
     "The browser pane and the inspector are mutually exclusive (toggleConversationSidePanel); useSidebarAutoCollapse steps the sidebar aside below a 720px page.",
     "The scrim label is a verb: Close panel.",
     "Pass the app theme through the theme prop (appearance, sidebar, mainScreen); surfaces outside the shell (portals, first run) use adaptiveShellThemeClasses.",

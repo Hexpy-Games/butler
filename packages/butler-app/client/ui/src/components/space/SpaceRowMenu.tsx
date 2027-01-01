@@ -1,7 +1,7 @@
-import { useAppLocale } from "@/app/copy.ts";
-import { appCopy } from "@/app/copy.ts";
+import { appCopy, useAppLocale } from "@/app/copy.ts";
 import { GeneralChannelMenu } from "./GeneralChannelMenu";
 import { SpaceActivity } from "./SpaceActivity";
+import { SpaceRowTime } from "./SpaceRowTime";
 import {
   Archive,
   Folder,
@@ -24,15 +24,21 @@ export function SpaceRowMenu({
   attention,
   quiet = false,
   nested = false,
+  listed = false,
+  at,
   open,
   onOpenChange,
 }: {
   row: SpaceRowData;
   running?: boolean;
   attention?: boolean;
-  /** The row's status belongs elsewhere: nothing rests in the trailing slot. */
+  /** The row's status belongs elsewhere: only the time rests here. */
   quiet?: boolean;
   nested?: boolean;
+  /** In a two-line list row (SpaceActivity `listed`). */
+  listed?: boolean;
+  /** Last change, shown at rest when no status is. */
+  at?: string;
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
@@ -70,10 +76,8 @@ export function SpaceRowMenu({
       icon: <PencilLine />,
       label: appCopy.space.rename,
       onSelect: () => {
-        if (row.session)
-          void app.getState().runSessionAction(row.session, "rename");
-        else if (row.project)
-          void app.getState().runProjectAction(row.project, "rename");
+        if (row.session) void app.getState().runSessionAction(row.session, "rename");
+        else if (row.project) void app.getState().runProjectAction(row.project, "rename");
         else
           setDialog({
             kind: "rename",
@@ -143,7 +147,7 @@ export function SpaceRowMenu({
   ];
   // The activity status rests in the trailing slot; the row menu replaces it on hover or focus.
   return (
-    <NavRowSwap rest={quiet ? null : <SpaceActivity session={row.session} running={running} attention={attention} nested={nested} />} open={open}>
+    <NavRowSwap rest={quiet ? at && <SpaceRowTime at={at} /> : <SpaceActivity session={row.session} running={running} attention={attention} nested={nested} listed={listed} at={at} />} open={open}>
       {row.node.entityId === "general" ? <GeneralChannelMenu row={row} open={open} onOpenChange={onOpenChange} /> : <OverflowActionMenu
         label={appCopy.space.rowMenu(row.title)}
         items={items}

@@ -42,7 +42,7 @@ try {
   // The chat's status line carries the delegated work while the parent has no turn of its own.
   await page.waitForFunction(() => {
     const line = document.querySelector('[data-test-class~="delegated-turn-status"] [data-test-class="turn-chat-activity"]')?.textContent ?? "";
-    const latest = document.querySelector('[data-test-class~="steward-parent-progress-card"] [data-slot="rolling-swap"] > :not([data-motion="outgoing"]) [data-test-class="work-activity-tail-latest"]')?.children[1]?.textContent ?? "";
+    const latest = document.querySelector('[data-test-class~="steward-parent-progress-card"] [data-slot="rolling-swap"] > :not([data-motion="outgoing"]) [data-test-class="work-activity-tail-latest"]')?.textContent ?? "";
     return latest.length > 0 && line.startsWith(`${latest} · `);
   });
   const parent = await server.api<{ active_turn: unknown; steward_children: unknown[]; subtasks: { state: string }[] }>("/session-view?session_id=general");

@@ -51,7 +51,7 @@ export const stories: ShowcaseStory[] = [
   { name: "Grouped sections", states: ["selected"], widths: ["320", "375", "app"], render: (context) => <SettingsSidebar context={context} /> },
   {
     // In the cards frame the nav sits on the shell: a tinted light shell gives
-    // the white family (SettingsShell maps it), a white base keeps the shades.
+    // its ink tint (SettingsShell maps it), a white base keeps the shades.
     name: "Fills: white base and tinted shell",
     states: ["hover", "active", "selected"],
     render: (context) => (

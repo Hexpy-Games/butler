@@ -29,7 +29,7 @@ export const guidance: ShowcaseGuidance = {
     },
   ],
   content: ["Descriptions are type / size (document / 4.2 KB).", "The list uses --radius-popover (12px), like the message bubbles it sits under.",
-    "Layout follows the card's width, not the window: actions stay on the name's row, right-aligned, while the name keeps about 120px; on a narrower card they wrap to their own row at the right edge. Cards 400px or narrower use 32px icons."],
+    "Layout follows the card's width, not the window: actions stay on the name's row, right-aligned, while the name keeps about 120px; on a narrower card they wrap to their own row at the right edge. "],
   accessibility: ["aria-label names the list; each action names its file."],
-  tokens: ["--surface-raised", "--radius-popover", "--icon-size-lg"],
+  tokens: ["--message-card-bg", "--message-card-inset", "--radius-popover", "--icon-size-lg"],
 };

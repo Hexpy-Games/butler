@@ -10,6 +10,7 @@ import { installInitiatedGateway, session } from "../support/initiated-fixtures"
 import { approvalNeeded, commandApproval, commandCredential, longEditPath, longPathApproval, maskedCommand, workFailed, workResult, workSessionId, workTitle } from "../support/work-result-fixtures";
 import { probeFocusRingFrames } from "../support/focus-ring-clipping";
 import { launchSmokeBrowser, smokeBrowserArgs } from "../support/smoke-browser";
+import { openChat, openGeneralChat, showRail } from "../support/app-lists.ts";
 
 const output = process.env.BUTLER_RESULTS_CAPTURES;
 const captions: string[] = [];
@@ -154,29 +155,23 @@ async function checkFooter(page: Page) {
 }
 async function quietWorkResult(page: Page, gateway: Gateway) {
   await gateway.showView(session([]));
-  const sidebar = page.locator('[data-test-class="app-sidebar"]');
-  const showSidebar = async () => {
-    if (await sidebar.getAttribute("data-collapsed") === "true") await page.getByRole("button", { name: /^(사이드바 보기|Show sidebar)$/u }).click();
-  };
-  await showSidebar();
-  await page.getByRole("button", { name: "다른 대화", exact: true }).click();
+  const unread = page.locator('[data-test-class="rail-butler"][aria-description]');
+  await openChat(page, "other");
   const count = () => page.evaluate(() => (window as unknown as { __notifications: unknown[] }).__notifications.length);
   const before = await count();
   const result = workResult(); result.created_at = "2026-10-26T21:00:00Z";
   await gateway.arrive(result);
   await page.waitForFunction(n => (window as unknown as { __notifications: unknown[] }).__notifications.length === n + 1, before);
-  await showSidebar();
-  await page.locator('[data-slot="unread-dot"]').waitFor();
-  const row = sidebar.locator('[data-test-class="tree-row"]').filter({ has: page.locator('[data-slot="unread-dot"]') });
+  await showRail(page);
+  await unread.waitFor();
   const read = page.waitForResponse(response => response.url().endsWith("/sessions/general/read"));
-  await row.click(); await read;
-  await showSidebar();
-  await page.getByRole("button", { name: "다른 대화", exact: true }).click();
+  await openGeneralChat(page); await read;
+  await openChat(page, "other");
   const quiet = { ...result, id: "quiet-work-result", quiet: true, initiated: { ...result.initiated!, quiet: false } };
   const refreshed = page.waitForResponse(response => response.url().endsWith("/navigation"));
   await gateway.arrive(quiet); await refreshed;
-  await showSidebar();
-  await page.locator('[data-slot="unread-dot"]').waitFor();
+  await showRail(page);
+  await unread.waitFor();
   assert.equal(await count(), before + 1, "quiet work result marks unread without invoking the OS notification bridge");
   const ordinary = { ...quiet, id: "quiet-assistant-message", initiated: undefined };
   const ordinaryRefreshed = page.waitForResponse(response => response.url().endsWith("/navigation"));

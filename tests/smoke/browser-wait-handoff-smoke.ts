@@ -1,3 +1,4 @@
+import { closeToasts } from "../support/app-lists";
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 /** browser_wait_for_user hand-off through the real gateway and UI; stub model and a scripted
@@ -173,6 +174,7 @@ try {
 
   // 2. Screenshots: desktop 1440/1100/390 with the browser, phone 375 without; light/dark; KO/EN.
   const phone = await newPage(375, false);
+  await closeToasts(phone);
   for (const lang of captureCells(["ko", "en"] as const)) for (const theme of captureCells(["light", "dark"] as const)) {
     await settings(lang, theme);
     for (const width of captureCells([1440, 1100, 390])) {
@@ -221,7 +223,7 @@ try {
   await shoot(desk, "wait-stopped-ko-light-1440");
   await desk.keyboard.press("ControlOrMeta+k");
   await desk.getByRole("combobox").fill("General");
-  const general = desk.getByRole("option").filter({ has: desk.locator("small", { hasText: /^대화$/u }), hasText: new RegExp(`^${RegExp.escape(getAppCopy("ko-KR").space.general)}`, "u") });
+  const general = desk.getByRole("option").filter({ has: desk.locator("small", { hasText: /^대화$/u }), hasText: new RegExp(`^${RegExp.escape(getAppCopy("ko-KR").lists.butler)}`, "u") });
   await general.waitFor();
   await general.scrollIntoViewIfNeeded();
   assert.ok(!(await general.innerText()).includes("General"), "search uses the sidebar's localized channel title");
