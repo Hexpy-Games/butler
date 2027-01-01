@@ -429,6 +429,7 @@ async fn check_joined_lines(
         command("format", "echo ok +%Y-%m-%d"),
         command("stream", "echo ok 2>&1"),
         command("quoted-pipe", "echo ok \"a | b\""),
+        command("index", "echo ok $x[0]"),
         command("line", "cd . && echo two"),
     ];
     let joined = [
@@ -441,6 +442,7 @@ async fn check_joined_lines(
         ("tick", "echo ok `echo x`"),
         ("hash", "echo ok @{a=hostname}"),
         ("redirect", "echo ok > out.txt"),
+        ("stream-file", "echo ok >&2\u{a0}"),
         ("open-quote", "echo ok 'x"),
         ("escaped", "echo ok \\'; echo x\\'"),
         ("prefix", "cd . && echo three"),
@@ -450,6 +452,7 @@ async fn check_joined_lines(
     let mut expected = Vec::new();
     if !butler_platform::command_sandbox::quoted_operators_are_text() {
         expected.push("quoted-pipe");
+        expected.push("index");
     }
     expected.extend(joined.map(|(id, _)| id));
     let actions: Vec<_> = expected.iter().map(|&id| (id, "deny")).collect();

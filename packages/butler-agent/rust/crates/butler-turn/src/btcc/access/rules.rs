@@ -112,7 +112,8 @@ const STREAM_ONLY: [&str; 6] = [
 /// spelling that could move a quote's end in one of them counts as joined. With
 /// `quoted_text` false, the operators cmd reads count inside quotes too.
 pub fn joins_commands(line: &str, quoted_text: bool) -> bool {
-    let line = line.trim();
+    // Other whitespace stays part of a word, so it must stay visible here.
+    let line = line.trim_matches([' ', '\t', '\n']);
     // PowerShell's call operator. A line that starts with `&` is an error in bash.
     let line = line.strip_prefix('&').unwrap_or(line);
     // `@{` is a PowerShell hash literal: its values are statements.
@@ -127,6 +128,14 @@ pub fn joins_commands(line: &str, quoted_text: bool) -> bool {
         || chars.windows(3).any(|window| {
             matches!(window, [first, second, '%'] if dash(*first) && dash(*second))
         })
+    {
+        return true;
+    }
+    // An indexed variable can pass an operator the line does not show.
+    if !quoted_text
+        && line
+            .split_once('$')
+            .is_some_and(|(_, rest)| rest.contains('['))
     {
         return true;
     }

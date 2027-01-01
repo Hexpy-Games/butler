@@ -29,7 +29,7 @@ impl<'a> SqliteAuthorityReader<'a> {
                   ON p.revoked_at IS NULL AND p.effect='allow' AND p.kind='command_prefix'
                   AND (p.owner_session_id IS NULL OR p.owner_session_id=r.owner_session_id)
                   AND p.created_at<=r.updated_at
-                  AND substr(ltrim(?2),1,length(p.pattern))=p.pattern
+                  AND substr(ltrim(?2,char(9,10,13,32)),1,length(p.pattern))=p.pattern
                   WHERE r.owner_session_id=?1 AND r.decision='allowed' AND r.capability='run_command'
                   AND json_extract(r.normalized_input_json,'$.command')=?2)",
             )
