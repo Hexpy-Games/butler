@@ -280,3 +280,20 @@ export function crossfadeDocumentChange(update: () => void): void {
     }
   }).catch(() => undefined);
 }
+
+/** The promises of a running view transition. */
+export interface DocumentTransition {
+  ready: Promise<void>;
+  updateCallbackDone: Promise<void>;
+  finished: Promise<void>;
+}
+
+/**
+ * Starts a view transition around `update`, which may be asynchronous: the new look is captured when its promise
+ * resolves. Null, with `update` not called, without support or under reduced motion.
+ */
+export function startDocumentTransition(update: () => void | Promise<void>): DocumentTransition | null {
+  const target = typeof document === "undefined" ? undefined : (document as Partial<Pick<Document, "startViewTransition">>);
+  if (!target?.startViewTransition || prefersReducedMotion()) return null;
+  return target.startViewTransition.call(document, update);
+}

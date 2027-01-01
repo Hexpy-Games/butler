@@ -1,0 +1,467 @@
+.screen {
+  --stage-mark: 54px;
+  --stage-gap: var(--space-md);
+  /* The shared top edge of every question. */
+  --stage-top: clamp(
+    calc(var(--titlebar-height) + var(--space-lg)),
+    calc(var(--adaptive-viewport-block-size) * 0.16),
+    200px
+  );
+
+  position: relative;
+  height: var(--adaptive-viewport-block-size);
+  /* clip, not hidden: focus moving into a field must not scroll the stage sideways. */
+  overflow: clip;
+  background: var(--riso-paper);
+  color: var(--text-primary);
+  isolation: isolate;
+}
+
+/* Previews: paint containment makes the fixed layers relative to the stage. */
+.screen[data-embedded="true"] {
+  height: var(--page-container-narrow);
+  contain: layout paint;
+}
+
+.dragLane {
+  position: fixed;
+  z-index: 2;
+  inset: 0 0 auto;
+  height: calc(var(--titlebar-height) + var(--space-md));
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+.windowControls {
+  position: fixed;
+  z-index: 3;
+  top: var(--space-sm);
+  right: var(--space-sm);
+}
+
+.scroll {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+}
+
+.scrollContent {
+  box-sizing: border-box;
+  min-height: 100%;
+  padding-block: var(--stage-top) calc(var(--titlebar-height) + var(--space-lg));
+  padding-inline: calc(var(--stage-mark) + var(--stage-gap) + var(--space-lg));
+}
+
+.column {
+  width: min(760px, 100%);
+  margin-inline: auto;
+}
+
+.stage {
+  position: relative;
+  isolation: isolate;
+}
+
+/* The card surface of the ink intro: the stage has no card. */
+.surface {
+  display: none;
+}
+
+.stage[data-entrance="plain"]:not([data-intro]) {
+  animation: stage-enter var(--motion-slow) var(--motion-ease-decelerate)
+    backwards;
+}
+
+@keyframes stage-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-distance-sm));
+  }
+}
+
+/* The print keeps out of this box: the text column, the hanging mark and some air. */
+.clear {
+  --air-inline: calc(var(--stage-mark) + var(--stage-gap) + var(--space-lg));
+  --air-block: 56px;
+
+  margin: calc(-1 * var(--air-block)) calc(-1 * var(--air-inline));
+  padding: var(--air-block) var(--air-inline);
+}
+
+.rows {
+  display: grid;
+  gap: var(--space-md);
+}
+
+.persistent {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.mark {
+  position: absolute;
+  top: calc(100% + var(--space-md));
+  right: calc(100% + var(--stage-gap));
+  width: var(--stage-mark);
+  height: var(--stage-mark);
+}
+
+.mark > svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* The same strip as the new-chat screen's moment dots. */
+.dots {
+  display: flex;
+  width: 38px;
+  height: 18px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--line-strong);
+  transition: background-color var(--motion-deliberate)
+    var(--motion-ease-standard);
+}
+
+.dots span[data-at="done"] {
+  background: var(--text-secondary);
+}
+
+.dots span[data-at="now"] {
+  background: var(--text-primary);
+}
+
+.swap {
+  position: relative;
+}
+
+.ghost {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  pointer-events: none;
+}
+
+.step {
+  display: grid;
+  gap: var(--space-xl);
+}
+
+.copy {
+  display: grid;
+  gap: var(--space-md);
+}
+
+.title {
+  min-height: var(--stage-mark);
+  margin: 0;
+  outline: none;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+  white-space: pre-line;
+  word-break: keep-all;
+}
+
+.title[data-size] {
+  font-size: var(--typo-new-chat-title-size-md);
+  font-weight: var(--typo-new-chat-title-weight);
+  letter-spacing: var(--typo-new-chat-title-letter-spacing);
+  line-height: var(--typo-new-chat-title-line-height-md);
+}
+
+.title[data-size="greeting"] {
+  font-size: var(--typo-new-chat-title-size);
+  line-height: var(--typo-new-chat-title-line-height);
+}
+
+.description {
+  max-width: 620px;
+  word-break: keep-all;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-inline-start: calc(-1 * var(--space-md));
+}
+
+.footer > :only-child,
+.footer > .footerStart:first-child {
+  margin-inline-start: var(--space-md);
+}
+
+.footerStart {
+  min-width: 0;
+  flex: 1;
+}
+
+.line {
+  display: grid;
+  max-width: 620px;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: var(--space-md);
+}
+
+.spoken {
+  display: grid;
+}
+
+.spoken > * {
+  grid-area: 1 / 1;
+}
+
+.spoken .said {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--typo-h4-size);
+  line-height: var(--typo-h4-line-height);
+  text-wrap: pretty;
+  word-break: keep-all;
+}
+
+.spoken > :not([data-said]) {
+  visibility: hidden;
+}
+
+.spoken > [data-said] {
+  animation: stage-said var(--motion-deliberate) var(--motion-ease-decelerate);
+}
+
+@keyframes stage-said {
+  from {
+    opacity: 0;
+  }
+}
+
+.sheet {
+  max-width: 620px;
+}
+
+.sheet[data-size="field"] {
+  max-width: 320px;
+}
+
+/* Passage. Leaving: the question first, the picked answer last. Arriving: only once the old one is gone. */
+.ghost > .step > * {
+  animation: stage-leave var(--motion-base) var(--motion-ease-accelerate) both;
+}
+
+.ghost > .step > :has([data-lingers="true"]) {
+  animation: none;
+}
+
+.ghost [data-answer] {
+  animation: stage-leave var(--motion-base) var(--motion-ease-accelerate) both;
+}
+
+.ghost [data-lingers="true"] {
+  animation-delay: var(--motion-fast);
+}
+
+.frame[data-moving="true"] > .step > * {
+  animation: stage-arrive var(--motion-deliberate) var(--motion-ease-decelerate)
+    backwards;
+}
+
+.frame[data-moving="true"] > .step > :nth-child(1) {
+  animation-delay: calc(var(--motion-base) + var(--motion-fast));
+}
+
+.frame[data-moving="true"] > .step > :nth-child(2) {
+  animation-delay: calc(
+    var(--motion-base) + var(--motion-fast) + var(--motion-stagger-intro)
+  );
+}
+
+.frame[data-moving="true"] > .step > :nth-child(n + 3) {
+  animation-delay: calc(
+    var(--motion-base) + var(--motion-fast) + var(--motion-stagger-intro) * 2
+  );
+}
+
+@keyframes stage-leave {
+  to {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--motion-distance-md)));
+  }
+}
+
+@keyframes stage-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-distance-md));
+  }
+}
+
+/* Into Butler's first screen (landFromSetup). Each block names its own element;
+   the motion of the whole transition is here. */
+html[data-setup-landing] .mark {
+  view-transition-name: butler-mark;
+}
+
+html[data-setup-landing] .title {
+  view-transition-name: butler-title;
+}
+
+/* A leaving copy never takes a name: a name belongs to one element. */
+.ghost,
+.ghost * {
+  view-transition-name: none !important;
+}
+
+/* The landing owns the motion: the shell must not also slide its sidebar open underneath it. */
+html[data-setup-landing] body * {
+  transition: none !important;
+}
+
+html[data-setup-landing]::view-transition-group(*) {
+  animation-duration: var(--motion-flight);
+  animation-timing-function: var(--motion-ease-emphasized);
+}
+
+html[data-setup-landing]::view-transition-old(root) {
+  animation: stage-out var(--motion-slow) var(--motion-ease-standard) both;
+}
+
+html[data-setup-landing]::view-transition-new(root) {
+  animation: stage-in var(--motion-flight) var(--motion-ease-standard) both;
+}
+
+html[data-setup-landing]::view-transition-old(butler-title) {
+  width: auto;
+  height: auto;
+  animation: stage-out var(--motion-fast) var(--motion-ease-standard) both;
+}
+
+html[data-setup-landing]::view-transition-new(butler-title) {
+  width: auto;
+  height: auto;
+  animation: stage-in var(--motion-slow) var(--motion-ease-standard)
+    var(--motion-slow) both;
+}
+
+html[data-setup-landing]::view-transition-old(butler-rail) {
+  width: auto;
+  height: auto;
+  animation: stage-out var(--motion-fast) var(--motion-ease-standard) both;
+}
+
+html[data-setup-landing]::view-transition-new(butler-sidebar) {
+  animation: stage-slide var(--motion-flight) var(--motion-ease-emphasized) both;
+}
+
+html[data-setup-landing]::view-transition-new(butler-rail) {
+  width: auto;
+  height: auto;
+  animation: stage-rise var(--motion-deliberate) var(--motion-ease-decelerate)
+    var(--motion-deliberate) both;
+}
+
+@keyframes stage-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes stage-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes stage-slide {
+  from {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--motion-distance-lg)));
+  }
+}
+
+@keyframes stage-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-distance-lg));
+  }
+}
+
+@media (width <= 720px) {
+  .screen {
+    --stage-mark: 34px;
+    --stage-top: calc(var(--titlebar-height) + var(--space-lg));
+  }
+
+  .scrollContent {
+    padding-inline: var(--space-lg);
+  }
+
+  .clear {
+    --air-inline: var(--space-lg);
+
+    position: relative;
+  }
+
+  .clear::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      var(--riso-paper) 40px calc(100% - 56px),
+      transparent
+    );
+    content: "";
+    pointer-events: none;
+    transition: opacity var(--motion-deliberate) var(--motion-ease-standard);
+  }
+
+  /* The opening draws in ink behind the text; the paper comes in once it is over. */
+  .stage[data-intro] .clear::before {
+    opacity: 0;
+    transition: none;
+  }
+
+  .mark {
+    position: static;
+  }
+
+  .line > button {
+    width: 100%;
+  }
+
+  .title[data-size] {
+    min-height: 0;
+    font-size: var(--typo-h2-size);
+    line-height: var(--typo-h2-line-height);
+  }
+
+  .step {
+    gap: var(--space-lg);
+  }
+
+  .line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame[data-moving="true"] > .step > *,
+  .spoken > [data-said],
+  .stage[data-entrance="plain"] {
+    animation: none;
+  }
+
+  .dots span,
+  .clear::before {
+    transition: none;
+  }
+}
