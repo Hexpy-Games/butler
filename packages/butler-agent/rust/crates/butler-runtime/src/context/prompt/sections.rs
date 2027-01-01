@@ -117,13 +117,20 @@ impl PromptAssembler {
             role_configuration.push(active_persona_reminder(&persona));
         }
         check_cancelled(request)?;
+        let config = prompt_config(&self.paths.data_root, main.as_ref())?;
+        let language = resolve_language(
+            self.environment.response_language_override.as_deref(),
+            self.environment.response_language.as_deref(),
+            &config,
+            prompt_persona(&self.paths.data_root, main.as_ref())?.as_deref(),
+        );
         push(
             &mut role_configuration,
             "personalization-profile",
             "Personalization Profile",
             self.dependencies
                 .profile
-                .naming_profile(&projection)
+                .naming_profile(&projection, language)
                 .await?,
             "live_configuration",
             "profile",
@@ -131,13 +138,6 @@ impl PromptAssembler {
         );
         let onboarding = if matches!(binding.role, SessionRole::Butler) {
             check_cancelled(request)?;
-            let config = prompt_config(&self.paths.data_root, main.as_ref())?;
-            let language = resolve_language(
-                self.environment.response_language_override.as_deref(),
-                self.environment.response_language.as_deref(),
-                &config,
-                prompt_persona(&self.paths.data_root, main.as_ref())?.as_deref(),
-            );
             self.dependencies
                 .profile
                 .first_chat_onboarding(&projection, language)

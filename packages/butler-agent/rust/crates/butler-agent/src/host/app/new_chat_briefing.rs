@@ -65,16 +65,20 @@ fn view(request: AppNewChatBriefingRequest) -> Result<Value, GatewayApplicationE
         return Ok(generated_view(&artifact, &moment, bucket));
     }
     let run_id = cognition::latest_completed_briefing_run_id(&data_root, date.as_deref());
+    let address = match scope {
+        BriefingScope::General => profile::principal_address(&data_root, &locale),
+        BriefingScope::Project => None,
+    };
     Ok(fallback(
         scope.as_str(),
         &locale,
         &now,
         &moment,
-        project.as_ref().map(|project| project.id.as_str()),
         project
             .as_ref()
-            .map(|project| project.display_name.as_str()),
+            .map(|project| (project.id.as_str(), project.display_name.as_str())),
         run_id.as_ref(),
+        address.as_deref(),
     ))
 }
 
@@ -174,26 +178,27 @@ fn fallback(
     locale: &str,
     now: &str,
     moment: &str,
-    project_id: Option<&str>,
-    project_name: Option<&str>,
+    project: Option<(&str, &str)>,
     run_id: Option<&String>,
+    address: Option<&str>,
 ) -> Value {
     let ko = locale == "ko";
+    let (project_id, project_name) = project.unwrap_or_default();
     let (moment, title, description, suggestions) = match scope {
         "onboarding" if ko => ("시작하기".to_owned(), "반갑습니다. 당신을 모시게 되어 기쁩니다.".to_owned(), "AI 에이전트 집사 버틀러를 선택해주셔서 감사합니다. 시작하기에 앞서 간단하게 당신에 대해 알려주세요.".to_owned(), vec![card("butler-onboarding", "버틀러와 알아가기", "버틀러를 사용하기에 앞서 기본적인 설정을 진행합니다.", "처음 설정을 도와주세요.")]),
         "onboarding" => ("Getting started".to_owned(), "Pleased to meet you. It will be my honor to serve.".to_owned(), "Thank you for choosing Butler, your AI agent butler. Before we begin, please tell me a little about yourself.".to_owned(), vec![card("butler-onboarding", "Get acquainted with Butler", "Set up the basics before using Butler.", "Help me set up the basics.")]),
         "project" => {
-            let name = project_name.unwrap_or_default();
+            let name = project_name;
             if ko { ("프로젝트".into(), format!("{name}에서 이어갈 일을 살펴볼까요"), format!("{name}에서 열어볼 만한 시작점 몇 가지가 있습니다."), project_cards_ko(name)) }
             else { ("Project".into(), format!("What should we continue in {name}?"), format!("A few {name} starting points are ready."), project_cards_en(name)) }
         }
-        _ if ko => (moment.to_owned(), "오늘의 일을 같이 펼쳐볼까요".into(), "짧게 열어볼 만한 시작점 몇 가지가 있습니다.".into(), general_cards_ko()),
-        _ => (moment.to_owned(), "What should we open today?".into(), "A few simple starting points are ready.".into(), general_cards_en()),
+        _ if ko => (moment.to_owned(), address.map_or_else(|| "무엇부터 맡기시겠습니까?".into(), |address| format!("{address}, 무엇부터 맡기시겠습니까?")), "짧게 열어볼 만한 시작점 몇 가지가 있습니다.".into(), general_cards_ko()),
+        _ => (moment.to_owned(), address.map_or_else(|| "What should I start on?".into(), |address| format!("What should I start on, {address}?")), "A few simple starting points are ready.".into(), general_cards_en()),
     };
     let mut source = json!({"scope":scope, "content_origin":"heuristic_fallback", "consolidation_run_id":run_id, "generated_at":now, "locale":locale, "persona_applied":false, "profile_projection_applied":false});
     if scope == "project" {
-        source["project_id"] = project_id.unwrap_or_default().into();
-        source["project_name"] = project_name.unwrap_or_default().into();
+        source["project_id"] = project_id.into();
+        source["project_name"] = project_name.into();
     }
     json!({"moment":moment, "title":title, "description":description, "suggestions":suggestions, "source":source, "raw_text_included":false})
 }

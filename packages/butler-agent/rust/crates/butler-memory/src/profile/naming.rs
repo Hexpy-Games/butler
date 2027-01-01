@@ -1,7 +1,9 @@
 //! The names Butler and the user go by, and private JSON writes.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -13,6 +15,41 @@ use crate::lenient;
 use crate::profile::ProfileCode;
 
 const TEXT_LIMIT: usize = 256;
+
+/// The forms of address by language, shared with the app.
+static ADDRESS_FORMS: LazyLock<HashMap<String, AddressForm>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!(
+        "../../../../../../butler-i18n/src/address-forms.json"
+    ))
+    .unwrap_or_default()
+});
+
+#[derive(Deserialize)]
+struct AddressForm {
+    form: String,
+    complete_endings: Vec<String>,
+}
+
+/// What Butler calls someone who gave a name and no form of address; an
+/// unknown language reads as "en".
+pub(super) fn default_address(name: &str, language: &str) -> Option<String> {
+    let name = butler_core::public_text::trim_js_whitespace(name);
+    if name.is_empty() {
+        return None;
+    }
+    let forms = ADDRESS_FORMS
+        .get(language)
+        .or_else(|| ADDRESS_FORMS.get("en"))?;
+    let complete = forms
+        .complete_endings
+        .iter()
+        .any(|ending| name.ends_with(ending.as_str()));
+    Some(if complete {
+        name.to_owned()
+    } else {
+        forms.form.replace("{name}", name)
+    })
+}
 
 pub(super) fn path(data_root: &Path) -> PathBuf {
     data_root.join("personalization/profile.json")
@@ -76,7 +113,7 @@ pub(super) fn update(
     Ok(next)
 }
 
-pub(super) fn render(profile: &PersonalizationProfile) -> Option<String> {
+pub(super) fn render(profile: &PersonalizationProfile, language: &str) -> Option<String> {
     let mut rows = Vec::new();
     if !profile.butler_nickname.is_empty() {
         rows.push(format!("- Butler nickname: {}", profile.butler_nickname));
@@ -88,6 +125,10 @@ pub(super) fn render(profile: &PersonalizationProfile) -> Option<String> {
         rows.push(format!(
             "- Address the principal as: {}",
             profile.preferred_address
+        ));
+    } else if let Some(address) = default_address(&profile.principal_name, language) {
+        rows.push(format!(
+            "- Default form of address, unless a saved instruction or the persona sets another: {address}"
         ));
     }
     (!rows.is_empty()).then(|| format!(

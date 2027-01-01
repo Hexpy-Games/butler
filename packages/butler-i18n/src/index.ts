@@ -3,3 +3,4 @@ export type { AppCopy, AppLocale, BrowserCopy, MobileCopy, FirstRunProviderCardI
 export { readInterfaceContent } from "./interface-reference.ts";
 export { commandProgram, uniqueFileTargets } from "./tool-display.ts";
 export { reasoningEffortLabel } from "./reasoning-effort.ts";
+export { defaultAddress } from "./address.ts";

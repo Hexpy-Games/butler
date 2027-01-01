@@ -36,6 +36,17 @@ pub fn first_chat_onboarding_complete(data_root: &std::path::Path, now: &str) ->
     onboarding::read(data_root, now).status == "complete"
 }
 
+/// What to call the user in `language`: the form they set, else one made from
+/// their name.
+pub fn principal_address(data_root: &std::path::Path, language: &str) -> Option<String> {
+    let profile = naming::read(data_root);
+    if profile.preferred_address.is_empty() {
+        naming::default_address(&profile.principal_name, language)
+    } else {
+        Some(profile.preferred_address)
+    }
+}
+
 /// The id and text of the active persona, when one is set.
 pub fn active_briefing_persona(data_root: &std::path::Path) -> (Option<String>, Option<String>) {
     let text = std::fs::read_to_string(data_root.join("personas/active.md"))
