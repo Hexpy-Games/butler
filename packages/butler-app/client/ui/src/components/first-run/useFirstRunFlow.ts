@@ -51,7 +51,10 @@ export function useFirstRunFlow({ mode, onComplete, onCancel }: {
   });
   const vaultStep = useFirstRunVaultStep(screens);
   const memory = useMemoryChoice({ setup, saveFailed: copy.memoryChoice.saveFailed, screens, onSaved: vaultStep.afterMemory });
-  const ai = useFirstRunConnection({ mode, language, screens, setup, acceptedAt: consent.acceptedAt, onCancel });
+  /** Where the AI step leads. A first run never goes past a missing name; an unread profile counts as missing. */
+  const afterAi = (next: FirstRunScreen): FirstRunScreen =>
+    mode === "first-run" && !stored.view?.profile.principal_name.trim() ? "name" : next;
+  const ai = useFirstRunConnection({ mode, language, screens, setup, acceptedAt: consent.acceptedAt, afterAi, onCancel });
   const style = useFirstRunStyle({ screens, stored, language, address: names.address, saveFailed: copy.memoryChoice.saveFailed });
   const finish = useFirstRunFinish({ mode, language, connected: ai.commit.connected, stored, onComplete });
   const back = useFirstRunBack({ mode, screens, ai, memory, vaultStep, fork: style.fork, setFocusStart });
@@ -60,10 +63,10 @@ export function useFirstRunFlow({ mode, onComplete, onCancel }: {
     if (ai.commit.connected) setLanguage(ai.commit.connected.settings.language);
   }, [ai.commit.connected]);
   useEffect(() => { setAppCopyLanguage(language); }, [language]);
-  // A resumed connection is ready. A first run never goes past a missing name.
+  // A resumed connection is ready: go on once the stored name has been read, or could not be.
   useEffect(() => {
     if (screen !== "finishing" || !ai.commit.connected || (!stored.view && !stored.failed)) return;
-    screens.go(stored.view?.profile.principal_name.trim() ? "learn" : "name");
+    screens.go(afterAi("learn"));
   }, [screen, ai.commit.connected, stored.view, stored.failed]);
 
   // Import ①'s result is its own screen after the run; it opens once every chosen tool has run.

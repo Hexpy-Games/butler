@@ -7,7 +7,7 @@ import { useChatGptAccount } from "../chatgpt/useChatGptAccount";
 import { useConnectionCommit } from "./useConnectionCommit";
 import { useFirstRunImports } from "./useFirstRunImports";
 import type { FirstRunMode } from "./useFirstRunFlow";
-import type { FirstRunScreens } from "./useFirstRunScreens";
+import type { FirstRunScreen, FirstRunScreens } from "./useFirstRunScreens";
 import { useLocalModelServers } from "./useLocalModelServers";
 import { useOnlineStatus } from "./useOnlineStatus";
 import type { SetupReadinessController } from "./useSetupReadiness";
@@ -38,12 +38,14 @@ function connectionView(cardId: FirstRunProviderCardId): ConnectView {
 }
 
 /** The AI step and the import that follows it. */
-export function useFirstRunConnection({ mode, language, screens, setup, acceptedAt, onCancel }: {
+export function useFirstRunConnection({ mode, language, screens, setup, acceptedAt, afterAi, onCancel }: {
   mode: FirstRunMode;
   language: SettingsView["language"];
   screens: FirstRunScreens;
   setup: SetupReadinessController;
   acceptedAt: string | null;
+  /** Where an exit of this step leads, given the screen it heads for. */
+  afterAi: (next: FirstRunScreen) => FirstRunScreen;
   onCancel?: () => void;
 }) {
   const { screen } = screens;
@@ -62,7 +64,7 @@ export function useFirstRunConnection({ mode, language, screens, setup, accepted
   const leave = useRef(() => {});
   leave.current = () => {
     setAdvanceOnConnect(false);
-    screens.go(mode !== "first-run" ? "ready" : sources !== null && !bring ? "learn" : "import");
+    screens.go(afterAi(mode !== "first-run" ? "ready" : sources !== null && !bring ? "learn" : "import"));
   };
   useEffect(() => {
     // Not while a submit is waiting: a late answer for another card must not move the screen.

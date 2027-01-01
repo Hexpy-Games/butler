@@ -25,12 +25,15 @@ export async function nameRules(page: Page, copy: FirstRunCopy, server: NativeAp
   };
   await passWelcome(page, copy);
   await toName();
+  stub.state.writes.length = 0;
   for (const blank of ["", "   "]) {
     await field.fill(blank);
     assert(await next.isDisabled(), "Next needs a name");
     await field.press("Enter");
-    assert.equal(await page.locator("[data-first-run-screen]").getAttribute("data-first-run-screen"), "name", "Enter needs a name too");
   }
+  await afterWrites(page);
+  assert(!stub.state.writes.includes("PATCH /personalization"), "Enter saves no blank name");
+  assert.equal(await page.locator("[data-first-run-screen]").getAttribute("data-first-run-screen"), "name", "Enter needs a name too");
   // The harness starts with a registered model, so a reload resumes the saved connection: still at the name.
   await page.reload();
   await atScreen(page, "name");
@@ -51,15 +54,27 @@ export async function nameRules(page: Page, copy: FirstRunCopy, server: NativeAp
   assert.deepEqual({ principal_name, preferred_address }, { principal_name: name, preferred_address: "" });
 }
 
-/** A saved connection without a stored name resumes at the name screen, never past it. */
-export async function resumeNameless(page: Page, copy: FirstRunCopy, server: NativeAppServerHandle, name: string) {
-  const save = (principal_name: string) => server.api("/personalization", { method: "PATCH", body: JSON.stringify({ profile: { principal_name } }) });
-  await save("");
+/**
+ * A saved connection without a stored name: leaving the wait for the AI list still asks for the name before going on,
+ * and the run then goes forward from there.
+ */
+export async function resumeNameless(page: Page, copy: FirstRunCopy, server: NativeAppServerHandle, stub: Stub, name: string) {
+  await server.api("/personalization", { method: "PATCH", body: JSON.stringify({ profile: { principal_name: "" } }) });
+  stub.state.readiness = "preparing";
   await page.reload();
+  await page.getByRole("heading", { name: copy.finishing, exact: true }).waitFor();
+  await press(page, copy.back);
+  await page.locator("#first-run-connect-title").waitFor();
+  stub.state.readiness = "ready";
+  await press(page, copy.next);
   await atScreen(page, "name");
   await page.locator("#first-run-name").fill(name);
   await press(page, copy.next);
   await atScreen(page, "memory");
+  await press(page, copy.next);
+  await page.locator("#first-run-connect-title").waitFor();
+  await press(page, copy.next);
+  await atScreen(page, "import");
   await page.reload();
   await atScreen(page, "learn");
 }
@@ -121,6 +136,15 @@ export async function backWhileChecking(page: Page, copy: FirstRunCopy, server: 
   await leaveWhileHeld(page, copy, stub, "holdDiscover", "/model-catalog/local/discover", () => press(page, copy.customConnect));
 }
 
+/** A save reaches the server some bridge calls later: two reads on that path, started after it, arrive after it. */
+async function afterWrites(page: Page) {
+  await page.evaluate(async () => {
+    const bridge = (window as unknown as { butlerApp: { getPersonalization(): Promise<unknown> } }).butlerApp;
+    await bridge.getPersonalization();
+    await bridge.getPersonalization();
+  });
+}
+
 /** Starts a check, presses Back while it is held, and lets its answer reach the App. */
 async function leaveWhileHeld(page: Page, copy: FirstRunCopy, stub: Stub, hold: "holdVerify" | "holdDiscover", path: string, start: () => Promise<unknown>) {
   const held = stub.state.held;
@@ -135,12 +159,7 @@ async function leaveWhileHeld(page: Page, copy: FirstRunCopy, stub: Stub, hold: 
   await (await answered).finished();
   // Whatever the App does with an answer starts before it next paints.
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-  // A save reaches the server some bridge calls later: two reads on that path, started after it, arrive after it.
-  await page.evaluate(async () => {
-    const bridge = (window as unknown as { butlerApp: { getPersonalization(): Promise<unknown> } }).butlerApp;
-    await bridge.getPersonalization();
-    await bridge.getPersonalization();
-  });
+  await afterWrites(page);
   assert.equal(await page.locator("#first-run-connect-title").count(), 1, "the list stays");
   assert.deepEqual(stub.state.writes.filter((write) => /^POST \/(credentials|model-catalog\/(registered-models|local-models))$|^PATCH \/settings$/.test(write)), [],
     "nothing saved or registered after Back");

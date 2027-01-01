@@ -360,7 +360,7 @@ async function resumeImport(page: Page) {
     await capture(page, "after-resume-ready");
     assert.deepEqual(await frames(), ["connect", "learn"], "saved connection resumes at profile building");
     measurements.push({ name: "resume-first-render", frames: await frames() });
-    await resumeNameless(page, firstRunCopy.ko, server, NAMES.ko);
+    await resumeNameless(page, firstRunCopy.ko, server, stub, NAMES.ko);
     assert.equal((await server.api<{ onboarding: { completed_at: string | null } }>("/settings")).onboarding.completed_at, null);
     await press(page, firstRunCopy.ko.back);
     await page.getByText(firstRunCopy.ko.keyValid, { exact: true }).waitFor();
@@ -414,11 +414,17 @@ async function renewalAndRerun(page: Page) {
   await settings.locator("#rerun-setup").click();
   await left;
   await page.locator("#first-run-start").waitFor();
-  assert.equal(await page.locator("#first-run-name").count(), 0, "run setup again asks for no name");
   await settleFirstRun(page);
   if (smokeCapture) await page.screenshot({ path: join(output, "after-rerun.png") });
   const start = await page.locator("#first-run-start").boundingBox(), cancel = await page.getByRole("button", { name: copy.cancel, exact: true }).boundingBox();
   assert(start && cancel && Math.abs(start.y - cancel.y) < 1 && cancel.x < start.x, "Cancel then Start on one row");
+  // Run setup again asks for no name: Agree leads to the AI list.
+  await passWelcome(page, copy);
+  await agreeToConsent(page, copy, null);
+  await press(page, copy.back);
+  await atScreen(page, "consent");
+  await press(page, copy.back);
+  await atScreen(page, "welcome");
   await press(page, copy.cancel);
   await page.locator('[data-test-class="workspace"]').waitFor();
   assert.equal(await page.locator("#first-run-start").count(), 0, "rerun cancellation returns to the App");
