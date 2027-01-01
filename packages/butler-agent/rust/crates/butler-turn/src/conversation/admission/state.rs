@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 use super::classifier::{AdmissionOperation, ConversationAdmissionInput, classify};
 use super::{AdmissionMetric, ConversationAdmissionTurn, collect_evidence, stringify_optional};
 use crate::conversation::ConversationCode;
+use crate::conversation::outside::READ_OUTSIDE_REASON;
 use crate::conversation::types::*;
 use crate::conversation::{ConversationError, ConversationResult};
 
@@ -211,7 +212,9 @@ impl ConversationAdmissionTurn {
         if role != ConversationRole::Assistant {
             return (origin.kind, origin.reason.clone());
         }
-        if connector_origin(origin) {
+        if origin.reason == READ_OUTSIDE_REASON {
+            (ConversationOriginKind::Connector, origin.reason.clone())
+        } else if connector_origin(origin) {
             (
                 ConversationOriginKind::Connector,
                 "derived_connector_content".into(),
@@ -229,9 +232,18 @@ impl ConversationAdmissionTurn {
     /// A user message with rich content keeps its text and the original
     /// content parts.
     fn user_parts(&self, role: ConversationRole, text: &str) -> Option<Vec<MessagePartInput>> {
-        let content = (role == ConversationRole::User)
-            .then(|| self.input.envelope.content_parts.clone())
-            .flatten()?;
+        if role != ConversationRole::User {
+            return None;
+        }
+        let content = self.input.envelope.content_parts.clone();
+        let answer = self.input.envelope.answer_only.as_deref();
+        if content.is_none() && answer.is_none() {
+            return None;
+        }
+        let body = match answer {
+            Some(answer) => json!({"text":text,"answer_only":answer}),
+            None => json!({"text":text}),
+        };
         let part = |kind, content_json| MessagePartInput {
             kind,
             content_json,
@@ -240,10 +252,9 @@ impl ConversationAdmissionTurn {
             provider_shape: None,
             status: None,
         };
-        Some(vec![
-            part(ConversationPartKind::Text, json!({"text":text})),
-            part(ConversationPartKind::MessageContent, content),
-        ])
+        let mut parts = vec![part(ConversationPartKind::Text, body)];
+        parts.extend(content.map(|content| part(ConversationPartKind::MessageContent, content)));
+        Some(parts)
     }
 
     async fn accept_existing(
