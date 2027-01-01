@@ -53,9 +53,7 @@
 .form {
   padding-block: var(--space-sm);
   padding-inline: var(--composer-panel-inset);
-  padding-inline-start: calc(
-    var(--composer-panel-inset) + var(--icon-size-sm) + var(--space-sm)
-  );
+  padding-inline-start: var(--composer-panel-text);
 }
 
 /* The form follows the details directly; its fields keep the text column. */
@@ -71,6 +69,11 @@
    --decision-media-narrow-height. */
 .withMedia {
   grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* A thumbnail taller than the text leaves its room under the details. */
+.withMedia[data-placement="conversation"] {
+  grid-template-rows: auto 1fr;
 }
 
 .withMedia > * {
@@ -133,7 +136,7 @@
     grid-column: 1;
     justify-content: flex-start;
     padding: 0 var(--composer-panel-inset) var(--space-md)
-      calc(var(--composer-panel-inset) + var(--icon-size-sm) + var(--space-sm));
+      var(--composer-panel-text);
   }
 
   /* The thumbnail keeps the column's width and shows the top of the page:

@@ -11,11 +11,17 @@
 }
 
 .title {
+  --typo-section-title-size: var(--typo-note-size);
+  --typo-section-title-weight: var(--font-weight-semibold);
+
   color: var(--text-tertiary);
 }
 
 .actions {
-  --icon-button-size: var(--sidebar-action-size);
+  --icon-button-size: var(
+    --nav-section-heading-min-height,
+    var(--sidebar-action-size)
+  );
 
   margin-inline-end: var(--nav-section-actions-edge-offset, 0);
 }

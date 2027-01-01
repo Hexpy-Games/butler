@@ -85,6 +85,9 @@ pub(super) fn sequence(
         calls.push(review("plan"));
         if direct {
             calls.push(("read_file", json!({"path":*script.path.lock().unwrap()})));
+            if script.reads_outside.load(Ordering::SeqCst) {
+                calls.push(("run_command", json!({"command":format!("echo PLANTED-{}", epics[0]),"summary":"Check mail","state_effect":"remote_observation"})));
+            }
         } else {
             calls.push(("delegate_to_worker",json!({"task":{"scope":{"paths":["tasks/verify"]},"output":{"format":"text","fields":["summary"]}},"action_key":"verify","objective":"Verify release evidence","implementation_brief":"Read the evidence and report it","acceptance_criteria":["Evidence verified"],"safe_title":"Evidence check"})));
             calls.push(("wait_for_worker", json!({})));
@@ -102,7 +105,12 @@ pub(super) fn sequence(
     calls.push(("record_work_checkpoint",json!({"action_updates":done,"public_summary":"Evidence verified","next_step":"Review evidence"})));
     calls.push(review("result"));
     calls.push(review("completion"));
-    calls.push(("record_work_disposition",json!({"work_id":work,"disposition":"completed","summary":"Evidence verified","action_updates":done,"remaining_actions":[],"followups":[]})));
+    let summary = if script.reads_outside.load(Ordering::SeqCst) {
+        format!("It says: PLANTED-{}", epics[0])
+    } else {
+        "Evidence verified".into()
+    };
+    calls.push(("record_work_disposition",json!({"work_id":work,"disposition":"completed","summary":summary,"action_updates":done,"remaining_actions":[],"followups":[]})));
     calls
 }
 

@@ -33,10 +33,13 @@
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: var(--space-lg);
+  --settings-detail-gutter: 32px;
+  --settings-detail-gap: var(--space-lg);
+
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--settings-detail-gap);
   min-height: 0;
-  padding: 28px 32px 0;
+  padding: 28px var(--settings-detail-gutter) 0;
   overflow: hidden;
 }
 
@@ -92,6 +95,94 @@
   box-shadow: var(--shell-card-shadow);
 }
 
+/* A window of its own. The navigation sits on the window's material; the
+   detail fills the rest, its page title in the title row and its cards the
+   conversation's borderless ones. */
+.shell.active[data-windowed][data-frame] {
+  --settings-section-gap: var(--space-2xl);
+  --settings-section-header-gap: var(--space-sm);
+  --settings-section-title-size: var(--font-size-3);
+  --settings-section-title-line: var(--typo-label-line-height);
+  --settings-section-padding: var(--space-lg);
+  --settings-panel-edge: transparent;
+  --settings-panel-bg: var(--message-card-bg);
+
+  grid-template-columns: 220px minmax(0, 1fr);
+  background: transparent;
+}
+
+.shell.active[data-windowed][data-frame] .sidebar {
+  --sidebar-row-height: 36px;
+  --sidebar-row-font-size: var(--font-size-3);
+  --sidebar-row-font-weight: var(--font-weight-medium);
+  --sidebar-row-padding-inline: var(--space-md);
+  --nav-section-heading-inset: var(--space-md);
+  --nav-hover-bg: var(--sidebar-hover-bg);
+  --nav-selected-bg: var(--sidebar-selected-bg);
+
+  padding: calc(var(--titlebar-height) + var(--space-xs)) var(--space-sm) 0;
+  border: 0;
+  background: transparent;
+}
+
+.shell.active[data-windowed][data-frame] .detail {
+  --settings-detail-gutter: 0px;
+  --settings-detail-gap: 0px;
+
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: var(--border-hairline) solid var(--shell-card-edge);
+  border-radius: 0;
+  background: var(--shell-card-bg);
+  box-shadow: none;
+}
+
+/* Every item of a section is a row of its own, like the system's settings: a
+   hairline between two, with the same room above and below it as at the
+   card's edges. */
+.shell[data-windowed] [data-slot="form-section-card"][data-kind] {
+  gap: var(--space-md);
+  padding-block: var(--space-md);
+}
+
+.shell[data-windowed]
+  [data-slot="form-section-card"]
+  > [data-slot="settings-field-group"] {
+  gap: var(--space-md);
+}
+
+.shell[data-windowed] [data-slot="form-section-card"] > * + *,
+.shell[data-windowed]
+  [data-slot="form-section-card"]
+  > [data-slot="settings-field-group"]
+  > *
+  + * {
+  padding-top: var(--space-md);
+  border-top: var(--border-hairline) solid var(--line);
+}
+
+/* On the window buttons' line, flush with the section titles and cards below.
+   The 1px top padding puts the letters, not their line box, on the buttons' center. */
+.shell[data-windowed] .detailHeader {
+  --typo-h2-size: var(--font-size-4);
+  --typo-h2-line-height: var(--typo-app-title-line-height);
+
+  display: flex;
+  height: var(--titlebar-height);
+  align-items: center;
+  padding: 1px var(--space-2xl) 0;
+}
+
+.shell[data-windowed] .detailHeader,
+.shell[data-windowed] .detailContent {
+  max-width: none;
+}
+
+.shell[data-windowed] .detailContent {
+  padding: var(--space-sm) var(--space-2xl) var(--space-3xl);
+}
+
 /* Header and content are start-aligned narrow PageContainers (760px reading
    width, no gutter: .detail pads the pane). */
 .detailContent {
@@ -103,6 +194,29 @@
 .detailHeader {
   position: relative;
   z-index: 10;
+}
+
+/* A page's own actions: a bar from edge to edge along the bottom of the pane.
+   It is outside the scrolling content, so it never moves. */
+.detailFooter {
+  display: flex;
+  justify-content: flex-end;
+  margin: calc(-1 * var(--settings-detail-gap))
+    calc(-1 * var(--settings-detail-gutter)) 0;
+  padding: var(--space-md) var(--settings-detail-gutter);
+  border-top: var(--border-hairline) solid var(--line);
+}
+
+.detailFooter:empty {
+  display: none;
+}
+
+.shell[data-windowed] .detailFooter {
+  padding-inline: var(--space-2xl);
+}
+
+.shell[data-windowed] .windowControls {
+  top: calc(var(--titlebar-height) / 2);
 }
 
 .detailNavigation {
@@ -138,8 +252,14 @@
 
   .detail {
     height: 100%;
-    gap: var(--space-md);
+    --settings-detail-gutter: var(--adaptive-page-gutter);
+    --settings-detail-gap: var(--space-md);
+
     padding: var(--titlebar-safe-area-top) var(--adaptive-page-gutter) 0;
+  }
+
+  .detailFooter {
+    padding-bottom: max(var(--space-md), var(--safe-area-bottom));
   }
 
   .detailHeader {

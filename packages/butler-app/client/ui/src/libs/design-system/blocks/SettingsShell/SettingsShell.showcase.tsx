@@ -38,7 +38,7 @@ const copy = {
   },
 } as const;
 
-function Page({ locale, page, onPage }: ShowcaseRenderContext & { page: "general" | "mcp"; onPage?: (page: "general" | "mcp") => void }) {
+function Page({ locale, page, windowed, onPage }: ShowcaseRenderContext & { page: "general" | "mcp"; windowed?: boolean; onPage?: (page: "general" | "mcp") => void }) {
   const text = copy[locale];
   const title = page === "general" ? text.general : text.mcp;
   const description = page === "general" ? text.generalDescription : text.mcpDescription;
@@ -52,6 +52,7 @@ function Page({ locale, page, onPage }: ShowcaseRenderContext & { page: "general
             <IconButton label={text.close} onClick={() => {}}><X size="md" /></IconButton>
           </ButtonContainer>
         }
+        windowed={windowed}
         pageTitle={title}
         pageDescription={description}
         pageKey={page}
@@ -84,10 +85,10 @@ function Page({ locale, page, onPage }: ShowcaseRenderContext & { page: "general
 
 export const stories: ShowcaseStory[] = [
   { name: "Start-aligned page (narrow PageContainer)", widths: ["app", "wide"], render: (context) => <Page {...context} page="general" /> },
+  { name: "Settings window (windowed)", widths: ["app", "wide"], render: (context) => <Page {...context} page="general" windowed /> },
   { name: "Single card whose description repeats the page", render: (context) => <Page {...context} page="mcp" /> },
   {
-    // Docked cards frame: the nav sits on the shell and takes its row fills,
-    // the white family on the light macOS shell (dark keeps the shades). The
+    // Docked cards frame: the nav sits on the shell and takes its row fills. The
     // tinted surface stands in for the desktop vibrancy under the window.
     name: "Cards frame: nav fills follow the shell (macOS)",
     states: ["hover", "active", "selected"],

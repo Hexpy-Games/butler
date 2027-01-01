@@ -4,5 +4,5 @@ export const NATIVE_VIEW_OCCLUDERS = [
   '[data-slot="dropdown-menu-content"]', '[data-slot="dropdown-menu-sub-content"]', '[data-slot="context-menu-content"]',
   '[data-slot="select-content"]', '[data-slot="tooltip-content"]', "[data-sonner-toast]",
   // AdaptiveShell's peeked sidebar floats over the workspace (and so under a native view).
-  '[data-left-peek="true"] > [data-slot="adaptive-shell-sidebar"]',
+  '[data-slot="nav-drop-panel"]', '[data-left-peek="true"] > [data-slot="adaptive-shell-sidebar"]',
 ].join(", ");

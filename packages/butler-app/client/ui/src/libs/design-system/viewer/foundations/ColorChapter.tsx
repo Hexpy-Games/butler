@@ -148,7 +148,7 @@ export function ColorChapter({ chapter, anchor, locale, onOpen }: ChapterProps) 
       <GuideSection spec={s.at("trace")} lead="Span bar fills for traces: what a step is (model, tool, app, agent) or its status (error, wait). Each has an -alt partner for the hatch between adjacent segments; fills, never text colors.">
         <TraceFills />
       </GuideSection>
-      <GuideSection spec={s.at("glass")} lead="Glass is tint, border and highlight tokens; it stays readable over moving content.">
+      <GuideSection spec={s.at("glass")} lead="Glass is a nearly opaque fill over a strong blur with a hairline; it stays readable over moving content.">
         <GlassOverPalette />
       </GuideSection>
     </ChapterLayout>

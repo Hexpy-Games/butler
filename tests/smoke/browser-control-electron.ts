@@ -1,4 +1,5 @@
 /** S3 real App control transitions, native overlay and KO/EN visual matrix. */
+import { pressHubConversation } from "../support/electron-list-row";
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -34,7 +35,7 @@ try {
   await app.main(`${subject()}.view.webContents.executeJavaScript("document.querySelector('input').value='Presentation ready';document.getElementById('confirm').onclick=()=>{const result=document.getElementById('result');result.dataset.count=String(Number(result.dataset.count||0)+1);result.textContent='Confirmed '+result.dataset.count;document.querySelector('input').value=result.textContent};true")`);
   const mine = await app.call<string>("create", { url: app.url });
   await app.settings("en", "light", 1440); await app.call("activate", { id: tab }); await app.click("Browser");
-  await app.page.clickSelector('[data-slot="titlebar-leading"] button');
+  await pressHubConversation(app.page);
   await waitBrowser(() => app.page.expression("Boolean(document.querySelector('[data-slot=page-card]'))"), "card mounted");
   await nativeAligned(app); await holder("none");
   // Presenter fixture for capture isolation; input blocking below uses a real held native call.
@@ -78,7 +79,7 @@ try {
   const notes: unknown[] = [];
   for (const language of captureCells(["ko", "en"])) for (const theme of captureCells(["light", "dark"])) for (const width of captureCells([1440, 1100])) {
     await app.settings(language, theme, width); await app.call("activate", { id: tab }); await hub(language);
-    await app.page.clickSelector('[data-slot="titlebar-leading"] button');
+    await pressHubConversation(app.page);
     await waitBrowser(() => app.page.expression("Boolean(document.querySelector('[data-slot=page-card]'))"), "card mounted"); await nativeAligned(app);
     await app.call("control", { id: tab, holder: "agent" });
     const prefix = `${language}-${theme}-${width}`;

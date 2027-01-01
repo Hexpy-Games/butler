@@ -174,7 +174,7 @@ impl OperationResultReplayRuntime {
             })
             .await
             .map_err(BtccError::from)?;
-        Ok(json!({
+        let mut value = json!({
             "encoding": result.encoding,
             "data": result.data,
             "offset": result.offset,
@@ -183,7 +183,13 @@ impl OperationResultReplayRuntime {
             "next_offset": result.next_offset,
             "result_sha256": result.result_sha256,
             "complete": result.complete,
-        }))
+        });
+        if let Some(field) = result.outside_field
+            && let Some(object) = value.as_object_mut()
+        {
+            object.insert(field.into(), json!(true));
+        }
+        Ok(value)
     }
 }
 

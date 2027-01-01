@@ -47,10 +47,10 @@ export function RunningCommandsSection({ layout, session, commands }: { layout: 
 function CommandMark({ job }: { job: BackgroundCommand }) {
   const c = appCopy.sessionInfo;
   const label = job.running ? c.commandRunning : c.commandExited(job.exit_code);
-  const glyph = job.running ? <Spinner size={14} />
-    : job.exit_code === 0 ? <CheckCircle2 size="sm" />
-    : <Typo.Text as="span" tone="danger"><CircleAlert size="sm" /></Typo.Text>;
-  return <IconSlot size="sm" minHeight="line" passive tone="tertiary" role="status" aria-label={label} data-test-class="running-command-mark">{glyph}</IconSlot>;
+  const glyph = job.running ? <Spinner size={16} />
+    : job.exit_code === 0 ? <CheckCircle2 size="md" />
+    : <Typo.Text as="span" tone="danger"><CircleAlert size="md" /></Typo.Text>;
+  return <IconSlot size="md" minHeight="line" passive tone="tertiary" role="status" aria-label={label} data-test-class="running-command-mark">{glyph}</IconSlot>;
 }
 
 function RunningCommandRow({ session, job }: { session: string; job: BackgroundCommand }) {
@@ -78,8 +78,8 @@ function RunningCommandRow({ session, job }: { session: string; job: BackgroundC
       <ButtonContainer size="icon-sm" wrap={false} shrink={false}>
         {job.running && job.port !== null && <IconButton label={c.commandOpen} data-test-class="running-command-open" onClick={view}><Globe2 size="sm" /></IconButton>}
         {job.running
-          ? <IconButton label={c.commandStop} data-test-class="running-command-stop" disabled={busy} onClick={stop}><Square size="sm" /></IconButton>
-          : <IconButton label={c.commandRemove} data-test-class="running-command-remove" disabled={busy} onClick={stop}><X size="sm" /></IconButton>}
+          ? <IconButton label={c.commandStop} opticalAlign="end" data-test-class="running-command-stop" disabled={busy} onClick={stop}><Square size="sm" /></IconButton>
+          : <IconButton label={c.commandRemove} opticalAlign="end" data-test-class="running-command-remove" disabled={busy} onClick={stop}><X size="sm" /></IconButton>}
       </ButtonContainer>
     </Stack>
     {/* Full width under the row, values on the card's edge like the other session-info facts. */}

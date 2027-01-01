@@ -12,7 +12,7 @@ export async function captureOverviewQA(page: Page, width: number, cell: string,
     const rows = page.locator('[data-test-class="canon-plan-epics"] [data-sortable-id]');
     await assertCount(rows, count);
     await verifyOverviewLayout(page, width);
-    assert.equal(await page.getByRole("button", { name: "새 과제", exact: true }).count(), 1);
+    assert.equal(await page.locator('[data-slot="adaptive-shell-workspace"]').getByRole("button", { name: "새 과제", exact: true }).count(), 1);
     if (smokeCapture) await page.screenshot({ path: join(shots, `${cell}-${count}-rows.png`), animations: "disabled" });
   }
   const rows = page.locator('[data-test-class="canon-plan-epics"] [data-sortable-id]');

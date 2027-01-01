@@ -54,6 +54,7 @@ pub(super) async fn scope(
                 title,
                 access: owner.access_mode().as_str().into(),
                 schedule_run: run.and_then(|run| serde_json::to_value(run).ok()),
+                started_by: vec![owner.binding.turn_id.clone()],
             })
         }
         None => None,

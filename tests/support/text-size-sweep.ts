@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ElectronPage } from "./electron-page-cdp";
+import { closeSettingsWindow, settingsWindowPage } from "./electron-settings-window";
 import type { connectElectronMain } from "./electron-main-cdp";
 import { visibleClipping } from "./visible-clipping";
 import type { NativeAppServerHandle } from "./native-app-server";
@@ -10,10 +11,10 @@ import { getAppCopy } from "../../packages/butler-i18n/src";
 
 const copy = getAppCopy("ko-KR");
 type Main = Awaited<ReturnType<typeof connectElectronMain>>;
-type Options = { page: ElectronPage; main: Main; win: string; evidence: string; server: NativeAppServerHandle;
+type Options = { page: ElectronPage; main: Main; win: string; debug: number; evidence: string; server: NativeAppServerHandle;
   click: (page: ElectronPage, name: string, scope?: string) => Promise<void> };
 
-export async function textSizeSweep({ page, main, win, evidence, click, server }: Options) {
+export async function textSizeSweep({ page, main, win, debug, evidence, click, server }: Options) {
   const select = async (selector: string) => {
     await page.expression(`new Promise(done=>{const check=()=>{
       const n=document.querySelector(${JSON.stringify(selector)});n?.scrollIntoView({block:'nearest'});
@@ -29,14 +30,16 @@ export async function textSizeSweep({ page, main, win, evidence, click, server }
   const findingKey = (clip: ReturnType<typeof visibleClipping>[number]) => JSON.stringify([clip.selector, clip.ancestor, clip.side]);
   for (const [width, height] of captureCells([[1280, 800], [1440, 900]])) {
     for (const [size, scale] of [["default", 1], ["large", 1.15], ["larger", 1.3]] as const) {
+      // Saved, not only shown: the settings window opens at the saved size.
+      await server.api("/settings", { method: "PATCH", body: JSON.stringify({ text_size: size }) });
       await page.expression(`window.butlerApp.setTextSize(${JSON.stringify(size)})`);
       await main.evaluate(`${win}.setContentSize(${width},${height})`);
       await page.waitForFunction(() => document.fonts.status === "loaded");
       await page.expression(`new Promise(done=>{const check=()=>Math.abs(innerWidth*${scale}-${width})<=1?done(true):setTimeout(check,20);check()})`);
-      const audit = async (screen: string) => {
-        await page.waitForFunction(() => document.getAnimations().every(animation =>
+      const audit = async (screen: string, view = page) => {
+        await view.waitForFunction(() => document.getAnimations().every(animation =>
           !(animation.timeline instanceof DocumentTimeline) || animation.effect?.getTiming().iterations === Infinity || animation.playState !== "running"));
-        const clips = await page.evaluate(visibleClipping);
+        const clips = await view.evaluate(visibleClipping);
         const window = `${width}x${height}`;
         const key = JSON.stringify([screen, window]);
         if (scale === 1) baselines.set(key, clips);
@@ -50,19 +53,18 @@ export async function textSizeSweep({ page, main, win, evidence, click, server }
         const row = { screen, scale, window, findings: classified };
         console.log(JSON.stringify(row)); findings.push(row);
         writeFileSync(join(evidence, "visible-clipping.json"), JSON.stringify(findings, null, 2));
-        if (smokeCapture) writeFileSync(join(evidence, `${screen}-${width}-${scale}.png`), await page.screenshot());
+        if (smokeCapture) writeFileSync(join(evidence, `${screen}-${width}-${scale}.png`), await view.screenshot());
       };
       const before = new Set((await server.api<{ sessions:Array<{ id:string }> }>("/sessions")).sessions.map(row=>row.id));
-      await click(page, copy.sidebar.newChat);
+      await select('[data-test-class="rail-chats"]');
+      await select('[data-test-class="list-new-chat"]');
       await page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="new-chat-empty-state"]')));
       await audit("new-chat");
-      await click(page, copy.space.recent, '[role="radio"]');
       await page.waitForFunction(() => document.querySelectorAll('[data-test-class="app-sidebar"] [data-tree-item]').length >= 30);
       await audit("sidebar-30-sessions");
-      await select('[data-test-class="app-sidebar"] [data-slot="dropdown-menu-trigger"]');
+      await select('[data-test-class="list-more"]');
       await page.waitForFunction(() => Boolean(document.querySelector('[role="menu"]')));
       await audit("session-menu"); await page.press("Escape");
-      await click(page, copy.space.all, '[role="radio"]');
       await select('[data-slot="composer-compact-preview"]');
       await page.waitForFunction(() => document.activeElement?.getAttribute("contenteditable") === "true");
       await page.insertText("긴 답변을 보여 주세요.");
@@ -88,7 +90,8 @@ export async function textSizeSweep({ page, main, win, evidence, click, server }
       // does: switching sessions loads its complete native session view.
       const navigation = await server.api<{ space:{ nodes:Array<{ key:string;entityId:string }> } }>("/navigation");
       const node = navigation.space.nodes.find(row=>row.entityId===sessionId); assert(node, "new session in navigation");
-      await click(page, copy.sidebar.newChat);
+      await select('[data-test-class="rail-chats"]');
+      await select('[data-test-class="list-new-chat"]');
       await select(`[data-tree-item=${JSON.stringify(node.key)}] [role="button"]`);
       if (!await page.expression("document.querySelector('[data-test-class=\"session-info-toggle\"]')?.getAttribute('aria-pressed')==='true'"))
         await select('[data-test-class="session-info-toggle"]');
@@ -97,26 +100,29 @@ export async function textSizeSweep({ page, main, win, evidence, click, server }
       await page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="file-viewer"]')));
       await audit("document-viewer");
       await select('[data-test-class="file-viewer-close"]');
-      await click(page, copy.sidebar.search);
+      await click(page, copy.space.search);
       await page.waitForFunction(() => Boolean(document.querySelector('[role="dialog"]')));
       await audit("dialog"); await page.press("Escape");
       await click(page, copy.sidebar.settings);
-      const labels = await page.expression<string[]>("[...document.querySelectorAll('[data-test-class=\"settings-navigation-scroll\"] nav [role=\"button\"]')].map(n=>(n.getAttribute('aria-label')||n.textContent).trim())");
+      const settings = await settingsWindowPage(debug);
+      await settings.waitForFunction(() => Boolean(document.querySelector('[data-test-class="settings-detail-title"]')));
+      const labels = await settings.expression<string[]>("[...document.querySelectorAll('[data-test-class=\"settings-navigation-scroll\"] nav [role=\"button\"]')].map(n=>(n.getAttribute('aria-label')||n.textContent).trim())");
       assert(labels.length >= 15, `All settings sections required: ${JSON.stringify(labels)}`);
       for (const label of labels) {
-        await click(page, label, '[data-test-class="settings-navigation-scroll"] nav [role="button"]');
-        await page.expression(`new Promise(done=>{const check=()=>document.querySelector('[data-test-class="settings-detail-title"]')?.textContent?.trim()===${JSON.stringify(label)}?done(true):setTimeout(check,20);check()})`);
+        await click(settings, label, '[data-test-class="settings-navigation-scroll"] nav [role="button"]');
+        await settings.expression(`new Promise(done=>{const check=()=>document.querySelector('[data-test-class="settings-detail-title"]')?.textContent?.trim()===${JSON.stringify(label)}?done(true):setTimeout(check,20);check()})`);
         for (const [position, fraction] of [["top", 0], ["middle", 0.5], ["bottom", 1]] as const) {
-          await page.expression(`(()=>{const root=document.querySelector('[data-test-class="settings-detail-scroll"]');
+          await settings.expression(`(()=>{const root=document.querySelector('[data-test-class="settings-detail-scroll"]');
             for(const n of [root,...root.querySelectorAll('*')])if(['auto','scroll'].includes(getComputedStyle(n).overflowY)&&n.scrollHeight>n.clientHeight)n.scrollTop=(n.scrollHeight-n.clientHeight)*${fraction};})()`);
-          await audit(`settings-${label}-${position}`);
+          await audit(`settings-${label}-${position}`, settings);
         }
       }
-      await click(page, copy.settings.back);
+      await closeSettingsWindow(debug, settings);
       await click(page, copy.browser.title);
       await page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="browser-area"]')));
       await audit("browser-chrome");
-      await click(page, copy.sidebar.newChat);
+      await select('[data-test-class="rail-chats"]');
+      await select('[data-test-class="list-new-chat"]');
       const tooltipTrigger = '[data-test-class="chrome-floating-toggle-layer"] button';
       const point = await page.expression<{ x:number;y:number }>(`(()=>{const n=document.querySelector(${JSON.stringify(tooltipTrigger)}),r=n.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
       await page.movePointer(point.x, point.y);

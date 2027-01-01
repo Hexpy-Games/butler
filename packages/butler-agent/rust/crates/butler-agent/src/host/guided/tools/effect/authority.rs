@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 use butler_core::json::JsonDocument;
 use butler_turn::btcc::{
     AccessDecision, AuthorityAdmissionInput, AuthorityAdmissionResult, AuthorityExecutionInput,
-    AuthorityOutcomeInput, EffectAdapter, EffectOutcome, FolderOffer, ModelRoundToolCall,
+    AuthorityOutcomeInput, EffectAdapter, EffectOutcome, FolderOffer, GrantUse, ModelRoundToolCall,
     TurnTaint, WorkView, effect_input_sha256,
 };
 
@@ -45,6 +45,13 @@ pub(in crate::host::guided) fn action_title(args: &Map<String, Value>) -> Option
     (!title.is_empty() && title.chars().count() <= 32).then(|| title.to_owned())
 }
 
+/// Returns the call arguments used to match a turn grant, excluding the summary.
+pub(in crate::host::guided::tools) fn turn_action(call: &ModelRoundToolCall) -> Value {
+    let mut arguments = call.arguments.clone();
+    arguments.remove("summary");
+    Value::Object(arguments)
+}
+
 pub(super) async fn gate(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
@@ -74,8 +81,7 @@ pub(super) async fn gate(
         normalized_input,
         folder_offer,
         adapter,
-        honor_standing_permission: decision
-            != butler_turn::btcc::AccessDecision::Ask(butler_turn::btcc::GrantUse::Ignore),
+        decision,
         fresh,
     };
     let resume_ref = owner.binding.authority_request_ref.as_deref().filter(|_| {
@@ -95,7 +101,7 @@ struct ReviewedOperation<'a> {
     normalized_input: Value,
     folder_offer: Option<FolderOffer>,
     adapter: &'a dyn EffectAdapter,
-    honor_standing_permission: bool,
+    decision: AccessDecision,
     fresh: Option<&'static str>,
 }
 
@@ -146,7 +152,7 @@ struct AdmissionFields<'a> {
     target: String,
     normalized_input: Value,
     folder_offer: Option<FolderOffer>,
-    honor_standing_permission: bool,
+    decision: AccessDecision,
     fresh: Option<&'static str>,
 }
 
@@ -154,10 +160,11 @@ fn build_admission_input(
     owner: &GuidedTools,
     fields: AdmissionFields<'_>,
 ) -> AuthorityAdmissionInput {
+    let honor = fields.decision == AccessDecision::Ask(GrantUse::Honor);
     AuthorityAdmissionInput {
         public_action_title: if let Some(reason) = fields.fresh {
             Some(reason.into())
-        } else if fields.honor_standing_permission
+        } else if honor
             || (!owner.binding.turn_guard.user_started && owner.taint() == TurnTaint::Clean)
         {
             public_action_title(fields.call)
@@ -180,7 +187,9 @@ fn build_admission_input(
         category: (fields.call.name != ToolName::RunCommand).then(|| "reviewed_effect".to_owned()),
         normalized_input: fields.normalized_input,
         folder_offer: fields.folder_offer,
-        honor_standing_permission: fields.honor_standing_permission,
+        honor_standing_permission: honor,
+        turn_action: (fields.decision == AccessDecision::Ask(GrantUse::ThisTurn))
+            .then(|| turn_action(fields.call)),
         unattended: owner.unattended(),
     }
 }
@@ -199,7 +208,7 @@ async fn admit(
         normalized_input,
         folder_offer,
         adapter,
-        honor_standing_permission,
+        decision,
         fresh,
     } = operation;
     let subject = grant_subject(call, &normalized_target);
@@ -215,7 +224,7 @@ async fn admit(
             target: normalized_target,
             normalized_input,
             folder_offer,
-            honor_standing_permission,
+            decision,
             fresh,
         },
     );
@@ -381,7 +390,7 @@ async fn resume(
         normalized_input,
         folder_offer: _,
         adapter,
-        honor_standing_permission: _,
+        decision: _,
         fresh: _,
     } = operation;
     let execution = match owner

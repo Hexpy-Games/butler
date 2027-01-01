@@ -39,7 +39,7 @@ export const guidance: ShowcaseGuidance = {
       },
     },
   ],
-  content: ["Verbs, sentence case; label names the object (Session actions)."],
+  content: ["Items show their label only; the icon in items stays for callers that render them elsewhere.", "Verbs, sentence case; label names the object (Session actions)."],
   accessibility: ["The trigger is a menu button (aria-haspopup); controlled open state keeps the row's hover visible."],
-  tokens: ["--menu-item-height", "--radius-popover", "--color-danger"],
+  tokens: ["--menu-item-height", "--menu-highlight-bg", "--menu-highlight-fg", "--radius-item", "--radius-popover", "--color-danger"],
 };

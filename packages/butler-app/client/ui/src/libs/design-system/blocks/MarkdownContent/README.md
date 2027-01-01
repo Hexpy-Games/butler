@@ -58,6 +58,10 @@ text, no fill) and every cell on one line.
 
 A formula on its own lines goes in `MarkdownMathBlock`, which scrolls sideways with edge fades. The product renders the formula; the DS holds no math library.
 
+A quote is a tinted box (`--content-box-bg`), and a table is a borderless card no
+wider than its content, its header row in quiet 12px. Headings step down one
+size from the page scale, so an answer never out-shouts its conversation.
+
 Images keep their natural size and never upscale; a larger one fills the
 column width, capped at 60% of the window height (640px at most), aspect
 ratio kept. Reply captures (`MessageInlineImage`) put the image in an

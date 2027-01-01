@@ -14,7 +14,7 @@ mod mutation;
 mod observer;
 mod ownership;
 pub(in crate::btcc::storage) use ownership::may_close;
-mod read;
+pub(super) mod read;
 pub(super) mod relation;
 mod review;
 mod scope_selection;
@@ -69,7 +69,7 @@ impl SessionWorkRepository {
         mut context: WorkContext,
     ) -> Result<WorkContext, BtccError> {
         self.read(move |db| {
-            context.withheld = read::withheld(db, &viewer, &context.work)?;
+            (context.withheld, context.read_outside) = read::withheld(db, &viewer, &context.work)?;
             Ok(context)
         })
         .await

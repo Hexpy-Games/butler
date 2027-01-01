@@ -44,6 +44,7 @@ export function ArtifactsPanel({
               <DocumentTile
                 ariaLabel={`${appCopy.artifacts.open}: ${artifact.title}`}
                 actions={artifactCardActions(artifact)}
+                surface={compact ? "row" : "card"}
                 clickTarget="tile"
                 description={artifactDescription(artifact)}
                 icon={<FileText size="md" />}

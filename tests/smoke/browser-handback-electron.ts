@@ -44,7 +44,7 @@ try {
   await app.send(ASK);
   await waitBrowser(async () => (await app.call<{ tabs: Array<{ id: string; agent: boolean; waiting: boolean }> }>("state")).tabs.some(item => item.agent && item.waiting), "Butler waits for the user");
   tab = (await app.call<{ tabs: Array<{ id: string; agent: boolean; waiting: boolean }> }>("state")).tabs.find(item => item.agent && item.waiting)!.id;
-  await app.click(getAppCopy("en-US").space.general);
+  await app.click(getAppCopy("en-US").lists.butler);
   await waitBrowser(() => app.page.expression("Boolean(document.querySelector('[data-test-class=composer-browser-handoff]'))"), "hand-off card");
   await app.click("Open to check");
   await waitBrowser(() => app.main<boolean>(`${subject()}.attached===${app.win} && !${subject()}.covered`), "the handed-over tab is shown");

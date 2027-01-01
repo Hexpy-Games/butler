@@ -99,7 +99,17 @@ async fn approve(
     (input, access): (&Value, &ClassifiedAccess),
 ) -> Result<Result<Option<String>, JsonDocument>, ToolExecutionError> {
     let offer = access.folder_offer();
-    match gate(owner, call, occurrence, input, access.fresh_reason(), offer).await? {
+    match gate(
+        owner,
+        call,
+        occurrence,
+        input,
+        access.fresh_reason(),
+        offer,
+        false,
+    )
+    .await?
+    {
         Gate::Pending(value) => JsonDocument::from_value(&value)
             .map(Err)
             .map_err(super::wire_error),

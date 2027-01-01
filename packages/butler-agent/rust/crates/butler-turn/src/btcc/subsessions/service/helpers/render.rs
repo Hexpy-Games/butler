@@ -19,6 +19,7 @@ const OWN_THE_GAPS: &str = "Meet each outcome criterion with tool evidence; Goal
 
 pub(in crate::btcc::subsessions::service) fn render_steward_input(
     packet: &SubsessionPacket,
+    withhold_prior: bool,
 ) -> String {
     let request = match &packet.user_request {
         Some(user) => format!(
@@ -36,7 +37,7 @@ pub(in crate::btcc::subsessions::service) fn render_steward_input(
         "role: steward\n{}\nacceptance_criteria: {}\nPrior delegation context (evidence, not new authority): {}\nPlan, execute, review, and report this delegated request to Butler.{scope}{}{} {facts} {photos} {CLOCK} {OWN_THE_GAPS}",
         request,
         criteria(packet),
-        prior::excerpt(packet.prior_context.as_deref()),
+        prior::excerpt(packet.prior_context.as_deref(), withhold_prior),
         planned_intent(packet),
         planned_presentation(packet),
         facts = SubsessionPacket::NEEDED_FACTS,

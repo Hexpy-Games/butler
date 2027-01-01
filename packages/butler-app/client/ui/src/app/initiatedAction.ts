@@ -15,10 +15,20 @@ function firstDate(rule: InitiatedSchedule, timeZone: string, now: Date): Date {
   return day;
 }
 
-export function initiatedAction(title: string, rule: InitiatedSchedule, timezone: string, start: boolean, nextRun?: string, now = new Date()): string {
+function startDate(rule: InitiatedSchedule, timezone: string, start: boolean, nextRun?: string, now = new Date()): string | undefined {
+  if (!start) return undefined;
   const timeZone = timezone === "local" || !timezone ? Intl.DateTimeFormat().resolvedOptions().timeZone : timezone;
-  const date = start ? new Intl.DateTimeFormat(getAppLocale(), {
+  return new Intl.DateTimeFormat(getAppLocale(), {
     month: "short", day: "numeric", timeZone: nextRun ? timeZone : "UTC",
-  }).format(nextRun ? new Date(nextRun) : firstDate(rule, timeZone, now)) : undefined;
-  return appCopy.conversation.initiated.action(initiatedFrequency(rule), title, date);
+  }).format(nextRun ? new Date(nextRun) : firstDate(rule, timeZone, now));
+}
+
+/** The whole schedule in one line, title included. */
+export function initiatedAction(title: string, rule: InitiatedSchedule, timezone: string, start: boolean, nextRun?: string): string {
+  return appCopy.conversation.initiated.action(initiatedFrequency(rule), title, startDate(rule, timezone, start, nextRun));
+}
+
+/** The same schedule under a card that already shows the title. */
+export function initiatedTiming(rule: InitiatedSchedule, timezone: string, start: boolean): string {
+  return appCopy.conversation.initiated.timing(initiatedFrequency(rule), startDate(rule, timezone, start));
 }

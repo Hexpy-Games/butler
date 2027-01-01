@@ -14,7 +14,8 @@ export async function alignment(page: ElectronPage, main: Main, win: string, evi
     const rightOpen = await page.expression("Boolean(document.querySelector('button[aria-label=\"Hide right panel\"]'))");
     const available = await page.expression("Boolean(document.querySelector('button[aria-label=\"Show right panel\"],button[aria-label=\"Hide right panel\"]'))");
     const right = !available ? [] : rightOpen ? ["Hide right panel", "Show right panel"] : ["Show right panel", "Hide right panel"];
-    for (const name of ["Hide sidebar", "Show sidebar", ...right]) {
+    // The browser stands without a list: the toggle floats one over the page, which gives way to its still, and folds it again.
+    for (const [name, covers] of [["Show sidebar", true], ["Show sidebar", false], ...right.map(name => [name, false] as const)] as const) {
       const button = `Array.from(document.querySelectorAll('button')).find(e=>e.getAttribute('aria-label')===${JSON.stringify(name)})`;
       assert.ok(await page.expression(`Boolean(${button})`), name);
       await page.expression(`(${button}).click()`);
@@ -28,7 +29,8 @@ export async function alignment(page: ElectronPage, main: Main, win: string, evi
         await new Promise(done=>setTimeout(done, 25));
       }
       const sample = samples.at(-1) as { dom: { x: number; y: number; width: number; height: number; covered: boolean }; native: Record<string, number> | null };
-      assert.equal(sample.dom.covered, false, `${name} settles`);
+      assert.equal(sample.dom.covered, covers, `${name} settles`);
+      if (covers) { assert.equal(sample.native, null, `${name} native view gives way`); continue; }
       assert.ok(sample.native, `${name} native view reattached`);
       for (const key of ["x", "y", "width", "height"] as const) assert.ok(Math.abs(sample.native[key]! - sample.dom[key]) <= 1, `${name} ${key}`);
     }

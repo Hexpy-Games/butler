@@ -223,6 +223,10 @@ pub(super) fn outside(record: &Value) -> bool {
     record["outside"].as_bool() == Some(true)
 }
 
+pub(super) fn read_outside(record: &Value) -> bool {
+    record["read_outside"] == true
+}
+
 pub(super) fn summary(r: &Value) -> Value {
     let mut result = Map::from_iter([
         ("id".into(), r["id"].clone()),

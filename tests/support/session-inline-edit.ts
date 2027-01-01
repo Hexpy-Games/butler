@@ -204,6 +204,12 @@ export async function verifySessionInlineEdit(page: Page, server: NativeAppServe
     method: "POST", body: JSON.stringify({ title: "전환할 과제" }),
   });
   await server.api(`/canon/epics/${other.id}/conversation`, { method: "POST", body: "{}" });
+  // Beside a plan the backlog starts folded; the other work is in it.
+  const row = page.getByRole("button", { name: /전환할 과제/ }).first();
+  const backlog = page.locator('[data-canon-group="backlog"] [data-test-class="canon-sidebar-group"]');
+  await backlog.waitFor();
+  if (!await row.isVisible()) await backlog.click();
+  await row.waitFor();
   await verifyGeometry(page, server, id, theme);
   for (const field of ["description", "title"] as const) {
     await verifyDelayedInlineSave(page, server, id, field, theme);

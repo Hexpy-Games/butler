@@ -1,0 +1,85 @@
+.stage {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.frame {
+  min-width: 0;
+  min-height: 0;
+  grid-area: 1 / 1;
+}
+
+/* The card stays where it is and both lists pass over it as one strip that
+   starts fast and settles without running past its place. */
+.frame > aside > [data-slot="sidebar-content"] > * {
+  transition: transform var(--motion-flight) var(--motion-ease-settle);
+}
+
+.frame h2 {
+  transition:
+    opacity var(--motion-slow) var(--motion-ease-standard),
+    transform var(--motion-flight) var(--motion-ease-settle);
+}
+
+/* One card and one row of tools: the list on its way out has neither. */
+.frame:not([data-place="here"]) {
+  --shell-list-bg: transparent;
+  --shell-card-edge: transparent;
+
+  pointer-events: none;
+}
+
+.frame:not([data-place="here"]) h2 {
+  opacity: 0;
+  transition-duration: var(--motion-exit-fast), var(--motion-flight);
+}
+
+.frame:not([data-place="here"]) h2 ~ * {
+  visibility: hidden;
+}
+
+.frame[data-place="before"] > aside > [data-slot="sidebar-content"] > * {
+  transform: translateX(-100%);
+}
+
+.frame[data-place="after"] > aside > [data-slot="sidebar-content"] > * {
+  transform: translateX(100%);
+}
+
+.frame[data-place="before"] h2 {
+  transform: translateX(calc(-1 * var(--motion-distance-md)));
+}
+
+.frame[data-place="after"] h2 {
+  transform: translateX(var(--motion-distance-md));
+}
+
+@starting-style {
+  .frame[data-from="before"] > aside > [data-slot="sidebar-content"] > * {
+    transform: translateX(-100%);
+  }
+
+  .frame[data-from="after"] > aside > [data-slot="sidebar-content"] > * {
+    transform: translateX(100%);
+  }
+
+  .frame[data-from="before"] h2 {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--motion-distance-md)));
+  }
+
+  .frame[data-from="after"] h2 {
+    opacity: 0;
+    transform: translateX(var(--motion-distance-md));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame > aside > [data-slot="sidebar-content"] > *,
+  .frame h2 {
+    transition: none;
+  }
+}

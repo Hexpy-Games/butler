@@ -6,6 +6,7 @@ import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 import { spawnElectron, stopElectronChild } from "../support/electron-child.ts";
 import { electronMain } from "../support/electron-main-cdp.ts";
 import { electronPage, type ElectronPage } from "../support/electron-page-cdp.ts";
+import { closeSettingsWindow, settingsWindowPage } from "../support/electron-settings-window.ts";
 import { createNativeAppServer, freePort } from "../support/native-app-server.ts";
 
 const copy = getAppCopy("en-US");
@@ -85,20 +86,22 @@ async function run(executable: string) {
       display_name: "Smoke transcription", api_base_url: new URL("/v1", stub.url).href, model_id: "smoke-voice",
     }) });
     await gateway.api("/settings/voice", { method: "PUT", body: JSON.stringify({ model_ref: added.registered[0] }) });
-    await verifyDrafts(page, first.session.id, second.session.id, transcript, audio, value => { fail = value; });
+    await verifyDrafts(page, debug, first.session.id, second.session.id, transcript, audio, value => { fail = value; });
     assert.equal((await gateway.api<{ messages: unknown[] }>(`/session-view?session_id=${first.session.id}`)).messages.length, 0);
     assert.equal((await gateway.api<{ messages: unknown[] }>(`/session-view?session_id=${second.session.id}`)).messages.length, 0);
 
     await page.clickRole("button", copy.sidebar.settings);
-    await page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="settings-navigation-scroll"]')));
-    await page.clickRole("button", copy.settings.sections.models);
+    const settings = await settingsWindowPage(debug);
+    await settings.waitForFunction(() => Boolean(document.querySelector('[data-test-class="settings-navigation-scroll"]')));
+    await settings.clickRole("button", copy.settings.sections.models);
     const voiceSelect = '[data-settings-section-id="voice"] [role="combobox"]:not(:disabled)';
-    await page.waitForFunction(selector => Boolean(document.querySelector(selector)), voiceSelect);
-    await page.clickSelector(voiceSelect);
-    await page.clickRole("option", voice.off);
-    await page.waitForFunction(({ selector, label }) => document.querySelector(selector)?.textContent?.trim() === label,
+    await settings.waitForFunction(selector => Boolean(document.querySelector(selector)), voiceSelect);
+    await settings.clickSelector(voiceSelect);
+    await settings.clickRole("option", voice.off);
+    await settings.waitForFunction(({ selector, label }) => document.querySelector(selector)?.textContent?.trim() === label,
       { selector: voiceSelect, label: voice.off });
-    await page.clickRole("button", copy.settings.back);
+    await closeSettingsWindow(debug, settings);
+    await page.waitForFunction(label => !document.querySelector(`button[aria-label="${label}"]`), voice.input);
     await openComposer(page);
     assert.equal(await page.expression(`Boolean(document.querySelector(${JSON.stringify(`button[aria-label="${voice.input}"]`)}))`), false);
 
@@ -144,7 +147,7 @@ async function openComposer(page: ElectronPage) {
   await page.waitForFunction(target => document.activeElement === document.querySelector(target), editor);
 }
 
-async function verifyDrafts(page: ElectronPage, first: string, second: string, transcript: string, audio: Uint8Array[], setFailure: (fail: boolean) => void) {
+async function verifyDrafts(page: ElectronPage, debug: number, first: string, second: string, transcript: string, audio: Uint8Array[], setFailure: (fail: boolean) => void) {
   const editor = '[contenteditable="true"]';
   const select = (id: string) => page.clickSelector(`[data-tree-item="s:${id}"] [data-test-class~="tree-row"]`);
   const expectDraft = (text: string) => page.waitForFunction(expected =>
@@ -194,9 +197,9 @@ async function verifyDrafts(page: ElectronPage, first: string, second: string, t
 
   await start();
   await page.clickRole("button", copy.sidebar.settings);
-  await page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="settings-navigation-scroll"]')));
+  const settings = await settingsWindowPage(debug);
   await page.waitForFunction(() => !(Reflect.get(window, "voiceSmokeTracks") as MediaStreamTrack[]).some(track => track.readyState === "live"));
-  await page.clickRole("button", copy.settings.back);
+  await closeSettingsWindow(debug, settings);
   await openComposer(page);
   await expectDraft(`Existing draft ${transcript} ${transcript}`);
 

@@ -17,6 +17,9 @@ export function useSettingsPage(): SettingsPageCopy | null {
   return useContext(SettingsPageContext);
 }
 
+/** Where the shell shows a page's footer: under the scrolling content. `undefined` outside a shell, `null` before it mounts. */
+export const SettingsFooterSlot = createContext<HTMLElement | null | undefined>(undefined);
+
 /** Case, width (NFKC), whitespace and trailing sentence punctuation do not make copy distinct. */
 function normalizeSettingsCopy(value: string): string {
   return value

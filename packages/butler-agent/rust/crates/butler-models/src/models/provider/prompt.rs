@@ -96,6 +96,7 @@ async fn attempt(
             ) {
                 return Box::pin(attempt(provider, request, effective_model, retry)).await;
             }
+            config.auth.explain_refusal(&mut error);
             error.endpoint = Some(crate::models::provider::client::safe_endpoint(
                 &config.endpoint,
             ));

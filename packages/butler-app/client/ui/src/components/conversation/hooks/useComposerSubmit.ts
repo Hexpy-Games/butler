@@ -16,6 +16,7 @@ import type { ComposerAttachment } from "./useFileAttachments";
 import { useComposerStore } from "../composerStore";
 import { useVoiceStore } from "../../voice/voiceStore";
 import { useButlerStore } from "@/app/store.ts";
+import { showLatestMessages } from "@/app/messageNavigation";
 import { activeComputerUnreachable } from "./useActiveComputerUnreachable";
 import { recordSendOrigin } from "@/butler-ds";
 import { readLocalComposerDraft, writeCachedComposerDraft } from "@/app/composerDraftCache";
@@ -91,13 +92,21 @@ export function useComposerSubmit({
         const tab = tabs.find((tab) => tab.id === activeId && tab.owner === `conversation:${sessionId}`);
         if (tab?.url) {
           messageContent = {
-            ...(contentParts ?? { version: 1, parts: [{ type: "text", text: draftText }] }),
+            ...(messageContent ?? { version: 1, parts: [{ type: "text", text: draftText }] }),
             browser_view: { tab: tab.id, url: tab.url, title: tab.title },
           };
         }
       }
+      if (submitted.quotes.length) {
+        messageContent = {
+          ...(messageContent ?? { version: 1, parts: [{ type: "text", text: draftText }] }),
+          quotes: submitted.quotes,
+        };
+      }
       setModelMenuOpen(false);
       setAccessMenuOpen(false);
+      // A sent message appears in the latest conversation.
+      showLatestMessages();
       // The sent bubble flies from where the text sat (DS send flight).
       recordSendOrigin(submitted.textAreaRef?.current);
       const token = {};
@@ -115,9 +124,10 @@ export function useComposerSubmit({
       }), contentParts: messageContent, workspaceMode: submitted.workspaceMode, computerId: submitted.computerId, onRejected: (targetSessionId) => {
         release();
         const current = useComposerStore.getState();
-        if (targetSessionId === sessionId || current.draftSessionId !== targetSessionId || current.text) return;
+        if (targetSessionId === sessionId || current.draftSessionId !== targetSessionId || current.text || current.quotes.length) return;
         if (contentParts) current.setContentParts(contentParts);
         else current.setText(draftText);
+        current.setQuotes(submitted.quotes);
         if (!current.attachments.length) current.setAttachments(attachments);
       }, onAccepted: () => {
         void clearElementDraft(sessionId, elements);
@@ -126,13 +136,16 @@ export function useComposerSubmit({
           current.setWorkspaceMode("local");
           current.setComputerId("");
           setText("");
+          current.setQuotes([]);
           if (current.attachments === attachments) setAttachments([]);
         } else if (current.draftSessionId !== sessionId) {
           // Session creation changes the active ID before the send is acknowledged.
           // Only clear the submitted cache, never the newly active editor.
           const cached = readLocalComposerDraft(sessionId);
-          if (cached?.text === draftText && JSON.stringify(cached.content_parts) === JSON.stringify(contentParts)) {
-            writeCachedComposerDraft(sessionId, "");
+          if (cached?.text === draftText &&
+              JSON.stringify(cached.content_parts) === JSON.stringify(submitted.contentParts) &&
+              JSON.stringify(cached.quotes ?? []) === JSON.stringify(submitted.quotes)) {
+            writeCachedComposerDraft(sessionId, "", undefined, undefined, []);
           }
         }
         release();

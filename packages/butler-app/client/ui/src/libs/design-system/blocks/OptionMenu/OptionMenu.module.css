@@ -100,10 +100,23 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.item:hover:not([data-disabled="true"]),
-.item:focus-visible,
 .item[data-selected="true"] {
   background: var(--selection);
+}
+
+.item.item:hover:not([data-disabled="true"]),
+.item.item:focus-visible:not([data-disabled="true"]) {
+  --text-primary: var(--menu-highlight-fg);
+  --text-secondary: var(--menu-highlight-fg-quiet);
+  --text-tertiary: var(--menu-highlight-fg-quiet);
+  --icon-muted: var(--menu-highlight-fg-quiet);
+  --accent-text: var(--menu-highlight-fg);
+  --accent: var(--menu-highlight-fg);
+  --surface: var(--menu-highlight-badge-bg);
+  --line: var(--menu-highlight-badge-line);
+
+  background: var(--menu-highlight-bg);
+  color: var(--menu-highlight-fg);
 }
 
 .item:focus-visible {
@@ -134,6 +147,12 @@
   height: 1lh;
   place-items: center;
   color: var(--option-menu-icon-color, currentColor);
+}
+
+/* A highlighted item is one color: its icon drops the permission tone. */
+.item.item:hover:not([data-disabled="true"]) .icon,
+.item.item:focus-visible:not([data-disabled="true"]) .icon {
+  color: var(--menu-highlight-fg);
 }
 
 .icon svg {

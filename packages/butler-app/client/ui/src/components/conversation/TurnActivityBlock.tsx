@@ -1,4 +1,4 @@
-import { useAppLocale, appCopy } from "@/app/copy.ts";
+import { useAppLocale, appCopy, getAppLocale } from "@/app/copy.ts";
 import { Stack, Typo, WorkActivityBlock } from "@/butler-ds";
 import type { PhaseActivity } from "@/app/conversation-progress";
 import { delegatedRequestGoal } from "./delegatedRequestGoal";
@@ -20,9 +20,7 @@ export function ActivityBlock({
   turnId?: string;
 }) {
   useAppLocale();
-  const meta = activity.createdAt
-    ? `${phaseLabel(activity.phase)} · ${formatActivityTime(activity.createdAt)}`
-    : phaseLabel(activity.phase);
+  const meta = activity.createdAt ? formatActivityTime(activity.createdAt) : phaseLabel(activity.phase);
   const summary = delegatedRequestGoal(activity, delegatedGoal);
   return (
     <WorkActivityBlock
@@ -63,9 +61,5 @@ function sameActivityText(left: string, right: string): boolean {
 function formatActivityTime(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(undefined, {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).format(date);
+  return new Intl.DateTimeFormat(getAppLocale(), { hour: "numeric", minute: "2-digit" }).format(date);
 }

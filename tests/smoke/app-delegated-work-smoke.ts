@@ -13,6 +13,7 @@ import { appCopy } from "../../packages/butler-app/client/ui/src/app/copy.ts";
 import type { NavigationView, ProgressRow, SessionView, SessionViewTurn } from "../../packages/butler-app/client/ui/src/app/types.ts";
 import type { Page } from "playwright";
 import { formatClips, probeFocusRing } from "../support/focus-ring-clipping.ts";
+import { showRail } from "../support/app-lists.ts";
 
 const cells = captureCells([1280, 375]).flatMap(width => captureCells(["light", "dark"]).flatMap(theme =>
   [false, true].map(wallpaper => `${width}-${theme}-${wallpaper}`)));
@@ -73,7 +74,7 @@ async function toggleAndTrack(page: Page): Promise<number> {
     const status = card.querySelector('[data-test-class="work-activity-disclosure-status"]')!;
     const sample = () => [card.getBoundingClientRect().top, status.getBoundingClientRect().top];
     const frames = [sample()];
-    (card.querySelector('[data-test-class="work-activity-disclosure-toggle"]') as HTMLElement).click();
+    (card.querySelector('[data-test-class="message-card-header"]') as HTMLElement).click();
     // Follow every frame until the disclosure's motion has finished.
     do {
       await new Promise(resolve => requestAnimationFrame(resolve));
@@ -86,71 +87,66 @@ async function toggleAndTrack(page: Page): Promise<number> {
   return Math.round((Math.max(...offsets) - Math.min(...offsets)) * 10) / 10;
 }
 
-/** Keyboard focus reaches the toggle from the eye button and its ring is whole. */
+/** The title line comes before the eye button in keyboard order, and its ring is whole. */
 async function checkToggleRing(page: Page, state: string): Promise<void> {
   await page.locator(`${cardSelector} [data-test-class="steward-observer-action"]`).focus();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
   const probe = await probeFocusRing(page);
   assert(probe, `${state}: something holds focus`);
-  assert(probe.target.includes("work-activity-disclosure-toggle"), `${state}: Tab reaches the toggle (${probe?.target})`);
+  assert(probe.target.includes("message-card-header"), `${state}: Tab reaches the toggle (${probe?.target})`);
   assert(!probe.noIndicator, `${state}: toggle shows a focus ring`);
   assert.equal(probe.clips.length, 0, `${state}: toggle ring is not clipped\n${formatClips(probe.clips)}`);
-  await page.locator(`${cardSelector} [data-test-class="work-activity-disclosure-toggle"]`).blur();
+  await page.locator(`${cardSelector} [data-test-class="message-card-header"]`).blur();
 }
 
-/** Collapsed: tail + "+N" chip + live dot; expanded: one timeline, its last dot live; no jump; reduced motion: no pulse. */
+/** Collapsed: one line for the status, one for the latest; expanded: one timeline, its last dot live; no jump; reduced motion: no pulse. */
 async function checkWorkBlockTail(page: Page, width: number): Promise<number[]> {
   const card = page.locator(cardSelector);
-  const toggle = card.locator('[data-test-class="work-activity-disclosure-toggle"]');
-  const tail = card.locator('[data-test-class="work-activity-tail"]');
+  const toggle = card.locator('[data-test-class="message-card-header"]');
+  const latest = card.locator('[data-test-class="work-activity-tail-latest"]');
   const details = card.locator('[data-test-class="work-block-details-scroll"]');
-  await tail.waitFor();
-  await card.locator('[data-test-class="work-activity-tail-previous"]').waitFor();
+  await latest.waitFor();
   await toggle.scrollIntoViewIfNeeded();
   assert.equal(await toggle.getAttribute("aria-expanded"), "false");
-  assert.equal((await card.locator('[data-test-class="work-activity-tail-count"]').innerText()).trim(), "+3", "chip counts the hidden records");
-  const latest = await card.locator('[data-test-class="work-activity-tail-latest"]').evaluate(node => node.children[1]!.textContent ?? "");
   const status = await card.locator('[data-test-class="work-activity-disclosure-status"]').innerText();
-  assert.equal(await toggle.getAttribute("aria-label"), appCopy.conversation.work.disclosureLabel(status, latest, 3), "toggle names status, latest and the earlier records");
-  const pulse = await card.locator(`[data-test-class="work-activity-tail-latest"] ${liveDot}`).evaluate(node => {
-    const style = getComputedStyle(node);
-    return { name: style.animationName, count: style.animationIterationCount, duration: style.animationDuration };
-  });
-  assert.deepEqual(pulse, { name: pulse.name, count: "infinite", duration: "1.6s" });
-  assert(pulse.name.includes("work-activity-live-pulse"), "the collapsed latest dot pulses while running");
+  assert.equal(await toggle.getAttribute("aria-label"), appCopy.conversation.work.disclosureLabel(`${child.title}, ${status}`, await latest.innerText(), 0),
+    "toggle names the work, its status and the latest record");
   const minimum = width < 640 ? 44 : 30;
   assert((await toggle.boundingBox())!.height >= minimum, "collapsed toggle meets the touch target");
   await checkToggleRing(page, "collapsed");
   const openJump = await toggleAndTrack(page);
-  await tail.waitFor({ state: "detached" });
+  await latest.waitFor({ state: "detached" });
   await details.waitFor();
   assert.equal(await toggle.getAttribute("aria-expanded"), "true");
-  assert.equal(await card.locator('[data-test-class="work-activity-tail-count"]').count(), 0, "expanded hides the tail");
   const markers = details.locator('[data-slot="work-activity-marker"]');
   assert.equal(await markers.count(), 4, "the expanded timeline lists every record");
   assert.equal(await details.locator(liveDot).count(), 1, "one live dot while running");
   assert.equal(await markers.last().getAttribute("data-live"), "true", "the last expanded item pulses");
-  assert.equal(await card.locator('[data-slot="work-activity-collapse-icon"]').evaluate(node => getComputedStyle(node).opacity), "1", "collapse chevron shows");
+  const pulse = await details.locator(liveDot).evaluate(node => {
+    const style = getComputedStyle(node);
+    return { name: style.animationName, count: style.animationIterationCount, duration: style.animationDuration };
+  });
+  assert.deepEqual(pulse, { name: pulse.name, count: "infinite", duration: "1.6s" });
+  assert(pulse.name.includes("work-activity-live-pulse"), "the latest dot pulses while running");
   const hit = await toggle.evaluate((node) => {
     const rect = node.getBoundingClientRect();
     let rows = 0;
     for (let y = Math.floor(rect.top) - 40; y <= rect.bottom + 40; y++) {
-      if (document.elementFromPoint(rect.left + rect.width / 2, y)?.closest('[data-test-class="work-activity-disclosure-toggle"]') === node) rows++;
+      if (document.elementFromPoint(rect.left + rect.width / 2, y)?.closest('[data-test-class="message-card-header"]') === node) rows++;
     }
     return rows;
   });
   assert(hit >= minimum - 1, `expanded toggle keeps the touch target: ${hit}px`);
   await checkToggleRing(page, "expanded");
   const closeJump = await toggleAndTrack(page);
-  await tail.waitFor();
+  await latest.waitFor();
   await details.waitFor({ state: "detached" });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  assert.equal(await card.locator(liveDot).evaluate(node => getComputedStyle(node).animationName), "none", "reduced motion: no pulse");
   await toggle.click();
   await details.locator(liveDot).waitFor();
   assert.equal(await details.locator(liveDot).evaluate(node => getComputedStyle(node).animationName), "none", "reduced motion: no pulse when expanded");
   await toggle.click();
-  await tail.waitFor();
+  await latest.waitFor();
   await page.emulateMedia({ reducedMotion: null });
   for (const drift of [openJump, closeJump]) {
     console.log(JSON.stringify({ check: "delegated-status-drift", driftPx: drift, incidentPx: 3 }));
@@ -219,8 +215,9 @@ try {
       stopRequested = true;
       return route.fulfill({ status: 202, json: { protocol_version: "butler.app.v1", data: { status: "cancelling" } } });
     });
-    const row = page.locator('[data-test-class="app-sidebar"] [data-test-class="tree-row"]').first();
-    const spinner = row.locator('[data-slot="spinner"]');
+    // The general conversation is Butler's icon on the rail: it marks what waits, not what runs.
+    const place = page.locator('[data-test-class="rail-butler"]');
+    const waits = place.and(page.locator(`[aria-description="${appCopy.space.attention}"]`));
     // The transcript card's observer action; the composer capsule is gone.
     const pill = page.locator('[data-test-class="steward-observer-action"]').first();
     const dialog = page.locator('[data-test-class="steward-observer-dialog"]');
@@ -242,10 +239,9 @@ try {
         crashes: await page.evaluate(() => (window as unknown as { __uiCrashes: unknown[] }).__uiCrashes) }));
       await capture("failure"); throw error;
     }
-    if (!await row.isVisible()) await page.getByRole("button", { name: appCopy.titlebar.showLeftPanel, exact: true }).click();
-    await spinner.waitFor();
-    const animation = await spinner.locator("circle").evaluate(circle => getComputedStyle(circle).animationName);
-    assert(animation.includes("spinner-rotate"), "the existing DS working animation is active");
+    await showRail(page);
+    await place.waitFor();
+    assert.equal(await waits.count(), 0, "running work asks for nothing");
     await capture("running");
     if (wallpaper) assert(await page.evaluate(() => (window as unknown as { __wallpaperLogFailures: number }).__wallpaperLogFailures > 0), "unavailable wallpaper log sink was exercised");
     awaiting = true;
@@ -254,19 +250,17 @@ try {
       payload: { session_id: "general", child_session_id: childId },
     }), { childId: child.session_id, createdAt: clockNow.toISOString() });
     await page.waitForFunction(() => (window as unknown as { __notifications: unknown[] }).__notifications.length === 1);
-    assert.equal(await spinner.count(), 0, "attention replaces running animation");
-    await row.getByLabel(appCopy.space.attention, { exact: true }).waitFor();
+    await waits.waitFor();
     await capture("sidebar-attention");
     awaiting = false;
     await page.evaluate(() => (window as unknown as { __emitWorkEvent: (event: unknown) => void }).__emitWorkEvent({
       id: 91, type: "question.answered", payload: { session_id: "general" },
     }));
-    await spinner.waitFor();
+    await waits.waitFor({ state: "detached" });
     await page.getByText(`General · ${appCopy.space.attention}`, { exact: true }).waitFor({ state: "detached" });
     await page.reload(); // A fresh App boot projects the still-running durable child.
     await pill.waitFor();
-    if (!await row.isVisible()) await page.getByRole("button", { name: appCopy.titlebar.showLeftPanel, exact: true }).click();
-    await spinner.waitFor();
+    await showRail(page);
     // Sidebar overlays the composer on mobile: close it after observing the row.
     if (width < 640) await page.getByRole("button", { name: appCopy.titlebar.hideLeftPanel, exact: true }).last().click();
     if (!baseline) jumps.push(await checkWorkBlockTail(page, width));
@@ -307,8 +301,7 @@ try {
         const check = () => {
           const modal = document.querySelector('[data-test-class="steward-observer-dialog"]');
           if (![...modal?.querySelectorAll("button") ?? []].some(button => button.textContent?.trim() === "Stop") &&
-              !modal?.querySelector('[data-test-class~="current-turn-status"]') &&
-              !document.querySelector('[data-test-class="app-sidebar"] [data-slot="spinner"]')) {
+              !modal?.querySelector('[data-test-class~="current-turn-status"]')) {
             done();
             return true;
           }
@@ -325,21 +318,21 @@ try {
     if (output) writeFileSync(`${output}/${width}-${theme}-${wallpaper ? "wallpaper" : "plain"}-modal-stopped.txt`, await dialog.innerText());
     assert.equal(await dialog.getByRole("button", { name: "Stop", exact: true }).count(), 0);
     await page.keyboard.press("Escape");
-    if (!baseline) await page.waitForFunction(({ selector, dot }) => !document.querySelector(`${selector} ${dot}`) &&
-      document.querySelector(`${selector} [data-test-class="work-activity-tail"]`), { selector: cardSelector, dot: liveDot });
+    if (!baseline) await page.waitForFunction((selector) => document.querySelector(`${selector} [data-test-class="message-card-header"][aria-expanded="false"]`) &&
+      !document.querySelector(`${selector} [data-test-class="work-activity-tail-latest"]`), cardSelector);
     for (const terminal of ["delivered", "failed"] as const) {
       ownState = terminal;
       phase = "running";
       await page.reload();
       await pill.waitFor();
-      if (!await row.isVisible()) await page.getByRole("button", { name: appCopy.titlebar.showLeftPanel, exact: true }).click();
-      await spinner.waitFor();
+      const running = page.locator(`${cardSelector} [data-test-class="work-activity-tail-latest"]`);
+      await running.waitFor();
       phase = terminal;
       await page.evaluate(childId => (window as unknown as { __emitWorkEvent: (event: unknown) => void }).__emitWorkEvent({
         id: 101, type: "subsession.changed", payload: { session_id: "general", child_session_id: childId },
       }), child.session_id);
-      await spinner.waitFor({ state: "detached" });
-      assert.equal(await spinner.count(), 0, `${terminal} clears the row`);
+      await running.waitFor({ state: "detached" });
+      assert.equal(await waits.count(), 0, `${terminal} work asks for nothing`);
     }
     assert.deepEqual(pageErrors, [], "no uncaught bridge errors");
     assert.deepEqual(await page.evaluate(() => (window as unknown as { __uiCrashes: unknown[] }).__uiCrashes), [], "no contained view crashes");

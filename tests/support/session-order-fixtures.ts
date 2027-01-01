@@ -14,14 +14,18 @@ export const orderShape = (view: CanonQueueView) => view.chains.map(chain => cha
 export async function orderChat(host: NativeAppServerHandle, title: string) {
   return (await host.api<{ session: { id: string } }>("/sessions", postOrder({ kind: "chat", title }))).session.id;
 }
+/** The project each seeded 과제 belongs to; every seed makes its own. */
+export const orderProjects = new Map<string, string>();
 export async function seedOrderPlan(host: NativeAppServerHandle, count = 5) {
-  const { project } = await host.api<{ project: { id: string } }>("/projects", postOrder({ source: "scratch", display_name: "진행 순서 확인" }));
+  const name = `진행 순서 확인 ${new Set(orderProjects.values()).size + 1}`;
+  const { project } = await host.api<{ project: { id: string } }>("/projects", postOrder({ source: "scratch", display_name: name }));
   const prefix = `/projects/${project.id}/canon`;
   const plan = await host.api<{ id: string }>(`${prefix}/plans`, postOrder({ title: "발표 준비" }));
   const epics: { id: string; title: string }[] = [];
   for (const title of ["자료 조사", "보고서 작성", "발표 자료", "발표 대본", "검토"].slice(0, count)) {
     epics.push(await host.api(`${prefix}/epics`, postOrder({ title, plan_id: plan.id, assignee: "app-user" })));
   }
+  for (const epic of epics) orderProjects.set(epic.id, name);
   const current = await host.api<{ revision: number }>(`/canon/plans/${plan.id}`);
   await host.api(`/canon/plans/${plan.id}/order`, postOrder({ expected_revision: current.revision, work_ids: epics.map(epic => epic.id) }));
   return { plan, epics };

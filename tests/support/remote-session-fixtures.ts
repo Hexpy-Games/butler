@@ -106,7 +106,6 @@ export async function installRemoteSessionGateway(page: Page, language: "ko" | "
     if (path === "/model-catalog") return ok(HARNESS_MODEL_CATALOG);
     if (path === "/navigation") return ok(navigation);
     if (path === "/canon/mcp-grants") return ok(appShellRead(url, method));
-    if (path === "/work-status") return ok({ items: [] });
     if (path === "/sessions" && method === "POST") {
       fake.createBody = request.postDataJSON();
       const computer = computerSetup.computers.find(({ id }) => id === fake.createBody?.computer_id);

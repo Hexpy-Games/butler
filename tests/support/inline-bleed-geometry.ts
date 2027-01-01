@@ -60,11 +60,13 @@ export async function verifyInlineBleed(target: Locator) {
   assert.equal(measured.nextY, baseline.nextY, "Block bleed preserves the next row y");
   assert.equal(measured.fillY, measured.slot.y - measured.padding);
   assert.equal(measured.height, measured.slot.height + 2 * measured.padding);
-  assert.equal(measured.y, measured.expectedTextY, "First-line text remains centered in the original slot");
+  // Layout snaps to 1/64px.
+  assert(Math.abs(measured.y - measured.expectedTextY) <= 1 / 64, `First-line text remains centered in the original slot: ${measured.y}, ${measured.expectedTextY}`);
   assert(Number.isFinite(measured.nextY), "A row follows the field");
   assert.equal(measured.overlap, 0, "The enlarged fill does not overlap neighbouring rows");
   for (const clip of measured.clipping) assert(clip.clearance >= 0, JSON.stringify(clip));
-  return measured;
+  const { expectedTextY: _derived, ...geometry } = measured;
+  return geometry;
 }
 
 export async function verifyInlineKeyboardRing(trigger: Locator) {

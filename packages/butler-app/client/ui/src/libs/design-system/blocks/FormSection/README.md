@@ -75,11 +75,24 @@ A settings page reads page title -> section -> field -> description:
 | --- | --- | --- |
 | Page title (`SettingsHeader`) | `Typo.H2` 24px / 620 | primary |
 | Section title (FormSection, above the card) | `Typo.H4` as `h3`, 18px / 560 | primary |
-| Section description (above the card) | `Typo.Body` at 13px (`--font-size-2`), max 60ch | secondary |
+| Section description (above the card) | `Typo.Body` at 14px (`--font-size-2`), max 60ch | secondary |
 | Field label (`SettingsField`) | `Label` 14px / 500 | primary |
-| Field description | `Typo.Caption` 12px | secondary |
+| Field description | `Typo.Caption` 13px | secondary |
 
-The section title keeps 18px outside the card: it is the only level between
+In the settings window (`SettingsShell windowed`) the same markup reads denser:
+
+| | Page | Window |
+| --- | --- | --- |
+| Page title | 24px above the content | 16px in the title row, centred on the window's controls |
+| Section title | 18px | `--font-size-3`, level with the card's edge |
+| Header to card | 12px | 8px |
+| Card to next header | 40px | 24px |
+| Card inset | 24px | 16px |
+| Between items of a card | 24px, no line | a hairline with 12px above and below, whatever the kind |
+
+The shell sets these on the section; a section never knows where it stands.
+
+Outside the window, the section title keeps 18px outside the card: it is the only level between
 the 24px page title and the 14px field labels, and without a card border
 around it the size step is what separates it from a field label.
 
@@ -104,7 +117,7 @@ Field ramp inside the card (tightest to widest):
 Tight inside a setting, loose between settings: the field gap is 3x the
 control gap, so a field reads as one unit and the next field as a separate
 one. The card inset is `--settings-section-padding` (24px; 16px at 760px and
-below). There are no separators between fields: stacked fields at a 24px gap
+below). On a page there are no separators between fields: stacked fields at a 24px gap
 are grouped by proximity alone. Do not add margins or gaps between sections or
 fields in product code: render fields directly in the card (component
 wrappers return fragments), and use `SettingsFieldGroup` for fields that show
@@ -114,7 +127,7 @@ or hide together in their own element. `bun run lint:ds` rejects a `Stack`,
 
 ### Card gap by kind
 
-One rule: **fields are always 24px apart, whatever the card's kind.**
+One rule on a page: **fields are always 24px apart, whatever the card's kind.**
 
 | Kind | Holds | Gap between children |
 | --- | --- | --- |

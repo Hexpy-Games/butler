@@ -75,10 +75,10 @@ export async function routedDecisions(page: Page, gateway: Gateway, capture: Cap
   routed.initiated.panel.candidates[0] = { ...routed.initiated.panel.candidates[0], state: "accepted",
     conversation: { session_id: "chat-topic", title } };
   await gateway.show(routed);
-  const card = page.locator('[data-test-class="initiated-conversation"]').and(page.getByRole("button", { name: labels.openConversation(title), exact: true }));
+  const card = page.locator('[data-test-class="initiated-conversation"]').getByRole("button", { name: labels.openConversation(title), exact: true });
   await card.waitFor();
   const geometry = await card.evaluate(node => {
-    const card = node.getBoundingClientRect();
+    const card = node.closest('[data-test-class="initiated-conversation"]')!.getBoundingClientRect();
     const bubble = node.closest('[data-test-class="message-body"]')!.querySelector('[data-test-class="assistant-bubble"]')!.getBoundingClientRect();
     return { left: card.left, bubbleLeft: bubble.left, width: card.width, max: Math.min(440, node.closest("article")!.getBoundingClientRect().width * .9) };
   });

@@ -1135,7 +1135,6 @@ const butlerApp = Object.freeze({
     const query = params.toString();
     return requestJson(query ? `/project-sessions?${query}` : "/project-sessions");
   },
-  getWorkStatus: () => requestJson("/work-status"),
   listMessages: ({ chatId = "general", cursor = 0 } = {}) => {
     const params = new URLSearchParams({
       chat_id: chatId,
@@ -1404,7 +1403,11 @@ const butlerApp = Object.freeze({
     if (typeof handler !== "function") return () => {};
     const listener = (_event, request) => handler(request);
     ipcRenderer.on("butler:native-navigation", listener);
-    return () => ipcRenderer.removeListener("butler:native-navigation", listener);
+    ipcRenderer.send("butler:native-navigation-ready", true);
+    return () => {
+      ipcRenderer.removeListener("butler:native-navigation", listener);
+      ipcRenderer.send("butler:native-navigation-ready", false);
+    };
   },
   onWindowClosedToTray: (handler) => {
     if (typeof handler !== "function") return () => {};
@@ -1852,6 +1855,21 @@ const butlerApp = Object.freeze({
 });
 
 contextBridge.exposeInMainWorld("butlerApp", butlerApp);
+
+const settingsWindowEvent = (channel) => (handler) => {
+  const listener = (_event, value) => handler(value);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+};
+contextBridge.exposeInMainWorld("butlerSettingsWindow", {
+  open: (request) => ipcRenderer.invoke("butler:settings-window-open", request),
+  request: () => ipcRenderer.invoke("butler:settings-window-request"),
+  leave: (place) => ipcRenderer.invoke("butler:settings-window-leave", place),
+  held: () => ipcRenderer.invoke("butler:settings-window-held"),
+  onRequest: settingsWindowEvent("butler:settings-window-request"),
+  onLeft: settingsWindowEvent("butler:settings-window-left"),
+  onHeld: settingsWindowEvent("butler:settings-window-state"),
+});
 
 function requestCanonWrite(path, method, body) {
   return requestBridgeResult(path, { method, body: JSON.stringify(body) });

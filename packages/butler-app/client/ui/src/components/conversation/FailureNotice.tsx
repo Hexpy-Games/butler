@@ -1,7 +1,7 @@
 import { useChatGptFailureAction } from "../chatgpt/useChatGptFailureAction";
 import { externalFailureAction, failureReason } from "./externalFailure";
 import { useAppLocale } from "@/app/copy.ts";
-import { AlertCircle, Button, ButtonContainer, Notice } from "@/butler-ds";
+import { AlertCircle, Button, ButtonContainer, MessageCard } from "@/butler-ds";
 import { appCopy } from "@/app/copy.ts";
 import type { MessageRecord } from "@/app/types.ts";
 import {
@@ -41,20 +41,20 @@ export function FailureNotice({
       aria-label={appCopy.conversation.failure.regionLabel}
       className="failure-notice"
     >
-      <Notice
-        tone="error"
-        icon={<AlertCircle size="md" />}
+      <MessageCard
+        tone="danger"
+        icon={<AlertCircle size="lg" />}
         title={appCopy.conversation.failure.title}
-        message={reason}
-        action={
+        detail={reason}
+        footer={
           planAction || retryable || trace ? (
             <ButtonContainer size="sm" justify="end">
-              {planAction ? <Button size="sm" variant="outline" onClick={planAction.run}>{planAction.label}</Button> : null}
+              {planAction ? <Button size="sm" variant="secondary" onClick={planAction.run}>{planAction.label}</Button> : null}
               {retryable ? (
                 <Button
                   type="button"
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                   onClick={() => {
                     if (message.turn_id) {
                       const resume = message.retry_mode === "resume";
@@ -72,7 +72,7 @@ export function FailureNotice({
                 <Button
                   type="button"
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                   onClick={() => {
                     if (message.turn_id) {
                       onRetryTurnWithCurrentControls(message.turn_id);
@@ -86,7 +86,7 @@ export function FailureNotice({
                 </Button>
               ) : null}
               {trace ? (
-                <Button type="button" size="sm" variant="outline" data-test-class="failure-view-logs"
+                <Button type="button" size="sm" variant="secondary" data-test-class="failure-view-logs"
                   onClick={() => openLogTrace(trace)}>
                   {appCopy.settings.logs.trace.viewLogs}
                 </Button>

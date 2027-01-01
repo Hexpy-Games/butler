@@ -405,7 +405,7 @@ fn record_route(config: ProviderRequestConfig) -> ProviderRequestConfig {
                 ProviderAuth::ChatGptPlan { .. } | ProviderAuth::ChatGptCodex { .. } => {
                     "oauth_profile"
                 }
-                ProviderAuth::None => "none",
+                ProviderAuth::None | ProviderAuth::LocalKeyLocked => "none",
             },
         );
     config

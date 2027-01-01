@@ -317,7 +317,7 @@ impl PrincipalAuthority {
                 record.decision = RequestDecision::Modified;
                 record.private_alternative_input = Some(r#"{"status":"deferred"}"#.into());
             }
-            repo.insert(&record, &mode)?;
+            repo.insert(&record, &mode, None)?;
             projection::admission(&record, &collation)
         })
         .await

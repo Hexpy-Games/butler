@@ -46,6 +46,7 @@ export function loadQueuedMessageIntoComposer(message: QueuedMessageRecord) {
   const composer = useComposerStore.getState();
   if (message.content_parts) composer.setContentParts(message.content_parts);
   else composer.setText(message.text);
+  composer.setQuotes(message.content_parts?.quotes ?? []);
   composer.setAttachments(
     (message.attachments ?? []).map((file) => ({
       id: `queued-${file.file_id}-${browserRandomUUID()}`,

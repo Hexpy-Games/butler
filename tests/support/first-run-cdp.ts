@@ -60,6 +60,22 @@ export async function connectToElectronPage(
   );
 }
 
+/** Settings is the App's second window. */
+export async function connectToSettingsWindow(debugPort: number): Promise<CdpClient> {
+  for (const deadline = Date.now() + 30_000; Date.now() < deadline;) {
+    const targets = (await fetch(`http://127.0.0.1:${debugPort}/json/list`).then((response) => response.json())) as CdpTarget[];
+    const url = targets.find((item) => item.type === "page" && item.url?.includes("window=settings"))?.webSocketDebuggerUrl;
+    if (url) {
+      const client = await connectCdp(url);
+      await client.send("Runtime.enable");
+      await client.send("Page.enable");
+      return client;
+    }
+    await new Promise((resolveWait) => setTimeout(resolveWait, 150));
+  }
+  throw new Error("The settings window did not open.");
+}
+
 export async function connectCdp(url: string): Promise<CdpClient> {
   const socket = new WebSocket(url);
   const pending = new Map<number, {
@@ -176,7 +192,7 @@ export async function evaluateString(
 const REACHABLE = "((element) => !element.closest('[inert],[data-morph]'))";
 
 export async function clickButton(client: CdpClient, label: string): Promise<void> {
-  const find = `Array.from(document.querySelectorAll("button,[role=button]")).find((candidate) => candidate.textContent?.trim() === ${JSON.stringify(label)} && !candidate.disabled && ${REACHABLE}(candidate))`;
+  const find = `Array.from(document.querySelectorAll("button,[role=button]")).find((candidate) => (candidate.textContent?.trim() || candidate.getAttribute("aria-label")) === ${JSON.stringify(label)} && !candidate.disabled && ${REACHABLE}(candidate))`;
   await waitForExpression(client, `Boolean(${find})`, `button ${label}`);
   const clicked = await evaluateBoolean(
     client,

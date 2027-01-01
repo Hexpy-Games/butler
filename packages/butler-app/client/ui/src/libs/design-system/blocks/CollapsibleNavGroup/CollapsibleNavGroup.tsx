@@ -1,7 +1,9 @@
 import type { DsPrivateStyleProps } from "../../lib/dsProps";
 import type { CSSProperties, ReactNode } from "react";
 import { Collapsible } from "../../components/Collapsible";
+import { ChevronDown, ChevronRight } from "../../components/Icons";
 import { NavRow } from "../NavRow";
+import rowStyles from "../NavRow/NavRow.module.css";
 import { cn } from "../../lib/utils";
 import styles from "./CollapsibleNavGroup.module.css";
 import { dsClass } from "../../lib/internal";
@@ -25,6 +27,8 @@ export interface CollapsibleNavGroupProps extends DsPrivateStyleProps {
   indented?: boolean;
   /** Opt-in stacked sticky header, relative to the outer list scroll container. */
   stickyDepth?: number;
+  /** Show the chevron right after the title. Pass it only when the group has rows to hide. */
+  disclosure?: boolean;
   /** Test identifier for the group header row */
   dataTestClass?: string;
   /** Test identifier for the collapsible content region */
@@ -42,6 +46,7 @@ export function CollapsibleNavGroup({
   className,
   indented = false,
   stickyDepth,
+  disclosure = false,
   dataTestClass,
   contentDataTestClass,
 }: CollapsibleNavGroupProps) {
@@ -60,7 +65,8 @@ export function CollapsibleNavGroup({
     >
       <NavRow
         icon={icon}
-        label={label}
+        label={disclosure ? <span className={rowStyles.titled}><span>{label}</span>{expanded
+          ? <ChevronDown className={dsClass(rowStyles.disclosure)} /> : <ChevronRight className={dsClass(rowStyles.disclosure)} />}</span> : label}
         actions={actions}
         actionsVisibility={indented ? "visible" : "hover"}
         onClick={onToggle}

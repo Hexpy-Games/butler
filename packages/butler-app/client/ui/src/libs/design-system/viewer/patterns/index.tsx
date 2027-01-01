@@ -33,15 +33,28 @@ export const PATTERNS: PatternDefinition[] = [
   {
     id: "tinted-glass",
     title: "Tinted glass",
-    summary: "Floating surfaces (composer, popovers, tooltips, dialogs) are translucent glass over the conversation, tinted toward the theme so text stays readable.",
+    summary: "Floating surfaces (popovers, menus, tooltips, dialogs) are an even, nearly opaque glass over the screen; the composer is Liquid Glass, whose rim bends what passes behind it.",
     rules: [
-      "Only floating layers are glass; page content and cards stay opaque.",
+      "Only floating layers are glass. Page content stays opaque; cards in the conversation have their own blurred fill (see Conversation cards).",
+      "The composer is the one Liquid Glass surface; never put the lens on a menu or a card.",
       "Use TintedGlass or the DS overlay components; never hand-roll backdrop-filter.",
       "Glass keeps the hairline edge and shadow from --tinted-glass-* tokens in both themes.",
     ],
-    tokens: ["--tinted-glass-bg", "--tinted-glass-tint", "--tinted-glass-filter", "--tinted-glass-shadow", "--composer-glass-bg"],
+    tokens: ["--tinted-glass-bg", "--tinted-glass-filter", "--tinted-glass-shadow", "--liquid-glass-tint", "--liquid-glass-edge"],
     live: [{ entry: "components/TintedGlass", story: "Composer surface" }, { entry: "components/TintedGlass", story: "Popover surface" }],
     demo: (locale) => <GlassOverContent locale={locale} />,
+  },
+  {
+    id: "conversation-cards",
+    title: "Conversation cards",
+    summary: "Everything Butler puts between messages (work, results, questions, approvals, session details) is one kind of card: a blurred fill, no outline, one inset and one text edge.",
+    rules: [
+      "Use MessageCard, or Card surface=\"message\" for a block with its own layout; never add a border to tell cards apart.",
+      "Icons stand in one column and all text on one edge, 16px from the card's sides.",
+      "Inside a card nothing is a card again: rows, spacing and at most a tinted box for quoted content.",
+    ],
+    tokens: ["--message-card-bg", "--message-card-filter", "--message-card-inset", "--message-card-text", "--content-box-bg"],
+    live: [{ entry: "blocks/MessageCard", story: "To decide" }],
   },
   {
     id: "scroll-fade",
@@ -49,6 +62,7 @@ export const PATTERNS: PatternDefinition[] = [
     summary: "Content clipped at a scroll edge fades out; the fade appears only on edges that still have content, so clipping reads as scroll affordance.",
     rules: [
       "Every scrollable area uses ScrollArea (or useScrollEdges + scroll-fade.css); never copy a mask.",
+      "Exceptions: the message list and a docked aside, whose cards blur what is behind them (a mask would hide it), and list columns, which are cut at the window's edge.",
       "Fades react to scroll position: none at the top boundary, none at the bottom boundary.",
       "Keep enough edge padding that text never sits inside the fade at rest.",
       "A focus ring inside: each fade turns solid --focus-ring-room sooner, so a control at an edge keeps its whole ring.",
@@ -73,6 +87,20 @@ export const PATTERNS: PatternDefinition[] = [
     tokens: ["--adaptive-drawer-width", "--adaptive-inspector-width", "--adaptive-panel-duration", "--control-hit-target", "--touch-target"],
     live: [{ entry: "blocks/AdaptiveShell", story: "Sidebar, workspace and inspector" }],
     demo: () => <AdaptiveBreakpoints />,
+  },
+  {
+    id: "rail-and-list",
+    title: "Rail and list column",
+    summary: "The app's few places stand as icons on a rail; the open place's list stands beside it, one list at a time.",
+    rules: [
+      "A place is an icon on the rail (NavRail); an action belongs in its list's title row.",
+      "Never two lists side by side: open what a row holds with SidebarStage, which pushes left going in and right coming back, without a bounce.",
+      "What belongs to a plan or a group stands inside a line that turns in to its last row; fills stay inside that line.",
+      "The buttons that leave a list (back, the dashboard) stand in the bar above it, never among its rows.",
+      "Filter and sort are two menus; a list opens on what is unfinished.",
+    ],
+    tokens: ["--shell-list-bg", "--nav-icon-indigo", "--sidebar-hover-bg", "--sidebar-selected-bg", "--motion-flight"],
+    live: [{ entry: "blocks/NavRail", story: "The app's places" }, { entry: "blocks/NavList", story: "A project: works by plan, then conversations" }],
   },
   {
     id: "korean-typography",
@@ -108,6 +136,7 @@ export const PATTERNS: PatternDefinition[] = [
       "Header to card is tight (--settings-section-header-gap); card to the next header is far (--settings-section-gap).",
       "Inside a card: label → description (copy gap), description → control, field → field.",
       "A section header that only repeats the page title is dropped.",
+      "The desktop app shows settings in a window of its own (SettingsShell windowed): page title, section titles and cards share one left edge, a hairline separates the items of a card, and a page's Save bar runs the full width of the pane.",
     ],
     tokens: ["--settings-section-header-gap", "--settings-section-gap", "--settings-section-padding", "--settings-field-gap", "--settings-field-copy-gap", "--settings-field-control-gap"],
     live: [{ entry: "blocks/FormSection", story: "Stacked sections (header belongs to the card below)" }, { entry: "blocks/SettingsShell", story: "Start-aligned page (narrow PageContainer)" }],

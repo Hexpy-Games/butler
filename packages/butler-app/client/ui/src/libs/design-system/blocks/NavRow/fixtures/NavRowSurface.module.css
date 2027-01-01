@@ -10,9 +10,8 @@
   background: var(--color-surface-base);
 }
 
-/* A tinted shell: a stand-in for the macOS vibrancy under --mac-sidebar-bg,
-   with the row fills AdaptiveShell maps there (light theme). Dark defines none, so rows
-   keep the shades. */
+/* The app shell: a stand-in for the macOS vibrancy under --mac-sidebar-bg,
+   with the row fills AdaptiveShell maps there. */
 .tinted {
   --nav-hover-bg: var(--mac-sidebar-hover-bg);
   --nav-selected-bg: var(--mac-sidebar-selected-bg);

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { appCopy } from "./copy";
 import { LIBRARY_VIEWER, useFileViewerState, useSessionFiles } from "./fileViewerState";
+import { openSettingsWindow } from "./settingsWindow";
 import { useButlerStore } from "./store";
 import type { AppView } from "./types";
 import { libraryParent, libraryTitle } from "@/components/library/libraryNav";
@@ -47,4 +48,9 @@ export function useTitlebarBack() {
   return back;
 }
 
-function leave(overLibrary: boolean, parent: AppView) { if (overLibrary) useFileViewerState.getState().setShown(LIBRARY_VIEWER, false); else useButlerStore.getState().setView(parent); }
+function leave(overLibrary: boolean, parent: AppView) {
+  if (overLibrary) { useFileViewerState.getState().setShown(LIBRARY_VIEWER, false); return; }
+  // Settings in a window of their own come back over the browser, not as a page of this window.
+  const windowed = parent.kind === "settings" && openSettingsWindow(parent.section);
+  useButlerStore.getState().setView(windowed ? { kind: "browser" } : parent);
+}

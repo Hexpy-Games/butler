@@ -2,7 +2,7 @@ import { useAppLocale } from "@/app/copy.ts";
 import { appCopy } from "@/app/copy.ts";
 import type { MessageFileRef, SessionArtifactSummary } from "@/app/types.ts";
 import { useButlerStore } from "@/app/store.ts";
-import { ArtifactList, Eye, FileText, MarkdownContent, Space, Stack } from "@/butler-ds";
+import { ArtifactList, Eye, FileText, MarkdownContent, Stack } from "@/butler-ds";
 import { artifactCardActions } from "@/components/artifacts/artifactActions";
 import { artifactDescription } from "@/components/artifacts/artifactDisplay";
 import { useEffect, useId, useMemo } from "react";
@@ -56,7 +56,6 @@ export function MessageArtifacts({
   if (visibleArtifacts.length === 0 && workLink.length === 0) return null;
   return (
     <>
-      {!bubble && <Space size="md" />}
       <Stack gap={bubble ? "lg" : "md"}>{images.map(artifact => <MarkdownContent key={artifact.id}>
         <MessageInlineImage src={artifact.url} alt={artifact.title} attachments={attachments}
           artifacts={artifacts} refreshFileUrls={refreshFileUrls} />

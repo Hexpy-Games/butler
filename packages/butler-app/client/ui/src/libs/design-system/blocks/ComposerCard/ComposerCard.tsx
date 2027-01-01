@@ -2,6 +2,7 @@ import type { DsBaseProps } from "../../lib/dsProps";
 import type { ButtonHTMLAttributes, CSSProperties, FormHTMLAttributes, ReactNode, Ref, TextareaHTMLAttributes } from "react";
 import { createContext, forwardRef, useContext } from "react";
 import { Collapsible } from "../../components/Collapsible";
+import { LiquidGlassLens, liquidGlassSurfaceClassName } from "../../components/LiquidGlass";
 import { tintedGlassSurfaceClassName } from "../../components/TintedGlass";
 import { cn } from "../../lib/utils";
 import type { ComposerCardEdge } from "./composerEdge";
@@ -63,7 +64,7 @@ export function ComposerCard({
       ) : null}
       {edge?.behind ? <div aria-hidden="true" className={styles.edge} data-slot="composer-edge-behind">{edge.behind}</div> : null}
       <form
-        className={cn(tintedGlassSurfaceClassName, styles.card, className)}
+        className={cn(tintedGlassSurfaceClassName, liquidGlassSurfaceClassName, styles.card, className)}
         data-radius="composer"
         data-decorated={decoration ? "" : undefined}
         data-drop-active={dropActive ? "true" : undefined}
@@ -84,6 +85,7 @@ export function ComposerCard({
         ) : null}
         <ComposerExpandedContext.Provider value={expanded}>{children}</ComposerExpandedContext.Provider>
       </form>
+      <LiquidGlassLens surface={formRef} />
       {edge?.front ? <div aria-hidden="true" className={styles.edge} data-slot="composer-edge-front">{edge.front}</div> : null}
     </div>
   );

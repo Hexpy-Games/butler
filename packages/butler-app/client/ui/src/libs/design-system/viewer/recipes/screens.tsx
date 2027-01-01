@@ -1,9 +1,10 @@
 // "Build a screen" recipes: real Butler screens assembled only from DS pieces.
 // The viewer shows each recipe's JSX verbatim from its #region block, so the
 // code on the page is exactly what renders above it.
-import type { ReactNode } from "react";
 import { ActivityHeatmap } from "../../blocks/ActivityHeatmap";
-import { CollapsibleNavGroup } from "../../blocks/CollapsibleNavGroup";
+import {
+  AdaptiveShell, AdaptiveShellCard, AdaptiveShellRail, AdaptiveShellSidebar, AdaptiveShellTitle, AdaptiveShellWorkspace,
+} from "../../blocks/AdaptiveShell";
 import {
   ComposerCard, ComposerCardTextarea, ComposerCardToolbar, ComposerCardToolbarSpacer, ComposerSendButton,
 } from "../../blocks/ComposerCard";
@@ -15,25 +16,26 @@ import { MarkdownContent } from "../../blocks/MarkdownContent";
 import { MessageFooter, MessageRow } from "../../blocks/MessageRow";
 import { MetricCard } from "../../blocks/MetricCard";
 import { MetricGrid } from "../../blocks/MetricGrid";
-import { NavRow, NavRowSwap } from "../../blocks/NavRow";
-import { NavSectionHeading } from "../../blocks/NavSection";
+import {
+  NavListBar, NavListBarButton, NavListGroup, NavListRow, NavListSection, NavListStatus, NavListTitle,
+} from "../../blocks/NavList";
+import { NavRail, NavRailItem, NavRailMark } from "../../blocks/NavRail";
+import { NavRowSwap } from "../../blocks/NavRow";
 import { Notice } from "../../blocks/Notice";
 import { OverflowActionMenu } from "../../blocks/OverflowActionMenu";
 import { SettingsField } from "../../blocks/SettingsField";
 import { SettingsHeader } from "../../blocks/SettingsHeader";
 import { SettingsPage, SettingsSection } from "../../blocks/SettingsSection";
-import { SidebarNav, SidebarShell, SidebarTrafficSpace } from "../../blocks/SidebarShell";
+import { SidebarShell, SidebarStage } from "../../blocks/SidebarShell";
+import { TitlebarShell } from "../../blocks/TitlebarShell";
 import { WorkActivityBlock } from "../../blocks/WorkActivityBlock";
 import { Button } from "../../components/Button";
 import { ButtonContainer } from "../../components/ButtonContainer";
 import { CopyButton } from "../../components/CopyButton";
 import { IconButton } from "../../components/IconButton";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/DropdownMenu";
-import { GlyphToggle } from "../../components/GlyphToggle";
-import { IconSlot } from "../../components/IconSlot";
 import {
-  Activity, Archive, Briefcase, ChevronDown, ChevronRight, Clock3, FileText, Folder, FolderPlus, GeneralChat, LayoutDashboard, ListFilter,
-  MessageSquare, MessageSquarePlus, Notebook, PencilLine, Plus, Search, Settings, Sparkles, Terminal,
+  ArrowLeft, Briefcase, Clock3, FileText, GeneralChat, LayoutDashboard, Library, ListChecks, ListFilter,
+  MessageSquarePlus, Plus, Search, Settings, Terminal,
 } from "../../components/Icons";
 import { Input } from "../../components/Input";
 import { PageContainer } from "../../components/PageContainer";
@@ -41,7 +43,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Skeleton } from "../../components/Skeleton";
 import { Stack } from "../../components/Stack";
 import { Switch } from "../../components/Switch";
-import { Tabs, TabsList, TabsTrigger } from "../../components/Tabs";
+import { Typo } from "../../components/Typo";
 
 // #region recipe: Settings page
 export function SettingsPageRecipe() {
@@ -105,113 +107,67 @@ export function ConversationTurnRecipe() {
 // #endregion
 
 // #region recipe: Sidebar
-/** SpaceRowMenu: the row's rest status gives way to its menu on hover and focus. */
-function RowMenu({ title }: { title: string }) {
+/** ChatRow, CanonEpicRow: the time gives way to the row's menu on hover and focus. */
+function RowMenu({ title, time }: { title: string; time: string }) {
   return (
-    <NavRowSwap>
+    <NavRowSwap rest={<Typo.Caption tone="tertiary">{time}</Typo.Caption>}>
       <OverflowActionMenu label={`${title} menu`} items={[
-        { icon: <PencilLine size="sm" />, label: "Rename", onSelect: () => undefined },
-        { icon: <Archive size="sm" />, label: "Archive", onSelect: () => undefined },
+        { label: "Rename", onSelect: () => undefined },
+        { label: "Archive", onSelect: () => undefined },
       ]} />
     </NavRowSwap>
   );
 }
 
-/** SpaceRow for a chat: its glyph doubles as the pin toggle (SpaceIdentity), and the row menu trails. */
-function ChatRow({ title, glyph, pinned = false }: { title: string; glyph: ReactNode; pinned?: boolean }) {
+/** AppRail: the app's places; settings is not a place, so it stands apart. */
+function Rail() {
   return (
-    <NavRow iconInteractive ariaLabel={title} label={title} onClick={() => undefined} actions={<RowMenu title={title} />}
-      icon={(
-        <GlyphToggle glyph={<IconSlot size="sidebar">{glyph}</IconSlot>} pressed={pinned} label={`${title} ${pinned ? "Unpin" : "Pin"}`}
-          toggleGlyph={<Sparkles fill={pinned ? "currentColor" : "none"} />} onClick={(event) => event.stopPropagation()} />
-      )} />
+    <NavRail ariaLabel="Places" footer={<NavRailItem label="Settings" icon={<Settings />} onClick={() => undefined} />}>
+      <NavRailItem label="Butler" icon={<NavRailMark />} onClick={() => undefined} />
+      <NavRailItem label="Conversations" icon={<GeneralChat />} tone="indigo" onClick={() => undefined} />
+      <NavRailItem label="Projects" icon={<Briefcase />} tone="lavender" active onClick={() => undefined} />
+      <NavRailItem label="Schedules" icon={<Clock3 />} tone="green" onClick={() => undefined} />
+      <NavRailItem label="Library" icon={<Library />} tone="violet" onClick={() => undefined} />
+    </NavRail>
   );
 }
 
-/** SpaceRowActions: a project's dashboard, then the folder chevron that gives way to the row menu. */
-function FolderActions({ title, expanded, project = false }: { title: string; expanded: boolean; project?: boolean }) {
+/** ProjectContents: the works by plan, then the conversations. The dashboard is the project itself, so it stands over them. */
+function ProjectColumn() {
   return (
-    <ButtonContainer size="icon-sm" wrap={false}>
-      {project ? <IconButton label={`${title} dashboard`}><LayoutDashboard /></IconButton> : null}
-      <NavRowSwap rest={(
-        <IconButton tabIndex={-1} label={`${title} ${expanded ? "collapse" : "expand"}`}>
-          {expanded ? <ChevronDown /> : <ChevronRight />}
-        </IconButton>
+    <SidebarShell surface="list" scrollFade={false} ariaLabel="Website"
+      titlebar={<NavListTitle tools={<IconButton label="Filter"><ListFilter size="md" /></IconButton>}>Website</NavListTitle>}
+      header={(
+        <NavListBar>
+          <NavListBarButton icon={<ArrowLeft />} label="Projects" onClick={() => undefined} />
+          <NavListBarButton icon={<LayoutDashboard />} label="Dashboard" onClick={() => undefined} />
+        </NavListBar>
       )}>
-        <RowMenu title={title} />
-      </NavRowSwap>
-    </ButtonContainer>
-  );
-}
-
-/** SpaceHeader: the entry actions, then Favorites; both scroll away before the browse header sticks. */
-function SpaceHeader() {
-  return (
-    <Stack gap="2xl">
-      <SidebarNav ariaLabel="Primary actions">
-        <NavRow icon={<PencilLine />} label="New chat" onClick={() => undefined} />
-        <NavRow icon={<Search />} label="Search" onClick={() => undefined} />
-        <NavRow icon={<IconSlot size="sidebar" minHeight="line"><Clock3 /></IconSlot>} label="Schedules" onClick={() => undefined} />
-      </SidebarNav>
-      <Stack gap="sm">
-        <NavSectionHeading title="Favorites" />
-        <Stack gap="xs">
-          <ChatRow title="Release checklist" glyph={<MessageSquare />} pinned />
-        </Stack>
-      </Stack>
-    </Stack>
-  );
-}
-
-/** SpaceBrowseHeader: the view tabs, the General chat, then the Space heading and its actions; it sticks. */
-function SpaceBrowseHeader() {
-  return (
-    <Stack gap="sm" compactGap="lg">
-      <Stack gap="md">
-        <Tabs defaultValue="all">
-          <TabsList stretch aria-label="Views">
-            <TabsTrigger value="all"><ListFilter />All</TabsTrigger>
-            <TabsTrigger value="recent"><Clock3 />Recent</TabsTrigger>
-            <TabsTrigger value="running"><Activity />Running</TabsTrigger>
-          </TabsList>
-        </Tabs>
-        <NavRow iconInteractive ariaLabel="General" icon={<IconSlot size="sidebar"><GeneralChat /></IconSlot>} label="General" active
-          onClick={() => undefined} actions={<RowMenu title="General" />} />
-      </Stack>
-      <NavSectionHeading title="Space" actions={(
-        <ButtonContainer size="icon-sm">
-          <IconButton label="New chat"><IconSlot size="sm"><PencilLine /></IconSlot></IconButton>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <IconButton label="Space menu"><IconSlot size="sm"><FolderPlus /></IconSlot></IconButton>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" sideOffset={8}>
-              <DropdownMenuItem>New group</DropdownMenuItem>
-              <DropdownMenuItem>New project</DropdownMenuItem>
-              <DropdownMenuItem>Archive</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </ButtonContainer>
-      )} />
-    </Stack>
+      <NavListGroup title="Works" actions={<IconButton label="New work"><Plus /></IconButton>}>
+        <NavListSection icon={<ListChecks />} title="Spring launch" expanded onToggle={() => undefined}>
+          <NavListRow indent={1} mark={<NavListStatus status="in_progress" />} title="Pricing page" description="In progress" active
+            onClick={() => undefined} actions={<RowMenu title="Pricing page" time="4m" />} />
+          <NavListRow indent={1} mark={<NavListStatus status="planned" />} title="Launch post" description="Planned"
+            onClick={() => undefined} actions={<RowMenu title="Launch post" time="2h" />} />
+        </NavListSection>
+      </NavListGroup>
+      <NavListGroup title="Conversations">
+        <NavListRow title="Copy review" onClick={() => undefined} actions={<RowMenu title="Copy review" time="1d" />} />
+      </NavListGroup>
+    </SidebarShell>
   );
 }
 
 export function SidebarRecipe() {
   return (
-    <SidebarShell ariaLabel="Sidebar" titlebar={<SidebarTrafficSpace />} scrollHeader={<SpaceHeader />} stickyHeader={<SpaceBrowseHeader />}
-      footer={<SidebarNav ariaLabel="Footer"><NavRow icon={<Settings />} label="Settings" onClick={() => undefined} /></SidebarNav>}>
-      <CollapsibleNavGroup indented stickyDepth={0} expanded icon={<IconSlot size="sidebar"><Briefcase /></IconSlot>} label="butler"
-        onToggle={() => undefined} actions={<FolderActions title="butler" expanded project />}>
-        <ChatRow title="Token page review" glyph={<Notebook />} />
-        <ChatRow title="Settings S7" glyph={<Notebook />} />
-      </CollapsibleNavGroup>
-      <CollapsibleNavGroup indented stickyDepth={0} expanded={false} icon={<IconSlot size="sidebar"><Folder /></IconSlot>} label="Reading"
-        onToggle={() => undefined} actions={<FolderActions title="Reading" expanded={false} />}>
-        <ChatRow title="Weekly review" glyph={<MessageSquare />} />
-      </CollapsibleNavGroup>
-      <ChatRow title="Travel plan" glyph={<MessageSquare />} />
-    </SidebarShell>
+    <AdaptiveShell frame="cards" rail leftOpen rightOpen={false}>
+      <AdaptiveShellRail><Rail /></AdaptiveShellRail>
+      <AdaptiveShellSidebar open><SidebarStage path={["projects", "website"]}><ProjectColumn /></SidebarStage></AdaptiveShellSidebar>
+      <AdaptiveShellWorkspace>
+        <AdaptiveShellTitle><TitlebarShell title="Pricing page" /></AdaptiveShellTitle>
+        <AdaptiveShellCard><EmptyLine message="The open conversation" /></AdaptiveShellCard>
+      </AdaptiveShellWorkspace>
+    </AdaptiveShell>
   );
 }
 // #endregion

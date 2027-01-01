@@ -8,13 +8,14 @@ import {
   toggleNativeWindowMaximize,
 } from "@/app/nativeWindowControls.ts";
 
-export function WindowControls() {
+/** `closeOnly`: a window that belongs to another one (settings) only closes. */
+export function WindowControls({ closeOnly = false }: { closeOnly?: boolean }) {
   useAppLocale();
   if (!shouldShowAppWindowControls()) return null;
 
   return (
     <ButtonContainer size="icon-sm" data-test-class="app-window-controls">
-      <IconButton
+      {closeOnly ? null : <><IconButton
         data-test-class="app-window-minimize"
         label={appCopy.titlebar.minimizeWindow}
         onClick={() => void minimizeNativeWindow()}
@@ -27,7 +28,7 @@ export function WindowControls() {
         onClick={() => void toggleNativeWindowMaximize()}
       >
         <Square size="sm" />
-      </IconButton>
+      </IconButton></>}
       <IconButton
         data-test-class="app-window-close"
         label={appCopy.titlebar.closeWindow}

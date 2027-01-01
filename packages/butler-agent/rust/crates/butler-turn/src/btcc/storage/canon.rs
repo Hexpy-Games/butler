@@ -35,6 +35,19 @@ impl BtccStorage {
         })
         .await
     }
+    /// Reads the current model-facing queue with its reader's text rules.
+    pub async fn queue_note(
+        &self,
+        session: String,
+        viewer: String,
+    ) -> StorageResult<Option<serde_json::Value>> {
+        self.read(move |db| {
+            let viewer_marks = super::work::read::viewer_marks(db, &viewer)?;
+            store::queue_note(db, &session, &viewer, viewer_marks).map_err(work_error)
+        })
+        .await
+    }
+
     /// Read closures cannot write through the durable read pool's connections.
     pub async fn canon_read<T, F>(&self, operation: F) -> StorageResult<T>
     where

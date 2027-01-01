@@ -125,7 +125,24 @@ pub(super) fn resolve_source_session(
 pub(super) fn source_location(
     db: &Connection,
     target_session_id: &str,
+    message_id: Option<&str>,
 ) -> Result<Option<AppBranchSourceLocation>, AppStorageError> {
+    if let Some(message_id) = message_id {
+        return db
+            .query_row(
+                "SELECT rowid FROM app_owned_messages WHERE id=?1 AND chat_id=?2",
+                params![message_id, target_session_id],
+                |row| {
+                    Ok(AppBranchSourceLocation {
+                        session_id: target_session_id.to_owned(),
+                        message_id: message_id.to_owned(),
+                        cursor: row.get(0)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(AppStorageError::sqlite);
+    }
     let seed_json: Option<String> = db
         .query_row(
             "SELECT seed_json FROM app_session_branches WHERE target_session_id=?1 AND state='ready'",
@@ -205,7 +222,7 @@ pub(super) fn unique_message_for_turn(
     Ok((rows.len() == 1).then(|| rows[0].clone()))
 }
 
-/// Turns that began with content from outside Butler, and briefings, which quote such content, are left out.
+/// Turns carrying outside text and briefings are left out.
 pub(super) fn app_context(
     db: &Connection,
     message: &BranchSourceMessage,
@@ -220,7 +237,8 @@ pub(super) fn app_context(
                 owner_visible!(),
                 " AND NOT EXISTS (SELECT 1 FROM turns o LEFT JOIN session_queued_messages q ON q.turn_id=o.id
                    WHERE (o.id=m.turn_id OR o.user_message_id=m.id) AND (
-                     CASE WHEN json_valid(q.control_resolution_json)
+                     o.outside_text IS 1
+                     OR CASE WHEN json_valid(q.control_resolution_json)
                        THEN json_extract(q.control_resolution_json,'$.message_origin') END IN ('connector','outside_step')
                      OR CASE WHEN json_valid(o.execution_controls_json)
                        THEN json_extract(o.execution_controls_json,'$.schedule_run.connector_event') END=1))

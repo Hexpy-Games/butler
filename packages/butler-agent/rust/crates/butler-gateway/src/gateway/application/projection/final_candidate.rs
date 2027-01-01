@@ -24,6 +24,7 @@ pub(super) struct FinalCandidate {
     pub reply_to_message_id: Option<String>,
     pub processed_claim_verified: bool,
     pub text: String,
+    pub outside_text: Option<bool>,
     pub no_visible_reply: bool,
     pub observed_only: bool,
     pub quiet_run: bool,
@@ -76,9 +77,7 @@ pub(super) fn candidate(
         .as_deref()
         .map_or(Ok(Vec::new()), |id| existing_keys(db, id))?;
     let mut allowed_roots = vec![butler_data.to_path_buf()];
-    if let Some(root) = project_root {
-        allowed_roots.push(PathBuf::from(root));
-    }
+    allowed_roots.extend(project_root.map(PathBuf::from));
     allowed_roots.push(butler_data.join("artifacts/public-data"));
     let (candidates, file_grants) = file_candidates(&message, &allowed_roots);
     let text_body = sanitize(message.get("text"));
@@ -96,6 +95,7 @@ pub(super) fn candidate(
         reply_to_message_id: text(message.get("replyToMessageId")),
         processed_claim_verified,
         text: text_body,
+        outside_text: metadata.get("outside_text").and_then(Value::as_bool),
         no_visible_reply: metadata.get("noVisibleReply") == Some(&Value::Bool(true)),
         observed_only: metadata.get("observedOnly") == Some(&Value::Bool(true)),
         quiet_run: metadata.get("quietRun") == Some(&Value::Bool(true)),

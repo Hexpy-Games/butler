@@ -78,6 +78,7 @@ impl AppApplication {
             source_message_id,
             title: input.title,
             follow_up,
+            started_by: input.turn_id.map(|turn| vec![turn]),
             destination,
         };
         let digest = self
