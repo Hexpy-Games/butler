@@ -63,7 +63,16 @@ async fn imported_conversation_continues() -> Result<(), HarnessError> {
     );
     super::super::write(home, ".claude/.credentials.json", EXCLUDED[8]);
 
+    super::super::write(home, ".claude/CLAUDE.md", super::super::CLAUDE_RULE);
     let s = setup.start().await?;
+    let admin =
+        super::super::AdminClient::new(s.gw.clone(), s.agent.launch.admin_credential().unwrap());
+    for (suffix, expected) in [("?include_sessions=true", true), ("", false)] {
+        let sources = super::super::call(&admin, &format!("sources{suffix}"), None).await?;
+        let rows = sources["sources"].as_array().unwrap();
+        let claude = rows.iter().find(|row| row["key"] == "claude-code").unwrap();
+        assert_eq!(claude["conversations"], expected);
+    }
     s.provider()?.set_chat_responder(respond);
     check_list(&s, &root, &older).await?;
     let before = s.provider()?.request_count();

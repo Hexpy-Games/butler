@@ -5,6 +5,8 @@ export interface AgentImportSource {
   key: string;
   name: string;
   instructions: boolean;
+  instructions_existing?: boolean;
+  conversations?: boolean;
   instructions_file: string | null;
   instructions_error?: string | null;
   servers: number;
@@ -14,7 +16,7 @@ export interface AgentImportSource {
   /** Selectable items: the importable instruction file label, and every importable server. */
   items?: {
     instructions: string[];
-    servers: { name: string; needs_secret: boolean }[];
+    servers: { name: string; needs_secret: boolean; existing?: boolean }[];
   };
 }
 

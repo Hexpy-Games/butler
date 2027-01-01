@@ -2645,8 +2645,8 @@ export interface AppCopy {
     agentImport: {
       /** One-line purpose under the section title. */
       purpose: string;
-      /** What a detected tool holds (instructions, MCP server count). */
-      found: (instructions: boolean, servers: number) => string;
+      /** What a detected tool holds (instructions, MCP server count, conversations). */
+      found: (instructions: boolean, servers: number, conversations: boolean) => string;
       run: string;
       importing: string;
       result: (instructions: number, servers: number, needsSecret: number) => string;
@@ -2656,8 +2656,9 @@ export interface AppCopy {
       failed: string;
       retry: string;
       sessions: {
-        choose: string;
         title: (program: string) => string;
+        settings: string;
+        conversations: string;
         period: string;
         days: (count: number) => string;
         all: string;
@@ -2672,14 +2673,20 @@ export interface AppCopy {
         newProjects: (count: number) => string;
         newProjectsDescription: string;
         includesSecrets: string;
-        start: string;
         startCount: (count: number) => string;
         rowProgress: (done: number, total: number, undo: boolean) => string;
         importing: string;
         undoing: string;
         runsInBackground: string;
         stop: string;
-        imported: (count: number, stopped: boolean) => string;
+        finished: (stopped: boolean) => string;
+        instructions: string;
+        servers: string;
+        needsKey: string;
+        settingsExisting: string;
+        settingsFailed: string;
+        conversationsFailed: string;
+        undoScope: string;
         alreadyThere: string;
         unreadable: string;
         withoutProject: string;

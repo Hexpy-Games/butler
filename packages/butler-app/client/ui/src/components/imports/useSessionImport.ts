@@ -12,7 +12,9 @@ export function useSessionImport(open: boolean) {
   const [run, setRun] = useState<SessionImportRun | null>(null);
   const lastRun = useRef<SessionImportRun | null>(null);
   const [showResult, setShowResult] = useState(false);
-  const [runRequest, setRunRequest] = useState<{ id?: string }>({});
+  const [runRequest, setRunRequest] = useState<{ id?: string; start?: number }>({});
+  const startRequest = useRef(0);
+  const [starting, setStarting] = useState(false);
   const [listRequest, setListRequest] = useState(0);
   const [runError, setRunError] = useState(false);
   const [listError, setListError] = useState(false);
@@ -29,6 +31,7 @@ export function useSessionImport(open: boolean) {
         const before = lastRun.current;
         lastRun.current = next;
         setRun(next);
+        if (runRequest.start === startRequest.current) setStarting(false);
         setRunError(false);
         if (next.state !== "idle") {
           timer = setTimeout(() => void read(), 1000);
@@ -47,6 +50,7 @@ export function useSessionImport(open: boolean) {
         if (cancelled) return;
         setRunError(true);
         if (lastRun.current && lastRun.current.state !== "idle") timer = setTimeout(() => void read(), 1000);
+        else if (runRequest.start === startRequest.current) setStarting(false);
       }
     }
     void read();
@@ -78,6 +82,8 @@ export function useSessionImport(open: boolean) {
   const undoableId = run?.state === "idle" && run.undoable ? run.run_id : undefined;
   async function work(action: NonNullable<typeof actionError>) {
     if (busy || (action === "start" && !selected.length) || (action === "undo" && !undoableId)) return;
+    const start = action === "start" ? ++startRequest.current : undefined;
+    if (start !== undefined) setStarting(true);
     setBusy(true);
     setActionError(null);
     try {
@@ -85,27 +91,32 @@ export function useSessionImport(open: boolean) {
         await stopSessionImport();
       } else if (action === "start") {
         const started = await startSessionImport(selected.map(item => item.id));
-        setRunRequest({ id: started.run_id });
+        setRunRequest({ id: started.run_id, start });
       } else if (undoableId) {
         const started = await undoSessionImport(undoableId);
         setRunRequest({ id: started.run_id });
       }
     } catch (error) {
-      if (apiErrorCode(error) === "import_running") setRunRequest({});
-      else setActionError(action);
+      if (apiErrorCode(error) === "import_running") setRunRequest({ start });
+      else {
+        if (start !== undefined) setStarting(false);
+        setActionError(action);
+      }
     } finally {
       setBusy(false);
     }
   }
 
   return {
-    days, changeDays: setDays, picks, pick, list, selected, run, busy, undoableId, showResult,
+    days, changeDays: setDays, picks, pick, list, selected, run, busy, starting, undoableId, showResult,
+    startFailed: actionError === "start",
     retry: runError ? () => setRunRequest(request => ({ ...request }))
       : actionError && (actionError !== "start" || selected.length) ? () => void work(actionError) : undefined,
     retryList: listError ? () => setListRequest(request => request + 1) : undefined,
     start: () => work("start"),
     stop: () => work("stop"),
     undo: () => void work("undo"),
-    more: () => setShowResult(false),
+    clearError: () => setActionError(null),
+    more: () => { setShowResult(false); setActionError(null); },
   };
 }

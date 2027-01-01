@@ -23,6 +23,14 @@ export function useAgentImport(enabled = true, includeSessions = false) {
       .catch(e => { if (mounted.current) { setSources([]); setError(apiErrorCode(e) ?? "import_unreadable"); } });
     return () => { mounted.current = false; };
   }, [enabled, includeSessions]);
+  async function reload() {
+    try {
+      const view = await listAgentImportSources(includeSessions);
+      if (mounted.current) setSources(view.sources);
+    } catch {
+      // Keep the current sources if the refresh fails.
+    }
+  }
   async function work(task: () => Promise<void>) {
     setBusy(true); setError(null);
     try { await task(); } catch (e) { if (mounted.current) setError(apiErrorCode(e) ?? "import_failed"); }
@@ -46,5 +54,5 @@ export function useAgentImport(enabled = true, includeSessions = false) {
     }
   });
   const more = () => { setResult(null); setBySource({}); setError(null); };
-  return { sources, busy, error, result, bySource, selected, run, more };
+  return { sources, busy, error, result, bySource, selected, run, more, reload };
 }

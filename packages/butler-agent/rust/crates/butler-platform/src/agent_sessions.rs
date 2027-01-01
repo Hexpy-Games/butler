@@ -19,30 +19,33 @@ pub struct SessionFile {
 
 /// Lists sessions one folder below `.claude/projects`, newest per identifier.
 pub fn list() -> Vec<SessionFile> {
-    let Some(dirs) = import_account_dirs() else {
-        return Vec::new();
-    };
-    let Ok(projects) = fs::read_dir(dirs.home.join(".claude/projects")) else {
-        return Vec::new();
-    };
     let mut sessions = HashMap::<String, SessionFile>::new();
-    for project in projects.flatten() {
-        if !project.file_type().is_ok_and(|kind| kind.is_dir()) {
-            continue;
-        }
-        let Ok(files) = fs::read_dir(project.path()) else {
-            continue;
-        };
-        for file in files.flatten().filter_map(|entry| session_file(&entry)) {
-            if sessions
-                .get(&file.id)
-                .is_none_or(|known| known.modified < file.modified)
-            {
-                sessions.insert(file.id.clone(), file);
-            }
+    for file in session_files() {
+        if sessions
+            .get(&file.id)
+            .is_none_or(|known| known.modified < file.modified)
+        {
+            sessions.insert(file.id.clone(), file);
         }
     }
     sessions.into_values().collect()
+}
+
+/// Returns whether any valid session file exists.
+pub fn any() -> bool {
+    session_files().next().is_some()
+}
+
+fn session_files() -> impl Iterator<Item = SessionFile> {
+    import_account_dirs()
+        .and_then(|dirs| fs::read_dir(dirs.home.join(".claude/projects")).ok())
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter_map(|entry| fs::read_dir(entry.path()).ok())
+        .flatten()
+        .filter_map(|entry| session_file(&entry.ok()?))
 }
 
 fn session_file(entry: &DirEntry) -> Option<SessionFile> {

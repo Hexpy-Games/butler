@@ -1,16 +1,10 @@
 import { useState } from "react";
+import { agentItems, allItems, countItems, type Choice } from "../imports/agentItems";
 import type { AgentImportSource } from "../settings/agentImportApi";
 import type { AgentImportSelection, useAgentImport } from "../imports/useAgentImport";
 
-/** What a tool holds that can be imported: its instruction file label and its servers. */
-export function agentItems(source: AgentImportSource) {
-  return source.items ?? { instructions: [], servers: [] };
-}
-
 /** A tool is offered when it holds an instruction file or a server to import. */
 export const importable = (source: AgentImportSource) => source.instructions || source.servers > 0;
-
-type Choice = { instructions: boolean; servers: string[] };
 
 /**
  * Import ① choices, kept across Back: which tools (page -1), then one page per chosen tool with its
@@ -23,15 +17,9 @@ export function useAgentPicks(agentImport: ReturnType<typeof useAgentImport>) {
   const sources = agentImport.sources ?? [];
   const chosen = picked ?? sources.filter(importable).map((source) => source.key);
   const tools = sources.filter((source) => chosen.includes(source.key));
-  const choiceOf = (source: AgentImportSource): Choice => choices[source.key] ?? {
-    instructions: agentItems(source).instructions.length > 0,
-    servers: agentItems(source).servers.map((server) => server.name),
-  };
+  const choiceOf = (source: AgentImportSource): Choice => choices[source.key] ?? allItems(source);
   const update = (source: AgentImportSource, next: Choice) => setChoices((prior) => ({ ...prior, [source.key]: next }));
-  const anything = (source: AgentImportSource) => {
-    const choice = choiceOf(source);
-    return (choice.instructions && agentItems(source).instructions.length > 0) || choice.servers.length > 0;
-  };
+  const anything = (source: AgentImportSource) => countItems(source, choiceOf(source)) > 0;
   return {
     chosen, tools, page, current: page >= 0 ? tools[page] : undefined, choiceOf,
     toggleTool: (key: string) => setPicked(chosen.includes(key) ? chosen.filter((entry) => entry !== key) : [...chosen, key]),

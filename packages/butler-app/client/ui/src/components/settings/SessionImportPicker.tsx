@@ -1,7 +1,55 @@
 import { useMemo, useState } from "react";
 import { appCopy, useAppLocale } from "@/app/copy";
-import { Button, ButtonContainer, CheckCard, CheckCardList, DisclosureRow, EmptyLine, ScrollArea, Stack, Typo } from "@/butler-ds";
-import type { SessionImportList, SourceConversation } from "./sessionImportApi";
+import { Button, ButtonContainer, CheckCard, CheckCardList, DisclosureRow, EmptyLine, Input, ScrollArea, SegmentedControl, Spinner, Stack, Typo } from "@/butler-ds";
+import { AgentImportItems } from "../imports/AgentImportItems";
+import { allItems, countItems } from "../imports/agentItems";
+import type { useToolImport } from "../imports/useToolImport";
+import type { AgentImportSource } from "./agentImportApi";
+import type { SessionImportDays, SessionImportList, SourceConversation } from "./sessionImportApi";
+
+const ranges = [30, 90, 0] as const;
+
+export function SessionImportSelection({ source, tool, search, onSearch }: {
+  source: AgentImportSource; tool: ReturnType<typeof useToolImport>; search: string; onSearch: (search: string) => void;
+}) {
+  const copy = appCopy.settings.agentImport.sessions;
+  const flow = tool.sessions;
+  return <>
+    {(source.instructions_file || source.instructions || source.servers > 0) && <SessionImportSettings source={source} tool={tool} />}
+    <Typo.SectionTitle>{copy.conversations}</Typo.SectionTitle>
+    <SegmentedControl ariaLabel={copy.period} value={String(flow.days)} options={ranges.map(days => ({
+      value: String(days), label: days ? copy.days(days) : copy.all,
+    }))} onValueChange={value => flow.changeDays(Number(value) as SessionImportDays)} />
+    <Input type="search" value={search} aria-label={copy.search} placeholder={copy.search}
+      onChange={event => onSearch(event.target.value)} />
+    {flow.list ? <SessionImportPicker list={flow.list} search={search} picks={flow.picks} onPick={flow.pick} />
+      : !flow.retryList && <Stack align="row" justify="center" role="status" aria-label={copy.conversations}><Spinner /></Stack>}
+  </>;
+}
+
+function SessionImportSettings({ source, tool }: { source: AgentImportSource; tool: ReturnType<typeof useToolImport> }) {
+  const copy = appCopy.settings.agentImport.sessions;
+  const [open, setOpen] = useState(true);
+  const all = allItems(source);
+  const selectable = countItems(source, all);
+  const choice = tool.choice;
+  const allPicked = tool.settingsCount === selectable;
+  return <DisclosureRow title={copy.settings} count={Number(Boolean(source.instructions_file || source.instructions)) + source.servers}
+    meta={tool.settingsCount > 0 ? copy.picked(tool.settingsCount) : undefined} open={open} onToggle={() => setOpen(!open)}>
+    {open && <Stack gap="sm" cross="stretch">
+      <ButtonContainer size="sm">
+        <Button size="sm" variant="outline" disabled={!selectable || tool.sessions.busy}
+          onClick={() => tool.setChoice(allPicked ? { instructions: false, servers: [] } : all)}>
+          {allPicked && selectable ? copy.deselect : copy.selectAll}
+        </Button>
+      </ButtonContainer>
+      <AgentImportItems source={source} choice={choice} busy={tool.sessions.busy} label={copy.settings}
+        onInstructions={() => tool.setChoice({ ...choice, instructions: !choice.instructions })}
+        onServer={name => tool.setChoice({ ...choice, servers: choice.servers.includes(name)
+          ? choice.servers.filter(server => server !== name) : [...choice.servers, name] })} />
+    </Stack>}
+  </DisclosureRow>;
+}
 
 interface PickerProps {
   list: SessionImportList;

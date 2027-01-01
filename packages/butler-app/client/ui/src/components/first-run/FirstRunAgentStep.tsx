@@ -34,9 +34,9 @@ export function FirstRunAgentStep({ flow }: { flow: FirstRunFlow }) {
         <CheckCardList aria-labelledby="first-run-agents-title">
           {pick.sources.map((source) => (
             <CheckCard key={source.key} data-agent-import-source={source.key} checked={importable(source) && chosen.includes(source.key)}
-              disabled={pick.busy} disabledReason={importable(source) ? undefined : appCopy.settings.agentImport.found(false, 0)}
+              disabled={pick.busy} disabledReason={importable(source) ? undefined : appCopy.settings.agentImport.found(false, 0, false)}
               icon={<AgentGlyph sourceKey={source.key} />} title={source.name}
-              description={appCopy.settings.agentImport.found(source.instructions, source.servers)} onCheckedChange={() => picks.toggleTool(source.key)} />
+              description={appCopy.settings.agentImport.found(source.instructions, source.servers, false)} onCheckedChange={() => picks.toggleTool(source.key)} />
           ))}
         </CheckCardList>
       )}
