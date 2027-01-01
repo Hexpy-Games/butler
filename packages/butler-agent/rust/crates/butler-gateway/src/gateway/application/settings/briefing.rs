@@ -3,7 +3,7 @@ use serde_json::{Map, Value, json};
 
 use super::super::{AppApplication, app_error};
 use super::{update::invalid_settings, validation::valid_time_of_day};
-use crate::gateway::GatewayApplicationError;
+use crate::gateway::{GatewayApplicationError, PlaceLookup};
 
 pub(super) const KEYS: &[&str] = &["briefing_enabled", "briefing_times", "briefing_place"];
 
@@ -91,25 +91,10 @@ fn label(place: &PlaceLabel) -> Value {
 }
 
 impl AppApplication {
-    pub(in crate::gateway::application) async fn search_places_owned(
-        &self,
-        query: String,
-    ) -> Result<Value, GatewayApplicationError> {
-        self.places_owned(move || almanac::search(&query, 8)).await
-    }
-
-    pub(in crate::gateway::application) async fn places_for_zone_owned(
-        &self,
-        zone: String,
-    ) -> Result<Value, GatewayApplicationError> {
-        self.places_owned(move || Ok(almanac::for_zone(&zone)?.into_iter().collect()))
-            .await
-    }
-
     /// Runs a place lookup off the async workers and labels it in the UI language.
-    async fn places_owned(
+    pub(in crate::gateway::application) async fn places_owned(
         &self,
-        lookup: impl FnOnce() -> std::io::Result<Vec<almanac::Place>> + Send + 'static,
+        lookup: PlaceLookup,
     ) -> Result<Value, GatewayApplicationError> {
         let facts = self.dependencies.settings_facts.snapshot()?;
         let language = self
@@ -117,10 +102,13 @@ impl AppApplication {
             .read(move |db| super::ui_language(db, &facts))
             .await
             .map_err(app_error)?;
-        let places = tokio::task::spawn_blocking(lookup)
-            .await
-            .map_err(GatewayApplicationError::internal_from)?
-            .map_err(GatewayApplicationError::internal_from)?;
+        let places = tokio::task::spawn_blocking(move || match lookup {
+            PlaceLookup::Name(query) => almanac::search(&query, 8),
+            PlaceLookup::Zone(zone) => Ok(almanac::for_zone(&zone)?.into_iter().collect()),
+        })
+        .await
+        .map_err(GatewayApplicationError::internal_from)?
+        .map_err(GatewayApplicationError::internal_from)?;
         let places = places
             .into_iter()
             .map(|place| {

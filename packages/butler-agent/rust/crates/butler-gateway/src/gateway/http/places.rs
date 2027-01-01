@@ -1,5 +1,6 @@
 //! Authenticated place search, by name (`q`) or by time zone (`zone`).
 use super::*;
+use crate::gateway::PlaceLookup;
 use crate::gateway::protocol::{APP_PROTOCOL_VERSION, ApiEnvelope};
 
 pub(super) async fn route(
@@ -10,12 +11,12 @@ pub(super) async fn route(
         return Err(HttpError::public(404, "not_found", "Route not found."));
     }
     let mut params = query(request.uri());
-    let data = match (params.remove("q"), params.remove("zone")) {
-        (Some(text), None) => state.application.search_places(bounded(text)?),
-        (None, Some(zone)) => state.application.places_for_zone(bounded(zone)?),
+    let lookup = match (params.remove("q"), params.remove("zone")) {
+        (Some(text), None) => PlaceLookup::Name(bounded(text)?),
+        (None, Some(zone)) => PlaceLookup::Zone(bounded(zone)?),
         _ => return Err(invalid_query("Give either q or zone.")),
-    }
-    .await?;
+    };
+    let data = state.application.places(lookup).await?;
     json(
         StatusCode::OK,
         ApiEnvelope {
