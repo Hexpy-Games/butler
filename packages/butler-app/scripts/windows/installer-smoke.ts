@@ -7,6 +7,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { electronProfilePage, type ElectronPage } from "../../../../tests/support/electron-page-cdp.ts";
+import { openedSettings } from "../../../../tests/support/electron-settings-window.ts";
 import { FIRST_RUN_CONSENT_VERSION } from "../../client/ui/src/app/onboarding.ts";
 import { freePort } from "../../../../tests/support/native-app-server.ts";
 import { alive, assertShortcuts, bridge, click, ownedProcesses, ownedSurvivors, powershell, preserveInstallerLogs, readJson, removeProfile, shortcutPaths, versionProcesses, waitFor, waitForOwnedExit, type OwnedProcesses } from "./installer-smoke-support.ts";
@@ -162,7 +163,6 @@ try {
   await assertOnlyUpdatedApp();
   page = await appPage();
   await proof(to);
-  assert.equal(otherPackageRequests, 0, "Update must never request the other architecture's package");
   assert.notEqual(digest(agentPath(to)), oldHash, "Bundled Agent was not replaced");
   assert.ok(existsSync(oldBinary), "Squirrel rollback version missing");
   assert.ok((await bridge(page, "listSessions")).sessions.some((item: any) => item.id === session.id));
@@ -174,7 +174,13 @@ try {
   await proveReleasedDownloads(page, env.HOME, downloads);
   phase = "candidate Settings window controls";
   await click(page, "Settings");
-  await settingsWindowControls();
+  const port = Number(devToolsEndpoint!.split("\n")[0]);
+  const settings = await openedSettings(page, port);
+  try {
+    await settingsWindowControls(settings);
+  } finally {
+    if (settings !== page) { try { settings.close(); } catch {} }
+  }
   ownedProcesses(data, owned);
   await page.expression("setTimeout(() => window.butlerApp.quitApp({confirmed:true}), 50); true");
   page.close(); page = null;
@@ -188,6 +194,7 @@ try {
   assert.equal(powershell("[bool](Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run' -ErrorAction SilentlyContinue).'com.squirrel.butler-app.Butler'", env), "False");
   assert.equal(readFileSync(join(data, "sentinel.txt"), "utf8"), "retained");
   assert.ok(existsSync(join(data, "butler.config.json")));
+  assert.equal(otherPackageRequests, 0, "Update must never request the other architecture's package");
   assert.equal(calls.chat, 1); assert.equal(calls.memory, 2);
   assert.deepEqual([...calls.memorySpeakers].sort(), ["assistant", "user"]);
   console.log(JSON.stringify({ ok: true, from, to, arch, shellIntegration: true, nativeNotification: !publishedBuilds, stubCalls: calls.chat + calls.memory,
@@ -451,18 +458,24 @@ async function windowCloseAndRelaunch(sessionId: string) {
 
 async function settingsUpdate() {
   await click(page!, "Settings");
-  await click(page!, "Updates");
-  const row = "document.querySelector('[data-test-id=\"update-component-app\"] button')";
-  const component = "document.querySelector('[data-test-id=\"update-component-app\"]')";
-  const offered = () => page!.expression<boolean>(`${row} && !${row}.disabled`);
-  const text = () => page!.expression<string>(`${component}.innerText`);
-  await waitFor(offered, "Update enabled");
-  assert.match(await text(), candidate);
-  await page!.expression(`(${row}).click(); true`);
+  const port = Number(devToolsEndpoint!.split("\n")[0]);
+  const settings = await openedSettings(page!, port);
+  try {
+    await click(settings, "Updates");
+    const row = "document.querySelector('[data-test-id=\"update-component-app\"] button')";
+    const component = "document.querySelector('[data-test-id=\"update-component-app\"]')";
+    const offered = () => settings.expression<boolean>(`${row} && !${row}.disabled`);
+    const text = () => settings.expression<string>(`${component}.innerText`);
+    await waitFor(offered, "Update enabled");
+    assert.match(await text(), candidate);
+    await settings.expression(`(${row}).click(); true`);
+  } finally {
+    if (settings !== page) { try { settings.close(); } catch {} }
+  }
 }
 
-async function settingsWindowControls() {
-  await waitFor(async () => await page!.expression(`(() => {
+async function settingsWindowControls(settings: ElectronPage) {
+  await waitFor(async () => await settings.expression(`(() => {
     const button = document.querySelector('[data-test-class="app-window-close"]');
     if (!button?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
     const { x, y, width, height } = button.getBoundingClientRect();

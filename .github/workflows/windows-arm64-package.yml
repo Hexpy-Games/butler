@@ -6,12 +6,12 @@ on:
     branches: [research/windows-arm64-package]
 permissions:
   contents: read
-  packages: read
 jobs:
   package:
     runs-on: windows-11-arm
     timeout-minutes: 180
     strategy:
+      fail-fast: false
       matrix:
         build: [first, candidate]
     env:
@@ -230,6 +230,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
+      fail-fast: false
       matrix:
         runner: [windows-latest, windows-11-arm]
     steps:
