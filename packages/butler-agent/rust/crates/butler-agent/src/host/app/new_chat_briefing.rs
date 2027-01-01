@@ -186,14 +186,14 @@ fn fallback(
                 (
                     "프로젝트".into(),
                     format!("{name}에서 이어갈 일을 살펴볼까요"),
-                    format!("{name}에서 열어볼 만한 시작점 몇 가지가 있습니다."),
+                    Some(format!("{name}에서 열어볼 만한 시작점 몇 가지가 있습니다.")),
                     project_cards_ko(name),
                 )
             } else {
                 (
                     "Project".into(),
                     format!("What should we continue in {name}?"),
-                    format!("A few {name} starting points are ready."),
+                    Some(format!("A few {name} starting points are ready.")),
                     project_cards_en(name),
                 )
             }
@@ -204,7 +204,7 @@ fn fallback(
                 || "무엇부터 맡기시겠습니까?".into(),
                 |address| format!("{address}, 무엇부터 맡기시겠습니까?"),
             ),
-            "짧게 열어볼 만한 시작점 몇 가지가 있습니다.".into(),
+            None,
             general_cards_ko(),
         ),
         _ => (
@@ -213,7 +213,7 @@ fn fallback(
                 || "What should I start on?".into(),
                 |address| format!("What should I start on, {address}?"),
             ),
-            "A few simple starting points are ready.".into(),
+            None,
             general_cards_en(),
         ),
     };
@@ -222,7 +222,11 @@ fn fallback(
         source["project_id"] = project_id.into();
         source["project_name"] = project_name.into();
     }
-    json!({"moment":moment, "title":title, "description":description, "suggestions":suggestions, "source":source, "raw_text_included":false})
+    let mut view = json!({"moment":moment, "title":title, "suggestions":suggestions, "source":source, "raw_text_included":false});
+    if let Some(description) = description {
+        view["description"] = description.into();
+    }
+    view
 }
 
 fn card(id: &str, title: &str, description: &str, text: &str) -> Value {
