@@ -96,6 +96,7 @@ function Invoke-Gateway([int]$Port, [string]$Path, [string]$Method = 'Get', [str
     Invoke-RestMethod @params
 }
 . "$PSScriptRoot\verify-msix-sandbox.ps1"
+. "$PSScriptRoot\verify-msix-certification.ps1"
 function Wait-Gateway([scriptblock]$Tree) {
     # The Agent listens on more than one port; identify the App gateway by authenticated health.
     $deadline = (Get-Date).AddSeconds(300)
@@ -466,20 +467,7 @@ Remove-AppxPackage -Package $pkg.PackageFullName
 } finally {
     if ($stub -and -not $stub.Process.HasExited) { Stop-Process -Id $stub.Process.Id -Force -ErrorAction SilentlyContinue }
 }
-$ok = $false
-$detail = ''
-try {
-    $appcert = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
-    if (-not (Test-Path -LiteralPath $appcert)) { throw 'appcert.exe not found in the Windows SDK' }
-    & $appcert reset | Out-Null
-    Remove-Item -LiteralPath "$Out\wack-report.xml" -ErrorAction SilentlyContinue
-    & $appcert test -appxpackagepath "$Work\Butler.msix" -reportoutputpath "$Out\wack-report.xml" | Out-File -LiteralPath "$Out\wack-stdout.txt"
-    [xml]$report = Get-Content -LiteralPath "$Out\wack-report.xml" -Raw
-    $failed = @($report.SelectNodes("//TEST[RESULT='FAIL']") | ForEach-Object { $_.NAME })
-    $ok = $report.REPORT.OVERALL_RESULT -eq 'PASS'
-    $detail = "overall=$($report.REPORT.OVERALL_RESULT); failed: $($failed -join ', ')"
-} catch { $detail = $_.Exception.Message }
-Check 'wack_passes' $ok $detail
+Test-Certification
 $filesKept = (Test-Path $sentinel) -and (Test-Path "$Data\butler.config.json")
 $ok = $false
 try { $ok = (Test-Path "$folder\x.txt") -and (Get-ItemPropertyValue 'HKCU:\Software\ButlerStoreCheck' -Name probe) -eq $guid } catch { Write-Host "check error: $($_.Exception.Message)" }

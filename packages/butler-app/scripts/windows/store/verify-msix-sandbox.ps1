@@ -38,4 +38,8 @@ function Skip([string]$Name, [string]$Detail) {
     $line = "SKIP ${Name}: $Detail"
     Add-Content -LiteralPath "$Out\results.txt" -Value $line
     Write-Host $line
+    Write-Host "::warning title=Check not run::${Name}: $Detail"
+    if ($env:GITHUB_STEP_SUMMARY) {
+        Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding UTF8 -Value "- Not run: **$Name**: $Detail"
+    }
 }
