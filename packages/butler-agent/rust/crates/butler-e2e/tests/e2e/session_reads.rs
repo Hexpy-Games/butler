@@ -21,7 +21,6 @@ async fn start(server: &FakeServer) -> Result<Scenario, HarnessError> {
     let setup = Setup::new("UNREAD-01")?
         .fixture(Fixture::Empty)
         .env("BUTLER_OLLAMA_BASE_URL", server.base_url.clone());
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     fixtures::scheduler_ran_today(&setup.sandbox.data, fixtures::FIXTURE_TIME)?;
     let s = setup.start().await?;
     let model =

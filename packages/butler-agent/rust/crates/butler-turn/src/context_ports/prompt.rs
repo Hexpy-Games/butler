@@ -27,9 +27,4 @@ pub trait ProfilePromptPort: Send + Sync {
         &'a self,
         input: &'a PromptProjectionInput<'a>,
     ) -> ContextFuture<'a, Option<String>>;
-    fn first_chat_onboarding<'a>(
-        &'a self,
-        input: &'a PromptProjectionInput<'a>,
-        locale: &'a str,
-    ) -> ContextFuture<'a, Option<String>>;
 }

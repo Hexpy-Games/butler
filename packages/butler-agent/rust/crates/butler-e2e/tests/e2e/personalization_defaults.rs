@@ -100,7 +100,6 @@ async fn fresh_korean_defaults_and_user_edits_survive_restart() -> Result<(), Ha
 }
 
 fn fixtures_ready(setup: &Setup) -> Result<(), HarnessError> {
-    butler_e2e::e2e::fixtures::onboarding_complete(&setup.sandbox.data)?;
     butler_e2e::e2e::fixtures::scheduler_ran_today(
         &setup.sandbox.data,
         butler_e2e::e2e::fixtures::FIXTURE_TIME,
@@ -163,10 +162,15 @@ async fn stored_ui_language_and_explicit_english_are_distinct() -> Result<(), Ha
     );
     let persisted: serde_json::Value = serde_json::from_slice(&std::fs::read(&config)?)?;
     assert_eq!(persisted["user"]["responseLanguageDefaultSource"], "ui");
-    butler_e2e::e2e::fixtures::onboarding_complete(&s.sandbox.data)?;
+    let briefing = s.gw.get("/new-chat-briefing").await?;
+    assert_eq!(briefing.data()["source"]["scope"], "general");
     s.select_model(&s.model).await?;
     let (_, turn) = s.turn("general", &prompt).await?;
     assert_eq!(turn["state"], "delivered", "{turn}");
+    // A fresh data folder's first request runs no first-chat onboarding.
+    let first = s.provider()?.requests()[0].to_string();
+    assert!(!first.contains("First-Chat Onboarding"), "{first}");
+    assert!(!first.contains("update_onboarding_profile"), "{first}");
     assert!(
         s.provider()?.requests()[0]["instructions"]
             .as_str()

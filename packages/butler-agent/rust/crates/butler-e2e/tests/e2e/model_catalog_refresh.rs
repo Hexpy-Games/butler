@@ -70,7 +70,6 @@ async fn a_newer_catalog_applies_without_restart_and_survives_offline() -> Resul
         .fixture(Fixture::Empty)
         .env("BUTLER_MODEL_CATALOG_URL", source);
     fixtures::scheduler_ran_today(&setup.sandbox.data, fixtures::FIXTURE_TIME)?;
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     let routine = routine_model("qwen");
     let (_, model_id) = routine.split_once('/').unwrap();
     std::fs::write(

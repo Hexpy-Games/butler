@@ -143,7 +143,6 @@ pub(super) async fn start_corpus(
         .placeholder("NONCE", word)
         .env("BUTLER_E2E_APP_NOW", "2026-10-02T04:01:00.000Z")
         .env(model_source.0, model_source.1);
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     fixtures::scheduler_ran_today(&setup.sandbox.data, "2026-10-02T04:01:00.000Z")?;
     Ok((setup.start().await?, remember))
 }

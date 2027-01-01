@@ -1,4 +1,4 @@
-//! Public profile types: host and source ports, names, consent, onboarding and projections.
+//! Public profile types: host and source ports, names, consent and projections.
 
 use serde::{Deserialize, Serialize};
 
@@ -196,95 +196,6 @@ pub struct ProfilingConsentSnapshot {
     pub consented_at: Option<String>,
     /// Whether the raw profile may be shown in the browser (always `false`).
     pub raw_profile_browser_visible: bool,
-}
-
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
-pub(crate) struct FirstChatOnboardingFields {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub interests: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub work: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub service_preference: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub persona_preset: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub persona_custom: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub profiling_mode: Option<ProfilingMode>,
-}
-
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
-pub(crate) struct FirstChatOnboardingState {
-    pub schema: String,
-    pub status: String,
-    pub gateway: String,
-    pub fields: FirstChatOnboardingFields,
-    pub skipped_fields: Vec<String>,
-    pub created_at: String,
-    pub updated_at: String,
-    pub completed_at: Option<String>,
-}
-
-/// Answers from a first-chat onboarding turn; `None` leaves a field unchanged.
-#[derive(Clone, Debug, Default)]
-pub struct FirstChatOnboardingUpdate {
-    /// The user's name.
-    pub principal_name: Option<String>,
-    /// How Butler should address the user.
-    pub preferred_address: Option<String>,
-    /// What the user calls Butler.
-    pub butler_nickname: Option<String>,
-    /// What the user is interested in.
-    pub interests: Option<String>,
-    /// The user's work or field.
-    pub work: Option<String>,
-    /// How the user wants Butler to help.
-    pub service_preference: Option<String>,
-    /// Chosen persona preset id.
-    pub persona_preset: Option<String>,
-    /// Custom persona text.
-    pub persona_custom: Option<String>,
-    /// Chosen profiling mode.
-    pub profiling_mode: Option<ProfilingMode>,
-    /// Onboarding questions the user skipped.
-    pub skipped_fields: Vec<String>,
-    /// Whether onboarding is complete.
-    pub complete: bool,
-    /// Locale of the conversation (`ko` or English).
-    pub locale: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct FirstChatOnboardingUpdateResult {
-    pub ok: bool,
-    pub status: String,
-    pub updated_fields: Vec<String>,
-    pub skipped_fields: Vec<String>,
-    pub profile: OnboardingProfileResult,
-    pub persona: OnboardingPersonaResult,
-    pub profiling: OnboardingProfilingResult,
-    pub storage_label: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct OnboardingProfileResult {
-    pub has_principal_name: bool,
-    pub has_preferred_address: bool,
-    pub has_butler_nickname: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct OnboardingPersonaResult {
-    pub preset: Option<String>,
-    pub applied: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct OnboardingProfilingResult {
-    pub mode: ProfilingMode,
-    pub captured_candidate_count: usize,
-    pub raw_text_included: bool,
 }
 
 /// Adaptation hints projected from the stable profile into prompts.

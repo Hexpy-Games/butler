@@ -256,7 +256,6 @@ async fn project_profile(
     let project_instructions = exact_project_instructions(repo, turn).await?;
     let persona_sources: HashSet<_> = [
         "active-persona-reminder",
-        "first-chat-onboarding",
         "personalization-profile",
         "profile-projection",
         "turn-personalization-profile",

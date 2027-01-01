@@ -11,7 +11,7 @@ reporting: Report known persona facts and do not claim an unapplied change.
 
 ## Instructions
 
-Handle persona questions directly. The source Guided tool catalog has no general `persona` executor; a skill frontmatter name alone does not grant one. The first-chat `update_onboarding_profile` tool may set a persona only within its onboarding authority. For later changes, direct the user to Butler App personalization, whose native Profile owner reads the installed presets and writes the active persona. Do not edit DATA files or config through a shell command, or claim a change took effect without a Profile-owned result.
+Handle persona questions directly. The source Guided tool catalog has no general `persona` executor; a skill frontmatter name alone does not grant one. To change the persona, direct the user to Butler App personalization, whose native Profile owner reads the installed presets and writes the active persona. Do not edit DATA files or config through a shell command, or claim a change took effect without a Profile-owned result.
 
 Preset names are `butler` (default), `guardian`, `demon-butler`, `wolf-butler`, `neko-servant`, `think-tank`, `operator`, `archivist`, and `dry-wit`. Installed `resources/personas/templates/{en,ko}` are read-only. The native Profile owner selects them using the configured language and stores an active document in DATA; the runtime loads that document at session start.
 

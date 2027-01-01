@@ -58,14 +58,6 @@ impl ProfilePromptPort for CopiedProfile {
     ) -> ContextFuture<'a, Option<String>> {
         Box::pin(async { Ok(remote_memory::copy().and_then(|copy| copy.runtime_profile.clone())) })
     }
-    /// The profile is learned on the main only.
-    fn first_chat_onboarding<'a>(
-        &'a self,
-        _: &'a PromptProjectionInput<'a>,
-        _: &'a str,
-    ) -> ContextFuture<'a, Option<String>> {
-        Box::pin(async { Ok(None) })
-    }
 }
 
 struct CopiedCognition {

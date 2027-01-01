@@ -28,17 +28,6 @@ impl butler_turn::context_ports::ProfilePromptPort for ProfileService {
             }
         })
     }
-    fn first_chat_onboarding<'a>(
-        &'a self,
-        _: &'a butler_turn::context_ports::PromptProjectionInput<'a>,
-        locale: &'a str,
-    ) -> butler_turn::context_ports::ContextFuture<'a, Option<String>> {
-        Box::pin(async move {
-            self.render_first_chat_onboarding(locale)
-                .await
-                .map_err(context_error)
-        })
-    }
 }
 
 fn context_error(error: ProfileError) -> butler_turn::context_ports::ContextError {
