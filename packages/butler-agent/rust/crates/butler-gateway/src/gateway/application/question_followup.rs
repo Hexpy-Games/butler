@@ -15,7 +15,7 @@ pub(super) async fn send(
     input: &str,
     origin: InputOrigin,
 ) -> Result<(), GatewayApplicationError> {
-    let schedule_run = app
+    let (asked_by, schedule_run) = app
         .dependencies
         .authority_handoff
         .question_origin(request_ref.into())
@@ -39,6 +39,7 @@ pub(super) async fn send(
             plan_mode: None,
             subsession_result: None,
             schedule_run,
+            started_by: asked_by.map(|turn| vec![turn]),
         },
     })
     .await?;
