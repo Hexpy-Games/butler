@@ -16,7 +16,7 @@ $run = [guid]::NewGuid().ToString('N')
 $previewTitle = "preview-$run"
 $storeTitle = "store-$run"
 $mxcMarker = "store-check-mxc-$run"
-$mxcCommand = 'ping -n 600 127.0.0.2'
+$mxcCommand = "powershell -NoProfile -Command '[Threading.Thread]::Sleep(600000)'"
 $sentinel = "$Data\sentinel-$run.txt"
 
 function Check([string]$Name, [bool]$Ok, [string]$Detail) {
@@ -47,11 +47,15 @@ public static class PkgId {
 "@
 function Get-Tree([int[]]$Roots) {
     $all = @(Get-CimInstance Win32_Process)
+    $created = @{}
+    foreach ($p in $all) { $created[[int]$p.ProcessId] = $p.CreationDate }
     $ids = New-Object 'System.Collections.Generic.HashSet[int]'
     foreach ($id in $Roots) { [void]$ids.Add($id) }
     do {
         $added = $false
         foreach ($p in $all) {
+            $parentCreated = $created[[int]$p.ParentProcessId]
+            if ($parentCreated -and $p.CreationDate -and $p.CreationDate -lt $parentCreated) { continue }
             if ($ids.Contains([int]$p.ParentProcessId) -and $ids.Add([int]$p.ProcessId)) { $added = $true }
         }
     } while ($added)
@@ -260,43 +264,39 @@ try {
     Check 'shell_writes_visible_outside' $ok 'AppData file and HKCU probe visible outside package'
 
     $ok = $false
-    $helperPid = $mxcPingPid = $helperPackage = $mxcPingPackage = $null
+    $helperPid = $mxcCommandPid = $helperPackage = $mxcCommandPackage = $packagedChildren = $null
     try {
         Start-SandboxedCommand $port $storeTitle
-        if (Wait-Until { Find-SandboxedPing } 120) {
-            $sandboxed = Find-SandboxedPing
-            if ($sandboxed) {
-                $helperPid = [int]$sandboxed.Helper.ProcessId
-                $mxcPingPid = [int]$sandboxed.Ping.ProcessId
-                $helperPackage = [PkgId]::OfPid($helperPid)
-                $mxcPingPackage = [PkgId]::OfPid($mxcPingPid)
-                $ok = $helperPackage -eq '' -and $mxcPingPackage -eq ''
-            }
+        $sandboxed = if (Wait-Until { Find-SandboxedCommand } 120) { Find-SandboxedCommand }
+        if ($sandboxed) {
+            $helperPid, $mxcCommandPid = [int]$sandboxed.Helper.ProcessId, [int]$sandboxed.Command.ProcessId
+            $helperPackage = [PkgId]::OfPid($helperPid)
         }
+        $helperRoots = @(if ($sandboxed) { $helperPid } else { Get-CimInstance Win32_Process -Filter "Name = 'butler-sandbox.exe'" | Select-Object -ExpandProperty ProcessId })
+        $children = @(Get-Tree $helperRoots | Where-Object { $_.ProcessId -notin $helperRoots })
+        $packagedChildren = foreach ($process in $children) {
+            $package = [PkgId]::OfPid([int]$process.ProcessId)
+            if ($process.ProcessId -eq $mxcCommandPid) { $mxcCommandPackage = $package }
+            if ($package -ne '') { "$($process.Name) pid=$($process.ProcessId) package='$package'" }
+        }
+        $ok = $mxcCommandPackage -eq '' -and -not $packagedChildren
     } catch { Write-Host "check error: $($_.Exception.Message)" }
-    $detail = "helper pid=$helperPid; package='$helperPackage'; ping pid=$mxcPingPid; package='$mxcPingPackage'"
+    $detail = "helper pid=$helperPid; package='$helperPackage'; command pid=$mxcCommandPid; package='$mxcCommandPackage'"
     if (-not $ok) {
+        if ($packagedChildren) { $detail += "; packaged descendants: $($packagedChildren -join ', ')" }
         $pending = 'unavailable'
-        $outsideHelper = 'unavailable'
         $stubLog = (Get-Content -LiteralPath "$Out\stub-provider.log" -Tail 5 -ErrorAction SilentlyContinue) -join ' | '
         try {
             $chat = (Invoke-Gateway $port '/sessions').data.sessions | Where-Object title -eq $storeTitle | Select-Object -First 1
             if ($chat) { $pending = (Invoke-Gateway $port "/authority-requests?session_id=$($chat.id)").data.requests.Count }
         } catch { Write-Host "check error: $($_.Exception.Message)" }
-        try {
-            $helperRoots = @(Get-CimInstance Win32_Process -Filter "Name = 'butler-sandbox.exe'" | Select-Object -ExpandProperty ProcessId)
-            $helperTree = @(Get-Tree $helperRoots | Select-Object -ExpandProperty ProcessId)
-            $outsideHelper = [bool](Get-CimInstance Win32_Process -Filter "Name = 'PING.EXE'" | Where-Object {
-                $_.CommandLine -like '*127.0.0.2*' -and $_.ProcessId -notin $helperTree
-            })
-        } catch { Write-Host "check error: $($_.Exception.Message)" }
-        $detail += "; stub log='$stubLog'; pending authority requests=$pending; ping outside helper=$outsideHelper; probe=$mxcProbe"
-        $pings = Get-CimInstance Win32_Process -Filter "Name = 'PING.EXE'" | Where-Object CommandLine -like '*127.0.0.2*'
-        $pingDetails = foreach ($process in $pings) {
+        $commands = Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" | Where-Object CommandLine -like '*Sleep(600000)*'
+        $detail += "; stub log='$stubLog'; pending authority requests=$pending; probe=$mxcProbe"
+        $commandDetails = foreach ($process in $commands) {
             $parentName = Get-CimInstance Win32_Process -Filter "ProcessId = $($process.ParentProcessId)" | Select-Object -ExpandProperty Name
-            "ping $($process.ProcessId) parent=$parentName/$($process.ParentProcessId) package='$([PkgId]::OfPid([int]$process.ProcessId))'"
+            "command $($process.ProcessId) parent=$parentName/$($process.ParentProcessId) package='$([PkgId]::OfPid([int]$process.ProcessId))'"
         }
-        if ($pingDetails) { $detail += "; $($pingDetails -join ', ')" }
+        if ($commandDetails) { $detail += "; $($commandDetails -join ', ')" }
     }
     if ($mxcAvailable -or $ok) { Check 'sandboxed_command_outside_package' $ok $detail }
     else { Skip 'sandboxed_command_outside_package' "MXC unavailable on this host (probe=$mxcProbe); $detail" }
@@ -370,7 +370,7 @@ try {
         $agentHost = ($packaged | Where-Object { $_.Name -eq 'butler-agent.exe' -and $_.ParentProcessId -in $appPids } |
             Select-Object -First 1).ProcessId
         $descendants = @(Get-Tree @($agentHost) | Where-Object ProcessId -ne $agentHost | ForEach-Object { [int]$_.ProcessId })
-        if ($mxcAvailable -and ($helperPid -notin $descendants -or $mxcPingPid -notin $descendants)) { throw 'Agent host tree does not include the sandboxed command' }
+        if ($mxcAvailable -and ($helperPid -notin $descendants -or $mxcCommandPid -notin $descendants)) { throw 'Agent host tree does not include the sandboxed command' }
         if ($pingPid -notin $descendants) { throw 'Agent host tree does not include ping' }
         Stop-Process -Id $agentHost -Force
         $ok = Wait-Until { @(Get-Process -Id $descendants -ErrorAction SilentlyContinue).Count -eq 0 } 30

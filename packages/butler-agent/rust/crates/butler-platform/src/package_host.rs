@@ -1,9 +1,10 @@
 //! Packaged (MSIX) runs. Windows gives a process with package identity a private per-package
 //! copy of its new AppData files and its HKCU writes. A packaged `butler-agent` therefore does
 //! its work in a relaunched copy of itself: the copy keeps package identity (Store updates, the
-//! startup task), while everything it starts runs outside the package, with the user's real
-//! AppData and HKCU. The copy runs in a kill-on-close Job Object that every descendant inherits,
-//! so nothing it started outlives the host process (force-kill, Store package update).
+//! startup task). Commands it starts run outside the package, with the user's real AppData
+//! and HKCU. Programs shipped in the package, such as `butler-sandbox.exe`, keep its identity.
+//! The copy runs in a kill-on-close Job Object that every descendant inherits, so nothing it
+//! started outlives the host process (force-kill, Store package update).
 
 use std::sync::OnceLock;
 
