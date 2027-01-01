@@ -13,7 +13,8 @@ import { chromium, type Browser, type Page } from "playwright";
 import { createNativeAppServer, type NativeAppServerHandle, type StubModelRequest } from "../support/native-app-server.ts";
 import { smokeBrowserArgs } from "../support/smoke-browser.ts";
 import type { NavigationView, SessionSummary } from "../../packages/butler-app/client/ui/src/app/types.ts";
-import { showChats, sortChats } from "../support/app-lists.ts";
+import type { CanonConversation, EpicDetail, PlanDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";
+import { list, projectRow, showChats, showProject, showProjects, sortChats } from "../support/app-lists.ts";
 
 const UNREAD = "읽지 않음";
 const HOLD = "[keep running]";
@@ -43,7 +44,8 @@ async function say(server: NativeAppServerHandle, id: string, text: string): Pro
 
 async function summary(server: NativeAppServerHandle, id: string): Promise<SessionSummary> {
   const navigation = await server.api<NavigationView>("/navigation");
-  const found = navigation.chats.find((session) => session.id === id);
+  const found = navigation.chats.find((session) => session.id === id)
+    ?? navigation.projects.flatMap(project => project.sessions ?? []).find(session => session.id === id);
   assert(found, `${id} is in navigation`);
   return found;
 }
@@ -195,6 +197,56 @@ async function turnEndFlow(browser: Browser, server: NativeAppServerHandle, chat
   await page.context().close();
 }
 
+async function projectTrail(browser: Browser, server: NativeAppServerHandle): Promise<void> {
+  const title = "Project trail";
+  const { project } = await server.api<{ project: { id: string } }>("/projects", {
+    method: "POST", body: JSON.stringify({ source: "scratch", display_name: title }),
+  });
+  const prefix = `/projects/${project.id}/canon`;
+  const plan = await server.api<PlanDetail>(`${prefix}/plans`, {
+    method: "POST", body: JSON.stringify({ title: "Trail plan" }),
+  });
+  const work = await server.api<EpicDetail>(`${prefix}/epics`, {
+    method: "POST", body: JSON.stringify({ title: "Trail work", plan_id: plan.id, assignee: "app-user" }),
+  });
+  const path = `/canon/epics/${work.id}`;
+  const { session_id } = await server.api<CanonConversation>(`${path}/conversation`, { method: "POST", body: "{}" });
+  await say(server, session_id, "Summarize the project.");
+  await waitUnread(server, session_id, true);
+  const current = await server.api<EpicDetail>(path);
+  await server.api(path, { method: "PATCH", body: JSON.stringify({ expected_revision: current.revision, status: "done" }) });
+
+  const page = await open(browser, server, 1280, "Planning notes");
+  const rail = page.locator('[data-test-class="rail-projects"]');
+  const projectDot = projectRow(page, title).locator('[data-slot="unread-dot"]');
+  assert.equal(await rail.getAttribute("aria-description"), UNREAD);
+  await showProjects(page);
+  await projectDot.waitFor();
+  await capture(page, "trail-list");
+
+  await showProject(page, title);
+  await rest(page);
+  const group = list(page).locator(`[data-canon-group="${plan.id}"]`);
+  const header = group.locator('[data-test-class="canon-sidebar-group"]');
+  await header.locator('[data-slot="unread-dot"]').waitFor();
+  assert.equal(await header.getAttribute("aria-expanded"), "false");
+  assert.equal(await header.getAttribute("aria-description"), UNREAD);
+  await capture(page, "trail-folded");
+
+  await header.click();
+  await rest(page);
+  const workRow = group.locator(`[data-canon-epic="${work.id}"] [data-test-class~="canon-epic-row"]`);
+  await workRow.locator('[data-slot="unread-dot"]').waitFor();
+  await capture(page, "trail-open");
+  await workRow.click();
+  await waitUnread(server, session_id, false);
+  await page.locator('[data-test-class="rail-projects"]:not([aria-description])').waitFor();
+  await showProjects(page);
+  await projectRow(page, title).waitFor();
+  await projectDot.waitFor({ state: "detached" });
+  await page.context().close();
+}
+
 const browser = await chromium.launch({ headless: true, args: smokeBrowserArgs() });
 let server = await start();
 try {
@@ -202,6 +254,7 @@ try {
   await captureMatrix(browser, server);
   await readFlow(browser, server, chats);
   await turnEndFlow(browser, server, chats);
+  await projectTrail(browser, server);
   await server.stop();
   server = await start();
   const page = await open(browser, server, 1280, "Planning notes");
@@ -214,7 +267,7 @@ try {
   const db = new Database(join(data, "app-server/butler-client.sqlite"), { readonly: true });
   const reads = db.query("SELECT COUNT(*) AS n FROM events WHERE type='session.read'").get() as { n: number };
   db.close();
-  assert.equal(reads.n, 2, "one write per read: opening two chats wrote two read events");
+  assert.equal(reads.n, 3, "one write per read: opening three chats wrote three read events");
   console.log(JSON.stringify({ ok: true, captures: output ?? null, readEvents: reads.n }));
 } finally {
   await browser.close();

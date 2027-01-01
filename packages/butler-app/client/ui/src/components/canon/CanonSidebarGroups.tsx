@@ -3,6 +3,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { appCopy, useAppLocale } from "@/app/copy.ts";
 import { getCanon, getCanonPlan, type CanonPlan, type CanonSidebarGroup as Group, type EpicCard } from "@/app/canonApi.ts";
 import { useCanonOnlineLock } from "@/app/canonOnline.ts";
+import { epicWaits, useCanonSidebarState } from "@/app/canonSidebarState.ts";
 import { matchesFilter, useLists } from "@/app/lists.ts";
 import { projectSpace } from "@/app/space/projection.ts";
 import { useButlerStore } from "@/app/store.ts";
@@ -17,16 +18,18 @@ import { openEpicConversation } from "./canonNavigation.ts";
 
 type Dialog = { kind: "create"; planId: string | null; plans: CanonPlan[] } | { kind: "plan"; plan?: CanonPlan };
 type Shown = { group: Group; plan?: PlanProgress; finished: boolean; works: EpicCard[] };
-/** The plans the filter leaves, each with its works: at first the plans under way and what is left in them. The work on screen always stays. */
+/** The plans the filter leaves, including finished work that is on screen or waits when filtering for open work. */
 function useShownGroups(projectId: string, groups: Group[]): Shown[] {
   const plans = usePlanProgress(projectId);
   const filter = useLists(state => state.inside);
   const active = useButlerStore(state => state.view.kind === "session" ? state.activeChatId : null);
   const chats = projectSpace(useButlerStore(state => state.navigation));
+  const shared = useCanonSidebarState(state => state.sessions);
   if (!plans) return [];
   const open = (epic: EpicCard) => Boolean(active) && epic.home_session_id === active;
+  const kept = (epic: EpicCard) => open(epic) || epicWaits(epic, chats, shared);
   const matches = (epic: EpicCard) => {
-    if (filter === "open" || filter === "done") return workFinished(epic) === (filter === "done") || (filter === "open" && open(epic));
+    if (filter === "open" || filter === "done") return workFinished(epic) === (filter === "done") || (filter === "open" && kept(epic));
     const chat = chats.get(`s:${epic.home_session_id}`);
     return matchesFilter(filter, chat?.pinned ?? false, [chat?.session]);
   };
@@ -35,7 +38,7 @@ function useShownGroups(projectId: string, groups: Group[]): Shown[] {
     const listed = new Set(group.rows.map(epic => epic.id));
     return { group, plan, finished: Boolean(plan && planFinished(plan)),
       works: [...group.rows, ...plan?.works.filter(epic => !listed.has(epic.id)) ?? []].filter(matches) };
-  }).filter(({ finished, works }) => works.length > 0 && (filter !== "open" || !finished || works.some(open)) || !finished && (filter === "open" || filter === "all"));
+  }).filter(({ finished, works }) => works.length > 0 && (filter !== "open" || !finished || works.some(kept)) || !finished && (filter === "open" || filter === "all"));
   // Under way first, the nearest due at the top; then the backlog; then the past, latest first.
   const place = ({ group, finished }: Shown) => finished ? 2 : Number(group.kind === "backlog");
   return shown.sort((a, b) => place(a) - place(b)
