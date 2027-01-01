@@ -11,6 +11,7 @@ import { FirstRunConsent } from "./FirstRunConsent";
 import { FirstRunConnect } from "./FirstRunConnect";
 import { FirstRunVault } from "./FirstRunVault";
 import { FirstRunMemory } from "./FirstRunMemory";
+import { FirstRunNames } from "./FirstRunNames";
 import { FirstRunPlace } from "./FirstRunPlace";
 import { FirstRunStyle } from "./FirstRunStyle";
 import { FirstRunWelcome } from "./FirstRunWelcome";
@@ -29,7 +30,7 @@ interface FirstRunSetupProps {
 
 /** Which of the three dots a screen belongs to: before the AI, the AI and the import, what follows. */
 const PARTS: Record<FirstRunStep, number> = {
-  welcome: 0, consent: 0, memory: 0, vault: 0, connect: 1, import: 1, learn: 2, place: 2, fork: 2, tone: 2, ready: 2,
+  welcome: 0, consent: 0, name: 0, memory: 0, vault: 0, connect: 1, import: 1, learn: 2, place: 2, fork: 2, tone: 2, ready: 2,
 };
 
 /** First run: Butler asks one thing per screen. The agent prepares in the background; a newer consent version opens the consent step. */
@@ -69,6 +70,7 @@ function FirstRunScreenView({ flow }: { flow: FirstRunFlow }) {
   switch (flow.step) {
     case "welcome": return <FirstRunWelcome flow={flow} />;
     case "consent": return <FirstRunConsent flow={flow} />;
+    case "name": return <FirstRunNames flow={flow} />;
     case "memory": return <FirstRunMemory flow={flow} />;
     case "vault": return <FirstRunVault flow={flow} />;
     case "connect": return <FirstRunConnect flow={flow} />;

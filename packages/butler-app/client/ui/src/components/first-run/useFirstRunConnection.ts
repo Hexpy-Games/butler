@@ -69,7 +69,6 @@ export function useFirstRunConnection({ mode, language, screens, setup, accepted
     if (screen !== "connect" || !advanceOnConnect || !commit.accepted || commit.pending) return;
     screens.then(() => leave.current(), mode === "first-run" ? CONNECTED_MS : 0);
   }, [screen, advanceOnConnect, commit.accepted, commit.pending]);
-  useEffect(() => { if (screen === "finishing" && commit.connected) screens.go("learn"); }, [screen, commit.connected]);
   // Nothing to bring over, also when the search failed.
   useEffect(() => { if (screen === "import" && sources !== null && !bring) screens.go("learn"); }, [screen, sources, bring]);
 

@@ -313,13 +313,11 @@ function reportFirstRun(serverPort: number): void {
   }));
 }
 
-const greeting = "안녕하세요, 버틀러입니다.\n성함이 어떻게 되십니까?", consentTitle = "지수 님, 시작하기 전에 확인해 주세요";
+const welcomeTitle = "반갑습니다", consentTitle = "시작하기 전에 확인해 주세요", nameTitle = "안녕하세요, 어떻게 불러드리면 될까요?";
 async function verifyFirstRun(cdp: CdpClient): Promise<void> {
-  // Welcome: language comes from the system, consent is one screen, and the
-  // agent prepares in the background (no language, safety or install screen).
-  await waitForHeading(cdp, greeting);
-  // The first screen asks for the name; no internal word shows with it.
-  await expectNoForbiddenCopy(cdp, new Set(["이름"]));
+  // Welcome: the system's language, no safety or install screen; the agent prepares in the background.
+  await waitForHeading(cdp, welcomeTitle);
+  await expectNoForbiddenCopy(cdp);
   assert(await evaluateBoolean(cdp, "Boolean(document.querySelector('[data-setup-mark]')) && !document.querySelector('[data-first-run-screen] [data-test-class=\"butler-thinking-mark\"]')"), "intro uses the plain still mark");
   const selectedLanguage = await evaluateString(
     cdp,
@@ -349,14 +347,17 @@ async function verifyFirstRun(cdp: CdpClient): Promise<void> {
   );
   await cdp.send("Emulation.setEmulatedMedia", { features: [] });
 
-  await fillInput(cdp, "#first-run-name", "지수");
   await clickButton(cdp, "시작하기");
   await waitForHeading(cdp, consentTitle);
   await clickButton(cdp, "동의하지 않음");
-  await waitForHeading(cdp, "반갑습니다");
+  await waitForHeading(cdp, welcomeTitle);
   assert(await evaluateBoolean(cdp, "document.activeElement?.id === 'first-run-start'"), "Decline focuses Start");
   await clickButton(cdp, "시작하기");
   await clickButton(cdp, "동의하고 계속");
+  await waitForHeading(cdp, nameTitle);
+  await expectNoForbiddenCopy(cdp, new Set(["이름"]));
+  await fillInput(cdp, "#first-run-name", "지수");
+  await clickButton(cdp, "다음");
   await verifyMemoryStep(cdp);
   await waitForHeading(cdp, "어떤 AI와 일할까요?");
   await expectNoForbiddenCopy(cdp);

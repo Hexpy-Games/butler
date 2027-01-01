@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-export type FirstRunStep = "welcome" | "consent" | "memory" | "vault" | "connect" | "import" | "learn" | "place" | "fork" | "tone" | "ready";
+export type FirstRunStep = "welcome" | "consent" | "name" | "memory" | "vault" | "connect" | "import" | "learn" | "place" | "fork" | "tone" | "ready";
 
 /** `finishing`: the AI step of a saved connection, waiting for the agent after a relaunch. */
 export type FirstRunScreen = FirstRunStep | "finishing";

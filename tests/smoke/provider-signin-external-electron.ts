@@ -17,7 +17,7 @@ import { firstRunStub } from "../support/first-run-stub";
 import { nativeSmokeRuntime } from "../support/native-smoke-runtime";
 import { settleFirstRun } from "../support/first-run-visual";
 import { waitBrowser } from "../support/browser-agent-app";
-import { atScreen, passWelcome, press, skipImport, walkToReady } from "../support/first-run-screens";
+import { atScreen, passName, passWelcome, press, skipImport, walkToReady } from "../support/first-run-screens";
 
 const runtime = await nativeSmokeRuntime(import.meta.url);
 if (runtime !== null) process.exit(runtime);
@@ -87,10 +87,11 @@ try {
   const copy = getAppCopy("ko-KR");
   await page.locator("#first-run-language").selectOption("ko");
   await clickEveryLink("welcome", 1);
-  await passWelcome(page, copy.firstRun, "지수");
+  await passWelcome(page, copy.firstRun);
   await atScreen(page, "consent");
   await clickEveryLink("consent", 1);
   await press(page, copy.firstRun.agree);
+  await passName(page, copy.firstRun, "지수");
   await atScreen(page, "memory");
   await clickEveryLink("memory", []);
   await page.locator('[data-memory-choice="off"]').click();

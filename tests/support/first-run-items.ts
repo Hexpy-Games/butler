@@ -5,10 +5,64 @@ import { getAppCopy } from "../../packages/butler-i18n/src/index";
 import { waitBrowser } from "./browser-agent-app";
 import type { firstRunStub } from "./first-run-stub";
 import { recordLanding } from "./landing-frames";
-import { answer, atScreen, press, question, type FirstRunCopy } from "./first-run-screens";
+import { answer, atScreen, passWelcome, press, question, type FirstRunCopy } from "./first-run-screens";
 import type { NativeAppServerHandle } from "./native-app-server";
 
 type Stub = Awaited<ReturnType<typeof firstRunStub>>;
+
+/**
+ * The name screen of a fresh run: consent before it has no name, Next needs one, a failed save keeps the screen and the
+ * text, Back keeps the text, a reload asks again, and only Next stores it.
+ */
+export async function nameRules(page: Page, copy: FirstRunCopy, server: NativeAppServerHandle, stub: Stub, name: string) {
+  const stored = async () => (await server.api<{ profile: { principal_name: string; preferred_address: string } }>("/personalization")).profile;
+  const field = page.locator("#first-run-name"), next = page.locator("#first-run-name-next");
+  const toName = async () => {
+    await atScreen(page, "consent");
+    assert.equal(await page.locator("#first-run-consent-title").innerText(), copy.consentTitle(""), "consent has no name");
+    await press(page, copy.agree);
+    await atScreen(page, "name");
+  };
+  await passWelcome(page, copy);
+  await toName();
+  for (const blank of ["", "   "]) {
+    await field.fill(blank);
+    assert(await next.isDisabled(), "Next needs a name");
+    await field.press("Enter");
+    assert.equal(await page.locator("[data-first-run-screen]").getAttribute("data-first-run-screen"), "name", "Enter needs a name too");
+  }
+  // The harness starts with a registered model, so a reload resumes the saved connection: still at the name.
+  await page.reload();
+  await atScreen(page, "name");
+  await field.fill(name);
+  stub.state.failProfile = true;
+  await next.click();
+  await page.getByText(copy.memoryChoice.saveFailed, { exact: true }).waitFor();
+  stub.state.failProfile = false;
+  await page.locator("#first-run-name-next:not(:disabled)").waitFor();
+  assert.equal(await field.inputValue(), name, "a failed save keeps what was typed");
+  assert.equal((await stored()).principal_name, "");
+  await press(page, copy.back);
+  await toName();
+  assert.equal(await field.inputValue(), name, "Back keeps what was typed");
+  await field.press("Enter");
+  await atScreen(page, "memory");
+  const { principal_name, preferred_address } = await stored();
+  assert.deepEqual({ principal_name, preferred_address }, { principal_name: name, preferred_address: "" });
+}
+
+/** A saved connection without a stored name resumes at the name screen, never past it. */
+export async function resumeNameless(page: Page, copy: FirstRunCopy, server: NativeAppServerHandle, name: string) {
+  const save = (principal_name: string) => server.api("/personalization", { method: "PATCH", body: JSON.stringify({ profile: { principal_name } }) });
+  await save("");
+  await page.reload();
+  await atScreen(page, "name");
+  await page.locator("#first-run-name").fill(name);
+  await press(page, copy.next);
+  await atScreen(page, "memory");
+  await page.reload();
+  await atScreen(page, "learn");
+}
 
 /** A pick made while the one before it is still saving wins: saves run in turn and the screen moves once. */
 export async function pickAhead(page: Page, copy: FirstRunCopy, server: NativeAppServerHandle, stub: Stub) {

@@ -14,7 +14,7 @@ import { nativeSmokeRuntime } from "../support/native-smoke-runtime";
 import { settleFirstRun } from "../support/first-run-visual";
 import { installIntroProbe, assertIntroIdle, assertOpening } from "../support/first-run-intro";
 import { agreeToConsent, answer, atScreen, passWelcome, press, question, skipImport, walkToReady } from "../support/first-run-screens";
-import { assertButlerConversation, backWhileChecking, firstCards, land, pickAhead, toneLine } from "../support/first-run-items";
+import { assertButlerConversation, backWhileChecking, firstCards, land, nameRules, pickAhead, resumeNameless, toneLine } from "../support/first-run-items";
 
 const runtime = await nativeSmokeRuntime(import.meta.url);
 if (runtime !== null) process.exit(runtime);
@@ -39,7 +39,7 @@ async function signInTabs(page: Page): Promise<number> {
   });
 }
 
-const PARTS: Record<string, number> = { welcome: 0, consent: 0, memory: 0, vault: 0, connect: 1, import: 1, learn: 2, place: 2, fork: 2, tone: 2, ready: 2 };
+const PARTS: Record<string, number> = { welcome: 0, consent: 0, name: 0, memory: 0, vault: 0, connect: 1, import: 1, learn: 2, place: 2, fork: 2, tone: 2, ready: 2 };
 /** The name every first run types. */
 const NAMES = { ko: "지수", en: "Jamie" };
 
@@ -88,10 +88,11 @@ async function reset(page: Page, language: "ko" | "en", theme: "light" | "dark")
   await page.locator("#first-run-language").selectOption(language);
 }
 
-async function reachProviders(page: Page, language: "ko" | "en", memoryCapture?: string) {
+async function reachProviders(page: Page, language: "ko" | "en", prefix?: string) {
   const copy = firstRunCopy[language];
-  await passWelcome(page, copy, NAMES[language]);
-  await agreeToConsent(page, copy, memoryCapture ? () => capture(page, memoryCapture) : undefined);
+  await passWelcome(page, copy);
+  await agreeToConsent(page, copy, NAMES[language], prefix
+    ? { name: () => capture(page, `${prefix}-name`), memory: () => capture(page, `${prefix}-memory`) } : {});
   assert.equal(await page.locator('[data-first-run-screen="import"]').count(), 0, "import follows the AI choice");
 }
 
@@ -188,13 +189,13 @@ async function matrixCase(page: Page, language: "ko" | "en", theme: "light" | "d
   measurements.push({ name: `${prefix}-intro-idle`, ...await assertIntroIdle(page) });
   measurements.push({ name: `${prefix}-opening`, ...await assertOpening(page) });
   await capture(page, `${prefix}-welcome`);
-  await passWelcome(page, copy, NAMES[language]);
+  await passWelcome(page, copy);
   await atScreen(page, "consent");
   await capture(page, `${prefix}-consent`);
   await press(page, copy.back);
   await atScreen(page, "welcome");
   await waitBrowser(async () => await page.evaluate(() => document.activeElement?.id) === "first-run-start", "Back focuses Start");
-  await reachProviders(page, language, `${prefix}-memory`);
+  await reachProviders(page, language, prefix);
   await capture(page, `${prefix}-providers`);
   await signInStates(page, language, prefix);
   await answerStyle(page, language, language === "ko" && theme === "light");
@@ -296,7 +297,6 @@ async function preparationStates(page: Page) {
   stub.state.readiness = "failed";
   await page.reload();
   await page.locator('[data-test-class="first-run-prep-failed"]').waitFor();
-  await page.locator("#first-run-name").fill(NAMES.ko);
   assert(await page.locator("#first-run-start").isDisabled(), "failed preparation blocks Start");
   assert.equal(await page.locator("#first-run-start").getAttribute("title"), copy.agreeBlocked);
   await capture(page, "after-preparation-failed");
@@ -360,6 +360,7 @@ async function resumeImport(page: Page) {
     await capture(page, "after-resume-ready");
     assert.deepEqual(await frames(), ["connect", "learn"], "saved connection resumes at profile building");
     measurements.push({ name: "resume-first-render", frames: await frames() });
+    await resumeNameless(page, firstRunCopy.ko, server, NAMES.ko);
     assert.equal((await server.api<{ onboarding: { completed_at: string | null } }>("/settings")).onboarding.completed_at, null);
     await press(page, firstRunCopy.ko.back);
     await page.getByText(firstRunCopy.ko.keyValid, { exact: true }).waitFor();
@@ -404,9 +405,8 @@ async function renewalAndRerun(page: Page) {
   for (const part of [1, 2, 3]) assert.equal(await page.getByRole("img", { name: copy.part(part), exact: true }).count(), 0, "consent renewal shows no parts");
   await press(page, copy.decline);
   await atScreen(page, "welcome");
-  assert.equal(await page.locator("#first-run-name").count(), 0, "a declined renewal asks for no name");
-  await press(page, copy.start);
-  await agreeToConsent(page, copy);
+  await passWelcome(page, copy);
+  await agreeToConsent(page, copy, null);
   await server.api("/settings", { method: "PATCH", body: JSON.stringify({ onboarding: { completed_at: old } }) });
   await page.reload();
   await page.locator('[data-test-class="workspace"]').waitFor();
@@ -451,6 +451,8 @@ try {
   await app.main(`(()=>{globalThis.signInOpens=[];${module}('electron').shell.openExternal=async url=>{globalThis.signInOpens.push(url)}})()`);
   await page.clock.install();
   await page.setViewportSize({ width: 960, height: 710 });
+  await reset(page, "ko", "light");
+  await nameRules(page, firstRunCopy.ko, server, stub, NAMES.ko);
   for (const language of captureCells(["ko", "en"] as const)) for (const theme of captureCells(["light", "dark"] as const)) await matrixCase(page, language, theme);
   for (const language of ["ko", "en"] as const) for (const theme of ["light", "dark"] as const)
     for (const kind of ["key", "local", "custom"] as const) await otherConnection(page, language, theme, kind);
@@ -464,10 +466,11 @@ try {
     await reset(page, "en", "dark");
     if (width === 390) measurements.push({ name: "opening-390", ...await assertOpening(page) });
     await capture(page, `after-mobile-${width}-welcome`);
-    await passWelcome(page, firstRunCopy.en, NAMES.en);
+    await passWelcome(page, firstRunCopy.en);
     await atScreen(page, "consent");
     await capture(page, `after-mobile-${width}-consent`);
-    await agreeToConsent(page, firstRunCopy.en, () => capture(page, `after-mobile-${width}-memory`));
+    await agreeToConsent(page, firstRunCopy.en, NAMES.en,
+      { name: () => capture(page, `after-mobile-${width}-name`), memory: () => capture(page, `after-mobile-${width}-memory`) });
     await capture(page, `after-mobile-${width}-providers`);
   }
   writeFileSync(join(output, "measurements.json"), JSON.stringify(measurements, null, 2));

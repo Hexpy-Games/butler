@@ -24,10 +24,11 @@ export function useFirstRunBack({ mode, screens, ai, memory, vaultStep, fork, se
       setFocusStart(true);
       screens.go("welcome");
     },
-    backToConsent: () => {
+    backFromName: () => screens.go("consent"),
+    backFromMemory: () => {
       memory.reset();
       vaultStep.forget();
-      screens.go("consent");
+      screens.go("name");
     },
     backToMemory: () => screens.go("memory"),
     /** A vault already answered is not asked again. */

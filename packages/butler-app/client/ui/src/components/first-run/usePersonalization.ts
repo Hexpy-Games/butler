@@ -3,7 +3,7 @@ import { api } from "@/app/api.ts";
 import type { PersonalizationView, UpdatePersonalizationRequest } from "@/app/types.ts";
 
 /** The screens that show stored personalization; each reads it again. */
-const READING: readonly string[] = ["welcome", "consent", "learn", "tone", "ready"];
+const READING: readonly string[] = ["welcome", "consent", "name", "finishing", "learn", "tone", "ready"];
 
 /** The stored names, profile building, tone and reply language. `first` is the first read of this setup. */
 export function usePersonalization(agentReady: boolean, screen: string) {
@@ -22,6 +22,8 @@ export function usePersonalization(agentReady: boolean, screen: string) {
   useEffect(() => {
     if (!reading) return undefined;
     let cancelled = false;
+    // A failure of an earlier read, such as one before the agent was ready, is not this read's answer.
+    setFailed(false);
     api<PersonalizationView>("/personalization").then((next) => { if (!cancelled) keep(next); })
       .catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; };

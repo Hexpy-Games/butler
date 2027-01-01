@@ -75,17 +75,10 @@ async function audit(page: Page) {
   minimumContrast = Math.min(minimumContrast, result.minimum);
 }
 
-/** Keyboard order: the two names, Start, then the footer's language and help. */
+/** Keyboard order: the language, the footer's help, then Start. */
 async function verifyWelcome(page: Page, copy: typeof firstRunCopy.en) {
-  await page.locator("#first-run-name").fill("Jamie");
-  await page.locator("#first-run-name").focus();
-  for (const id of ["first-run-address", "first-run-start"]) {
-    await page.keyboard.press("Tab");
-    assert(await page.evaluate(() => document.activeElement?.id) === id, `Tab reaches ${id}`);
-  }
-  assert(await page.locator("#first-run-start").evaluate((node) => getComputedStyle(node).boxShadow !== "none"), "keyboard focus ring visible");
-  await page.keyboard.press("Tab");
-  assert(await page.evaluate(() => document.activeElement?.id) === "first-run-language", "Start then language");
+  assert(await page.locator("#first-run-name").count() === 0, "the welcome asks for the language only");
+  await page.locator("#first-run-language").focus();
   await assertFirstRunLayout(page);
   await page.keyboard.press("Tab");
   const help = page.getByRole("link", { name: copy.learnMore, exact: true });
@@ -96,6 +89,24 @@ async function verifyWelcome(page: Page, copy: typeof firstRunCopy.en) {
   }
   assert(await help.evaluate((node) => node === document.activeElement), "footer help follows language and status");
   assert(await help.evaluate((node) => node.scrollWidth <= node.clientWidth), "footer help is not clipped");
+  await page.keyboard.press("Tab");
+  assert(await page.evaluate(() => document.activeElement?.id) === "first-run-start", "help then Start");
+  assert(await page.locator("#first-run-start").evaluate((node) => getComputedStyle(node).boxShadow !== "none"), "keyboard focus ring visible");
+}
+
+/** Keyboard order on the name screen: the two names, Back, then Next. */
+async function verifyNames(page: Page, copy: typeof firstRunCopy.en) {
+  await audit(page);
+  await page.locator("#first-run-name").fill("Jamie");
+  await page.locator("#first-run-name").focus();
+  await page.keyboard.press("Tab");
+  assert(await page.evaluate(() => document.activeElement?.id) === "first-run-address", "Tab reaches the address");
+  await page.keyboard.press("Tab");
+  assert(await page.getByRole("button", { name: copy.back, exact: true }).evaluate((node) => node === document.activeElement), "Back follows the names");
+  await page.keyboard.press("Tab");
+  assert(await page.evaluate(() => document.activeElement?.id) === "first-run-name-next", "Next follows Back");
+  await page.keyboard.press("Enter");
+  await screen(page, "memory");
 }
 
 async function verifyIcons(page: Page) {
@@ -134,7 +145,6 @@ async function runCase(width: number, language: "ko" | "en", theme: "light" | "d
     await verifyWelcome(page, copy);
     await page.locator("#first-run-start").focus();
     await page.keyboard.press("Enter");
-
   }
   await verifyConsent(page, language, label);
   await page.getByRole("button", { name: copy.decline, exact: true }).click();
@@ -142,17 +152,17 @@ async function runCase(width: number, language: "ko" | "en", theme: "light" | "d
   assert(await page.evaluate(() => document.activeElement?.id) === "first-run-start", "Decline focuses Start");
   const before = await server.api<{ onboarding: typeof fresh }>("/settings");
   assert(before.onboarding.consent_version === (renewal ? 1 : null), "Decline saves no agreement");
-  assert(await page.locator("#first-run-name").count() === 0, "after declining no name is asked");
   await page.getByRole("button", { name: copy.start, exact: true }).click();
   await screen(page, "consent");
   await page.getByRole("button", { name: copy.agree, exact: true }).click();
-  // A first run asks for the memory model next; a consent renewal goes to the AI list.
-  await screen(page, renewal ? "connect" : "memory");
+  // A first run asks for the name next; a consent renewal goes to the AI list.
+  await screen(page, renewal ? "connect" : "name");
   const saved = await server.api<{ onboarding: { consent_version: number; accepted_at: string; completed_at: string | null } }>("/settings");
   assert(saved.onboarding.consent_version === 2 && Boolean(Date.parse(saved.onboarding.accepted_at)), "agreement durable before connection");
   assert(saved.onboarding.completed_at === (renewal ? completed : null), "agreement preserves completion");
+  if (!renewal) await verifyNames(page, copy);
   await page.getByRole("button", { name: copy.back, exact: true }).click();
-  await screen(page, "consent");
+  await screen(page, renewal ? "consent" : "name");
   await context.close();
 }
 

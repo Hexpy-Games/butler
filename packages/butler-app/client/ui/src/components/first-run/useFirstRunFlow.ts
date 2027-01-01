@@ -44,12 +44,10 @@ export function useFirstRunFlow({ mode, onComplete, onCancel }: {
   const { screen } = screens;
   const setup = useSetupReadiness();
   const stored = usePersonalization(setup.readiness.status === "ready", screen);
-  const names = useFirstRunNames(stored.view, language);
-  const [declined, setDeclined] = useState(false);
+  const names = useFirstRunNames({ stored, language, screens, saveFailed: copy.memoryChoice.saveFailed });
   const [focusStart, setFocusStart] = useState(false);
   const consent = useWelcomeConsent({
-    language, onAgree: () => screens.go(mode === "first-run" ? "memory" : "connect"),
-    profile: mode === "first-run" ? names.profileUpdate : undefined,
+    language, onAgree: () => screens.go(mode === "first-run" ? "name" : "connect"),
   });
   const vaultStep = useFirstRunVaultStep(screens);
   const memory = useMemoryChoice({ setup, saveFailed: copy.memoryChoice.saveFailed, screens, onSaved: vaultStep.afterMemory });
@@ -62,16 +60,19 @@ export function useFirstRunFlow({ mode, onComplete, onCancel }: {
     if (ai.commit.connected) setLanguage(ai.commit.connected.settings.language);
   }, [ai.commit.connected]);
   useEffect(() => { setAppCopyLanguage(language); }, [language]);
+  // A resumed connection is ready. A first run never goes past a missing name.
+  useEffect(() => {
+    if (screen !== "finishing" || !ai.commit.connected || (!stored.view && !stored.failed)) return;
+    screens.go(stored.view?.profile.principal_name.trim() ? "learn" : "name");
+  }, [screen, ai.commit.connected, stored.view, stored.failed]);
 
   // Import ①'s result is its own screen after the run; it opens once every chosen tool has run.
   const agentsDone = Boolean(ai.agentImport.result) && !ai.agentImport.error && !ai.agentImport.busy;
   const importKey = agentsDone ? "done" : ai.agentPicks.current?.key ?? "tools";
   const step: FirstRunStep = screen === "finishing" ? "connect" : screen;
   const connectKey = "cardId" in ai.view ? `${ai.view.kind}:${ai.view.cardId}` : ai.view.kind;
-  /** Welcome without name fields: run setup again, consent renewal, and after declining. */
-  const plainWelcome = mode !== "first-run" || declined;
   const stageKey = step === "connect" ? `connect:${screen === "finishing" ? screen : connectKey}`
-    : step === "import" ? `import:${importKey}` : step === "welcome" && plainWelcome ? "welcome:plain" : step;
+    : step === "import" ? `import:${importKey}` : step;
 
   return {
     mode, copy, language, setLanguage, screen, step, stageKey, agentsDone,
@@ -81,15 +82,14 @@ export function useFirstRunFlow({ mode, onComplete, onCancel }: {
     vaultOffered: vaultStep.vaultOffered,
     setScreen: (next: "memory" | "connect") => next === "memory" ? back.backToMemory() : screens.go(next),
     savingConsent: consent.savingConsent,
-    plainWelcome, focusStart,
+    focusStart,
     readiness: setup.readiness,
     retryPreparation: setup.retry,
     repairPreparation: setup.repair,
     agree: consent.agree,
-    start: () => { setDeclined(false); screens.go("consent"); },
+    start: () => screens.go("consent"),
     decline: () => {
       consent.clearAcceptance();
-      setDeclined(true);
       setFocusStart(true);
       screens.go("welcome");
     },

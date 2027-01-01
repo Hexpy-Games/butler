@@ -104,14 +104,14 @@ interface FirstRunCopy {
   next: string;
   /** Tooltip on ② Next while it waits for the connection. */
   connectFirst: string;
-  /** Welcome: the greeting and the two fields. */
-  greeting: string;
-  greetingBody: string;
+  /** The name screen: its question and the line under it. */
+  nameTitle: string;
+  nameBody: string;
   nameLabel: string;
   namePlaceholder: string;
   addressLabel: string;
   addressPlaceholder: string;
-  /** Tooltip on the start button while there is no name. */
+  /** Tooltip on the name screen's Next while there is no name. */
   nameFirst: string;
   /** Accessible name of the three dots. */
   part: (part: number) => string;

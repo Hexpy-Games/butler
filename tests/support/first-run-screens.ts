@@ -14,24 +14,32 @@ export const answer = (page: Page, title: string) => question(page).getByText(ti
 
 export const press = (page: Page, name: string) => question(page).getByRole("button", { name, exact: true }).click();
 
-/** Welcome to consent; run setup again, renewal and a declined consent ask for no name. */
-export async function passWelcome(page: Page, copy: FirstRunCopy, name: string) {
+/** Welcome to consent: the welcome asks for the language only. */
+export async function passWelcome(page: Page, copy: FirstRunCopy) {
   await atScreen(page, "welcome");
-  const field = page.locator("#first-run-name");
-  if (await field.count()) await field.fill(name);
+  assert.equal(await page.locator("#first-run-name").count(), 0, "the welcome asks for no name");
   await press(page, copy.start);
 }
 
-/** From consent: a first run asks for the memory model, a renewal goes to the AI list. */
-export async function agreeToConsent(page: Page, copy: FirstRunCopy, onMemory?: () => Promise<void>) {
+export async function passName(page: Page, copy: FirstRunCopy, name: string) {
+  await atScreen(page, "name");
+  await page.locator("#first-run-name").fill(name);
+  await press(page, copy.next);
+}
+
+/** From consent: a first run asks for the name and the memory model; a renewal (`name: null`) goes to the AI list. */
+export async function agreeToConsent(page: Page, copy: FirstRunCopy, name: string | null,
+  on: { name?: () => Promise<void>; memory?: () => Promise<void> } = {}) {
   await atScreen(page, "consent");
   await press(page, copy.agree);
-  const memory = page.locator('[data-first-run-screen="memory"]');
-  await Promise.race([memory.waitFor(), page.locator("#first-run-connect-title").waitFor()]);
-  if (await memory.count()) {
+  if (name !== null) {
+    await atScreen(page, "name");
+    await on.name?.();
+    await passName(page, copy, name);
+    await atScreen(page, "memory");
     assert.equal(await question(page).getByRole("radio", { checked: true }).count(), 0, "no memory choice is preselected");
     assert.equal(await question(page).getByRole("button", { name: copy.next, exact: true }).count(), 0, "a choice moves on by itself");
-    await onMemory?.();
+    await on.memory?.();
     await page.locator('[data-memory-choice="off"]').click();
   }
   await page.locator("#first-run-connect-title").waitFor();

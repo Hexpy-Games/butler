@@ -9,7 +9,7 @@ import { createNativeAppServer } from "../support/native-app-server";
 import { firstRunElectron } from "../support/first-run-electron";
 import { nativeSmokeRuntime } from "../support/native-smoke-runtime";
 import { settleFirstRun } from "../support/first-run-visual";
-import { atScreen, press, skipImport, walkToReady } from "../support/first-run-screens";
+import { atScreen, passName, press, skipImport, walkToReady } from "../support/first-run-screens";
 
 const runtime = await nativeSmokeRuntime(import.meta.url);
 if (runtime !== null) process.exit(runtime);
@@ -196,7 +196,10 @@ try {
       await wizardCapture("connect");
       const current = await server.api<{ onboarding: Record<string, unknown> }>("/settings");
       await server.api("/settings", { method: "PATCH", body: JSON.stringify({ onboarding: { ...current.onboarding, completed_at: new Date().toISOString() } }) });
-    } else await wizardFlow(copy);
+    } else {
+      await passName(page, copy.firstRun, "Jamie");
+      await wizardFlow(copy);
+    }
     page = main;
     await page.goto("app://butler/");
     if (await page.locator('[data-test-class="mac-window"]').getAttribute("data-left-open") === "false") {
