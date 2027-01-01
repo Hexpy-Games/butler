@@ -88,7 +88,7 @@ async fn session(s: &Scenario, id: &str) -> Option<Value> {
 }
 
 /// Polls until `probe` answers `Ok`; its `Err` is the state seen last.
-async fn until<T>(
+pub(crate) async fn until<T>(
     mut probe: impl AsyncFnMut() -> Result<Result<T, String>, HarnessError>,
 ) -> Result<T, HarnessError> {
     let deadline = Instant::now() + Duration::from_secs(30);

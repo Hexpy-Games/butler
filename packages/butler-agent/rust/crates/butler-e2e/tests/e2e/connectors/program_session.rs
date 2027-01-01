@@ -10,7 +10,7 @@ const NEXT: &str = "And tomorrow?";
 const LAST: &str = "Thanks, that is all.";
 
 /// The session each start of the program took up, with what it was then told.
-fn starts(log: &Path) -> Vec<(String, String)> {
+pub(super) fn starts(log: &Path) -> Vec<(String, String)> {
     let mut starts = Vec::new();
     for line in fs::read_to_string(log).unwrap_or_default().lines() {
         if let Some(session) = line.strip_prefix("argv_resume=") {
@@ -23,7 +23,7 @@ fn starts(log: &Path) -> Vec<(String, String)> {
 }
 
 /// A chat answered by the program, which goes through `steps`, and the program's log.
-async fn chat(name: &str, steps: Value) -> Result<(Scenario, PathBuf), HarnessError> {
+pub(super) async fn chat(name: &str, steps: Value) -> Result<(Scenario, PathBuf), HarnessError> {
     let setup = Setup::new(name)?
         .without_credential()
         .env("BUTLER_SECRET_STORE", "system")

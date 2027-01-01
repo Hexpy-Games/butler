@@ -5,6 +5,7 @@
     clippy::panic,
     reason = "test assertions"
 )]
+mod card_answers;
 mod carryover;
 mod carryover_memory;
 mod carryover_work;
