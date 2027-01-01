@@ -17,6 +17,9 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines, Stdin};
 #[derive(Clone, Deserialize)]
 #[serde(untagged)]
 enum Step {
+    Stream {
+        stream: StreamStep,
+    },
     Call {
         call: Value,
     },
@@ -52,6 +55,24 @@ enum Step {
     ToolCall {
         tool_call: Option<String>,
     },
+}
+
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+struct StreamStep {
+    thinking: Vec<String>,
+    text: Vec<String>,
+    hold: Option<PathBuf>,
+    calls: Vec<Value>,
+    then: Option<StreamTail>,
+    stop_reason: Option<String>,
+}
+
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+struct StreamTail {
+    text: Vec<String>,
+    calls: Vec<Value>,
 }
 
 struct FakeAgy {
@@ -150,8 +171,8 @@ impl FakeAgy {
                     self.work_id = work_id;
                 }
                 match self.run_prompt(&session_id, index).await? {
-                    None => self.reply(id, json!({ "stopReason": "end_turn" })).await,
-                    Some(message) => {
+                    Ok(reason) => self.reply(id, json!({ "stopReason": reason })).await,
+                    Err(message) => {
                         let error = json!({ "code": -32000, "message": message });
                         self.write_json(&json!({ "jsonrpc": "2.0", "id": id, "error": error }))
                             .await
@@ -170,21 +191,27 @@ impl FakeAgy {
         }
     }
 
-    /// Returns the error the prompt ends in, if it does.
+    /// Returns the prompt’s stop reason or RPC error.
     async fn run_prompt(
         &mut self,
         session_id: &str,
         index: usize,
-    ) -> Result<Option<String>, AnyErr> {
+    ) -> Result<Result<String, String>, AnyErr> {
         let steps = self.script.get(index).cloned().unwrap_or_default();
         let mut last_result = String::new();
         for step in steps {
             match step {
+                Step::Stream { stream } => {
+                    last_result = self.run_stream(session_id, &stream).await?;
+                    if let Some(reason) = stream.stop_reason {
+                        return Ok(Ok(reason));
+                    }
+                }
                 Step::Call { call } => {
-                    last_result = self.run_reply(session_id, &[call]).await?;
+                    last_result = self.run_reply(session_id, &[call], true).await?;
                 }
                 Step::Reply { reply } => {
-                    last_result = self.run_reply(session_id, &reply).await?;
+                    last_result = self.run_reply(session_id, &reply, true).await?;
                 }
                 Step::CallWithToken {
                     call_with_token,
@@ -218,7 +245,7 @@ impl FakeAgy {
                     });
                     self.notify_update(session_id, update).await?;
                 }
-                Step::Fail { fail } => return Ok(Some(fail)),
+                Step::Fail { fail } => return Ok(Err(fail)),
                 Step::Wait { wait_for } => wait_for_file(&wait_for).await,
                 Step::ToolCall { tool_call } => {
                     let mut update = json!({
@@ -233,14 +260,56 @@ impl FakeAgy {
                 }
             }
         }
-        Ok(None)
+        Ok(Ok("end_turn".to_owned()))
     }
 
-    /// Runs the calls of one reply; returns the last result.
-    async fn run_reply(&mut self, session_id: &str, calls: &[Value]) -> Result<String, AnyErr> {
-        // agy reports the usage of a reply once, ahead of the reply's calls.
-        let usage = json!({ "sessionUpdate": "usage_update", "used": 1, "size": 9 });
-        self.notify_update(session_id, usage).await?;
+    async fn run_stream(&mut self, session_id: &str, step: &StreamStep) -> Result<String, AnyErr> {
+        for text in &step.thinking {
+            self.notify_update(
+                session_id,
+                json!({
+                    "sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":text}
+                }),
+            )
+            .await?;
+        }
+        let parts = std::iter::once((&step.text, &step.calls, step.hold.as_ref()))
+            .chain(step.then.iter().map(|tail| (&tail.text, &tail.calls, None)));
+        let mut last_result = String::new();
+        for (part, (chunks, calls, hold)) in parts.enumerate() {
+            for (index, text) in chunks.iter().enumerate() {
+                self.notify_update(
+                    session_id,
+                    json!({
+                        "sessionUpdate":"agent_message_chunk","content":{"type":"text","text":text}
+                    }),
+                )
+                .await?;
+                if index == 0
+                    && let Some(hold) = hold
+                {
+                    wait_for_file(hold).await;
+                }
+            }
+            if part == 0 || !calls.is_empty() {
+                last_result = self.run_reply(session_id, calls, part == 0).await?;
+            }
+        }
+        Ok(last_result)
+    }
+
+    /// Runs calls and returns the last result.
+    async fn run_reply(
+        &mut self,
+        session_id: &str,
+        calls: &[Value],
+        starts_reply: bool,
+    ) -> Result<String, AnyErr> {
+        if starts_reply {
+            // agy reports the usage of a reply once, ahead of the reply's calls.
+            let usage = json!({ "sessionUpdate": "usage_update", "used": 1, "size": 9 });
+            self.notify_update(session_id, usage).await?;
+        }
         let mut last_result = String::new();
         for call in calls {
             let name = call["name"].as_str().unwrap_or_default();

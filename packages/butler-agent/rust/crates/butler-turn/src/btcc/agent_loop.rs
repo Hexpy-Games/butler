@@ -193,19 +193,12 @@ impl AgentLoop for ProductionAgentLoop {
                 budget: inputs.budget,
                 observer: observer.as_deref(),
             });
-            let Some(relay) = inputs.stream_relay else {
-                return looped.await;
-            };
-            let done = CancellationToken::new();
-            let (result, ()) = tokio::join!(
-                async {
-                    let result = looped.await;
-                    done.cancel();
-                    result
-                },
-                relay.publish(owner.progress(), done.clone())
-            );
-            result
+            Box::pin(stream_relay::run_with_relay(
+                inputs.stream_relay,
+                owner.progress(),
+                looped,
+            ))
+            .await
         })
     }
 }

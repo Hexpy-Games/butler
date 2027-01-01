@@ -297,6 +297,14 @@ pub(super) async fn finish_limit(
     } else {
         "provider_output_truncated"
     };
+    finish_stopped(input, state, code).await
+}
+
+pub(in crate::btcc::agent_loop) async fn finish_stopped(
+    input: &Invocation<'_>,
+    state: &State,
+    code: &str,
+) -> Result<AgentLoopResult, AgentLoopError> {
     let mut result = finish(input, state, Ending::Answer("")).await?;
     result.runtime_failure = Some(crate::btcc::RuntimeFailure::new(code, false));
     result.terminal_outcome = Some(crate::btcc::TerminalOutcome::Failed);
