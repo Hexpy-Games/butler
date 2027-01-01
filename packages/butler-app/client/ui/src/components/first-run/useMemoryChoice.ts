@@ -1,39 +1,46 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { notifyError } from "@/app/notifications.ts";
 import { memoryModelChoice } from "@/app/setupReadiness.ts";
+import type { FirstRunScreens } from "./useFirstRunScreens";
 import type { SetupReadinessController } from "./useSetupReadiness";
 
 export type MemoryChoice = "on" | "off";
 
-/** First-run memory step: a required pick; Continue saves it and only on starts the download. */
-export function useMemoryChoice({ setup, saveFailed, onSaved }: {
+/** The memory question: a pick is saved (once the agent can) and moves on; only "on" starts the download. */
+export function useMemoryChoice({ setup, saveFailed, screens, onSaved }: {
   setup: SetupReadinessController;
   saveFailed: string;
+  screens: FirstRunScreens;
   onSaved: () => void;
 }) {
   const [picked, setPicked] = useState<MemoryChoice | null>(null);
-  const [saving, setSaving] = useState(false);
+  /** Chosen and waiting for the agent; `moving` also covers the beat before that. */
+  const [queued, setQueued] = useState<{ value: MemoryChoice; still: () => boolean } | null>(null);
+  const [moving, setMoving] = useState(false);
   const model = setup.readiness.memory_model;
   const value = picked ?? memoryModelChoice(model);
-  async function save(): Promise<void> {
-    if (!value || saving) return;
-    setSaving(true);
-    try {
-      await setup.chooseModel(value === "on");
-      onSaved();
-    } catch (error) {
-      notifyError(error, saveFailed, { id: "first-run-memory" });
-    } finally {
-      setSaving(false);
-    }
-  }
+  /** The agent answers readiness before a choice can be saved. */
+  const available = Boolean(model);
+  useEffect(() => {
+    if (!queued || !available) return;
+    setQueued(null);
+    setup.chooseModel(queued.value === "on").then(() => { if (queued.still()) onSaved(); })
+      .catch((error: unknown) => notifyError(error, saveFailed, { id: "first-run-memory" }))
+      .finally(() => setMoving(false));
+  }, [queued, available]);
+  const save = (choice: MemoryChoice) => setQueued({ value: choice, still: screens.here() });
   return {
     value,
-    saving,
-    /** The agent answers readiness before a choice can be saved. */
-    available: Boolean(model),
+    saving: moving,
+    available,
     sizeMB: model && model.bytes_total > 0 ? Math.round(model.bytes_total / 1_000_000) : undefined,
-    pick: setPicked,
-    save: () => void save(),
+    pick: (choice: MemoryChoice) => {
+      setPicked(choice);
+      setMoving(true);
+      screens.then(() => save(choice));
+    },
+    next: () => { if (value) { setMoving(true); save(value); } },
+    /** Back drops a choice that has not been saved yet. */
+    reset: () => { setQueued(null); setMoving(false); },
   };
 }

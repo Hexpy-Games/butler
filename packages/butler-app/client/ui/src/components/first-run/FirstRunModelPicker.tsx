@@ -30,7 +30,7 @@ export function FirstRunModelPicker({ cardId, flow, options, apiKey, title, body
     <FirstRunStepCard flow={flow} contentKey={`models:${cardId}`} title={title}
       titleId="first-run-models-title" description={body} onBack={flow.backToList}
       footerStart={<Typo.Caption tone="tertiary">{copy.localNote}</Typo.Caption>}
-      actions={<SetupWizardStepAction forward disabled={(!selected && !flow.commit.connected) || busy} onClick={() => flow.commit.connected ? flow.toReply() : selected && flow.connectAndAdvance(cardId, selected, apiKey)}>
+      actions={<SetupWizardStepAction forward disabled={(!selected && !flow.commit.connected) || busy} onClick={() => flow.commit.connected ? flow.leaveAi() : selected && flow.connectAndAdvance(cardId, selected, apiKey)}>
         {busy ? copy.connecting : flow.copy.next}
       </SetupWizardStepAction>}
     >

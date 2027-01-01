@@ -1,16 +1,16 @@
-import { useEffect } from "react";
+import { useEffect, type KeyboardEvent } from "react";
 import {
-  Button,
-  ButtonContainer,
-  SetupWizardMark,
   Field,
   FieldLabel,
-  NativeSelect,
-  NativeSelectOption,
-  SetupWizardContent,
-  Stack,
   Inline,
   InlineReference,
+  Input,
+  NativeSelect,
+  NativeSelectOption,
+  SetupStageLine,
+  SetupStageStep,
+  SetupWizardStepAction,
+  Tooltip,
   Typo,
 } from "@/butler-ds";
 import { SUPPORTED_UI_LANGUAGES, type FirstRunLanguage } from "@/app/firstRunSetup.ts";
@@ -21,62 +21,73 @@ import { BUTLER_SITE_ICON } from "@/app/butlerSite";
 /** Opens the Butler user manual's first-run page in the system browser. */
 export const FIRST_RUN_GUIDE_URL = "https://butler-agent.com/help/getting-started/first-run/";
 
-/** Welcome: introduction, interface language and the start action. */
+/**
+ * Welcome: the greeting, the two name fields and the interface language. Run setup again, consent renewal and the
+ * screen after declining ask for no name.
+ */
 export function FirstRunWelcome({ flow }: { flow: FirstRunFlow }) {
-  const { copy, readiness } = flow;
+  const { copy, readiness, plainWelcome } = flow;
   useEffect(() => {
     if (flow.focusStart) document.getElementById("first-run-start")?.focus({ preventScroll: true });
   }, [flow.focusStart]);
   const blocked = readiness.status === "failed";
+  const nameless = !plainWelcome && !flow.names.name.trim();
+  const start = (
+    <SetupWizardStepAction forward disabled={blocked || nameless || flow.savingConsent} id="first-run-start"
+      title={blocked ? copy.agreeBlocked : undefined} onClick={flow.start}>{copy.start}</SetupWizardStepAction>
+  );
   return (
-    <SetupWizardContent surface="solid">
-      <Stack cross="center" gap="md">
-        <SetupWizardMark />
-        <Typo.H3 align="center" as="h1">{copy.welcomeTitle}</Typo.H3>
-        <Typo.Body align="center" tone="secondary">{copy.welcomeLede}</Typo.Body>
-      </Stack>
-      <Field>
-        <FieldLabel htmlFor="first-run-language">{copy.interfaceLanguage}</FieldLabel>
-        <NativeSelect
-          id="first-run-language"
-          size="sm"
-          stretch
-          value={flow.language}
-          onChange={(event) => flow.setLanguage(event.target.value as FirstRunLanguage)}
-        >
-          {SUPPORTED_UI_LANGUAGES.map(({ value, label }) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
-        </NativeSelect>
-      </Field>
-      <Stack data-setup-rows gap="lg">
-        <ButtonContainer size="lg" align="column" cross="stretch">
-          <Button
-            id="first-run-start"
-            disabled={blocked || flow.savingConsent}
-            size="lg"
-            stretch
-            title={blocked ? copy.agreeBlocked : undefined}
-            type="button"
-            onClick={flow.start}
-          >
-            {copy.start}
-          </Button>
-          {flow.mode === "rerun" ? <FirstRunCancel flow={flow} /> : null}
-        </ButtonContainer>
-        {/* One status row from the first render: it enters with the other rows of the card and later updates in place. */}
-        <Stack gap="sm" data-test-class="first-run-welcome-status">
-          {blocked ? <FirstRunPrepStatus flow={flow} /> : <>
-            <Inline gap="sm" justify="center" cross="center">
-              <PreparationLine flow={flow} />
-              <Typo.Caption tone="tertiary" aria-hidden="true">·</Typo.Caption>
-              <Typo.Caption as="span"><InlineReference kind="external" href={FIRST_RUN_GUIDE_URL} iconSrc={BUTLER_SITE_ICON}>{copy.learnMore}</InlineReference></Typo.Caption>
-            </Inline>
-          </>}
-        </Stack>
-      </Stack>
-    </SetupWizardContent>
+    <SetupStageStep size="greeting" titleId="first-run-step-title"
+      title={plainWelcome ? copy.welcomeTitle : copy.greeting}
+      description={plainWelcome ? copy.welcomeLede : copy.greetingBody}
+      footerStart={<WelcomeFooter flow={flow} />}
+      actions={plainWelcome ? <>
+        {flow.mode === "rerun" ? <SetupWizardStepAction variant="ghost" onClick={flow.cancel}>{copy.cancel}</SetupWizardStepAction> : null}
+        {start}
+      </> : undefined}
+    >
+      {plainWelcome ? null : (
+        <NameFields flow={flow} onEnter={() => { if (!nameless && !blocked) flow.start(); }}>
+          <Tooltip label={nameless ? copy.nameFirst : ""}>{start}</Tooltip>
+        </NameFields>
+      )}
+    </SetupStageStep>
   );
 }
 
-function FirstRunCancel({ flow }: { flow: FirstRunFlow }) {
-  return <Button size="lg" stretch type="button" variant="ghost" onClick={flow.cancel}>{flow.copy.cancel}</Button>;
+function WelcomeFooter({ flow }: { flow: FirstRunFlow }) {
+  const { copy } = flow;
+  if (flow.readiness.status === "failed") return <FirstRunPrepStatus flow={flow} />;
+  return (
+    <Inline gap="md" cross="center" wrap>
+      <NativeSelect aria-label={copy.interfaceLanguage} id="first-run-language" size="sm" value={flow.language}
+        onChange={(event) => flow.setLanguage(event.target.value as FirstRunLanguage)}>
+        {SUPPORTED_UI_LANGUAGES.map(({ value, label }) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
+      </NativeSelect>
+      <PreparationLine flow={flow} />
+      <Typo.Caption as="span"><InlineReference kind="external" href={FIRST_RUN_GUIDE_URL} iconSrc={BUTLER_SITE_ICON}>{copy.learnMore}</InlineReference></Typo.Caption>
+    </Inline>
+  );
+}
+
+function NameFields({ flow, onEnter, children }: { flow: FirstRunFlow; onEnter: () => void; children: React.ReactNode }) {
+  const { copy, names } = flow;
+  const enter = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter" && !event.nativeEvent.isComposing) onEnter();
+  };
+  return (
+    <SetupStageLine>
+      <Field>
+        <FieldLabel htmlFor="first-run-name">{copy.nameLabel}</FieldLabel>
+        <Input id="first-run-name" required maxLength={40} value={names.name} placeholder={copy.namePlaceholder} autoComplete="off"
+          onChange={(event) => names.setName(event.target.value)} onKeyDown={enter} />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="first-run-address">{copy.addressLabel}</FieldLabel>
+        <Input id="first-run-address" maxLength={40} value={names.called} placeholder={names.fallback || copy.addressPlaceholder}
+          autoComplete="off" onChange={(event) => names.setCalled(event.target.value)} onKeyDown={enter} />
+      </Field>
+      {children}
+    </SetupStageLine>
+  );
 }

@@ -44,7 +44,6 @@ interface FirstRunCopy {
     off: string;
     offDescription: string;
     /** Download size beside the memory-model choice. */
-    size: (sizeMB: number) => string;
     continue: string;
     saveFailed: string;
   };
@@ -107,10 +106,7 @@ interface FirstRunCopy {
   next: string;
   /** Tooltip on ② Next while it waits for the connection. */
   connectFirst: string;
-  replyTitle: string;
-  replyBody: string;
   doneTitle: string;
-  doneBody: string;
   /** Welcome: the greeting and the two fields. */
   greeting: string;
   greetingBody: string;
@@ -152,7 +148,7 @@ interface FirstRunCopy {
   briefingValue: (day: "today" | "tomorrow", time: string, city: string) => string;
   readyStart: string;
   import: {
-    agentsTitle: string; agentsBody: string; agentsEmpty: string;
+    agentsTitle: string; agentsBody: string;
     importAction: string; importing: string; searching: string; skip: string;
     /** Tooltip on a disabled Next or Import while nothing is picked. */
     pickOne: string;
@@ -172,11 +168,10 @@ interface FirstRunCopy {
     itemFileTooLarge: string;
   };
   summary: {
-    rowAi: string; rowReply: string; rowAgents: string;
+    rowAi: string; rowAgents: string;
     /** Only the nonzero counts ("MCP 서버 2개"); the row is hidden when both are zero. */
     agentCounts: (instructions: number, servers: number) => string;
   };
-  replyLanguage: string;
   finish: string;
   finishFailed: string;
   /** Other ②: models on this computer and a typed server, on one screen. */

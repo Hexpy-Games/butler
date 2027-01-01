@@ -1369,10 +1369,11 @@ const butlerApp = Object.freeze({
   getLoginSettings: () => ipcRenderer.invoke("butler:get-login-settings"),
   setLoginSettings: (input) => ipcRenderer.invoke("butler:set-login-settings", input),
   getSettings: () => requestJson("/settings"),
-  searchPlaces: ({ query, onCancel }) => {
+  searchPlaces: ({ query, zone, onCancel }) => {
     const controller = new AbortController();
     onCancel(() => controller.abort());
-    return requestJson(`/places?q=${encodeURIComponent(query)}`, { signal: controller.signal });
+    const search = zone === undefined ? `q=${encodeURIComponent(query ?? "")}` : `zone=${encodeURIComponent(zone)}`;
+    return requestJson(`/places?${search}`, { signal: controller.signal });
   },
   showDesktopNotification: ({ kind, title, body, sessionId } = {}) =>
     ipcRenderer.invoke("butler:show-desktop-notification", {

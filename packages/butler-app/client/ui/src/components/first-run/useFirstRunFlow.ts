@@ -1,70 +1,41 @@
-import { useButlerVault } from "../vault/useButlerVault";
-import { useChatGptAccount } from "../chatgpt/useChatGptAccount";
-import { chatGptCodexAccount } from "@/app/setupSignIn.ts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { setAppCopyLanguage } from "@/app/copy.ts";
 import { detectFirstRunLanguage, firstRunCopy, type FirstRunLanguage } from "@/app/firstRunSetup.ts";
-import { connectionCardId, type FirstRunProviderCardId, type LocalModelOption } from "@/app/setupProviders.ts";
+import type { FirstRunProviderCardId } from "@/app/setupProviders.ts";
 import { useButlerStore } from "@/app/store.ts";
-import type { ModelCatalogView } from "@/app/types.ts";
-import { useWelcomeConsent } from "./useWelcomeConsent";
-import { useReplyLanguage } from "./useReplyLanguage";
-import { useConnectionCommit } from "./useConnectionCommit";
-import { useLocalModelServers } from "./useLocalModelServers";
+import { savedConnection } from "./useConnectionCommit";
+import { useFirstRunBack } from "./useFirstRunBack";
+import { useFirstRunConnection } from "./useFirstRunConnection";
+import { useFirstRunFinish } from "./useFirstRunFinish";
+import { useFirstRunNames } from "./useFirstRunNames";
+import { useFirstRunScreens, type FirstRunScreen, type FirstRunStep } from "./useFirstRunScreens";
+import { useFirstRunStyle } from "./useFirstRunStyle";
+import { useFirstRunVaultStep } from "./useFirstRunVaultStep";
 import { useMemoryChoice } from "./useMemoryChoice";
-import { useOnlineStatus } from "./useOnlineStatus";
+import { usePersonalization } from "./usePersonalization";
 import { useSetupReadiness } from "./useSetupReadiness";
-import { useSignIn } from "./useSignIn";
-import { useFirstRunImports } from "./useFirstRunImports";
-import { useFirstRunStages, connectionActions } from "./useFirstRunStages";
-import type { FirstRunStep } from "./FirstRunSteps";
+import { useWelcomeConsent } from "./useWelcomeConsent";
 
-export type AiStage = "pick" | "auth" | "reply";
-
-/** `first-run`: welcome, consent, memory, pick an AI, optional import from other AI tools, then finish. `consent`: a newer consent only. `rerun`: from Settings, cancellable. */
+/**
+ * `first-run`: every question of setup, ending in Butler. `consent`: a newer consent only. `rerun`: from Settings,
+ * cancellable.
+ */
 export type FirstRunMode = "first-run" | "consent" | "rerun";
-
-export type ConnectView =
-  | { kind: "list" }
-  | { kind: "signin"; cardId: FirstRunProviderCardId }
-  | { kind: "key"; cardId: FirstRunProviderCardId }
-  | { kind: "custom" }
-  | { kind: "customModels"; options: LocalModelOption[]; apiKey?: string };
 
 /** What the first run connected, for the landing toast; null when no connection changes. */
 export type FirstRunResult = { cardId: FirstRunProviderCardId } | null;
-
-/** The card of the model Butler uses now; only "Run setup again" shows it. */
-function currentCardId(mode: FirstRunMode, modelRef: string, catalog: ModelCatalogView): FirstRunProviderCardId | null {
-  if (mode !== "rerun" || !modelRef) return null;
-  const model = [...(catalog.registered_models ?? []), ...catalog.models].find((entry) => entry.model_ref === modelRef);
-  return connectionCardId(model);
-}
 
 function initialLanguage(mode: FirstRunMode): FirstRunLanguage {
   if (mode !== "first-run") return useButlerStore.getState().settings.language;
   return detectFirstRunLanguage(typeof navigator === "undefined" ? [] : navigator.languages);
 }
 
-/** Navigation stays local; declining never changes durable onboarding. */
-function useConsentScreen(mode: FirstRunMode, vaultOffered: boolean) {
-  const [screen, setScreen] = useState<"welcome" | "consent" | "memory" | "vault" | "connect">(mode === "consent" ? "consent" : "welcome");
-  const [focusStart, setFocusStart] = useState(false);
-  return {
-    screen, setScreen, focusStart,
-    start: () => setScreen("consent"),
-    backToWelcome: () => { setFocusStart(true); setScreen("welcome"); },
-    backToConsent: () => setScreen("consent"),
-    /** First run returns to the memory step; renewal and rerun to consent. */
-    backFromConnect: () => setScreen(mode === "first-run" ? vaultOffered ? "vault" : "memory" : "consent"),
-    decline: (clearAcceptance: () => void) => {
-      clearAcceptance();
-      setFocusStart(true);
-      setScreen("welcome");
-    },
-  };
+function initialScreen(mode: FirstRunMode): FirstRunScreen {
+  if (mode === "consent") return "consent";
+  return savedConnection(mode === "first-run") ? "finishing" : "welcome";
 }
 
+/** Each screen asks one thing and saves its own answer before moving on; what shows is what is stored. */
 export function useFirstRunFlow({ mode, onComplete, onCancel }: {
   mode: FirstRunMode;
   onComplete: (result: FirstRunResult) => void;
@@ -72,89 +43,60 @@ export function useFirstRunFlow({ mode, onComplete, onCancel }: {
   onCancel?: () => void;
 }) {
   const [language, setLanguage] = useState<FirstRunLanguage>(() => initialLanguage(mode));
-  const vault = useButlerVault();
-  // Decided once, when the view first loads: turning the vault on keeps its step.
-  const offered = useRef<boolean | null>(null);
-  if (offered.current === null && vault.state !== "loading") {
-    offered.current = Boolean(vault.view?.state === "off" && !vault.view.declined);
-  }
-  const vaultOffered = offered.current ?? false;
-  const navigation = useConsentScreen(mode, vaultOffered);
-  const { screen, setScreen, focusStart } = navigation;
-  const stages = useFirstRunStages(mode);
-  const { view, importDone, authDone, replyDone, advanceOnConnect, setAuthDone, setReplyDone, setAdvanceOnConnect } = stages;
   const copy = firstRunCopy[language];
-  const { acceptedAt, savingConsent, agree, clearAcceptance } = useWelcomeConsent({
-    language, onAgree: () => setScreen(mode === "first-run" ? "memory" : "connect"),
-  });
+  const screens = useFirstRunScreens(() => initialScreen(mode));
+  const { screen } = screens;
   const setup = useSetupReadiness();
-  const memory = useMemoryChoice({ setup, saveFailed: copy.memoryChoice.saveFailed, onSaved: () => setScreen(vaultOffered ? "vault" : "connect") });
-  const online = useOnlineStatus();
-  const current = useButlerStore((state) => currentCardId(mode, state.settings.model, state.modelCatalog));
-  const commit = useConnectionCommit({
-    readinessStatus: setup.readiness.status,
-    acceptedAt,
-    language,
-    resume: mode === "first-run",
+  const stored = usePersonalization(setup.readiness.status === "ready", screen);
+  const names = useFirstRunNames(stored.view, language);
+  const [declined, setDeclined] = useState(false);
+  const [focusStart, setFocusStart] = useState(false);
+  const consent = useWelcomeConsent({
+    language, onAgree: () => screens.go(mode === "first-run" ? "memory" : "connect"),
+    profile: mode === "first-run" ? names.profileUpdate : undefined,
   });
-  const reply = useReplyLanguage({ connected: commit.connected, language, onComplete, onSaved: () => setReplyDone(true) });
-  // A live or saved connection is always on the AI step, also for the render before the effect below moves `screen`.
-  const settled = Boolean(commit.connected) || commit.waitingForReady;
-  const step: FirstRunStep = !replyDone ? settled ? "connect" : screen : mode === "first-run" && !importDone ? "import" : "ready";
-  // A saved connection (resume), a confirmed ② or a model pick that just connected opens ③ (no connected ② frame first).
-  const advanced = authDone || (advanceOnConnect && Boolean(commit.connected));
-  const aiStage: AiStage = advanced || ((commit.connected || commit.savedCardId) && view.kind === "list") ? "reply" : view.kind === "list" ? "pick" : "auth";
-  useEffect(() => {
-    if (advanceOnConnect && commit.connected) { setAdvanceOnConnect(false); setAuthDone(true); }
-  }, [advanceOnConnect, commit.connected]);
-  const imports = useFirstRunImports(mode === "first-run" && replyDone && setup.readiness.status === "ready");
-  const local = useLocalModelServers({ enabled: step === "connect", agentReady: setup.readiness.status === "ready" });
-  useEffect(() => {
-    if (commit.connected) {
-      setLanguage(commit.connected.settings.language);
-      setScreen("connect");
-    }
-  }, [commit.connected]);
-  const chatgpt = useChatGptAccount({ standalone: true });
-  const signIn = useSignIn({ onSignedIn: () => { void chatgpt.refresh(); } });
-  const connectChatGpt = () => {
-    setAdvanceOnConnect(true);
-    commit.submit({ kind: "hosted", cardId: "chatgpt", providerId: "openai", authType: "chatgpt_oauth", keepDefaults: current === "chatgpt" });
-  };
-  const codexAccount = useChatGptAccount({ standalone: true, read: chatGptCodexAccount });
-  const codexSignIn = useSignIn({ onSignedIn: () => { void codexAccount.refresh(); } });
-  const connectCodex = () => {
-    setAdvanceOnConnect(true);
-    commit.submit({ kind: "hosted", cardId: "chatgptCodex", providerId: "openai", authType: "chatgpt_codex", keepDefaults: current === "chatgptCodex" });
-  };
+  const vaultStep = useFirstRunVaultStep(screens);
+  const memory = useMemoryChoice({ setup, saveFailed: copy.memoryChoice.saveFailed, screens, onSaved: vaultStep.afterMemory });
+  const ai = useFirstRunConnection({ mode, language, screens, setup, acceptedAt: consent.acceptedAt, onCancel });
+  const style = useFirstRunStyle({ screens, stored, language, address: names.address, saveFailed: copy.memoryChoice.saveFailed });
+  const finish = useFirstRunFinish({ mode, language, connected: ai.commit.connected, stored, onComplete });
+  const back = useFirstRunBack({ mode, screens, ai, memory, vaultStep, fork: style.fork, setFocusStart });
 
   useEffect(() => {
-    setAppCopyLanguage(language);
-  }, [language]);
+    if (ai.commit.connected) setLanguage(ai.commit.connected.settings.language);
+  }, [ai.commit.connected]);
+  useEffect(() => { setAppCopyLanguage(language); }, [language]);
 
-  // Import ①'s result is its own screen after the run (no undo in first run; Settings changes things later).
-  // The result opens once every chosen tool has run, not after the first one answers.
-  const agentsDone = Boolean(imports.agentImport.result) && !imports.agentImport.error && !imports.agentImport.busy;
-  const agentPage = imports.agentPicks.current ? `agents:${imports.agentPicks.current.key}` : "agents";
-  const importKey = agentsDone ? "agents:done" : agentPage;
-  const stageKey = step === "connect" ? `connect:${aiStage}` : step === "import" ? `import:${importKey}` : step;
-  // Only the AI step has substeps; import is a single page.
-  const substep = step === "connect" ? { index: ["pick", "auth", "reply"].indexOf(aiStage) + 1, total: 3 } : undefined;
+  // Import ①'s result is its own screen after the run; it opens once every chosen tool has run.
+  const agentsDone = Boolean(ai.agentImport.result) && !ai.agentImport.error && !ai.agentImport.busy;
+  const importKey = agentsDone ? "done" : ai.agentPicks.current?.key ?? "tools";
+  const step: FirstRunStep = screen === "finishing" ? "connect" : screen;
+  const connectKey = "cardId" in ai.view ? `${ai.view.kind}:${ai.view.cardId}` : ai.view.kind;
+  /** Welcome without name fields: run setup again, consent renewal, and after declining. */
+  const plainWelcome = mode !== "first-run" || declined;
+  const stageKey = step === "connect" ? `connect:${screen === "finishing" ? screen : connectKey}`
+    : step === "import" ? `import:${importKey}` : step === "welcome" && plainWelcome ? "welcome:plain" : step;
 
   return {
-    mode, copy, language, setLanguage, online, screen, setScreen, step, vault, vaultOffered, focusStart, view, savingConsent, local, signIn, chatgpt, connectChatGpt, codexSignIn, codexAccount, connectCodex, commit, reply, memory,
-    currentCardId: commit.connected?.cardId ?? current,
+    mode, copy, language, setLanguage, screen, step, stageKey, agentsDone,
+    ...ai, ...back,
+    names, memory, style, finish, stored, consent,
+    vault: vaultStep.vault,
+    vaultOffered: vaultStep.vaultOffered,
+    setScreen: (next: "memory" | "connect") => next === "memory" ? back.backToMemory() : screens.go(next),
+    savingConsent: consent.savingConsent,
+    plainWelcome, focusStart,
     readiness: setup.readiness,
     retryPreparation: setup.retry,
     repairPreparation: setup.repair,
-    agree,
-    start: navigation.start,
-    ...connectionActions({ stages, commit, signIn, codexSignIn, current, onCancel }),
-    aiStage, agentsDone, stageKey, substep, ...imports,
-    backToWelcome: navigation.backToWelcome,
-    decline: () => navigation.decline(clearAcceptance),
-    backToConsent: navigation.backToConsent,
-    backFromConnect: navigation.backFromConnect,
+    agree: consent.agree,
+    start: () => { setDeclined(false); screens.go("consent"); },
+    decline: () => {
+      consent.clearAcceptance();
+      setDeclined(true);
+      setFocusStart(true);
+      screens.go("welcome");
+    },
   };
 }
 

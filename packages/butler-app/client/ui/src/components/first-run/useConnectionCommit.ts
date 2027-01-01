@@ -7,7 +7,7 @@ import { useButlerStore } from "@/app/store.ts";
 import type { SettingsView } from "@/app/types.ts";
 
 /** The onboarding gate loads authoritative settings and catalog before mounting setup. */
-function savedConnection(resume: boolean) {
+export function savedConnection(resume: boolean) {
   const { settings, modelCatalog } = useButlerStore.getState();
   if (!resume || !settings.onboarding?.accepted_at || !consentIsCurrent(settings.onboarding) || settings.onboarding.completed_at) return null;
   const model = modelCatalog.registered_models?.find((entry) => entry.model_ref === settings.model);

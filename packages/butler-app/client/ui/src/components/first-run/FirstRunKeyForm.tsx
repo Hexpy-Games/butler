@@ -35,7 +35,7 @@ export function FirstRunKeyForm({ cardId, flow }: { cardId: FirstRunProviderCard
     <FirstRunStepCard flow={flow} contentKey={`key:${cardId}`} title={copy.keyTitle(name)}
       description={copy.keyHint} onBack={flow.backToList}
       actions={<Tooltip label={connected ? undefined : copy.connectFirst}>
-        <SetupWizardStepAction forward disabled={!connected} onClick={flow.toReply}>{connecting ? copy.connecting : copy.next}</SetupWizardStepAction>
+        <SetupWizardStepAction forward disabled={!connected} onClick={flow.leaveAi}>{connecting ? copy.connecting : copy.next}</SetupWizardStepAction>
       </Tooltip>}
     >
       <Field data-test-class="first-run-key-field">

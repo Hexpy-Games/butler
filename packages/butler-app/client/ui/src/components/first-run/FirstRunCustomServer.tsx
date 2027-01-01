@@ -34,7 +34,7 @@ export function FirstRunCustomServer({ flow }: { flow: FirstRunFlow }) {
   const model = choice === SERVER ? undefined : local.options.find((option) => option.key === choice) ?? local.options[0];
   const connected = Boolean(commit.connected);
   const connecting = Boolean(commit.pending) && !connected;
-  const action = connected ? <SetupWizardStepAction forward onClick={flow.toReply}>{copy.next}</SetupWizardStepAction>
+  const action = connected ? <SetupWizardStepAction forward onClick={flow.leaveAi}>{copy.next}</SetupWizardStepAction>
     : model ? <SetupWizardStepAction forward disabled={connecting} onClick={() => flow.connectAndAdvance("other", model)}>
       {connecting ? copy.connecting : copy.next}
     </SetupWizardStepAction>

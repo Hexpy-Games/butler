@@ -1,0 +1,135 @@
+import { useEffect, useRef, useState } from "react";
+import { chatGptCodexAccount } from "@/app/setupSignIn.ts";
+import { connectionCardId, PROVIDER_CARDS, type FirstRunProviderCardId, type LocalModelOption } from "@/app/setupProviders.ts";
+import { useButlerStore } from "@/app/store.ts";
+import type { ModelCatalogView, SettingsView } from "@/app/types.ts";
+import { useChatGptAccount } from "../chatgpt/useChatGptAccount";
+import { useConnectionCommit } from "./useConnectionCommit";
+import { useFirstRunImports } from "./useFirstRunImports";
+import type { FirstRunMode } from "./useFirstRunFlow";
+import type { FirstRunScreens } from "./useFirstRunScreens";
+import { useLocalModelServers } from "./useLocalModelServers";
+import { useOnlineStatus } from "./useOnlineStatus";
+import type { SetupReadinessController } from "./useSetupReadiness";
+import { useSignIn } from "./useSignIn";
+import { importable } from "./useAgentPicks";
+
+/** "Connected" stays on screen this long in the first run. */
+const CONNECTED_MS = 500;
+
+export type ConnectView =
+  | { kind: "list" }
+  | { kind: "signin"; cardId: FirstRunProviderCardId }
+  | { kind: "key"; cardId: FirstRunProviderCardId }
+  | { kind: "custom" }
+  | { kind: "customModels"; options: LocalModelOption[]; apiKey?: string };
+
+/** The card of the model Butler uses now; only "Run setup again" shows it. */
+function currentCardId(mode: FirstRunMode, modelRef: string, catalog: ModelCatalogView): FirstRunProviderCardId | null {
+  if (mode !== "rerun" || !modelRef) return null;
+  const model = [...(catalog.registered_models ?? []), ...catalog.models].find((entry) => entry.model_ref === modelRef);
+  return connectionCardId(model);
+}
+
+/** ② for a card: sign-in, its key form, or Other (models on this computer plus a server address). */
+function connectionView(cardId: FirstRunProviderCardId): ConnectView {
+  const kind = PROVIDER_CARDS[cardId].kind;
+  return kind === "custom" ? { kind } : { kind, cardId };
+}
+
+/** The AI step and the import that follows it. */
+export function useFirstRunConnection({ mode, language, screens, setup, acceptedAt, onCancel }: {
+  mode: FirstRunMode;
+  language: SettingsView["language"];
+  screens: FirstRunScreens;
+  setup: SetupReadinessController;
+  acceptedAt: string | null;
+  onCancel?: () => void;
+}) {
+  const { screen } = screens;
+  const [view, setView] = useState<ConnectView>({ kind: "list" });
+  /** A connection made on this visit moves on by itself. */
+  const [advanceOnConnect, setAdvanceOnConnect] = useState(false);
+  const current = useButlerStore((state) => currentCardId(mode, state.settings.model, state.modelCatalog));
+  const commit = useConnectionCommit({ readinessStatus: setup.readiness.status, acceptedAt, language, resume: mode === "first-run" });
+  const signing = useFirstRunSignIns();
+  const local = useLocalModelServers({ enabled: screen === "connect", agentReady: setup.readiness.status === "ready" });
+  const online = useOnlineStatus();
+  const imports = useFirstRunImports(mode === "first-run" && (screen === "connect" || screen === "import") && setup.readiness.status === "ready");
+  const sources = imports.agentImport.sources;
+  const bring = Boolean(sources?.some(importable));
+
+  const leave = useRef(() => {});
+  leave.current = () => {
+    setAdvanceOnConnect(false);
+    screens.go(mode !== "first-run" ? "ready" : sources !== null && !bring ? "learn" : "import");
+  };
+  useEffect(() => {
+    if (screen !== "connect" || !advanceOnConnect || !commit.connected) return;
+    screens.then(() => leave.current(), mode === "first-run" ? CONNECTED_MS : 0);
+  }, [screen, advanceOnConnect, commit.connected]);
+  useEffect(() => { if (screen === "finishing" && commit.connected) screens.go("learn"); }, [screen, commit.connected]);
+  // Nothing to bring over, also when the search failed.
+  useEffect(() => { if (screen === "import" && sources !== null && !bring) screens.go("learn"); }, [screen, sources, bring]);
+
+  const connect = (connection: Parameters<typeof commit.submit>[0]) => {
+    setAdvanceOnConnect(true);
+    commit.submit(connection);
+  };
+  const backToList = () => {
+    screens.cancel();
+    signing.leave();
+    commit.clear();
+    setAdvanceOnConnect(false);
+    setView({ kind: "list" });
+  };
+  const actions = connectionActions({ commit, connect, current, setView });
+  return {
+    view, commit, local, online, ...signing, ...imports, bring,
+    ...actions,
+    currentCardId: commit.connected?.cardId ?? current,
+    backToList,
+    leaveAi: () => leave.current(),
+    /** Shows the live connection's own screen again, also after a resume, which has none yet. */
+    showConnection: () => {
+      const cardId = commit.connected?.cardId ?? commit.savedCardId;
+      if (view.kind === "list" && cardId) setView(connectionView(cardId));
+    },
+    cancel: () => { signing.leave(); onCancel?.(); },
+    finishImport: () => screens.go("learn"),
+  };
+}
+
+function useFirstRunSignIns() {
+  const chatgpt = useChatGptAccount({ standalone: true });
+  const signIn = useSignIn({ onSignedIn: () => { void chatgpt.refresh(); } });
+  const codexAccount = useChatGptAccount({ standalone: true, read: chatGptCodexAccount });
+  const codexSignIn = useSignIn({ onSignedIn: () => { void codexAccount.refresh(); } });
+  return { chatgpt, signIn, codexAccount, codexSignIn, leave: () => { signIn.leave(); codexSignIn.leave(); } };
+}
+
+function connectionActions({ commit, connect, current, setView }: {
+  commit: ReturnType<typeof useConnectionCommit>;
+  connect: ReturnType<typeof useConnectionCommit>["submit"];
+  current: FirstRunProviderCardId | null;
+  setView: (view: ConnectView) => void;
+}) {
+  const hosted = (cardId: FirstRunProviderCardId, authType: "api_key" | "chatgpt_oauth" | "chatgpt_codex", providerId: string, credentialId?: string) =>
+    connect({
+      kind: "hosted", cardId, providerId, authType, credentialId,
+      // Routine presets are for a new AI; the AI already in use keeps its model and effort.
+      keepDefaults: current === cardId,
+    });
+  return {
+    /** Selecting a provider only opens its connection screen. */
+    pick: (cardId: FirstRunProviderCardId) => {
+      commit.clear();
+      setView(connectionView(cardId));
+    },
+    showCustomModels: (options: LocalModelOption[], apiKey?: string) => setView({ kind: "customModels", options, apiKey }),
+    connectAndAdvance: (cardId: FirstRunProviderCardId, option: LocalModelOption, apiKey?: string) => connect({ kind: "local", cardId, option, apiKey }),
+    connectKey: (cardId: FirstRunProviderCardId, credentialId: string) => hosted(cardId, "api_key", PROVIDER_CARDS[cardId].providerId ?? cardId, credentialId),
+    connectChatGpt: () => hosted("chatgpt", "chatgpt_oauth", "openai"),
+    connectCodex: () => hosted("chatgptCodex", "chatgpt_codex", "openai"),
+  };
+}
