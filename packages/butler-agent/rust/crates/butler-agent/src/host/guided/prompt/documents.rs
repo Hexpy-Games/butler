@@ -224,6 +224,9 @@ pub(super) async fn read(
     .await
 }
 
+/// Sections an earlier version stored and this one no longer has.
+const RETIRED_SOURCES: [&str; 1] = ["first-chat-onboarding"];
+
 async fn project_profile(
     repo: &BtccRepositories,
     turn: &TurnRecord,
@@ -265,12 +268,10 @@ async fn project_profile(
     let governing_sources: HashSet<_> = ["role", "runtime-system-contract", "chats-reply-rules"]
         .into_iter()
         .collect();
-    // Sections an earlier version stored and this one no longer has.
-    let retired_sources = ["first-chat-onboarding"];
     let others = admitted
         .into_iter()
         .filter(|document| {
-            document.source_id != "eol" && !retired_sources.contains(&document.source_id.as_str())
+            document.source_id != "eol" && !RETIRED_SOURCES.contains(&document.source_id.as_str())
         })
         .collect::<Vec<_>>();
     if others.iter().any(|document| {
