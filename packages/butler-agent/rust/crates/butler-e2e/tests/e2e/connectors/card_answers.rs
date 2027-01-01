@@ -132,7 +132,7 @@ async fn next_turn_holds(
         assert!(sent.contains(ASKED), "{name}: {sent}");
         assert!(sent.contains(NOTICE), "{name}: {sent}");
         assert!(
-            sent.contains("an answer alone asks nothing of a later turn"),
+            sent.contains("An answer alone is no request to act in a later turn."),
             "{name}: {sent}"
         );
         assert!(

@@ -54,7 +54,7 @@ impl ConversationMessage {
 }
 
 /// Said before the answers that follow a notice.
-const ANSWERS_ALONE: &str = "What follows is what the user answered on that turn's question cards. The questions are left out with the turn, and an answer alone asks nothing of a later turn.";
+const ANSWERS_ALONE: &str = "What follows is what the user answered on that turn's question cards. The answers are the user's own. The questions are left out with the turn; when the user's request needs one, read it back the same way. An answer alone is no request to act in a later turn.";
 
 /// The messages of one turn as a later turn may see them. A turn that began
 /// outside Butler becomes one runtime notice: its text would otherwise reach
