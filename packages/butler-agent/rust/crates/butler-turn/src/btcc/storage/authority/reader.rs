@@ -20,6 +20,9 @@ impl<'a> SqliteAuthorityReader<'a> {
     pub(crate) fn stop_confirmed(&self, turn_id: &str) -> AuthorityResult<bool> {
         query::stop_confirmed(self.db, turn_id)
     }
+    pub(crate) fn line_allowed(&self, owner: &str, command: &str) -> AuthorityResult<bool> {
+        query::line_allowed(self.db, owner, command)
+    }
     pub(crate) fn permission_rules(
         &self,
         owner: Option<Option<&str>>,

@@ -96,6 +96,37 @@ pub fn rule_verdict(command: &str, rules: &[CommandRule]) -> RuleVerdict {
     }
 }
 
+/// Whether a shell that runs our commands (bash, PowerShell or cmd) could read more
+/// than one plain command in `line`: a second command, a substitution or a redirection.
+/// An operator counts as text only inside quotes that all of them read alike; any
+/// spelling that could move a quote's end in one of them counts as joined.
+pub fn joins_commands(line: &str) -> bool {
+    let line = line.trim();
+    // PowerShell's call operator. A line that starts with `&` is an error in bash.
+    let line = line.strip_prefix('&').unwrap_or(line);
+    let ambiguous = ["$(", "${", "$[", "$'", "\\'", "\\\""];
+    if ambiguous.iter().any(|text| line.contains(text))
+        || line.contains(|c: char| {
+            c == '`' || (c.is_control() && c != '\t') || matches!(c, '\u{2018}'..='\u{201f}')
+        })
+        || ["-%", "\u{2013}%", "\u{2014}%", "\u{2015}%"]
+            .iter()
+            .any(|text| line.contains(text))
+    {
+        return true;
+    }
+    let mut quote = None;
+    for c in line.chars() {
+        match quote {
+            Some(open) if c == open => quote = None,
+            None if matches!(c, '\'' | '"') => quote = Some(c),
+            None if matches!(c, ';' | '&' | '|' | '<' | '>' | '(' | ')') => return true,
+            Some(_) | None => {}
+        }
+    }
+    quote.is_some()
+}
+
 /// The prefix a card saves for `command`: its first word, and the second
 /// unless that is an option.
 pub(crate) fn rule_prefix_of(command: &str) -> String {

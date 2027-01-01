@@ -179,6 +179,7 @@ pub(super) async fn decision_for_kind(
     if verdict == RuleVerdict::Deny {
         return Ok(ClassifiedAccess::denied_by_rule(kind));
     }
+    let verdict = taint::joined_line(owner, kind, command, verdict).await?;
     let scoped = if !(classify || command.is_some() && verdict == RuleVerdict::Allow) {
         Scoped::of(TargetScope::NoTarget)
     } else if command.is_some() {

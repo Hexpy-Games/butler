@@ -3,8 +3,8 @@ use super::super::effect::authority::turn_action;
 use super::{GuidedTools, encoded, file_capability};
 use butler_core::json::JsonDocument;
 use butler_turn::btcc::{
-    AuthorityAdmissionInput, AuthorityAdmissionResult, AuthorityExecutionInput,
-    AuthorityOutcomeInput, BtccError, FolderOffer, ModelRoundToolCall, RequestDecision,
+    AccessDecision, AuthorityAdmissionInput, AuthorityAdmissionResult, AuthorityExecutionInput,
+    AuthorityOutcomeInput, BtccError, FolderOffer, GrantUse, ModelRoundToolCall, RequestDecision,
     ToolExecutionError,
 };
 use serde_json::{Value, json};
@@ -43,7 +43,7 @@ pub(super) async fn execute(
             &args,
             access.fresh_reason(),
             access.folder_offer(),
-            false,
+            access.decision,
         )
         .await?
         {
@@ -112,7 +112,7 @@ pub(in crate::host::guided::tools) async fn gate(
     args: &Value,
     fresh: Option<&'static str>,
     folder_offer: Option<FolderOffer>,
-    turn_grant: bool,
+    decision: AccessDecision,
 ) -> Result<Gate, ToolExecutionError> {
     let resume = owner.binding.authority_request_ref.as_ref().filter(|_| {
         owner.binding.authority_source_call_id.as_deref() == Some(occurrence)
@@ -145,15 +145,7 @@ pub(in crate::host::guided::tools) async fn gate(
     }
     let admitted = super::super::attention::admit(
         owner,
-        admission_input(
-            owner,
-            call,
-            occurrence,
-            args,
-            fresh,
-            folder_offer,
-            turn_grant,
-        ),
+        admission_input(owner, call, occurrence, args, fresh, folder_offer, decision),
     )
     .await
     .map_err(|e| ToolExecutionError::Integrity(e.into()))?;
@@ -181,7 +173,7 @@ fn admission_input(
     args: &Value,
     fresh: Option<&'static str>,
     folder_offer: Option<FolderOffer>,
-    turn_grant: bool,
+    decision: AccessDecision,
 ) -> AuthorityAdmissionInput {
     AuthorityAdmissionInput {
         owner_session_id: owner.binding.owner_session_id.clone(),
@@ -201,9 +193,10 @@ fn admission_input(
         reasoning_effort: owner.binding.reasoning_effort.clone(),
         category: Some(category(call).into()),
         public_action_title: Some(approval_reason(call, fresh)),
-        honor_standing_permission: fresh.is_none()
-            && !matches!(call.name.as_str(), "web_read" | "web_search"),
-        turn_action: turn_grant.then(|| turn_action(call)),
+        honor_standing_permission: decision == AccessDecision::Ask(GrantUse::Honor)
+            && fresh.is_none(),
+        turn_action: (decision == AccessDecision::Ask(GrantUse::ThisTurn))
+            .then(|| turn_action(call)),
         unattended: owner.unattended(),
     }
 }

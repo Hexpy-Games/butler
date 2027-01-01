@@ -1,9 +1,37 @@
 use super::GuidedTools;
 use butler_turn::btcc::{
-    AccessDecision, AccessMode, CapabilityKind, CommandSandbox, GrantUse, ModelRoundToolCall,
-    TurnTaint,
+    AccessDecision, AccessMode, BtccError, CapabilityKind, CommandSandbox, GrantUse,
+    ModelRoundToolCall, RuleVerdict, TurnTaint, joins_commands,
 };
 use serde_json::Value;
+
+/// With command isolation off, a prefix rule covers more than one command after outside
+/// content only when the user allowed this exact line for the conversation: another
+/// command joined to an allowed one is not what the user allowed.
+/// An unattended run has no conversation rules, so it has no such lines either.
+pub(super) async fn joined_line(
+    owner: &GuidedTools,
+    kind: CapabilityKind,
+    line: Option<&str>,
+    verdict: RuleVerdict,
+) -> Result<RuleVerdict, BtccError> {
+    if verdict == RuleVerdict::Allow
+        && kind
+            == (CapabilityKind::CommandMutation {
+                sandbox: CommandSandbox::Disabled,
+            })
+        && owner.taint() != TurnTaint::Clean
+        && let Some(line) = line.filter(|line| joins_commands(line))
+        && (owner.unattended()
+            || !owner
+                .authority
+                .line_allowed(owner.binding.owner_session_id.clone(), line.to_owned())
+                .await?)
+    {
+        return Ok(RuleVerdict::NoRule);
+    }
+    Ok(verdict)
+}
 
 pub(super) fn signin_taint(
     owner: &GuidedTools,

@@ -5,6 +5,11 @@ use crate::btcc::{
 use std::path::PathBuf;
 
 impl PrincipalAuthority {
+    pub async fn line_allowed(&self, owner: String, command: String) -> AuthorityResult<bool> {
+        self.in_read(move |repo| repo.line_allowed(&owner, &command))
+            .await
+    }
+
     pub async fn permission_rules(
         &self,
         owner: Option<String>,
