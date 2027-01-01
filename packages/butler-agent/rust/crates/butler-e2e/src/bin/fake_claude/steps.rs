@@ -32,6 +32,9 @@ pub(super) struct BuiltinStep {
 #[derive(Clone, Deserialize)]
 #[serde(untagged)]
 pub(super) enum Step {
+    Stream {
+        stream: super::stream::StreamStep,
+    },
     Call {
         call: CallStep,
     },
@@ -53,6 +56,9 @@ pub(super) enum Step {
     },
     Fail {
         fail: String,
+    },
+    Notice {
+        notice: String,
     },
     /// The turn stops here until this file exists.
     Wait {

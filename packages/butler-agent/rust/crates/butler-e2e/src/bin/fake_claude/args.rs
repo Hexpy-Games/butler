@@ -5,6 +5,10 @@ use serde_json::Value;
 use super::FakeClaudeError;
 
 #[derive(Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent CLI flags and settings"
+)]
 pub(super) struct CliArgs {
     pub mcp_url: Option<String>,
     pub mcp_auth: Option<String>,
@@ -19,6 +23,8 @@ pub(super) struct CliArgs {
     pub always_load: bool,
     pub permission_prompt_tool: bool,
     pub settings_env: Value,
+    pub partial_messages: bool,
+    pub thinking_summaries: bool,
 }
 
 pub(super) fn parse_args(token: &str) -> Result<CliArgs, FakeClaudeError> {
@@ -42,6 +48,7 @@ pub(super) fn parse_args(token: &str) -> Result<CliArgs, FakeClaudeError> {
                 if let Some(raw) = iter.next() {
                     let settings: Value = serde_json::from_str(&raw)?;
                     parsed.settings_env = settings["env"].clone();
+                    parsed.thinking_summaries = settings["showThinkingSummaries"] == true;
                     let hook = settings.pointer("/hooks/PreToolUse/0/hooks/0");
                     parsed.hook_url = hook.and_then(|e| e["url"].as_str()).map(str::to_owned);
                     parsed.on_failure = hook
@@ -52,6 +59,7 @@ pub(super) fn parse_args(token: &str) -> Result<CliArgs, FakeClaudeError> {
                         .map(|value| value.replace("$BUTLER_TURN_TOKEN", token));
                 }
             }
+            "--include-partial-messages" => parsed.partial_messages = true,
             "--resume" => parsed.resume = iter.next(),
             "--fork-session" => parsed.fork = true,
             "--tools" => parsed.tools = iter.next(),

@@ -348,17 +348,12 @@ fn new_provider_content(state: &State, message: Option<&ModelRoundMessage>) -> b
         })
 }
 
-/// A round that marks a proposal, or whose calls produce nothing the reply must
-/// wait for: answer blocks, or an `ask_user` card with `wait` false, asked
-/// beside an already complete reply.
-fn keeps_reply_text(reply: &Reply, marked: bool) -> bool {
-    reply.text_call_names.is_empty()
-        && (marked
-            || reply.calls.iter().all(|call| {
-                call.name == ToolName::AnswerBlocks
-                    || (call.name == ToolName::AskUser
-                        && call.arguments.get("wait") == Some(&Value::Bool(false)))
-            }))
+/// A call that marks a proposal, or produces nothing the reply must wait for:
+/// answer blocks, or an `ask_user` card with `wait` false beside a complete reply.
+pub(super) fn keeps_reply_text(name: &str, wait: Option<&Value>, marked: bool) -> bool {
+    marked
+        || name == ToolName::AnswerBlocks.as_str()
+        || (name == ToolName::AskUser.as_str() && wait == Some(&Value::Bool(false)))
 }
 
 /// Text written beside answer blocks, the proposal mark or a `wait: false` card
@@ -366,7 +361,12 @@ fn keeps_reply_text(reply: &Reply, marked: bool) -> bool {
 /// Text of any other tool round is not the answer.
 fn settle_round_text(prepared: &PreparedPolicy, state: &mut State, reply: &Reply) {
     let marked = reply.calls.iter().any(|c| c.name == ToolName::ProposePlan);
-    if keeps_reply_text(reply, marked) {
+    if reply.text_call_names.is_empty()
+        && reply
+            .calls
+            .iter()
+            .all(|call| keeps_reply_text(&call.name, call.arguments.get("wait"), marked))
+    {
         if !reply.text.trim().is_empty() {
             // A proposal is written whole, so a revision replaces the earlier one.
             if marked {

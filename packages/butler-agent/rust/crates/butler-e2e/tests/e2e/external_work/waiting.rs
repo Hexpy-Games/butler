@@ -72,13 +72,21 @@ fn child_result(status: &str) -> String {
     format!("SELECT count(*)=1 AND min(status)='{status}' FROM btcc_steward_results")
 }
 
-/// EXW-01: the chat waits, shows nothing of what the program said meanwhile,
-/// and answers once in the session it left.
 async fn chat_waits_and_answers_once(cli: Cli) -> Result<(), HarnessError> {
-    let setup = setup(cli, "EXW-01", Access::FullAccess)?;
+    chat_waits_after_delegating(cli, "EXW-01", say("interim-words")).await
+}
+
+/// The chat waits, shows nothing of what the program said meanwhile, and
+/// answers once in the session it left.
+pub(crate) async fn chat_waits_after_delegating(
+    cli: Cli,
+    name: &str,
+    next_reply: Value,
+) -> Result<(), HarnessError> {
+    let setup = setup(cli, name, Access::FullAccess)?;
     let release = setup.sandbox.home.join("release");
     let script = json!([
-        [delegate("Verify the batch"), say("interim-words")],
+        [delegate("Verify the batch"), next_reply],
         settling_child(&release, "child says: verified"),
         [say("final answer")]
     ]);

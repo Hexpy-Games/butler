@@ -12,8 +12,7 @@ use std::time::Duration;
 
 use args::{CliArgs, parse_args};
 use butler_e2e::e2e::fake_env::{
-    last_relation_id, last_work_id, sensitive_env_names, wait_for_file, with_relation_id,
-    with_work_id,
+    last_relation_id, last_work_id, sensitive_env_names, wait_for_file,
 };
 use env::{kept_names, turn_values};
 use serde_json::{Value, json};
@@ -25,7 +24,9 @@ mod args;
 mod env;
 #[path = "fake_claude/steps.rs"]
 mod steps;
-use steps::{BuiltinStep, CallStep, HookStep, Step, message_id};
+#[path = "fake_claude/stream.rs"]
+mod stream;
+use steps::{BuiltinStep, HookStep, Step, message_id};
 
 type FakeClaudeError = Box<dyn std::error::Error>;
 
@@ -113,13 +114,16 @@ async fn main() -> Result<(), FakeClaudeError> {
     runner.note_ids(first.as_deref().unwrap_or_default());
     let mut index = prompt_index;
     loop {
-        let (said, failed) = runner
+        let (said, failed, stop_reason) = runner
             .run_steps(script.get(index).cloned().unwrap_or_default())
             .await?;
         let mut result =
             json!({"type":"result","subtype":"success","result":said,"session_id":session_id});
         if failed {
             result["is_error"] = json!(true);
+        }
+        if let Some(reason) = stop_reason {
+            result["stop_reason"] = json!(reason);
         }
         runner.write_json(&result).await?;
         // Like the CLI, the process takes further prompts until stdin closes.
@@ -239,72 +243,6 @@ impl FakeClaude {
         if let Some(work_id) = last_work_id(&text) {
             self.work_id = work_id;
         }
-    }
-
-    async fn run_steps(&mut self, steps: Vec<Step>) -> Result<(String, bool), FakeClaudeError> {
-        let mut said = String::new();
-        let mut last_result = String::new();
-        for step in steps {
-            match step {
-                Step::Call { call } => {
-                    last_result = self.call_butler(&message_id(), call).await?;
-                }
-                Step::Reply { reply } => {
-                    let id = message_id();
-                    for call in reply {
-                        last_result = self.call_butler(&id, call).await?;
-                    }
-                }
-                Step::Builtin { builtin } => self.run_builtin(builtin).await?,
-                Step::Hook { hook } => {
-                    let decision = self.call_hook(&hook).await?;
-                    self.append_line(&format!("decision={decision} {}", hook.tool_name))?;
-                }
-                Step::List { list: true } => self.log_mcp_tools().await?,
-                Step::List { list: false } => {}
-                Step::Wait { wait_for } => wait_for_file(&wait_for).await,
-                Step::Linger { linger_until } => self.linger_until = Some(linger_until),
-                Step::Fail { fail } => return Ok((fail, true)),
-                Step::Say { say } => {
-                    let say = say.replace("$LAST_RESULT", &last_result);
-                    said.push_str(&say);
-                    let id = message_id();
-                    let content = json!([{"type": "text", "text": say}]);
-                    self.write_json(&json!({
-                        "type": "assistant",
-                        "message": {"id": id, "role": "assistant", "content": content}
-                    }))
-                    .await?;
-                }
-            }
-        }
-        Ok((said, false))
-    }
-
-    /// Calls a Butler tool as the CLI does: the model's `tool_use`, the hook,
-    /// the MCP call, then the `tool_result`.
-    async fn call_butler(
-        &mut self,
-        message: &str,
-        call: CallStep,
-    ) -> Result<String, FakeClaudeError> {
-        let hook = HookStep {
-            tool_name: format!("mcp__butler__{}", call.name),
-            tool_input: with_relation_id(
-                &with_work_id(&call.arguments, &self.work_id),
-                &self.relation_id,
-            ),
-        };
-        let id = self.write_tool_use(message, &hook).await?;
-        let (text, is_error) = if self.call_hook(&hook).await? == "allow" {
-            self.call_mcp_tool(&call.name, &hook.tool_input).await?
-        } else {
-            ("Denied by the hook.".to_owned(), true)
-        };
-        self.note_ids(&text);
-        self.write_tool_result(&id, &text, is_error).await?;
-        self.append_line(&format!("tool_result={}", text.replace('\n', " ")))?;
-        Ok(text)
     }
 
     async fn run_builtin(&mut self, builtin: BuiltinStep) -> Result<(), FakeClaudeError> {
