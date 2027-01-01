@@ -8,7 +8,7 @@
 use butler_e2e::e2e::{
     HarnessError,
     cassette::Cassette,
-    scenario::{Fixture, Setup},
+    scenario::{Fixture, Scenario, Setup},
 };
 use serde_json::json;
 
@@ -240,4 +240,126 @@ async fn os_locale_is_last_resort_and_defaults_write_once() -> Result<(), Harnes
         s.finish().await?;
     }
     Ok(())
+}
+
+/// Stores `profile` and returns the next turn's request, sent in a new chat,
+/// that carries the naming section.
+async fn naming_request(
+    s: &Scenario,
+    prompt: &str,
+    profile: serde_json::Value,
+) -> Result<String, HarnessError> {
+    s.gw.patch("/personalization", json!({"profile": profile}))
+        .await?;
+    let chat =
+        s.gw.post("/sessions", json!({"kind":"chat","title":"Naming"}))
+            .await?;
+    assert_eq!(chat.status, 201, "{}", chat.text);
+    let seen = s.provider()?.request_count();
+    let id = chat.data()["session"]["id"].as_str().unwrap();
+    let (_, turn) = s.turn(id, prompt).await?;
+    assert_eq!(turn["state"], "delivered", "{turn}");
+    Ok(s.provider()?
+        .requests_since(seen)
+        .iter()
+        .map(serde_json::Value::to_string)
+        .find(|request| request.contains("# Personalization Profile"))
+        .expect("the turn's request carries the naming section"))
+}
+
+async fn new_chat_title(s: &Scenario) -> Result<serde_json::Value, HarnessError> {
+    Ok(s.gw.get("/new-chat-briefing").await?.data()["title"].clone())
+}
+
+async fn persona_preset(s: &Scenario) -> Result<serde_json::Value, HarnessError> {
+    Ok(s.gw.get("/personalization").await?.data()["persona_preset"].clone())
+}
+
+/// A fresh install holds the bundled butler; an unchanged preset of either
+/// language is named, an edited one is not.
+async fn persona_preset_follows_the_text(s: &Scenario) -> Result<(), HarnessError> {
+    assert_eq!(
+        persona_preset(s).await?,
+        json!({"id":"butler","locale":"en"})
+    );
+    let file = std::fs::read_to_string(
+        s.sandbox
+            .resources
+            .join("personas/templates/ko/guardian.md"),
+    )?
+    .replace("\r\n", "\n");
+    let body = file.splitn(3, "---\n").nth(2).unwrap().trim();
+    let chosen = format!("---\nname: active\nbase: guardian\nbase_locale: ko\n---\n\n{body}\n");
+    s.gw.patch("/personalization", json!({"persona": chosen}))
+        .await?;
+    assert_eq!(
+        persona_preset(s).await?,
+        json!({"id":"guardian","locale":"ko"})
+    );
+    s.gw.patch(
+        "/personalization",
+        json!({"persona": format!("{chosen}One more sentence.\n")}),
+    )
+    .await?;
+    assert_eq!(persona_preset(s).await?, serde_json::Value::Null);
+    Ok(())
+}
+
+#[tokio::test]
+async fn default_address_follows_name_and_reply_language() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    const DEFAULT_ROW: &str =
+        "Default form of address, unless a saved instruction or the persona sets another:";
+    let cassette = Cassette::load("Q-02")?;
+    let prompt = cassette.exchanges[0].request.key.user_request.clone();
+    let model = cassette.meta.model.clone();
+    let effort = cassette.meta.effort.clone();
+    let setup = Setup::new("ADDRESS")?
+        .fixture(Fixture::Empty)
+        .stub_cassette(cassette);
+    std::fs::write(
+        setup.sandbox.data.join("butler.config.json"),
+        json!({"user":{"language":"en"}}).to_string(),
+    )?;
+    fixtures_ready(&setup)?;
+    let s = setup.start().await?;
+    s.gw.patch(
+        "/settings",
+        json!({"model":model, "reasoning_effort":effort}),
+    )
+    .await?;
+    persona_preset_follows_the_text(&s).await?;
+    s.gw.patch("/personalization", json!({"response_language":"ko"}))
+        .await?;
+
+    let request = naming_request(
+        &s,
+        &prompt,
+        json!({"principal_name":"지수", "preferred_address":""}),
+    )
+    .await?;
+    assert!(
+        request.contains(&format!("{DEFAULT_ROW} 지수 님")),
+        "{request}"
+    );
+    assert!(!request.contains("Address the principal as"), "{request}");
+    let view = s.gw.get("/personalization").await?;
+    assert_eq!(view.data()["profile"]["preferred_address"], "");
+    assert_eq!(new_chat_title(&s).await?, "What should I start on, 지수?");
+
+    let request = naming_request(&s, &prompt, json!({"principal_name":"민지 님"})).await?;
+    assert!(
+        request.contains(&format!("{DEFAULT_ROW} 민지 님")),
+        "{request}"
+    );
+    assert!(!request.contains("민지 님 님"), "{request}");
+
+    let request = naming_request(&s, &prompt, json!({"preferred_address":"대표님"})).await?;
+    assert!(
+        request.contains("- Address the principal as: 대표님"),
+        "{request}"
+    );
+    assert!(!request.contains(DEFAULT_ROW), "{request}");
+    assert_eq!(new_chat_title(&s).await?, "What should I start on, 대표님?");
+    s.finish().await
 }

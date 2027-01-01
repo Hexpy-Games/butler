@@ -28,7 +28,7 @@ pub use coverage_health::ProfileCoverageHealth;
 pub use error::ProfileCode;
 pub(crate) use extractor_config::read as read_profiling_extractor_model;
 pub use migration_prompt::third_party_migration_prompt;
-pub use presets::{PersonaLocale, PersonaPreset, PersonaPresets};
+pub use presets::{PersonaLocale, PersonaPreset, PersonaPresetMatch, PersonaPresets};
 pub use service::ProfileService;
 
 /// Whether first-chat onboarding is complete.

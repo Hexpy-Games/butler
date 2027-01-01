@@ -692,6 +692,8 @@ export interface PersonalizationView {
   response_language?: "en" | "ko";
   response_language_explicit?: boolean;
   persona_presets: PersonaPresetView[];
+  /** The preset the persona document is unchanged from. */
+  persona_preset: { id: string; locale: "en" | "ko" } | null;
   profile: PersonalizationProfileView;
   profiling: PersonalizationProfilingView;
 }
