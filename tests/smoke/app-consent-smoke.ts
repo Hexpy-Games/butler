@@ -50,15 +50,10 @@ async function verifyConsent(page: Page, language: "ko" | "en", label: string) {
   assert(await page.getByRole("link", { name: copy.consentProviderLink }).evaluate((node) => node === document.activeElement), "provider link follows heading");
   assert(await page.getByRole("link", { name: copy.consentProviderLink }).evaluate((node) => node.scrollWidth <= node.clientWidth), "provider link text is not clipped");
   await page.keyboard.press("Tab");
-  // A first run has Back before the footer's other content; a renewal has nowhere to go back to.
+  // A first run has Back before Decline; a renewal has nowhere to go back to.
   const back = page.getByRole("button", { name: copy.back, exact: true });
   if (await back.count()) {
     assert(await back.evaluate((node) => node === document.activeElement), "Back follows link");
-    await page.keyboard.press("Tab");
-  }
-  const retry = page.getByRole("button", { name: copy.memoryModel.retry, exact: true });
-  if (await retry.count()) {
-    assert(await retry.evaluate((node) => node === document.activeElement), "memory retry follows link");
     await page.keyboard.press("Tab");
   }
   assert(await page.getByRole("button", { name: copy.decline, exact: true }).evaluate((node) => node === document.activeElement), "Decline follows link and Back");
@@ -82,12 +77,7 @@ async function verifyWelcome(page: Page, copy: typeof firstRunCopy.en) {
   await assertFirstRunLayout(page);
   await page.keyboard.press("Tab");
   const help = page.getByRole("link", { name: copy.learnMore, exact: true });
-  if (!await help.evaluate((node) => node === document.activeElement)) {
-    const retry = page.getByRole("button", { name: copy.memoryModel.retry, exact: true });
-    assert(await retry.evaluate((node) => node === document.activeElement), "memory retry follows language when present");
-    await page.keyboard.press("Tab");
-  }
-  assert(await help.evaluate((node) => node === document.activeElement), "footer help follows language and status");
+  assert(await help.evaluate((node) => node === document.activeElement), "footer help follows language");
   assert(await help.evaluate((node) => node.scrollWidth <= node.clientWidth), "footer help is not clipped");
   await page.keyboard.press("Tab");
   assert(await page.evaluate(() => document.activeElement?.id) === "first-run-start", "help then Start");

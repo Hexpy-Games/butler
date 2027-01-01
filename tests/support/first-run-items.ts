@@ -92,6 +92,42 @@ export async function failureFillsColumn(page: Page) {
   await page.setViewportSize(viewport);
 }
 
+/**
+ * On a narrow consent the working line is one line, and turning ready moves neither it nor the actions. `reset` starts a
+ * fresh setup in the given language.
+ */
+export async function consentStatusStaysPut(page: Page, stub: Stub, reset: (language: "ko" | "en") => Promise<unknown>) {
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const language of ["ko", "en"] as const) {
+    const copy = getAppCopy(language === "ko" ? "ko-KR" : "en-US").firstRun;
+    await reset(language);
+    stub.state.readiness = "preparing";
+    await page.reload();
+    await page.locator("#first-run-language").selectOption(language);
+    await passWelcome(page, copy);
+    await atScreen(page, "consent");
+    const line = question(page).locator('[data-test-class="first-run-prep"]');
+    await line.filter({ hasText: "/" }).waitFor();
+    const measure = async () => {
+      await settleFirstRun(page);
+      const actions = [copy.back, copy.decline, copy.agree].map((name) => question(page).getByRole("button", { name, exact: true }));
+      return {
+        lines: await line.evaluate((node) => node.getBoundingClientRect().height / parseFloat(getComputedStyle(node).lineHeight)),
+        tops: await Promise.all([line, ...actions].map(async (node) => (await node.boundingBox())!.y)),
+      };
+    };
+    const working = await measure();
+    assert(working.lines < 1.5, `${language}: the working line is one line, not ${working.lines}`);
+    stub.state.readiness = "ready";
+    await line.filter({ hasText: copy.prepReady }).waitFor();
+    const ready = await measure();
+    assert(ready.tops.every((top, index) => Math.abs(top - working.tops[index]!) <= 1),
+      `${language}: nothing moves when ready: ${JSON.stringify([working.tops, ready.tops])}`);
+  }
+  await page.setViewportSize(viewport);
+}
+
 /** A pick made while the one before it is still saving wins: saves run in turn and the screen moves once. */
 export async function pickAhead(page: Page, copy: FirstRunCopy, server: NativeAppServerHandle, stub: Stub) {
   await atScreen(page, "learn");

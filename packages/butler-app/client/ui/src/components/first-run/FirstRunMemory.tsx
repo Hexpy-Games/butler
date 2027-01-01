@@ -12,7 +12,7 @@ export function FirstRunMemory({ flow }: { flow: FirstRunFlow }) {
   return (
     <FirstRunStepCard flow={flow} title={copy.memoryChoice.title} titleId="first-run-memory-title"
       description={copy.memoryChoice.lede} onBack={flow.backFromMemory}
-      preparation={!(memory.available && flow.readiness.status === "ready")}
+      preparation={memory.available && flow.readiness.status === "ready" ? undefined : "footer"}
       actions={memory.value
         ? <SetupWizardStepAction forward disabled={memory.saving} onClick={memory.next}>{copy.next}</SetupWizardStepAction>
         : undefined}

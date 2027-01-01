@@ -25,7 +25,7 @@ export function FirstRunWelcome({ flow }: { flow: FirstRunFlow }) {
   }, [flow.focusStart]);
   const blocked = readiness.status === "failed";
   return (
-    <FirstRunStepCard flow={flow} size="greeting" title={copy.welcomeTitle} description={copy.welcomeLede} preparation
+    <FirstRunStepCard flow={flow} size="greeting" title={copy.welcomeTitle} description={copy.welcomeLede} preparation="body"
       footerStart={<Typo.Caption as="span"><InlineReference kind="external" href={FIRST_RUN_GUIDE_URL} iconSrc={BUTLER_SITE_ICON}>{copy.learnMore}</InlineReference></Typo.Caption>}
       actions={<>
         {flow.mode === "rerun" ? <SetupWizardStepAction variant="ghost" onClick={flow.cancel}>{copy.cancel}</SetupWizardStepAction> : null}

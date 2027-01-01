@@ -14,7 +14,7 @@ import { nativeSmokeRuntime } from "../support/native-smoke-runtime";
 import { settleFirstRun } from "../support/first-run-visual";
 import { installIntroProbe, assertIntroIdle, assertOpening } from "../support/first-run-intro";
 import { agreeToConsent, answer, atScreen, passWelcome, press, question, skipImport, walkToReady } from "../support/first-run-screens";
-import { assertButlerConversation, backWhileChecking, failureFillsColumn, firstCards, land, nameRules, pickAhead, resumeNameless, toneLine } from "../support/first-run-items";
+import { assertButlerConversation, backWhileChecking, consentStatusStaysPut, failureFillsColumn, firstCards, land, nameRules, pickAhead, resumeNameless, toneLine } from "../support/first-run-items";
 
 const runtime = await nativeSmokeRuntime(import.meta.url);
 if (runtime !== null) process.exit(runtime);
@@ -464,6 +464,7 @@ try {
   for (const language of ["ko", "en"] as const) for (const theme of ["light", "dark"] as const)
     for (const kind of ["key", "local", "custom"] as const) await otherConnection(page, language, theme, kind);
   await preparationStates(page);
+  await consentStatusStaysPut(page, stub, (language) => reset(page, language, "light"));
   page = await resumeImport(page);
   // The relaunched window has no probe of the opening and the landing yet.
   await installIntroProbe(page);

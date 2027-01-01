@@ -27,7 +27,7 @@ export function FirstRunConsent({ flow }: { flow: FirstRunFlow }) {
   return (
     <FirstRunStepCard flow={flow} title={copy.consentTitle(flow.names.address)} titleId="first-run-consent-title"
       onBack={flow.mode === "consent" ? undefined : flow.backToWelcome}
-      preparation
+      preparation="body"
       actions={<>
         <SetupWizardStepAction disabled={savingConsent} onClick={flow.decline}>{copy.decline}</SetupWizardStepAction>
         <SetupWizardStepAction forward disabled={blocked || savingConsent} title={blocked ? copy.agreeBlocked : undefined} onClick={flow.agree}>{copy.agree}</SetupWizardStepAction>

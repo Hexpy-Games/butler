@@ -20,6 +20,6 @@ export function FirstRunConnect({ flow }: { flow: FirstRunFlow }) {
 
 export function FirstRunFinishing({ flow }: { flow: FirstRunFlow }) {
   return (
-    <FirstRunStepCard flow={flow} contentKey="finishing" title={flow.copy.finishing} onBack={flow.backFromFinishing} preparation />
+    <FirstRunStepCard flow={flow} contentKey="finishing" title={flow.copy.finishing} onBack={flow.backFromFinishing} preparation="footer" />
   );
 }
