@@ -105,13 +105,11 @@ function AppOnboardingShell() {
             mode={mode}
             onCancel={closeRerun}
             onComplete={() => {
-              // The new chat opens before the workspace mounts, so nothing else shows first.
               const enter = () => {
-                useButlerStore.getState().openNewChat();
                 markComplete();
                 closeRerun();
               };
-              if (mode === "first-run") return landFirstRun(enter);
+              if (mode === "first-run") return void landFirstRun(enter);
               // Setup run again may have changed the names or the tone the remembered title carries.
               useNewChatStore.setState({ last: null });
               enter();

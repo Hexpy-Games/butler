@@ -50,10 +50,7 @@ export function useNewChat({ general, projectId, language }: {
   }, [key]);
 
   useLayoutEffect(() => {
-    const { shown, fresh } = useNewChatStore.getState();
-    if (!current || (!shown && !fresh)) return;
-    useNewChatStore.setState({ shown: null, fresh: false });
-    shown?.();
+    if (current) useNewChatStore.getState().arrive();
   }, [Boolean(current)]);
 
   return current;

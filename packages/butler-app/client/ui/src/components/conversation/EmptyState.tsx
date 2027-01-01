@@ -9,6 +9,7 @@ import butlerMarkDarkSrc from "@/assets/butler-mark-white.png";
 import butlerMarkLightSrc from "@/assets/butler-mark.png";
 import { activeProjectId } from "./composerProjectContext";
 import { useNewChat } from "./useNewChat";
+import { useLayoutEffect } from "react";
 import { useNewChatStore } from "@/stores/newChatStore.ts";
 import {
   fillComposerWithTemplate,
@@ -29,6 +30,15 @@ function newChatMomentLabel(): string {
     hour: "numeric",
     minute: "2-digit",
   }).format(new Date());
+}
+
+/**
+ * Whether the empty state shows. A conversation that has something to show instead ends a landing's wait; the
+ * loading state never does.
+ */
+export function useShowsEmptyState(hasContent: boolean, loading: boolean): boolean {
+  useLayoutEffect(() => { if (hasContent) useNewChatStore.getState().arrive(); }, [hasContent]);
+  return !hasContent && !loading;
 }
 
 export function EmptyState({
@@ -72,7 +82,9 @@ export function EmptyState({
     markTheme === "dark" ? butlerMarkDarkSrc : butlerMarkLightSrc;
   const momentLabel = (read?.live ? briefing?.moment : undefined) ?? newChatMomentLabel();
   // The title keeps its line, empty, until there is an answer: it never changes in front of the user.
-  const title = !isNewChat ? activeChat.title : read ? (briefing?.title ?? activeChat.title) : "\u00a0";
+  // 버틀러's own title is its name; without a briefing the general screen asks instead.
+  const unread = isGeneralNewChat ? appCopy.interfaceTemplates.homeTitle : activeChat.title;
+  const title = !isNewChat ? activeChat.title : read ? (briefing?.title ?? unread) : "\u00a0";
 
   if (epic) return <EpicEmptyState title={epic.epic.title}
     caption={appCopy.canon.epicCaption(epic.group || appCopy.canon.backlog)} onContentRect={onContentRect} />;
