@@ -177,10 +177,9 @@ impl ConversationAdmissionTurn {
         // its message was stored with.
         if let Some(stored) = input
             .store
-            .read_message_by_source_ref(&turn.session_id, &input.envelope.event_id)
+            .read_turn_message_by_source_ref(&turn.id, &input.envelope.event_id)
             .await?
             .map(|stored| stored.message)
-            .filter(|stored| stored.turn_id.as_ref() == Some(&turn.id))
         {
             let origin = &mut input.origin;
             origin.kind = stored.origin_kind;

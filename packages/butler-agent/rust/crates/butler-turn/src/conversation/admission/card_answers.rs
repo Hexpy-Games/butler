@@ -35,7 +35,7 @@ impl ConversationAdmissionTurn {
             let reference = format!("{SOURCE_PREFIX}{request_ref}");
             let store = &self.input.store;
             if store
-                .read_message_by_source_ref(&self.turn.session_id, &reference)
+                .read_turn_message_by_source_ref(&self.turn.id, &reference)
                 .await?
                 .is_some()
             {
