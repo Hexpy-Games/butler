@@ -7,36 +7,42 @@ permissions:
   contents: read
   actions: read
 jobs:
-  diagnose:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: arm64 }
-          - { name: x64 }
+  refusal:
     runs-on: windows-11-arm
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
       - uses: actions/download-artifact@v4
         with:
-          name: windows-${{ matrix.name }}-candidate
+          name: windows-arm64-candidate
           path: dist/release/app-windows
           run-id: 53111301762
           github-token: ${{ github.token }}
-      - name: Look for the certification kit
+      - name: List the certification kit
         shell: pwsh
+        run: Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit" -Recurse | Select-Object -First 60 | ForEach-Object { "KIT $($_.FullName)" }
+      - name: WD-03 Refuse a bundled sandbox executable for the other architecture
+        shell: pwsh
+        env:
+          APP_VERSION: 0.1.12
         run: |
-          Get-ChildItem 'C:\Program Files','C:\Program Files (x86)' -Recurse -Filter 'appcert*.exe' -ErrorAction SilentlyContinue | ForEach-Object { "KIT $($_.FullName)" }
-          Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10' -ErrorAction SilentlyContinue | ForEach-Object { "KITS $($_.Name)" }
-      - uses: ./.github/actions/windows-store-msix
-        with:
-          version: 0.1.12
-          output: ${{ runner.temp }}/store-package
-          check-output: ${{ runner.temp }}/store-check
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: diagnose-${{ matrix.name }}
-          path: ${{ runner.temp }}/store-check/
-          retention-days: 7
+          $ErrorActionPreference = 'Stop'
+          $work = Join-Path $env:RUNNER_TEMP ('butler-store-refusal-' + [guid]::NewGuid())
+          $zip = "dist/release/app-windows/butler-app-${env:APP_VERSION}-windows-arm64-portable.zip"
+          Expand-Archive -LiteralPath $zip -DestinationPath $work
+          $app = (Get-ChildItem $work -Recurse -Filter Butler.exe | Select-Object -First 1).DirectoryName
+          $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\makeappx.exe" -ErrorAction SilentlyContinue |
+              Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
+          if (-not $makeappx) { throw 'makeappx.exe not found in the Windows SDK' }
+          $sandbox = Join-Path $app 'resources\bundled-agent\bin\butler-sandbox.exe'
+          Copy-Item -LiteralPath $makeappx.FullName -Destination $sandbox -Force
+          $out = Join-Path $work 'Butler-refused.msix'
+          $output = bun run packages/butler-app/scripts/windows/store/pack-msix.ts --app $app --out $out --app-version $env:APP_VERSION 2>&1
+          $packExit = $LASTEXITCODE
+          $output | Write-Host
+          if ($packExit -eq 0 -or -not ($output -join "`n").Contains("Expected a Windows arm64 executable: $sandbox") -or
+              (Test-Path -LiteralPath $out)) {
+              throw "Expected packaging to refuse $sandbox without writing an MSIX (exit $packExit)"
+          }
+          exit 0
