@@ -1,0 +1,59 @@
+# Throwaway verification on a research branch; never merged.
+name: Windows cross-architecture Setup
+on:
+  push:
+    branches: [research/windows-arm64-cross-install]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  smoke:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: x64-to-arm64, runner: windows-11-arm, script: cross-install-smoke.ts, from: x64, base: first, arch: arm64 }
+          - { name: arm64-to-x64, runner: windows-11-arm, script: cross-install-smoke.ts, from: arm64, base: first, arch: x64 }
+          - { name: x64-to-arm64-same-version, runner: windows-11-arm, script: cross-install-smoke.ts, from: x64, base: candidate, arch: arm64 }
+          - { name: arm64-to-x64-same-version, runner: windows-11-arm, script: cross-install-smoke.ts, from: arm64, base: candidate, arch: x64 }
+          - { name: final-arm64, runner: windows-11-arm, script: installer-smoke.ts, from: arm64, base: first, arch: arm64 }
+          - { name: final-x64, runner: windows-latest, script: installer-smoke.ts, from: x64, base: first, arch: x64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: 'windows-${{ matrix.from }}-${{ matrix.base }}', path: base, run-id: 53111301762, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { name: 'windows-${{ matrix.arch }}-candidate', path: next, run-id: 53111301762, github-token: '${{ github.token }}' }
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Smoke
+        shell: pwsh
+        env:
+          BUTLER_WINDOWS_INSTALLER_EVIDENCE: ${{ runner.temp }}/windows-installer-evidence
+          BUTLER_WINDOWS_SMOKE_ARCH: ${{ matrix.arch }}
+          BUTLER_CROSS_FROM_ARCH: ${{ matrix.from }}
+          BASE: ${{ matrix.base }}
+          SCRIPT: ${{ matrix.script }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:BUTLER_WINDOWS_SMOKE_TO = (Get-Content VERSION -Raw).Trim().Split('-')[0]
+          $env:BUTLER_WINDOWS_SMOKE_FROM = if ($env:BASE -eq 'first') { '0.1.0-preview.0' } else { $env:BUTLER_WINDOWS_SMOKE_TO }
+          $profile = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid())
+          $env:HOME = Join-Path $profile 'home'
+          $env:BUTLER_DATA = Join-Path $profile 'data'
+          New-Item -ItemType Directory $env:HOME,$env:BUTLER_DATA | Out-Null
+          bun install --frozen-lockfile --ignore-scripts
+          if ($LASTEXITCODE) { throw 'Dependency installation failed' }
+          bun run "packages/butler-app/scripts/windows/$env:SCRIPT" base next
+          if ($LASTEXITCODE) { throw 'Smoke failed' }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics-${{ matrix.name }}
+          path: ${{ runner.temp }}/windows-installer-evidence/
+          if-no-files-found: warn
+          retention-days: 3
