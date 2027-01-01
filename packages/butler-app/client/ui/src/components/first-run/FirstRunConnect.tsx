@@ -2,7 +2,6 @@ import { FirstRunCodexSignIn } from "./FirstRunCodexSignIn";
 import { FirstRunCustomServer } from "./FirstRunCustomServer";
 import { FirstRunKeyForm } from "./FirstRunKeyForm";
 import { FirstRunModelPicker } from "./FirstRunModelPicker";
-import { FirstRunPrepStatus } from "./FirstRunPrepStatus";
 import { FirstRunProviderList } from "./FirstRunProviderList";
 import { FirstRunSignIn } from "./FirstRunSignIn";
 import { FirstRunStepCard } from "./FirstRunStepCard";
@@ -21,7 +20,6 @@ export function FirstRunConnect({ flow }: { flow: FirstRunFlow }) {
 
 export function FirstRunFinishing({ flow }: { flow: FirstRunFlow }) {
   return (
-    <FirstRunStepCard flow={flow} contentKey="finishing" title={flow.copy.finishing} onBack={flow.backFromFinishing}
-      footerStart={<FirstRunPrepStatus flow={flow} />} />
+    <FirstRunStepCard flow={flow} contentKey="finishing" title={flow.copy.finishing} onBack={flow.backFromFinishing} preparation />
   );
 }

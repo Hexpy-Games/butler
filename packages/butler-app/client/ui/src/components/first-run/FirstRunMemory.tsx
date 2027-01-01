@@ -1,5 +1,4 @@
 import { FileText, SetupAnswer, SetupAnswers, SetupWizardStepAction, Sparkles } from "@/butler-ds";
-import { FirstRunPrepStatus } from "./FirstRunPrepStatus";
 import { FirstRunStepCard } from "./FirstRunStepCard";
 import type { FirstRunFlow } from "./useFirstRunFlow";
 
@@ -13,7 +12,7 @@ export function FirstRunMemory({ flow }: { flow: FirstRunFlow }) {
   return (
     <FirstRunStepCard flow={flow} title={copy.memoryChoice.title} titleId="first-run-memory-title"
       description={copy.memoryChoice.lede} onBack={flow.backFromMemory}
-      footerStart={memory.available && flow.readiness.status === "ready" ? undefined : <FirstRunPrepStatus flow={flow} />}
+      preparation={!(memory.available && flow.readiness.status === "ready")}
       actions={memory.value
         ? <SetupWizardStepAction forward disabled={memory.saving} onClick={memory.next}>{copy.next}</SetupWizardStepAction>
         : undefined}

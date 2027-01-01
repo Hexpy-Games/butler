@@ -1,15 +1,25 @@
-import { AlertCircle, Button, Notice, SetupStageStep, Stack } from "@/butler-ds";
+import { AlertCircle, Button, Inline, Notice, SetupStageStep, Stack } from "@/butler-ds";
 import type { ComponentProps } from "react";
 import { MemoryModelStatus } from "./MemoryModelStatus";
+import { PreparationFailure, PreparationLine } from "./FirstRunPrepStatus";
 import type { FirstRunFlow } from "./useFirstRunFlow";
 
-type FirstRunStepCardProps = Omit<ComponentProps<typeof SetupStageStep>, "backLabel"> & { flow: FirstRunFlow };
+type FirstRunStepCardProps = Omit<ComponentProps<typeof SetupStageStep>, "backLabel"> & {
+  flow: FirstRunFlow;
+  /**
+   * The screen shows preparation: its one-line status in the footer, beside any `footerStart`, and a failure in the
+   * body above the footer.
+   */
+  preparation?: boolean;
+};
 
 /** Product copy and state around one DS question. */
-export function FirstRunStepCard({ flow, children, titleId = "first-run-step-title", ...props }: FirstRunStepCardProps) {
+export function FirstRunStepCard({ flow, children, preparation, footerStart, titleId = "first-run-step-title", ...props }: FirstRunStepCardProps) {
   return (
-    <SetupStageStep {...props} backLabel={flow.copy.back} titleId={titleId}>
+    <SetupStageStep {...props} backLabel={flow.copy.back} titleId={titleId}
+      footerStart={preparation ? <PreparationFooter flow={flow}>{footerStart}</PreparationFooter> : footerStart}>
       {children}
+      {preparation ? <PreparationFailure flow={flow} /> : null}
       {flow.screen === "connect" ? (
         <MemoryModelStatus model={flow.readiness.memory_model} language={flow.language} retry={flow.retryPreparation} />
       ) : null}
@@ -20,5 +30,19 @@ export function FirstRunStepCard({ flow, children, titleId = "first-run-step-tit
         </Stack>
       ) : null}
     </SetupStageStep>
+  );
+}
+
+function PreparationFooter({ flow, children }: Pick<FirstRunStepCardProps, "flow" | "children">) {
+  return (
+    <Stack gap="sm">
+      {flow.readiness.status === "failed" ? null : (
+        <Inline gap="md" cross="center" wrap>
+          <PreparationLine flow={flow} />
+          {children}
+        </Inline>
+      )}
+      <MemoryModelStatus model={flow.readiness.memory_model} language={flow.language} retry={flow.retryPreparation} />
+    </Stack>
   );
 }

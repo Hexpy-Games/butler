@@ -2,17 +2,15 @@ import { useEffect } from "react";
 import {
   Field,
   FieldLabel,
-  Inline,
   InlineReference,
   NativeSelect,
   NativeSelectOption,
-  SetupStageSheet,
-  SetupStageStep,
+  SetupStageLine,
   SetupWizardStepAction,
   Typo,
 } from "@/butler-ds";
 import { SUPPORTED_UI_LANGUAGES, type FirstRunLanguage } from "@/app/firstRunSetup.ts";
-import { FirstRunPrepStatus, PreparationLine } from "./FirstRunPrepStatus";
+import { FirstRunStepCard } from "./FirstRunStepCard";
 import type { FirstRunFlow } from "./useFirstRunFlow";
 import { BUTLER_SITE_ICON } from "@/app/butlerSite";
 
@@ -27,15 +25,15 @@ export function FirstRunWelcome({ flow }: { flow: FirstRunFlow }) {
   }, [flow.focusStart]);
   const blocked = readiness.status === "failed";
   return (
-    <SetupStageStep size="greeting" titleId="first-run-step-title" title={copy.welcomeTitle} description={copy.welcomeLede}
-      footerStart={<WelcomeFooter flow={flow} />}
+    <FirstRunStepCard flow={flow} size="greeting" title={copy.welcomeTitle} description={copy.welcomeLede} preparation
+      footerStart={<Typo.Caption as="span"><InlineReference kind="external" href={FIRST_RUN_GUIDE_URL} iconSrc={BUTLER_SITE_ICON}>{copy.learnMore}</InlineReference></Typo.Caption>}
       actions={<>
         {flow.mode === "rerun" ? <SetupWizardStepAction variant="ghost" onClick={flow.cancel}>{copy.cancel}</SetupWizardStepAction> : null}
         <SetupWizardStepAction forward disabled={blocked || flow.savingConsent} id="first-run-start"
           title={blocked ? copy.agreeBlocked : undefined} onClick={flow.start}>{copy.start}</SetupWizardStepAction>
       </>}
     >
-      <SetupStageSheet size="field">
+      <SetupStageLine>
         <Field>
           <FieldLabel htmlFor="first-run-language">{copy.interfaceLanguage}</FieldLabel>
           <NativeSelect id="first-run-language" stretch value={flow.language}
@@ -43,18 +41,7 @@ export function FirstRunWelcome({ flow }: { flow: FirstRunFlow }) {
             {SUPPORTED_UI_LANGUAGES.map(({ value, label }) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
           </NativeSelect>
         </Field>
-      </SetupStageSheet>
-    </SetupStageStep>
-  );
-}
-
-function WelcomeFooter({ flow }: { flow: FirstRunFlow }) {
-  const { copy } = flow;
-  if (flow.readiness.status === "failed") return <FirstRunPrepStatus flow={flow} />;
-  return (
-    <Inline gap="md" cross="center" wrap>
-      <PreparationLine flow={flow} />
-      <Typo.Caption as="span"><InlineReference kind="external" href={FIRST_RUN_GUIDE_URL} iconSrc={BUTLER_SITE_ICON}>{copy.learnMore}</InlineReference></Typo.Caption>
-    </Inline>
+      </SetupStageLine>
+    </FirstRunStepCard>
   );
 }

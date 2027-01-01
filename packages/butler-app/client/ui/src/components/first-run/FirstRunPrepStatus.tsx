@@ -18,24 +18,16 @@ import {
 import { exportFirstRunSetupDiagnostics, localizeSetupDiagnostics } from "@/app/firstRunSetup.ts";
 import { notifyStatus } from "@/app/notifications.ts";
 import { readinessFailureCode, readinessProgress } from "@/app/setupReadiness.ts";
-import { MemoryModelStatus } from "./MemoryModelStatus";
 import type { FirstRunFlow } from "./useFirstRunFlow";
 
-/** Subtle background-preparation line; a failure turns into an inline notice with Try again. */
-export function FirstRunPrepStatus({ flow, align = "start" }: { flow: FirstRunFlow; align?: "center" | "start" }) {
-  return <Stack gap="sm">
-    <PreparationLine flow={flow} align={align} />
-    <MemoryModelStatus model={flow.readiness.memory_model} language={flow.language} retry={flow.retryPreparation} />
-  </Stack>;
-}
-
-export function PreparationLine({ flow, align = "start" }: { flow: FirstRunFlow; align?: "center" | "start" }) {
+/** The one-line background-preparation status for a step's footer; a failure is `PreparationFailure`'s. */
+export function PreparationLine({ flow }: { flow: FirstRunFlow }) {
   const { copy, readiness } = flow;
-  if (readiness.status === "failed") return <FirstRunPrepFailure flow={flow} />;
+  if (readiness.status === "failed") return null;
   if (readiness.status === "ready") {
     return (
       <Typo.Caption as="div" data-test-class="first-run-prep" role="status">
-        <Inline justify={align} cross="start" wrap={false}>
+        <Inline cross="start" wrap={false}>
           <IconSlot size="sm" minHeight="line" aria-hidden="true"><CheckIcon size="sm" /></IconSlot>
           <Typo.Caption tone="success">{copy.prepReady}</Typo.Caption>
         </Inline>
@@ -45,7 +37,7 @@ export function PreparationLine({ flow, align = "start" }: { flow: FirstRunFlow;
   const progress = readinessProgress(readiness);
   return (
     <Typo.Caption as="div" data-test-class="first-run-prep" role="status">
-      <Inline justify={align} cross="start" wrap={false}>
+      <Inline cross="start" wrap={false}>
         <IconSlot size="sm" minHeight="line" aria-hidden="true"><Spinner size={14} /></IconSlot>
         <Typo.Caption tone="secondary" numeric="tabular">{copy.prepWorking}{progress ? ` · ${progress.done}/${progress.total}` : ""}</Typo.Caption>
       </Inline>
@@ -53,8 +45,10 @@ export function PreparationLine({ flow, align = "start" }: { flow: FirstRunFlow;
   );
 }
 
-function FirstRunPrepFailure({ flow }: { flow: FirstRunFlow }) {
+/** A failed preparation, with Try again. It is content: full width in the step's body, never in the footer row. */
+export function PreparationFailure({ flow }: { flow: FirstRunFlow }) {
   const { copy } = flow;
+  if (flow.readiness.status !== "failed") return null;
   const code = readinessFailureCode(flow.readiness);
   return (
     <Stack data-test-class="first-run-prep-failed" gap="none" role="alert">

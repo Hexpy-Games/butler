@@ -14,7 +14,7 @@ import { nativeSmokeRuntime } from "../support/native-smoke-runtime";
 import { settleFirstRun } from "../support/first-run-visual";
 import { installIntroProbe, assertIntroIdle, assertOpening } from "../support/first-run-intro";
 import { agreeToConsent, answer, atScreen, passWelcome, press, question, skipImport, walkToReady } from "../support/first-run-screens";
-import { assertButlerConversation, backWhileChecking, firstCards, land, nameRules, pickAhead, resumeNameless, toneLine } from "../support/first-run-items";
+import { assertButlerConversation, backWhileChecking, failureFillsColumn, firstCards, land, nameRules, pickAhead, resumeNameless, toneLine } from "../support/first-run-items";
 
 const runtime = await nativeSmokeRuntime(import.meta.url);
 if (runtime !== null) process.exit(runtime);
@@ -300,6 +300,7 @@ async function preparationStates(page: Page) {
   assert(await page.locator("#first-run-start").isDisabled(), "failed preparation blocks Start");
   assert.equal(await page.locator("#first-run-start").getAttribute("title"), copy.agreeBlocked);
   await capture(page, "after-preparation-failed");
+  await failureFillsColumn(page);
   stub.state.readiness = "preparing";
   await page.getByRole("button", { name: copy.retry, exact: true }).click();
   await page.locator("#first-run-start:not(:disabled)").waitFor();

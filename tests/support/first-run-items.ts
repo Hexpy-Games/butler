@@ -4,6 +4,7 @@ import type { Page } from "playwright";
 import { getAppCopy } from "../../packages/butler-i18n/src/index";
 import { waitBrowser } from "./browser-agent-app";
 import type { firstRunStub } from "./first-run-stub";
+import { settleFirstRun } from "./first-run-visual";
 import { recordLanding } from "./landing-frames";
 import { answer, atScreen, passWelcome, press, question, type FirstRunCopy } from "./first-run-screens";
 import type { NativeAppServerHandle } from "./native-app-server";
@@ -77,6 +78,18 @@ export async function resumeNameless(page: Page, copy: FirstRunCopy, server: Nat
   await atScreen(page, "import");
   await page.reload();
   await atScreen(page, "learn");
+}
+
+/** A failed preparation is content: as wide as the step's column and above the footer's action, never beside it. */
+export async function failureFillsColumn(page: Page) {
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await settleFirstRun(page);
+  const notice = (await page.locator('[data-test-class="first-run-prep-failed"]').boundingBox())!;
+  const column = (await question(page).boundingBox())!, start = (await page.locator("#first-run-start").boundingBox())!;
+  assert(notice.width >= column.width - 1, `the failure notice spans the column: ${notice.width} of ${column.width}`);
+  assert(notice.y + notice.height <= start.y, "the failure notice sits above the footer");
+  await page.setViewportSize(viewport);
 }
 
 /** A pick made while the one before it is still saving wins: saves run in turn and the screen moves once. */
