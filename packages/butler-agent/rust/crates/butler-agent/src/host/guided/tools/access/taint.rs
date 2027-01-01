@@ -6,7 +6,7 @@ use butler_turn::btcc::{
 use serde_json::Value;
 
 /// With command isolation off, a prefix rule covers more than one command after outside
-/// content only when the user allowed this exact line for the conversation: another
+/// content only when the user already allowed this exact line in the conversation; another
 /// command joined to an allowed one is not what the user allowed.
 /// An unattended run has no conversation rules, so it has no such lines either.
 pub(super) async fn joined_line(
@@ -21,7 +21,12 @@ pub(super) async fn joined_line(
                 sandbox: CommandSandbox::Disabled,
             })
         && owner.taint() != TurnTaint::Clean
-        && let Some(line) = line.filter(|line| joins_commands(line))
+        && let Some(line) = line.filter(|line| {
+            joins_commands(
+                line,
+                butler_platform::command_sandbox::quoted_operators_are_text(),
+            )
+        })
         && (owner.unattended()
             || !owner
                 .authority

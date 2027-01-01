@@ -441,17 +441,6 @@ pub(super) fn list_all_permissions(
         .map_err(sql)
 }
 
-pub(super) fn line_allowed(db: &Connection, owner: &str, command: &str) -> AuthorityResult<bool> {
-    db.prepare_cached(
-        "SELECT EXISTS(SELECT 1 FROM btcc_authority_requests \
-         WHERE owner_session_id=?1 AND decision='allowed' AND allow_scope='conversation' \
-         AND capability='run_command' AND json_extract(normalized_input_json,'$.command')=?2)",
-    )
-    .map_err(sql)?
-    .query_row([owner, command], |row| row.get(0))
-    .map_err(sql)
-}
-
 pub(super) fn permission_rules(
     db: &Connection,
     owner: Option<Option<&str>>,

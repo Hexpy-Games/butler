@@ -328,7 +328,10 @@ fn insert_old_grant(s: &Scenario, command: &str) -> Result<(), HarnessError> {
 async fn with_isolation_off_only_a_joined_command_asks_after_outside_content()
 -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    for access in [Access::Auto, Access::AskExceptReads] {
+    for (access, scope) in [
+        (Access::Auto, None),
+        (Access::AskExceptReads, Some("always")),
+    ] {
         let (s, chat, script, server) = setup(access).await?;
         let reply =
             s.gw.patch("/settings", json!({"command_sandbox_enabled":false}))
@@ -359,6 +362,7 @@ async fn with_isolation_off_only_a_joined_command_asks_after_outside_content()
 
         let clean = "Run joined commands without searching.";
         let outside = "Search and run the same joined commands twice.";
+        let restore = "Run the plain command again.";
         let revoked = "Search and run the joined commands again.";
         script.rounds.lock().unwrap().extend([
             (clean.into(), vec![command("clean", "echo ok ; echo y")]),
@@ -370,6 +374,7 @@ async fn with_isolation_off_only_a_joined_command_asks_after_outside_content()
                     command("z2", "echo ok ; echo z"),
                 ],
             ),
+            (restore.into(), vec![command("restore", "echo ok")]),
             (
                 revoked.into(),
                 vec![search(), command("revoked", "echo ok ; echo z")],
@@ -378,7 +383,7 @@ async fn with_isolation_off_only_a_joined_command_asks_after_outside_content()
         let (_, seen) = walk_turn(&s, &chat, clean, &[], false).await?;
         assert_eq!(seen, Vec::<String>::new());
         let turn = paused(&s, &chat, outside).await?;
-        approve(&s, &chat, "allow", Some("conversation")).await?;
+        approve(&s, &chat, "allow", scope).await?;
         delivered(&s, &chat, &turn).await?;
         assert_counts(&s, &turn, 1, 0)?;
 
@@ -395,6 +400,9 @@ async fn with_isolation_off_only_a_joined_command_asks_after_outside_content()
             s.gw.post("/authority-permissions/revoke", json!({"grants":grants}))
                 .await?;
         assert_eq!(reply.status, 200);
+        let turn = paused(&s, &chat, restore).await?;
+        approve(&s, &chat, "allow", Some("conversation")).await?;
+        delivered(&s, &chat, &turn).await?;
         assert_eq!(
             walk_turn(&s, &chat, revoked, &[], false).await?.1,
             ["revoked"]
@@ -417,7 +425,10 @@ async fn check_joined_lines(
         search,
         command("same", "echo ok"),
         command("args", "echo ok more"),
-        command("quoted", "echo ok \"a; b (c)\" 'd | e > f'"),
+        command("quoted", "echo ok \"a; b (c)\" 'd; e'"),
+        command("format", "echo ok +%Y-%m-%d"),
+        command("stream", "echo ok 2>&1"),
+        command("quoted-pipe", "echo ok \"a | b\""),
         command("line", "cd . && echo two"),
     ];
     let joined = [
@@ -428,6 +439,7 @@ async fn check_joined_lines(
         ("subst", "echo ok $(echo x)"),
         ("subst-quoted", "echo ok \"$(echo x)\""),
         ("tick", "echo ok `echo x`"),
+        ("hash", "echo ok @{a=hostname}"),
         ("redirect", "echo ok > out.txt"),
         ("open-quote", "echo ok 'x"),
         ("escaped", "echo ok \\'; echo x\\'"),
@@ -435,10 +447,15 @@ async fn check_joined_lines(
     ];
     calls.extend(joined.map(|(id, line)| command(id, line)));
     script.rounds.lock().unwrap().insert(prompt.into(), calls);
-    let actions = joined.map(|(id, _)| (id, "deny"));
+    let mut expected = Vec::new();
+    if !butler_platform::command_sandbox::quoted_operators_are_text() {
+        expected.push("quoted-pipe");
+    }
+    expected.extend(joined.map(|(id, _)| id));
+    let actions: Vec<_> = expected.iter().map(|&id| (id, "deny")).collect();
     assert_eq!(
         walk_turn(s, chat, prompt, &actions, false).await?.1,
-        joined.map(|(id, _)| id)
+        expected
     );
     Ok(())
 }

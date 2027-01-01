@@ -20,8 +20,22 @@ impl<'a> SqliteAuthorityReader<'a> {
     pub(crate) fn stop_confirmed(&self, turn_id: &str) -> AuthorityResult<bool> {
         query::stop_confirmed(self.db, turn_id)
     }
+    /// Whether the user allowed exactly this line here since a rule that covers it was made;
+    /// a line from before a revoked rule was made again does not count.
     pub(crate) fn line_allowed(&self, owner: &str, command: &str) -> AuthorityResult<bool> {
-        query::line_allowed(self.db, owner, command)
+        self.db
+            .prepare_cached(
+                "SELECT EXISTS(SELECT 1 FROM btcc_authority_requests r JOIN btcc_permission_rules p
+                  ON p.revoked_at IS NULL AND p.effect='allow' AND p.kind='command_prefix'
+                  AND (p.owner_session_id IS NULL OR p.owner_session_id=r.owner_session_id)
+                  AND p.created_at<=r.updated_at
+                  AND substr(ltrim(?2),1,length(p.pattern))=p.pattern
+                  WHERE r.owner_session_id=?1 AND r.decision='allowed' AND r.capability='run_command'
+                  AND json_extract(r.normalized_input_json,'$.command')=?2)",
+            )
+            .map_err(query::sql)?
+            .query_row([owner, command], |row| row.get(0))
+            .map_err(query::sql)
     }
     pub(crate) fn permission_rules(
         &self,
