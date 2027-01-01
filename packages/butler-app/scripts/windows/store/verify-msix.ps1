@@ -290,7 +290,9 @@ try {
             $chat = (Invoke-Gateway $port '/sessions').data.sessions | Where-Object title -eq $storeTitle | Select-Object -First 1
             if ($chat) { $pending = (Invoke-Gateway $port "/authority-requests?session_id=$($chat.id)").data.requests.Count }
         } catch { Write-Host "check error: $($_.Exception.Message)" }
-        $commands = Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" | Where-Object CommandLine -like '*Sleep(600000)*'
+        $commands = Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" | Where-Object {
+            $_.ProcessId -ne $stub.Process.Id -and $_.CommandLine -like '*Sleep(600000)*'
+        }
         $detail += "; stub log='$stubLog'; pending authority requests=$pending; probe=$mxcProbe"
         $commandDetails = foreach ($process in $commands) {
             $parentName = Get-CimInstance Win32_Process -Filter "ProcessId = $($process.ParentProcessId)" | Select-Object -ExpandProperty Name

@@ -28,10 +28,9 @@ function Start-SandboxedCommand([int]$Port, [string]$Title) {
 }
 function Find-SandboxedCommand {
     foreach ($helper in (Get-CimInstance Win32_Process -Filter "Name = 'butler-sandbox.exe'")) {
-        $commands = @(Get-Tree @($helper.ProcessId) | Where-Object {
+        $command = Get-Tree @($helper.ProcessId) | Where-Object {
             $_.Name -eq 'powershell.exe' -and $_.CommandLine -like '*Sleep(600000)*'
-        })
-        $command = $commands | Where-Object { $_.ProcessId -notin $commands.ParentProcessId } | Select-Object -First 1
+        } | Select-Object -First 1
         if ($command) { return @{ Helper = $helper; Command = $command } }
     }
 }
