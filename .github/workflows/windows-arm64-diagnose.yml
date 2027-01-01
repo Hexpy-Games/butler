@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [four-on-c, four-on-d]
+        case: [full-group, failing-only]
         machine: [1, 2]
         os: [windows-11-arm]
     runs-on: ${{ matrix.os }}
@@ -22,20 +22,16 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - if: true
-        name: Release executables already built from this code
+      - name: Release executables already built from this code
         run: |
           gh run download 53044987509 --repo Hexpy-Games/butler -n agent-windows-arm64 --dir arm
           if ($LASTEXITCODE) { exit 1 }
           Expand-Archive (Get-ChildItem arm/*-windows-arm64.zip).FullName bin-arm
-      - if: true
-        uses: oven-sh/setup-bun@v2
-      - if: true
-        uses: ilammy/msvc-dev-cmd@v1
+      - uses: oven-sh/setup-bun@v2
+      - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: arm64
-      - if: true
-        uses: ./.github/actions/rust-agent-setup
+      - uses: ./.github/actions/rust-agent-setup
         with:
           native-deps: prebuilt-ort
           cache-key: arm64-verify
@@ -54,7 +50,6 @@ jobs:
           Add-Type -TypeDefinition (Get-Content -Raw packages\butler-agent\rust\crates\butler-platform\tests\support\windows-policy-probe.cs) -OutputAssembly $probe -OutputType ConsoleApplication
           "BUTLER_E2E_WINDOWS_POLICY_PROBE=$probe" | Add-Content $env:GITHUB_ENV
       - name: The sequence that failed, on a fresh machine
-        if: true
         working-directory: packages/butler-agent/rust
         env:
           BUTLER_E2E_TIER: stub
@@ -75,16 +70,11 @@ jobs:
           [Environment]::SetEnvironmentVariable('NEXTEST_BIN_EXE_butler-sandbox', "$env:GITHUB_WORKSPACE\bin-arm\butler-sandbox.exe")
           $threads = 4
           Get-Partition | Where-Object DriveLetter | ForEach-Object { "volume $($_.DriveLetter) disk=$($_.DiskNumber) size=$([int]($_.Size / 1GB))GB" }
-          if ('${{ matrix.case }}' -eq 'four-on-d') {
-            # As the hosted x64 Windows jobs do: sandboxes on the work disk, which needs short names.
-            fsutil 8dot3name set D: 0
-            New-Item -ItemType Directory "$env:RUNNER_TEMP\e2e-temp" | Out-Null
-            $env:TEMP = $env:TMP = "$env:RUNNER_TEMP\e2e-temp"
-          }
           "TEMP=$env:TEMP"
           $perf = Start-Process typeperf.exe -PassThru -WindowStyle Hidden -ArgumentList '"\LogicalDisk(C:)\Current Disk Queue Length"', '"\LogicalDisk(C:)\% Idle Time"', '"\LogicalDisk(C:)\Avg. Disk sec/Read"', '"\LogicalDisk(C:)\Avg. Disk sec/Write"', '"\LogicalDisk(C:)\Disk Bytes/sec"', '"\LogicalDisk(D:)\Current Disk Queue Length"', '"\LogicalDisk(D:)\% Idle Time"', '"\LogicalDisk(D:)\Avg. Disk sec/Read"', '"\LogicalDisk(D:)\Disk Bytes/sec"', '"\Processor(_Total)\% Processor Time"', '-si', '1', '-f', 'CSV', '-y', '-o', "$out\disk.csv"
           $snap = Start-Process pwsh.exe -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', "$env:GITHUB_WORKSPACE\.github\arm64-diag\snap2.ps1", "$out\snap.log"
-          foreach ($filter in 'turn::turn_01', 'windows_commands::') {
+          $groups = if ('${{ matrix.case }}' -eq 'full-group') { 'windows_commands::' } else { 'windows_commands::capabilities::approval_resume' }
+          foreach ($filter in @('turn::turn_01') + $groups) {
             "== $filter $([DateTime]::UtcNow.ToString('HH:mm:ss.fff'))"
             $log = "$out\$($filter -replace ':', '').log"
             python ..\..\..\.github\scripts\isolated.py cargo test --locked -p butler-e2e --no-fail-fast --test 'e2e_*' $filter -- --test-threads=$threads --skip ::requires_e2e_fixtures:: *> $log
