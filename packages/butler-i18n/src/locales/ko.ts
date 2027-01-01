@@ -2696,6 +2696,17 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
       updateRestarting: "업데이트를 적용하고 재시작합니다.",
       updateApplying: "적용 중",
     },
+    personaPresetNames: {
+      butler: "차분한 집사",
+      guardian: "든든한 수호자",
+      "demon-butler": "악마 집사",
+      "wolf-butler": "깍듯한 수행원",
+      "neko-servant": "말하는 고양이",
+      "think-tank": "호기심 많은 꼬마",
+      operator: "칼 같은 관제사",
+      archivist: "꼼꼼한 사서",
+      "dry-wit": "능청스러운 집사",
+    },
     placeholders: {
       butlerNickname: "예: 버틀러, 알프레드",
       principalName: "예: 사용할 이름",

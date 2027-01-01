@@ -2285,6 +2285,8 @@ export interface AppCopy {
       updateRestarting: string;
       updateApplying: string;
     };
+    /** Names of the bundled persona presets, by preset id. */
+    personaPresetNames: Record<string, string>;
     placeholders: {
       butlerNickname: string;
       principalName: string;

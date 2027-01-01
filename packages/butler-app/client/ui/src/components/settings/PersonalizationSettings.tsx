@@ -56,6 +56,7 @@ export function PersonalizationSettings() {
   const personaPresetOptions = personaPresetOptionsFrom(
     personalization?.persona_presets ?? [],
     settingsCopy.options.customPersona,
+    settingsCopy.personaPresetNames,
   );
   const responseLanguageOptions = [
     { value: "en", label: settingsCopy.options.english },

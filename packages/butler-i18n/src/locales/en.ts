@@ -2691,6 +2691,17 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       updateRestarting: "Applying update and restarting Butler.",
       updateApplying: "Applying",
     },
+    personaPresetNames: {
+      butler: "Calm butler",
+      guardian: "Warm guardian",
+      "demon-butler": "Demon butler",
+      "wolf-butler": "Polished attendant",
+      "neko-servant": "Talking cat",
+      "think-tank": "Curious kid",
+      operator: "Mission control",
+      archivist: "Careful archivist",
+      "dry-wit": "Dry wit",
+    },
     placeholders: {
       butlerNickname: "Example: Butler, Alfred",
       principalName: "Example: your preferred name",
