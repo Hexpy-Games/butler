@@ -53,6 +53,9 @@ impl ConversationMessage {
     }
 }
 
+/// Said before the answers that follow a notice.
+const ANSWERS_ALONE: &str = "What follows is what the user answered on that turn's question cards. The questions are left out with the turn, and an answer alone asks nothing of a later turn.";
+
 /// The messages of one turn as a later turn may see them. A turn that began
 /// outside Butler becomes one runtime notice: its text would otherwise reach
 /// the later turn unmarked. Only what the user answered on its cards follows it.
@@ -70,6 +73,11 @@ pub(super) fn withhold(
         .filter_map(|part| part.content_json.get("answer_only")?.as_str())
         .flat_map(|answer| ["\n\n", answer])
         .collect();
+    let answers = if answers.is_empty() {
+        answers
+    } else {
+        format!("\n\n{ANSWERS_ALONE}{answers}")
+    };
     let Some((mut notice, last)) = messages.into_iter().next().zip(last) else {
         return Vec::new();
     };

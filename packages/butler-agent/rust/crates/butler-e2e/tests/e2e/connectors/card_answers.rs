@@ -132,6 +132,10 @@ async fn next_turn_holds(
         assert!(sent.contains(ASKED), "{name}: {sent}");
         assert!(sent.contains(NOTICE), "{name}: {sent}");
         assert!(
+            sent.contains("an answer alone asks nothing of a later turn"),
+            "{name}: {sent}"
+        );
+        assert!(
             sent.contains(&format!("Question 1: {answer}")),
             "{name}: {sent}"
         );
