@@ -62,7 +62,7 @@ pub(super) fn sweep_new_secrets(
             continue;
         }
         let target = crate::command_sandbox::linux::complement::resolved_path(&path)
-            .or_else(|_| crate::command_sandbox::linux::unresolved::target(&path));
+            .or_else(|_| crate::command_sandbox::linux::unresolved::target(&path, false));
         if target.is_ok_and(|target| {
             targets
                 .iter()

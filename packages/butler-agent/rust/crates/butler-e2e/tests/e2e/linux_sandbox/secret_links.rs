@@ -156,6 +156,48 @@ async fn secret_named_link_denies_external_target() -> Result<(), HarnessError> 
 }
 
 #[tokio::test]
+async fn locked_credential_alias_denies_real_target() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    butler_e2e::skip_unless!(command_sandbox::linux_test_host(), "Linux secret links");
+    use butler_platform::secure_fs::{FileMode, file_mode, set_file_mode, symlink};
+
+    let mut s = Setup::new("LINUX-SECRET-LINK-LOCKED")?;
+    let home = &s.sandbox.home;
+    let root = &s.sandbox.workspace;
+    let target = home.join("real/ssh/id");
+    let dot = home.join("dot");
+    std::fs::create_dir_all(home.join("real/ssh"))?;
+    std::fs::write(&target, "private-fixture")?;
+    std::fs::create_dir(&dot)?;
+    symlink(Path::new("../real/ssh"), &dot.join("ssh"))?;
+    symlink(Path::new("dot/ssh"), &home.join(".ssh"))?;
+    let mode = file_mode(&std::fs::metadata(&dot)?).unwrap();
+    let command = format!("cat '{}'", target.display());
+    let mounted = command_sandbox::capabilities().project_write.is_enforced();
+    for locked in [false, true] {
+        if locked && mounted {
+            continue;
+        }
+        let read_only =
+            command_sandbox::login_shell_contained(&command, &environment(&s), &[], &[root])
+                .unwrap();
+        for invocation in [read_only, writable(&s, &command)] {
+            if locked {
+                set_file_mode(&dot, FileMode::from_bits(0)).unwrap()?;
+            }
+            let output = run(invocation, root, home);
+            if locked {
+                set_file_mode(&dot, mode).unwrap()?;
+            }
+            assert!(!output.status.success(), "{output:?}");
+            assert!(output.stdout.is_empty(), "{output:?}");
+        }
+    }
+    s.sandbox.mark_success();
+    Ok(())
+}
+
+#[tokio::test]
 async fn credential_links_deny_reads_and_writes_during_run() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     butler_e2e::skip_unless!(command_sandbox::linux_test_host(), "Linux secret links");

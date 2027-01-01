@@ -254,7 +254,7 @@ async fn project_fallback_to_l_keeps_declared_directories() -> Result<(), Harnes
     let preparation = command_sandbox::prepare_project_write(&root, &setup.sandbox.data)?;
     let inventory = command_sandbox::discover_project_entries(&root)?;
     let invocation = invoke(
-        "echo complete > target/output; cat .env.link",
+        "echo complete > target/output; cat .env.link; chmod 600 target/output && echo changed",
         &root,
         &setup,
     );
@@ -266,7 +266,9 @@ async fn project_fallback_to_l_keeps_declared_directories() -> Result<(), Harnes
         .output()?;
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("tier=L"), "{output:?}");
-    assert_eq!(output.stdout, b"", "secret symlink readable: {output:?}");
+    let mounted = command_sandbox::capabilities().project_write.is_enforced();
+    let expected: &[u8] = if mounted { b"" } else { b"changed\n" };
+    assert_eq!(output.stdout, expected, "{output:?}");
     assert_eq!(
         std::fs::read_to_string(root.join("target/output"))?,
         "complete\n"
