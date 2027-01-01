@@ -309,7 +309,7 @@ async fn persona_preset_follows_the_text(s: &Scenario) -> Result<(), HarnessErro
 async fn default_address_follows_name_and_reply_language() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     const DEFAULT_ROW: &str =
-        "Default form of address, unless a saved instruction or the persona sets another:";
+        "Default form of address, unless a saved instruction or the persona sets or uses another:";
     let cassette = Cassette::load("Q-02")?;
     let prompt = cassette.exchanges[0].request.key.user_request.clone();
     let model = cassette.meta.model.clone();

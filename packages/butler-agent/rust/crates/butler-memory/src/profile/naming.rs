@@ -128,7 +128,7 @@ pub(super) fn render(profile: &PersonalizationProfile, language: &str) -> Option
         ));
     } else if let Some(address) = default_address(&profile.principal_name, language) {
         rows.push(format!(
-            "- Default form of address, unless a saved instruction or the persona sets another: {address}"
+            "- Default form of address, unless a saved instruction or the persona sets or uses another: {address}"
         ));
     }
     (!rows.is_empty()).then(|| format!(
