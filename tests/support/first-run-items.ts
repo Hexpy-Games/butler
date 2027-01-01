@@ -85,7 +85,7 @@ async function leaveWhileHeld(page: Page, copy: FirstRunCopy, stub: Stub, hold: 
     "nothing saved or registered after Back");
 }
 
-type Landing = { frames: number; bare: number; carried: boolean; titles: string[]; done: boolean };
+type Landing = { frames: number; bare: number; carried: boolean; titles: string[]; done: boolean; gaps: string[] };
 
 /**
  * Presses Start on the last screen and watches every frame until 버틀러's conversation has settled: a Butler mark is
@@ -94,7 +94,7 @@ type Landing = { frames: number; bare: number; carried: boolean; titles: string[
 export async function land(page: Page, copy: FirstRunCopy, title: string) {
   await page.evaluate(() => {
     const state = window as unknown as { nativeFrame: typeof requestAnimationFrame; landing: Landing };
-    const seen: Landing = state.landing = { frames: 0, bare: 0, carried: false, titles: [], done: false };
+    const seen: Landing = state.landing = { frames: 0, bare: 0, carried: false, titles: [], done: false, gaps: [] };
     const shows = (node: Element) => {
       const box = node.getBoundingClientRect();
       if (!box.width || !box.height || node instanceof HTMLImageElement && !node.naturalWidth) return false;
@@ -107,7 +107,12 @@ export async function land(page: Page, copy: FirstRunCopy, title: string) {
     const sample = () => {
       const marks = document.querySelectorAll('[data-first-run-screen] [data-setup-mark], [data-test-class="new-chat-empty-state"] [data-slot$="title-icon"] img');
       seen.frames += 1;
-      if (![...marks].some(shows)) seen.bare += 1;
+      if (![...marks].some(shows)) {
+        seen.bare += 1;
+        // What was there instead, for the report.
+        seen.gaps.push(JSON.stringify({ frame: seen.frames, width: innerWidth, landing: document.documentElement.dataset.setupLanding ?? null,
+          marks: [...marks].map((node) => [node.tagName, Math.round(node.getBoundingClientRect().width), node instanceof HTMLImageElement ? node.complete && node.naturalWidth : null]) }));
+      }
       const heading = document.querySelector('[data-test-class="new-chat-empty-state"] h2')?.textContent;
       if (heading !== undefined && heading !== null && !seen.titles.includes(heading)) seen.titles.push(heading);
       if (document.getAnimations().some((animation) => (animation.effect as KeyframeEffect | null)?.pseudoElement === "::view-transition-group(butler-mark)")) seen.carried = true;
