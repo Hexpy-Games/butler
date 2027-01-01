@@ -20,7 +20,7 @@ import { notifyStatus } from "@/app/notifications.ts";
 import { readinessFailureCode, readinessProgress } from "@/app/setupReadiness.ts";
 import type { FirstRunFlow } from "./useFirstRunFlow";
 
-/** The one-line background-preparation status for a step's footer; a failure is `PreparationFailure`'s. */
+/** The one-line background-preparation status; a failure is `PreparationFailure`'s. */
 export function PreparationLine({ flow }: { flow: FirstRunFlow }) {
   const { copy, readiness } = flow;
   if (readiness.status === "failed") return null;
