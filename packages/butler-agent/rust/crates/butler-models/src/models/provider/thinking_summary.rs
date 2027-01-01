@@ -20,7 +20,7 @@ fn key(config: &ProviderRequestConfig) -> [u8; 32] {
     hash.update(config.endpoint.as_str());
     hash.update([0]);
     match &config.auth {
-        ProviderAuth::None => hash.update(b"none"),
+        ProviderAuth::None | ProviderAuth::LocalKeyLocked => hash.update(b"none"),
         ProviderAuth::ApiKey(secret) => hash.update(secret.as_bytes()),
         ProviderAuth::ChatGptPlan {
             authorization,

@@ -79,6 +79,9 @@ pub struct ChatBehavior {
     /// Refuse any request carrying `tools` or `tool_choice` with HTTP 400
     /// and this JSON error body.
     pub refuse_tools: Option<Value>,
+    /// Refuse a chat request without an `authorization` header with HTTP 401
+    /// and this JSON error body.
+    pub refuse_keyless: Option<Value>,
     pub local_capabilities: LocalCapabilities,
     pub refuse_images: Option<Value>,
     /// When streamed answers' bytes arrive.
@@ -101,6 +104,7 @@ impl Default for ChatBehavior {
             cut_first_stream: false,
             hold_later_streams: Duration::ZERO,
             refuse_tools: None,
+            refuse_keyless: None,
             local_capabilities: LocalCapabilities::default(),
             refuse_images: None,
             pace: Pace::Steady,
@@ -262,6 +266,11 @@ async fn handle(state: Arc<State>, request: Request<Body>) -> Response<Body> {
         (Kind::LocalModels, &Method::GET, "/api/tags") => json_response(200, &ollama_tags()),
         (Kind::LocalModels, &Method::GET, "/v1/models") => json_response(200, &lm_studio_models()),
         (Kind::LocalModels, &Method::POST, "/v1/chat/completions") => {
+            if let Some(error) = &state.chat.refuse_keyless
+                && !seen.headers.contains_key("authorization")
+            {
+                return json_response(401, error);
+            }
             if streams_before > 0 && is_stream_request(&seen) {
                 tokio::time::sleep(state.chat.hold_later_streams).await;
             }
