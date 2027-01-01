@@ -31,6 +31,8 @@ export function useConnectionCommit({ readinessStatus, acceptedAt, language, res
   const [failed, setFailed] = useState(false);
   const inFlight = useRef(false);
   const mounted = useRef(true);
+  /** The live connection's form is open again; the connection stays until a new one is accepted. */
+  const [replacing, setReplacing] = useState(false);
   const [connected, setConnected] = useState<{ cardId: FirstRunProviderCardId; settings: SettingsView } | null>(null);
 
   useEffect(() => () => {
@@ -38,7 +40,7 @@ export function useConnectionCommit({ readinessStatus, acceptedAt, language, res
   }, []);
 
   useEffect(() => {
-    if (!pending || connected || failed || inFlight.current || readinessStatus !== "ready") return;
+    if (!pending || failed || inFlight.current || readinessStatus !== "ready") return;
     inFlight.current = true;
     setCommitting(true);
     const now = new Date().toISOString();
@@ -49,14 +51,18 @@ export function useConnectionCommit({ readinessStatus, acceptedAt, language, res
     }).then((result) => {
       useButlerStore.getState().setModelCatalog(result.catalog);
       useButlerStore.getState().setSettings(result.settings);
-      if (mounted.current) setConnected({ cardId: pending.cardId, settings: result.settings });
+      if (!mounted.current) return;
+      setSaved(null);
+      setPending((next) => next === pending ? null : next);
+      setReplacing(false);
+      setConnected({ cardId: pending.cardId, settings: result.settings });
     }).catch(() => {
       if (mounted.current) setFailed(true);
     }).finally(() => {
       inFlight.current = false;
       if (mounted.current) setCommitting(false);
     });
-  }, [acceptedAt, connected, failed, language, pending, readinessStatus]);
+  }, [acceptedAt, committing, failed, language, pending, readinessStatus]);
 
   useEffect(() => {
     if (saved && readinessStatus === "ready") setConnected(saved);
@@ -64,6 +70,8 @@ export function useConnectionCommit({ readinessStatus, acceptedAt, language, res
 
   return {
     connected,
+    /** What the open form shows as done: nothing while a replacement is being entered. */
+    accepted: replacing ? null : connected,
     savedCardId: saved?.cardId,
     pending,
     committing,
@@ -75,7 +83,15 @@ export function useConnectionCommit({ readinessStatus, acceptedAt, language, res
       setPending(connection);
     },
     retry: () => setFailed(false),
+    replace: () => setReplacing(true),
+    /** Drops a replacement that was not submitted or not accepted. */
+    keep: () => {
+      setFailed(false);
+      setPending(null);
+      setReplacing(false);
+    },
     clear: () => {
+      setReplacing(false);
       setFailed(false);
       setSaved(null);
       setPending(null);

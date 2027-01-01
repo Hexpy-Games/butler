@@ -29,7 +29,7 @@ export function FirstRunKeyForm({ cardId, flow }: { cardId: FirstRunProviderCard
     onVerified: (credentialId) => flow.connectKey(cardId, credentialId),
   });
   const bad = isKeyFailure(key.status);
-  const connected = Boolean(flow.commit.connected);
+  const connected = Boolean(flow.commit.accepted);
   const connecting = Boolean(flow.commit.pending) && !connected;
   return (
     <FirstRunStepCard flow={flow} contentKey={`key:${cardId}`} title={copy.keyTitle(name)}
@@ -43,7 +43,7 @@ export function FirstRunKeyForm({ cardId, flow }: { cardId: FirstRunProviderCard
         <Input
           aria-describedby="first-run-key-status"
           aria-invalid={bad}
-          disabled={Boolean(flow.commit.connected)}
+          disabled={connected}
           autoComplete="off"
           autoFocus
           id="first-run-api-key"

@@ -65,9 +65,9 @@ export function useFirstRunConnection({ mode, language, screens, setup, accepted
     screens.go(mode !== "first-run" ? "ready" : sources !== null && !bring ? "learn" : "import");
   };
   useEffect(() => {
-    if (screen !== "connect" || !advanceOnConnect || !commit.connected) return;
+    if (screen !== "connect" || !advanceOnConnect || !commit.accepted) return;
     screens.then(() => leave.current(), mode === "first-run" ? CONNECTED_MS : 0);
-  }, [screen, advanceOnConnect, commit.connected]);
+  }, [screen, advanceOnConnect, commit.accepted]);
   useEffect(() => { if (screen === "finishing" && commit.connected) screens.go("learn"); }, [screen, commit.connected]);
   // Nothing to bring over, also when the search failed.
   useEffect(() => { if (screen === "import" && sources !== null && !bring) screens.go("learn"); }, [screen, sources, bring]);
@@ -81,23 +81,22 @@ export function useFirstRunConnection({ mode, language, screens, setup, accepted
   const backToList = () => {
     screens.cancel();
     signing.leave();
-    // A connection that works stays until a card is picked to replace it.
-    if (!live) commit.clear();
+    // A connection that works stays until another one takes its place.
+    if (live) commit.keep();
+    else commit.clear();
     setAdvanceOnConnect(false);
     setView({ kind: "list" });
   };
   const actions = connectionActions({ connect, current, setView });
   /**
    * Selecting a provider opens its connection screen. The connected sign-in just goes on; a connected key or server
-   * opens its form again, to correct what was entered.
+   * opens its form again, to correct what was entered. One still waiting for the agent goes back to waiting.
    */
   const pick = (cardId: FirstRunProviderCardId) => {
-    if (cardId === live && PROVIDER_CARDS[cardId].kind === "signin") {
-      if (commit.connected) leave.current();
-      else screens.go("finishing");
-      return;
-    }
-    commit.clear();
+    if (cardId !== live) commit.clear();
+    else if (!commit.connected) return screens.go("finishing");
+    else if (PROVIDER_CARDS[cardId].kind === "signin") return leave.current();
+    else commit.replace();
     setView(connectionView(cardId));
   };
   return {

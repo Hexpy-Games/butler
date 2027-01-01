@@ -25,23 +25,23 @@ export function FirstRunModelPicker({ cardId, flow, options, apiKey, title, body
   const { copy } = flow;
   const [selectedKey, setSelectedKey] = useState(options[0]?.key ?? "");
   const selected = options.find((option) => option.key === selectedKey) ?? options[0];
-  const busy = Boolean(flow.commit.pending) && !flow.commit.connected;
+  const busy = Boolean(flow.commit.pending) && !flow.commit.accepted;
   return (
     <FirstRunStepCard flow={flow} contentKey={`models:${cardId}`} title={title}
       titleId="first-run-models-title" description={body} onBack={flow.backToList}
       footerStart={<Typo.Caption tone="tertiary">{copy.localNote}</Typo.Caption>}
-      actions={<SetupWizardStepAction forward disabled={(!selected && !flow.commit.connected) || busy} onClick={() => flow.commit.connected ? flow.leaveAi() : selected && flow.connectAndAdvance(cardId, selected, apiKey)}>
+      actions={<SetupWizardStepAction forward disabled={(!selected && !flow.commit.accepted) || busy} onClick={() => flow.commit.accepted ? flow.leaveAi() : selected && flow.connectAndAdvance(cardId, selected, apiKey)}>
         {busy ? copy.connecting : flow.copy.next}
       </SetupWizardStepAction>}
     >
-      {flow.commit.connected ? <Notice tone="neutral" icon={<CheckCircle2 size="md" />} message={copy.keyValid} />
+      {flow.commit.accepted ? <Notice tone="neutral" icon={<CheckCircle2 size="md" />} message={copy.keyValid} />
         : options.length === 0 ? <Typo.Body tone="secondary">{copy.noModels}</Typo.Body> : (
         <ChoiceCardList aria-labelledby="first-run-models-title" role="radiogroup">
           {options.map((option) => (
             <ChoiceCard
               aria-checked={option.key === selected?.key}
               chevron={false}
-              state={flow.commit.connected ? "disabled" : "default"}
+              state={flow.commit.accepted ? "disabled" : "default"}
               data-model-key={option.key}
               icon={<ModelLogo logo={option.logo} />}
               key={option.key}
