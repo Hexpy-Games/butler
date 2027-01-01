@@ -51,12 +51,12 @@ try {
     "--setup-exe", `ButlerSetup-${version}-${arch}.exe`, "--setup-icon", join(electron, "assets/butler.ico"), "--version", version]);
   const packages = readdirSync(out).filter(name => name.endsWith("-full.nupkg"));
   if (packages.length !== 1) throw new Error("Expected one selected full nupkg");
+  if (packages[0] !== windowsPackageAsset(version, "x64")) throw new Error("Squirrel package name differs from the published name.");
   const name = windowsPackageAsset(version, arch);
   if (arch === "arm64") {
     renameSync(join(out, packages[0]!), join(out, name));
     rmSync(join(out, "RELEASES"));
   }
-  if (!readdirSync(out).includes(name)) throw new Error("Squirrel package name differs from the published name.");
   run("node", [join(electron, "scripts/create-windows-portable.mjs"), app]);
   cpSync(join(work, `Butler-win32-${arch}-portable.zip`), join(out, `butler-app-${version}-windows-${arch}-portable.zip`));
   const files = readdirSync(out).filter(name => name === "RELEASES" || /\.(exe|nupkg|zip)$/u.test(name));
