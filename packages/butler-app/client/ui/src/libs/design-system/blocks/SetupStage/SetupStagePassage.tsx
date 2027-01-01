@@ -14,8 +14,8 @@ interface PassageProps {
   intro: SetupWizardIntro;
   timeline: WallpaperIntroTimeline | null;
   held: boolean;
-  part: number;
-  partLabel: string;
+  part?: number;
+  partLabel?: string;
   /** The stage's scrolling viewport. */
   scroller: RefObject<HTMLDivElement | null>;
 }
@@ -138,11 +138,11 @@ export class SetupStagePassage extends Component<PassageProps, PassageState> {
         <div aria-hidden="true" className={styles.surface} hidden ref={this.surface} />
         <div className={styles.clear} data-setup-card="" ref={this.clear}>
           <div className={styles.rows}>
-            <div className={styles.persistent}>
+            <div className={styles.persistent} data-dots={part === undefined ? undefined : ""}>
               <div className={styles.mark} data-slot="setup-stage-mark"><SetupWizardMark /></div>
-              <div aria-label={partLabel} className={styles.dots} role="img">
+              {part === undefined ? null : <div aria-label={partLabel} className={styles.dots} role="img">
                 {[0, 1, 2].map((dot) => <span data-at={dot < part ? "done" : dot === part ? "now" : undefined} key={dot} />)}
-              </div>
+              </div>}
             </div>
             <div className={styles.swap} data-setup-rows="">
               <div aria-hidden="true" inert ref={this.ghosts} />

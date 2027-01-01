@@ -113,6 +113,18 @@
   height: 100%;
 }
 
+/* Without dots the mark takes no row on a wide window: it hangs beside the title's first line. */
+@media (width > 720px) {
+  .persistent:not([data-dots]) {
+    position: absolute;
+    inset: 0 0 auto;
+  }
+
+  .persistent:not([data-dots]) .mark {
+    top: 0;
+  }
+}
+
 /* The same strip as the new-chat screen's moment dots. */
 .dots {
   display: flex;

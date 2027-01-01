@@ -20,6 +20,17 @@ function OneQuestion() {
 }
 // #endregion
 
+// #region recipe: Without dots
+function WithoutDots() {
+  const titleId = useId();
+  return (
+    <SetupStage embedded intro="none" stepKey="consent" title="Please read this before we start" tone="light">
+      <SetupStageStep title="Please read this before we start" titleId={titleId} actions={<Button size="lg">Agree</Button>} />
+    </SetupStage>
+  );
+}
+// #endregion
+
 export const guidance: ShowcaseGuidance = {
   purpose: "First-run questions on the open backdrop: Butler asks one large question at a time, answered with cards.",
   whenToUse: ["Onboarding where Butler asks one thing per screen", "A setup that ends on the new-chat screen"],
@@ -30,6 +41,7 @@ export const guidance: ShowcaseGuidance = {
   ],
   recipes: [
     { name: "One question", description: "embedded renders it inside a page; the app shows it full-window.", render: () => <OneQuestion /> },
+    { name: "Without dots", description: "A short pass that is not the first setup leaves out part and partLabel.", render: () => <WithoutDots /> },
   ],
   doDont: [
     {

@@ -12,7 +12,7 @@ import styles from "./SetupStage.module.css";
 
 const SETUP_WALLPAPER: WallpaperSource = { kind: "live", module: "butler.riso-print" };
 
-export interface SetupStageProps extends Omit<DsBaseProps<HTMLAttributes<HTMLElement>>, "title" | "children" | "part"> {
+interface SetupStageBaseProps extends Omit<DsBaseProps<HTMLAttributes<HTMLElement>>, "title" | "children" | "part"> {
   children: ReactNode;
   /** The current question's text: the accessible name of its region. */
   title: string;
@@ -24,17 +24,25 @@ export interface SetupStageProps extends Omit<DsBaseProps<HTMLAttributes<HTMLEle
   introHeld?: boolean;
   /** A new key passes to the next question. */
   stepKey: string;
-  /** 0 to 2: which of the three dots is dark. */
-  part: number;
-  /** Accessible name of the dots. */
-  partLabel: string;
   windowControls?: ReactNode;
   /** Contain the full-screen layers in the element (DS Viewer previews). */
   embedded?: boolean;
 }
 
+/** The three dots: both or neither. A flow without parts passes neither and gets no dots and no row for them. */
+type SetupStageDots =
+  | {
+    /** 0 to 2: which of the three dots is dark. */
+    part: number;
+    /** Accessible name of the dots. */
+    partLabel: string;
+  }
+  | { part?: undefined; partLabel?: undefined };
+
+export type SetupStageProps = SetupStageBaseProps & SetupStageDots;
+
 /**
- * Butler asks on the open backdrop, in the composition of the new-chat screen: three dots, the mark hanging beside
+ * Butler asks on the open backdrop, in the composition of the new-chat screen: optional dots, the mark hanging beside
  * a large title, content on the same left edge. The dots and the mark stay; only the question changes.
  */
 export function SetupStage({

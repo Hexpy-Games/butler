@@ -28,7 +28,7 @@ const labels = {
 type StepName = "hello" | "memory" | "tone" | "done";
 
 /** A short run through the stage: greeting, one pick, a spoken tone, the last screen. */
-export function StageFlow({ context, tone }: { context: ShowcaseRenderContext; tone: "light" | "dark" }) {
+export function StageFlow({ context, tone, dots = true }: { context: ShowcaseRenderContext; tone: "light" | "dark"; dots?: boolean }) {
   const copy = labels[context.locale];
   const titleId = useId();
   const [step, setStep] = useState<StepName>("hello");
@@ -36,8 +36,9 @@ export function StageFlow({ context, tone }: { context: ShowcaseRenderContext; t
   const [voice, setVoice] = useState(0);
   const title = { hello: copy.hello, memory: copy.ask, tone: copy.tone, done: copy.done }[step];
   const back = (to: StepName) => ({ backLabel: copy.back, onBack: () => setStep(to) });
+  const parts = dots ? { part: step === "done" ? 2 : step === "tone" ? 1 : 0, partLabel: copy.part } : {};
   return (
-    <SetupStage embedded intro="none" part={step === "done" ? 2 : step === "tone" ? 1 : 0} partLabel={copy.part} stepKey={step} title={title} tone={tone}>
+    <SetupStage {...parts} embedded intro="none" stepKey={step} title={title} tone={tone}>
       {step === "hello" ? (
         <SetupStageStep size="greeting" title={title} titleId={titleId}>
           <SetupStageLine>
