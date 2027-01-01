@@ -345,8 +345,10 @@ html[data-setup-landing]::view-transition-group(*) {
   animation-timing-function: var(--motion-ease-emphasized);
 }
 
+/* Whole until the new screen covers it: two see-through screens at once paint dark. */
 html[data-setup-landing]::view-transition-old(root) {
-  animation: stage-out var(--motion-slow) var(--motion-ease-standard) both;
+  animation: stage-out var(--motion-slow) var(--motion-ease-standard)
+    var(--motion-flight) both;
 }
 
 html[data-setup-landing]::view-transition-new(root) {

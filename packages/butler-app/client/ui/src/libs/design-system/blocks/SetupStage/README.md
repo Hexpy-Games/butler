@@ -31,7 +31,8 @@ mark hanging beside the title, answers on the same left edge).
 - The first entrance (`intro`) is decided when the stage first shows and does
   not replay. `intro="full"` lands the inked mark on the stage mark at its size.
 - `landFromSetup` runs a view transition into the new-chat screen: mark, title,
-  sidebar and suggestion rail. `SetupStage`, `PromptSuggestionList` and the
+  sidebar and suggestion rail. The leaving screen stays opaque until the next
+  one covers it. `SetupStage`, `PromptSuggestionList` and the
   `AdaptiveShell` rail name their own elements while
   `html[data-setup-landing]` is set. Without view transitions or under reduced
   motion the update just runs. The returned promise is the update's result, so
