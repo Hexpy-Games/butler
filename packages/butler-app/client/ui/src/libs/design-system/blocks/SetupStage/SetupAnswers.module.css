@@ -71,6 +71,11 @@
   border-color: var(--accent);
 }
 
+/* Outranks the hover border: a card just clicked is still under the pointer. */
+.answers .answer[data-picked="true"]:hover {
+  border-color: var(--accent);
+}
+
 .answers .answer[data-disabled] {
   cursor: not-allowed;
 }
