@@ -992,7 +992,7 @@ export const enUsCopy: AppCopy = {
     projectConversation: title => `Project conversation · ${title}`, remaining: value => `${value} remaining`, resets: value => `Resets ${value}`, expires: value => `Expires ${value}`,
     defaultSource: title => `${title} default source`, valueSource: title => `${title} value source`, deleteRow: title => `Delete ${title} row`,
     elapsed: (minutes, seconds) => `${minutes}m ${seconds}s`,
-    homeTitle: "Let's plan today's work", projectHomeTitle: name => `Choose what to work on in ${name} today`,
+    homeTitle: "What should I start on?", projectHomeTitle: name => `Choose what to work on in ${name} today`,
     notificationNewMessage: "A new message arrived.", notificationCompleted: "Work completed.", notificationFailed: "Work failed.", notificationCancelled: "Work cancelled.", notificationUpdated: "Work status updated.",
 
   },

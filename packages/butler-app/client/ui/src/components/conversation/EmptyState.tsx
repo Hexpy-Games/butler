@@ -2,14 +2,13 @@ import { useActiveCanonEpic } from "../canon/useActiveCanonEpic.ts";
 import { EpicEmptyState } from "./EpicEmptyState.tsx";
 import { type WallpaperContentRect, PromptSuggestionList } from "@/butler-ds";
 import { appCopy, getAppLocale } from "@/app/copy.ts";
-import { useEffect, useState } from "react";
-import { api } from "@/app/api.ts";
-import type { ActiveChatView, NewChatBriefingView } from "@/app/types.ts";
+import type { ActiveChatView, NewChatBriefingSuggestion } from "@/app/types.ts";
 import { useButlerStore } from "@/app/store.ts";
 import type { ButlerMarkTheme } from "@/butler-ds";
 import butlerMarkDarkSrc from "@/assets/butler-mark-white.png";
 import butlerMarkLightSrc from "@/assets/butler-mark.png";
 import { activeProjectId } from "./composerProjectContext";
+import { useNewChat } from "./useNewChat";
 import {
   fillComposerWithTemplate,
   generalFallbackSuggestions,
@@ -45,71 +44,47 @@ export function EmptyState({
   const projectId = activeProjectId(navigation, activeChatId);
   const isProjectNewChat = Boolean(projectId);
   const isGeneralNewChat = !projectId && !activeChat.project;
-  const [briefing, setBriefing] = useState<NewChatBriefingView | null>(null);
-
-  useEffect(() => {
-    if (epic || (!isGeneralNewChat && !isProjectNewChat)) {
-      setBriefing(null);
-      return;
-    }
-    let cancelled = false;
-    const params = new URLSearchParams();
-    if (isProjectNewChat && projectId) params.set("project_id", projectId);
-    const query = params.toString();
-    api<NewChatBriefingView>(
-      query ? `/new-chat-briefing?${query}` : "/new-chat-briefing",
-    )
-      .then((nextBriefing) => {
-        if (!cancelled) setBriefing(nextBriefing);
-      })
-      .catch((error: unknown) => {
-        // The fallback cards keep the view usable; the failed request still reaches the App log.
-        const { code, status } = (error ?? {}) as { code?: unknown; status?: unknown };
-        window.butlerApp?.log?.({
-          level: "ERROR",
-          category: "app.ui",
-          event: "ui.error",
-          attrs: {
-            request: "new-chat-briefing",
-            ...(typeof code === "string" ? { code } : {}),
-            ...(typeof status === "number" ? { status } : {}),
-          },
-        });
-        if (!cancelled) setBriefing(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isGeneralNewChat, isProjectNewChat, projectId, settings.language, epic?.epic.id]);
-
-  const suggestions = isProjectNewChat
+  const openSettings = useButlerStore((state) => state.openSettings);
+  const isNewChat = isGeneralNewChat || isProjectNewChat;
+  const read = useNewChat({
+    general: !epic && isGeneralNewChat,
+    projectId: epic ? undefined : projectId ?? undefined,
+    language: settings.language,
+  });
+  const briefing = read?.briefing;
+  const listed: Array<NewChatBriefingSuggestion & { open?: () => void }> = isProjectNewChat
     ? (briefing?.suggestions ?? projectFallbackSuggestions(activeChat.project))
     : (briefing?.suggestions ?? generalFallbackSuggestions());
+  // Until there is mail, connecting it leads the cards Butler has not written itself.
+  const offersMail = isGeneralNewChat && read?.mailConnected === false
+    && briefing?.source.content_origin === "heuristic_fallback";
+  const suggestions = offersMail ? [
+    { id: "connect-mail", ...appCopy.briefing.mailSuggestion, text: "", open: () => openSettings("connections") },
+    ...listed.filter((suggestion) => suggestion.id !== "daily-news"),
+  ].slice(0, 4) : listed;
   const description = briefing?.description;
   const titleIconSrc =
     markTheme === "dark" ? butlerMarkDarkSrc : butlerMarkLightSrc;
-  const momentLabel = briefing?.moment ?? newChatMomentLabel();
+  const momentLabel = (read?.live ? briefing?.moment : undefined) ?? newChatMomentLabel();
+  // The title keeps its line, empty, until there is an answer: it never changes in front of the user.
+  const title = !isNewChat ? activeChat.title : read ? (briefing?.title ?? activeChat.title) : "\u00a0";
 
   if (epic) return <EpicEmptyState title={epic.epic.title}
     caption={appCopy.canon.epicCaption(epic.group || appCopy.canon.backlog)} onContentRect={onContentRect} />;
   return (
     <PromptSuggestionList
-      title={
-        isGeneralNewChat || isProjectNewChat
-          ? (briefing?.title ?? activeChat.title)
-          : activeChat.title
-      }
+      title={title}
       description={description}
       onContentRect={onContentRect}
       moment={momentLabel}
       titleIcon={<img alt="" draggable={false} src={titleIconSrc} />}
-      suggestions={suggestions.map(({ template, ...suggestion }) => ({
+      suggestions={suggestions.map(({ template, open, ...suggestion }) => ({
         ...suggestion,
         disabled: isSending,
-        onSelect: () =>
+        onSelect: open ?? (() =>
           template
             ? fillComposerWithTemplate(suggestion.text)
-            : onSend(suggestion.text),
+            : onSend(suggestion.text)),
       }))}
     />
   );

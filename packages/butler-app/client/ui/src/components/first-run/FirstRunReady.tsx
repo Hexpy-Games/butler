@@ -9,6 +9,7 @@ import { FirstRunFinishing } from "./FirstRunConnect";
 import { FirstRunStepCard } from "./FirstRunStepCard";
 import { firstBriefing } from "./firstBriefing";
 import type { FirstRunFlow } from "./useFirstRunFlow";
+import { useLandingRead } from "./useLandingRead";
 
 /** Finish: what was decided, the reply language, then Start (completion is written there). */
 export function FirstRunReady({ flow }: { flow: FirstRunFlow }) {
@@ -17,6 +18,7 @@ export function FirstRunReady({ flow }: { flow: FirstRunFlow }) {
   useEffect(() => { if (flow.chatgpt.account?.plan_notice_pending) setShowPlanNotice(true); }, [flow.chatgpt.account?.plan_notice_pending]);
   useEffect(() => { if (showPlanNotice && commit.connected) void acknowledgeChatGptNotice("plan").then(flow.chatgpt.setAccount).catch(() => {}); }, [showPlanNotice, Boolean(commit.connected)]);
   const facts = useReadyFacts(flow);
+  useLandingRead(flow.mode === "first-run" && Boolean(commit.connected), flow.language);
   if (!commit.connected) return <FirstRunFinishing flow={flow} />;
   const speech = getAppCopy(appLocaleFromLanguage(flow.language)).settings.personaPresetSpeech;
   // The first run speaks in the stored tone; run setup again and renewal keep the plain words, with the name.

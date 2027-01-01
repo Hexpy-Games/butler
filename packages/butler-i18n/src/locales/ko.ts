@@ -990,7 +990,7 @@ export const koKrCopy: AppCopy = {
     projectConversation: title => `프로젝트 대화 · ${title}`, remaining: value => `${value} 남음`, resets: value => `재설정 ${value}`, expires: value => `만료 ${value}`,
     defaultSource: title => `${title} 기본 출처`, valueSource: title => `${title} 값 출처`, deleteRow: title => `${title} 행 삭제`,
     elapsed: (minutes, seconds) => `${minutes}분 ${seconds}초`,
-    homeTitle: "오늘의 일을 같이 펼쳐볼까요", projectHomeTitle: name => `${name}에서 오늘 이어갈 일을 골라볼까요`,
+    homeTitle: "무엇부터 맡기시겠습니까?", projectHomeTitle: name => `${name}에서 오늘 이어갈 일을 골라볼까요`,
     notificationNewMessage: "새 메시지가 도착했습니다.", notificationCompleted: "작업이 완료되었습니다.", notificationFailed: "작업이 실패했습니다.", notificationCancelled: "작업이 취소되었습니다.", notificationUpdated: "작업 상태가 업데이트되었습니다.",
 
   },
