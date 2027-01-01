@@ -47,7 +47,7 @@ export async function firstRunStub(gateway: NativeAppServerHandle) {
   }
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     if (request.method === "OPTIONS") {
-      response.writeHead(204, { "access-control-allow-origin": "app://butler", "access-control-allow-headers": "authorization,content-type",
+      response.writeHead(204, { "access-control-allow-origin": "app://butler", "access-control-allow-headers": "authorization,content-type,traceparent",
         "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS" });
       response.end(); return;
     }
