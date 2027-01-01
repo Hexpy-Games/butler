@@ -5,7 +5,10 @@ use serde_json::Value;
 use super::FakeClaudeError;
 
 #[derive(Default)]
-#[expect(clippy::struct_excessive_bools, reason = "independent CLI flags and settings")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent CLI flags and settings"
+)]
 pub(super) struct CliArgs {
     pub mcp_url: Option<String>,
     pub mcp_auth: Option<String>,
