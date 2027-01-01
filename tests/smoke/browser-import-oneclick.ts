@@ -198,8 +198,12 @@ try {
     await emptyBookmarks.getByText(copy.library.noItems, { exact: true }).waitFor();
     await capture("drawer-empty");
     if (!before) {
+      // Settings opens in its own window.
+      const opened = page.context().waitForEvent("page");
       await emptyBookmarks.getByRole("button", { name: copy.settings.pageSections.browserImport, exact: true }).click();
-      await page.locator('[data-settings-section-id="browser-import"]').waitFor();
+      const settings = await opened;
+      await settings.locator('[data-settings-section-id="browser-import"]').waitFor();
+      await settings.close();
     }
     if (!before) await agentSettings(copy);
     await page.goto("app://butler/?settings=browser");
