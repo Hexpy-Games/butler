@@ -174,12 +174,12 @@
   font-size: var(--typo-new-chat-title-size-md);
   font-weight: var(--typo-new-chat-title-weight);
   letter-spacing: var(--typo-new-chat-title-letter-spacing);
-  line-height: var(--typo-new-chat-title-line-height-md);
+  line-height: var(--typo-setup-title-line-height);
 }
 
 .title[data-size="greeting"] {
   font-size: var(--typo-new-chat-title-size);
-  line-height: var(--typo-new-chat-title-line-height);
+  line-height: var(--typo-setup-title-line-height-greeting);
 }
 
 .description {
@@ -440,8 +440,8 @@ html[data-setup-landing]::view-transition-new(butler-rail) {
 
   .title[data-size] {
     min-height: 0;
-    font-size: var(--typo-h2-size);
-    line-height: var(--typo-h2-line-height);
+    font-size: var(--typo-setup-title-size-sm);
+    line-height: var(--typo-setup-title-line-height-sm);
   }
 
   .step {
@@ -456,7 +456,7 @@ html[data-setup-landing]::view-transition-new(butler-rail) {
 @media (prefers-reduced-motion: reduce) {
   .frame[data-moving="true"] > .step > *,
   .spoken > [data-said],
-  .stage[data-entrance="plain"] {
+  .stage[data-entrance="plain"]:not([data-intro]) {
     animation: none;
   }
 

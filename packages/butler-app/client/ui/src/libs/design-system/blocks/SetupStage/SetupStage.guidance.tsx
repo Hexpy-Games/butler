@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { ShowcaseGuidance } from "../../showcase";
 import { Button } from "../../components/Button";
 import { Typo } from "../../components/Typo";
@@ -5,9 +6,10 @@ import { SetupAnswer, SetupAnswers, SetupStage, SetupStageStep } from "./index";
 
 // #region recipe: One question
 function OneQuestion() {
+  const titleId = useId();
   return (
     <SetupStage embedded intro="none" part={0} partLabel="Part 1 of 3" stepKey="start" title="How should we start?" tone="light">
-      <SetupStageStep title="How should we start?" actions={<Button size="lg">Next</Button>}>
+      <SetupStageStep title="How should we start?" titleId={titleId} actions={<Button size="lg">Next</Button>}>
         <SetupAnswers columns={2} label="How should we start?">
           <SetupAnswer title="Set up now" selected onClick={() => undefined} />
           <SetupAnswer title="Skip" onClick={() => undefined} />
@@ -38,7 +40,7 @@ export const guidance: ShowcaseGuidance = {
   content: [
     "The title is a question; the answers are a few words, with one line of description when they need it.",
     "Give every question its own stepKey; data-test-class and other product selectors are passed in by the product.",
-    "landFromSetup(update) leaves the stage for the app; resolve update's promise when the next screen is in place.",
+    "landFromSetup(update) leaves the stage for the app; resolve update's promise when the next screen is in place, and handle the promise it returns.",
   ],
   accessibility: [
     "One-pick answers are a radio group with one tab stop; arrow keys move focus only, Enter or Space picks.",
@@ -46,7 +48,8 @@ export const guidance: ShowcaseGuidance = {
     "A spoken line is announced when the pick changes, not while its text changes.",
     "Reduced motion swaps questions and lands at once.",
   ],
-  tokens: ["--riso-paper", "--typo-new-chat-title-size", "--typo-new-chat-title-size-md", "--typo-h2-size", "--typo-h4-size", "--color-surface-raised-opaque",
+  tokens: ["--riso-paper", "--typo-new-chat-title-size", "--typo-new-chat-title-size-md", "--typo-setup-title-line-height", "--typo-setup-title-line-height-greeting", "--typo-setup-title-size-sm",
+    "--typo-setup-title-line-height-sm", "--typo-h4-size", "--color-surface-raised-opaque",
     "--accent", "--line", "--line-strong", "--radius-panel", "--focus-ring", "--space-lg", "--motion-base", "--motion-fast", "--motion-deliberate",
     "--motion-slow", "--motion-flight", "--motion-stagger-intro", "--motion-ease-standard", "--motion-ease-accelerate", "--motion-ease-decelerate",
     "--motion-ease-emphasized", "--motion-distance-md", "--motion-distance-lg", "--titlebar-height"],

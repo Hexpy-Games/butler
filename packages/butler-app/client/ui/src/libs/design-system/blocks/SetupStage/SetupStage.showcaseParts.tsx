@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { flushSync } from "react-dom";
 import type { ShowcaseRenderContext } from "../../showcase";
 import { Button } from "../../components/Button";
@@ -6,7 +6,7 @@ import { Field, FieldLabel } from "../../components/Field";
 import { FileText, Sparkles } from "../../components/Icons";
 import { Input } from "../../components/Input";
 import { Typo } from "../../components/Typo";
-import { landFromSetup, SetupAnswer, SetupAnswers, SetupFacts, SetupStage, SetupStageLine, SetupStageStep } from "./index";
+import { SetupAnswer, SetupAnswers, SetupFacts, SetupStage, SetupStageLine, SetupStageStep } from "./index";
 
 const labels = {
   "en-US": {
@@ -30,6 +30,7 @@ type StepName = "hello" | "memory" | "tone" | "done";
 /** A short run through the stage: greeting, one pick, a spoken tone, the last screen. */
 export function StageFlow({ context, tone }: { context: ShowcaseRenderContext; tone: "light" | "dark" }) {
   const copy = labels[context.locale];
+  const titleId = useId();
   const [step, setStep] = useState<StepName>("hello");
   const [memory, setMemory] = useState<number | null>(null);
   const [voice, setVoice] = useState(0);
@@ -38,7 +39,7 @@ export function StageFlow({ context, tone }: { context: ShowcaseRenderContext; t
   return (
     <SetupStage embedded intro="none" part={step === "done" ? 2 : step === "tone" ? 1 : 0} partLabel={copy.part} stepKey={step} title={title} tone={tone}>
       {step === "hello" ? (
-        <SetupStageStep size="greeting" title={title}>
+        <SetupStageStep size="greeting" title={title} titleId={titleId}>
           <SetupStageLine>
             <Field><FieldLabel htmlFor="stage-name">{copy.name}</FieldLabel><Input id="stage-name" /></Field>
             <Field><FieldLabel htmlFor="stage-called">{copy.called}</FieldLabel><Input id="stage-called" /></Field>
@@ -46,24 +47,25 @@ export function StageFlow({ context, tone }: { context: ShowcaseRenderContext; t
           </SetupStageLine>
         </SetupStageStep>
       ) : step === "memory" ? (
-        <SetupStageStep {...back("hello")} title={title}>
+        <SetupStageStep {...back("hello")} title={title} titleId={titleId}>
           <SetupAnswers columns={2} label={title}>
             {[copy.on, copy.off].map(([name, line], at) => (
               <SetupAnswer description={line} icon={at ? <FileText size="md" /> : <Sparkles size="md" />} key={name} selected={memory === at} title={name}
-                onClick={() => { setMemory(at); setStep("tone"); }} />
+                // The pick renders first, so the leaving copy shows it and lingers on it.
+                onClick={() => { flushSync(() => setMemory(at)); setStep("tone"); }} />
             ))}
           </SetupAnswers>
         </SetupStageStep>
       ) : step === "tone" ? (
         <SetupStageStep {...back("memory")} actions={<Button size="lg" onClick={() => setStep("done")}>{copy.next}</Button>}
-          spoken={[copy.calmLine, copy.catLine]} spokenAt={voice} title={title}>
+          spoken={[copy.calmLine, copy.catLine]} spokenAt={voice} title={title} titleId={titleId}>
           <SetupAnswers columns={3} dense label={title}>
             {[copy.calm, copy.cat].map((name, at) => <SetupAnswer key={name} selected={voice === at} title={name} onClick={() => setVoice(at)} />)}
           </SetupAnswers>
         </SetupStageStep>
       ) : (
-        <SetupStageStep {...back("tone")} size="greeting" title={title}
-          actions={<Button size="lg" onClick={() => landFromSetup(() => flushSync(() => setStep("hello")))}>{copy.again}</Button>}>
+        <SetupStageStep {...back("tone")} size="greeting" title={title} titleId={titleId}
+          actions={<Button size="lg" onClick={() => setStep("hello")}>{copy.again}</Button>}>
           <SetupFacts facts={[{ label: copy.ai, value: <Typo.Text>ChatGPT</Typo.Text> }, { label: copy.reply, value: copy.english }]} />
         </SetupStageStep>
       )}

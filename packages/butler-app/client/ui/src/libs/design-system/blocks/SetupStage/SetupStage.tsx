@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from "react";
+import { useRef, type HTMLAttributes, type ReactNode } from "react";
 import type { DsBaseProps } from "../../lib/dsProps";
 import { dsClass } from "../../lib/internal";
 import { cn } from "../../lib/utils";
@@ -41,15 +41,16 @@ export function SetupStage({
   children, title, tone, intro, introHeld = false, stepKey, part, partLabel, windowControls, embedded = false, className, ...props
 }: SetupStageProps) {
   const { timeline, wash } = useSetupIntro(intro, introHeld);
+  const scroller = useRef<HTMLDivElement>(null);
   return (
     <main {...props} className={cn(styles.screen, className)} data-embedded={embedded ? "true" : undefined} data-tone={tone}>
       {introHeld ? null : <Wallpaper intro={timeline} source={SETUP_WALLPAPER} tone={tone} />}
       {wash ? <div aria-hidden="true" className={introStyles.wash} data-test-class="setup-intro-wash" /> : null}
       <div aria-hidden="true" className={`${styles.dragLane} drag-region`} data-test-class="setup-wizard-drag-lane" />
       {windowControls ? <div className={`${styles.windowControls} no-drag`}>{windowControls}</div> : null}
-      <ScrollArea className={dsClass(styles.scroll)} contentClassName={dsClass(styles.scrollContent)} dataTestClass="setup-wizard-scroll">
+      <ScrollArea className={dsClass(styles.scroll)} contentClassName={dsClass(styles.scrollContent)} dataTestClass="setup-wizard-scroll" scrollRef={scroller}>
         <section aria-label={title} className={styles.column}>
-          <SetupStagePassage held={introHeld} intro={intro} part={part} partLabel={partLabel} stepKey={stepKey} timeline={timeline}>
+          <SetupStagePassage held={introHeld} intro={intro} part={part} partLabel={partLabel} scroller={scroller} stepKey={stepKey} timeline={timeline}>
             {children}
           </SetupStagePassage>
         </section>

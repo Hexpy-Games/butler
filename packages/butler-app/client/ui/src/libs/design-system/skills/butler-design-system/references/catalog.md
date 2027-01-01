@@ -1800,7 +1800,7 @@ First-run questions on the open backdrop: Butler asks one large question at a ti
 - Not for: A setup wizard with a step list and a card → `SetupWizardShell`
 - Not for: A settings page → `SettingsShell`
 - Not for: Picking a service by its logo → `ChoiceCard`
-- Tokens: `--riso-paper`, `--typo-new-chat-title-size`, `--typo-new-chat-title-size-md`, `--typo-h2-size`, `--typo-h4-size`, `--color-surface-raised-opaque`, `--accent`, `--line`, `--line-strong`, `--radius-panel`, `--focus-ring`, `--space-lg`, `--motion-base`, `--motion-fast`, `--motion-deliberate`, `--motion-slow`, `--motion-flight`, `--motion-stagger-intro`, `--motion-ease-standard`, `--motion-ease-accelerate`, `--motion-ease-decelerate`, `--motion-ease-emphasized`, `--motion-distance-md`, `--motion-distance-lg`, `--titlebar-height`
+- Tokens: `--riso-paper`, `--typo-new-chat-title-size`, `--typo-new-chat-title-size-md`, `--typo-setup-title-line-height`, `--typo-setup-title-line-height-greeting`, `--typo-setup-title-size-sm`, `--typo-setup-title-line-height-sm`, `--typo-h4-size`, `--color-surface-raised-opaque`, `--accent`, `--line`, `--line-strong`, `--radius-panel`, `--focus-ring`, `--space-lg`, `--motion-base`, `--motion-fast`, `--motion-deliberate`, `--motion-slow`, `--motion-flight`, `--motion-stagger-intro`, `--motion-ease-standard`, `--motion-ease-accelerate`, `--motion-ease-decelerate`, `--motion-ease-emphasized`, `--motion-distance-md`, `--motion-distance-lg`, `--titlebar-height`
 
 ### SetupWizardShell
 

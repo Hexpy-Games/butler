@@ -1,10 +1,11 @@
-import { Component, createRef, type ReactNode } from "react";
+import { Component, createRef, type ReactNode, type RefObject } from "react";
 import { motionDuration, prefersReducedMotion } from "../../lib/motion";
 import type { WallpaperIntroTimeline } from "../Wallpaper/intro/introTimeline";
 import { SetupWizardMark, type SetupWizardIntro } from "../SetupWizardShell";
 import { runSetupIntro, type SetupIntroPhase, type SetupIntroRun } from "../SetupWizardShell/setupIntro";
 import introStyles from "../SetupWizardShell/SetupWizardIntro.module.css";
 import { copyFrame, type SetupMorphBox } from "../SetupWizardShell/setupMorphLayers";
+import { afterArrival, textGoneMs } from "./passageTiming";
 import styles from "./SetupStage.module.css";
 
 interface PassageProps {
@@ -15,6 +16,8 @@ interface PassageProps {
   held: boolean;
   part: number;
   partLabel: string;
+  /** The stage's scrolling viewport. */
+  scroller: RefObject<HTMLDivElement | null>;
 }
 
 interface PassageState {
@@ -26,10 +29,9 @@ interface PassageState {
 interface Leaving {
   copy: HTMLElement;
   box: SetupMorphBox;
+  /** How far the stage was scrolled. */
+  scrolled: number;
 }
-
-/** The old text has left: its leave, plus the wait of the picked answer. */
-const textGoneMs = () => motionDuration("base") + motionDuration("fast");
 
 /** One question leaves completely before the next one arrives, so two texts never share a place. */
 export class SetupStagePassage extends Component<PassageProps, PassageState> {
@@ -45,10 +47,12 @@ export class SetupStagePassage extends Component<PassageProps, PassageState> {
   private entrance: "drawn" | "plain" | null = null;
   private settle: ReturnType<typeof setTimeout> | undefined;
   private drop: ReturnType<typeof setTimeout> | undefined;
+  /** Cancels the pending end of the arriving state. */
+  private stopArrival: (() => void) | undefined;
 
   getSnapshotBeforeUpdate(previous: PassageProps): Leaving | null {
     if (previous.stepKey === this.props.stepKey || prefersReducedMotion() || !this.frame.current) return null;
-    return { copy: copyFrame(this.frame.current), box: this.box() };
+    return { copy: copyFrame(this.frame.current), box: this.box(), scrolled: this.props.scroller.current?.scrollTop ?? 0 };
   }
 
   componentDidMount() {
@@ -58,6 +62,8 @@ export class SetupStagePassage extends Component<PassageProps, PassageState> {
   componentDidUpdate(previous: PassageProps, _state: PassageState, leaving: Leaving | null) {
     if (previous.held && !this.props.held) this.release();
     if (previous.stepKey === this.props.stepKey) return;
+    // A new question starts at its top.
+    if (this.props.scroller.current) this.props.scroller.current.scrollTop = 0;
     if (leaving) this.pass(leaving);
     else this.run?.stepChanged(null, null);
   }
@@ -65,17 +71,23 @@ export class SetupStagePassage extends Component<PassageProps, PassageState> {
   componentWillUnmount() {
     clearTimeout(this.settle);
     clearTimeout(this.drop);
+    this.stopArrival?.();
     this.run?.dispose();
   }
 
-  private pass({ copy, box }: Leaving) {
+  private pass({ copy, box, scrolled }: Leaving) {
     for (const node of [copy, ...copy.querySelectorAll("[id]")]) node.removeAttribute("id");
     copy.className = styles.ghost ?? "";
+    // Where it was on screen, now that the stage is back at its top.
+    copy.style.top = `${-scrolled}px`;
     this.ghosts.current?.replaceChildren(copy);
     clearTimeout(this.drop);
     this.drop = setTimeout(() => copy.remove(), textGoneMs() + motionDuration("fast"));
     this.keepOut(box);
     this.setState({ moving: this.props.stepKey });
+    // Once arrived, nothing may replay the animations.
+    this.stopArrival?.();
+    this.stopArrival = afterArrival(() => this.setState({ moving: null }));
   }
 
   /** The print may leave the new question's place at once, but closes in on the old one only after it has gone. */
