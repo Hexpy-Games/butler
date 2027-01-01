@@ -3105,7 +3105,7 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
         settingsExisting: "Instructions and MCP servers already in Butler",
         settingsFailed: "Some instructions or MCP servers weren't imported",
         conversationsFailed: "Couldn't import conversations",
-        undoScope: "Undo removes conversations only. You can remove instructions and MCP servers in Settings.",
+        undoScope: "Undo removes imported conversations only. You can remove instructions and MCP servers in Settings.",
         alreadyThere: "Already imported",
         unreadable: "Unreadable",
         withoutProject: "Imported without a project",

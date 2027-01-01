@@ -40,7 +40,7 @@ export function SessionImportOutcome({ result, settings, undoScope }: {
   if (result && result.hooks > 0) excluded.push(copy.hooks(result.hooks));
   if (result && result.permission_rules > 0) excluded.push(copy.permissionRules(result.permission_rules));
   return <Stack gap="sm" role="status">
-    {(result || settings) && <Typo.SectionTitle>
+    {(result || settings) && (result?.stopped || added > 0 || !settings?.error) && <Typo.SectionTitle>
       {result?.stopped ? copy.finished(true) : added > 0 ? copy.finished(false) : appCopy.settings.agentImport.nothingNew}
     </Typo.SectionTitle>}
     {counts.filter(item => item.count > 0).map(item => <KeyValueRow key={item.label} label={item.label} value={item.count} />)}
