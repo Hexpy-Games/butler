@@ -126,17 +126,7 @@ pub(crate) fn fixture(root: &Path, s: &Scenario) -> Result<String, HarnessError>
 fn assert_result(body: &Value, tier: &str, root: &Path) -> Result<(), HarnessError> {
     assert_eq!(body["sandbox"], "project_write_contained", "{body}");
     assert_eq!(body["timed_out"], false, "{body}");
-    if tier == "M+" {
-        assert_eq!(body["ok"], true, "{body}");
-        assert_eq!(body["exit_code"], 0, "{body}");
-        assert_package(root)?;
-        let stdout = body["stdout"].as_str().unwrap();
-        assert!(stdout.contains("added 1 package"), "{body}");
-        assert!(stdout.ends_with("archive-bin-complete\n"), "{body}");
-        eprintln!(
-            "npm tarball tier=M+: complete package, executable .bin, bin output=archive-bin-complete"
-        );
-    } else {
+    if tier == "M" {
         assert_eq!(body["ok"], false, "{body}");
         assert_ne!(
             body["exit_code"].as_i64().expect("command exited"),
@@ -152,6 +142,16 @@ fn assert_result(body: &Value, tier: &str, root: &Path) -> Result<(), HarnessErr
                 .contains("archive-bin-complete")
         );
         eprintln!("npm tarball tier={tier}: contained failure; approval retry hint={hint}");
+    } else {
+        assert_eq!(body["ok"], true, "{body}");
+        assert_eq!(body["exit_code"], 0, "{body}");
+        assert_package(root)?;
+        let stdout = body["stdout"].as_str().unwrap();
+        assert!(stdout.contains("added 1 package"), "{body}");
+        assert!(stdout.ends_with("archive-bin-complete\n"), "{body}");
+        eprintln!(
+            "npm tarball tier={tier}: complete package, executable .bin, bin output=archive-bin-complete"
+        );
     }
     Ok(())
 }

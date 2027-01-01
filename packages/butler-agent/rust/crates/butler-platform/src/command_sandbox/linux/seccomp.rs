@@ -7,6 +7,19 @@ use seccompiler::{
 
 use super::Error;
 
+/// Metadata policy for chmod, chown and xattr calls. Landlock mediates none of them.
+#[derive(Clone, Copy)]
+pub(super) enum Metadata {
+    /// Refuse all metadata changes for read-only commands and Tier M.
+    Denied,
+    /// Allow ordinary permission bits for Tier L project commands. Without
+    /// read-only mounts, this also reaches the user's own files outside the
+    /// project, whose contents stay out of reach.
+    Modes,
+    /// Allow metadata calls on M+, where the VFS refuses them outside writable roots.
+    Open,
+}
+
 fn socketpair_denials() -> Result<Vec<SeccompRule>, Error> {
     // Only anonymous connected AF_UNIX pairs: multiprocessing.Pipe and similar
     // local workers need duplex IPC, and Rust's process spawning (Cargo) passes
@@ -75,19 +88,39 @@ fn ioctl_denials() -> Result<Vec<SeccompRule>, Error> {
     Ok(vec![SeccompRule::new(conditions)?])
 }
 
-/// `metadata` allows chmod/chown/xattr calls. Landlock does not
-/// mediate them, so only a namespace whose mounts outside the writable roots
-/// are all read-only (M+) may allow them; the VFS then refuses them there.
-pub(super) fn filter(metadata: bool) -> Result<BpfProgram, Error> {
+fn special_mode_denial(argument: u8) -> Result<Vec<SeccompRule>, Error> {
+    // Setuid and setgid bits would let other accounts run a file with the user's rights.
+    [u64::from(libc::S_ISUID), u64::from(libc::S_ISGID)]
+        .into_iter()
+        .map(|bit| {
+            Ok(SeccompRule::new(vec![SeccompCondition::new(
+                argument,
+                SeccompCmpArgLen::Dword,
+                SeccompCmpOp::MaskedEq(bit),
+                bit,
+            )?])?)
+        })
+        .collect()
+}
+
+pub(super) fn filter(metadata: Metadata) -> Result<BpfProgram, Error> {
     let ioctl = ioctl_denials()?;
-    let mut rules = if metadata {
-        Vec::new()
-    } else {
-        metadata_syscalls()
-            .into_iter()
-            .map(|number| (number, vec![]))
-            .collect::<Vec<_>>()
-    };
+    let mut rules = Vec::new();
+    if !matches!(metadata, Metadata::Open) {
+        rules.extend(
+            metadata_syscalls()
+                .into_iter()
+                .map(|number| (number, vec![])),
+        );
+        for (number, argument) in mode_syscalls() {
+            let denial = if matches!(metadata, Metadata::Modes) {
+                special_mode_denial(argument)?
+            } else {
+                vec![]
+            };
+            rules.push((number, denial));
+        }
+    }
     rules.extend([
         (libc::SYS_setsid, vec![]),
         (libc::SYS_setpgid, vec![]),
@@ -139,16 +172,26 @@ pub(super) fn filter(metadata: bool) -> Result<BpfProgram, Error> {
     .try_into()?)
 }
 
+fn mode_syscalls() -> Vec<(i64, u8)> {
+    const FCHMODAT2: i64 = 452;
+    let calls = [
+        (libc::SYS_fchmod, 1),
+        (libc::SYS_fchmodat, 2),
+        (FCHMODAT2, 2),
+    ];
+    #[cfg(target_arch = "x86_64")]
+    let legacy = [(libc::SYS_chmod, 1)];
+    #[cfg(not(target_arch = "x86_64"))]
+    let legacy = [];
+    calls.into_iter().chain(legacy).collect()
+}
+
 fn metadata_syscalls() -> Vec<i64> {
     // Linux's generic syscall table assigns these since 6.5/6.13; libc does not
     // yet expose them on all supported targets. Filter them on older hosts too.
     const SETXATTRAT: i64 = 463;
     const REMOVEXATTRAT: i64 = 466;
-    const FCHMODAT2: i64 = 452;
     let calls = [
-        libc::SYS_fchmod,
-        libc::SYS_fchmodat,
-        FCHMODAT2,
         libc::SYS_fchown,
         libc::SYS_fchownat,
         libc::SYS_setxattr,
@@ -161,13 +204,13 @@ fn metadata_syscalls() -> Vec<i64> {
         REMOVEXATTRAT,
     ];
     #[cfg(target_arch = "x86_64")]
-    let legacy = [libc::SYS_chmod, libc::SYS_chown, libc::SYS_lchown];
+    let legacy = [libc::SYS_chown, libc::SYS_lchown];
     #[cfg(not(target_arch = "x86_64"))]
     let legacy = [];
     calls.into_iter().chain(legacy).collect()
 }
 
-pub(super) fn apply(metadata: bool) -> Result<(), Error> {
+pub(super) fn apply(metadata: Metadata) -> Result<(), Error> {
     super::process::apply()?;
     seccompiler::apply_filter(&filter(metadata)?)?;
     Ok(())

@@ -124,10 +124,11 @@ pub(super) fn apply(
     grant(rules, null, AccessFs::WriteFile.into(), None)
 }
 
-/// Aliases of entries from a no-follow walk below a real root. Each such
-/// path is already canonical unless the entry itself is a symlink, so only
-/// symlinks need resolution (one lstat per entry instead of a full resolve).
-pub(super) fn entry_aliases(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>, Error> {
+/// Resolve aliases of symlinks in a no-follow walk below a canonical root.
+pub(super) fn entry_aliases(
+    paths: Vec<PathBuf>,
+    refuse_locked: bool,
+) -> Result<Vec<PathBuf>, Error> {
     let mut resolved = HashMap::new();
     let mut targets = Vec::new();
     for path in &paths {
@@ -136,7 +137,7 @@ pub(super) fn entry_aliases(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>, Error> 
             result => result?,
         };
         if metadata.file_type().is_symlink() {
-            targets.push(canonical_or_missing(path, &mut resolved)?);
+            targets.push(canonical_or_missing(path, &mut resolved, refuse_locked)?);
         }
     }
     let mut result = paths;
@@ -149,12 +150,12 @@ pub(super) fn entry_aliases(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>, Error> 
     Ok(result)
 }
 
-pub(super) fn aliases(paths: &[PathBuf]) -> Result<Vec<PathBuf>, Error> {
+pub(super) fn aliases(paths: &[PathBuf], refuse_locked: bool) -> Result<Vec<PathBuf>, Error> {
     let mut result = paths.to_vec();
     let mut seen: HashSet<_> = paths.iter().cloned().collect();
     let mut resolved = HashMap::new();
     for path in paths {
-        let real = canonical_or_missing(path, &mut resolved)?;
+        let real = canonical_or_missing(path, &mut resolved, refuse_locked)?;
         if seen.insert(real.clone()) {
             result.push(real);
         }
@@ -167,6 +168,7 @@ pub(super) fn aliases(paths: &[PathBuf]) -> Result<Vec<PathBuf>, Error> {
 fn canonical_or_missing(
     path: &Path,
     resolved: &mut HashMap<PathBuf, PathBuf>,
+    refuse_locked: bool,
 ) -> Result<PathBuf, Error> {
     if let Some(real) = resolved.get(path) {
         return Ok(real.clone());
@@ -176,12 +178,11 @@ fn canonical_or_missing(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             let parent = path.parent().ok_or("private root has no parent")?;
             let name = path.file_name().ok_or("private root has no name")?;
-            let parent = canonical_or_missing(parent, resolved)?;
+            let parent = canonical_or_missing(parent, resolved, refuse_locked)?;
             let candidate = parent.join(name);
-            // Resolve a dangling leaf only after sharing the parent's result.
-            // Expanding the full path here would rewalk every ancestor.
+            // Resolve a dangling leaf after reusing the parent's resolution.
             match std::fs::read_link(&candidate) {
-                Ok(_) => super::unresolved::target(&candidate)?,
+                Ok(_) => super::unresolved::target(&candidate, refuse_locked)?,
                 Err(_) => candidate,
             }
         }
@@ -189,7 +190,7 @@ fn canonical_or_missing(
             if error.kind() == std::io::ErrorKind::PermissionDenied
                 || error.raw_os_error() == Some(nix::libc::ELOOP) =>
         {
-            super::unresolved::target(path)?
+            super::unresolved::target(path, refuse_locked)?
         }
         Err(error) => return Err(error.into()),
     };
@@ -219,9 +220,8 @@ pub(super) fn project_secrets(root: &Path) -> Result<Vec<PathBuf>, Error> {
             secrets.push(entry.path());
         }
     }
-    // A protected name protects the object too, including external targets.
-    // Resolve before complement grants can recursively re-allow that object.
-    entry_aliases(secrets)
+    // Protect the target before granting recursive access to other paths.
+    entry_aliases(secrets, false)
 }
 
 fn grant_complement(
@@ -493,7 +493,7 @@ fn execution_denials() -> Result<Vec<PathBuf>, Error> {
     // Withhold execution on interop entry points even if a project lives on
     // a Windows mount. Read permissions there remain unchanged.
     if wsl {
-        aliases(&[PathBuf::from("/mnt"), PathBuf::from("/init")])
+        aliases(&[PathBuf::from("/mnt"), PathBuf::from("/init")], false)
     } else {
         Ok(Vec::new())
     }

@@ -55,7 +55,7 @@ async fn unresolvable_inventory_preserves_unrelated_links() -> Result<(), Harnes
             "complete-public"
         );
     }
-    // The same unresolvable protected entries must not block a later launch.
+    // The locked target only blocks a later launch on hosts without a mount tier.
     for name in [".env.a", ".env.b", "k.pem"] {
         let target = if name == "k.pem" {
             private.join("entry")
@@ -70,8 +70,17 @@ async fn unresolvable_inventory_preserves_unrelated_links() -> Result<(), Harnes
         root,
         &s.sandbox.home,
     );
-    assert!(output.status.success(), "{output:?}");
-    assert_eq!(output.stdout, b"complete");
+    if command_sandbox::capabilities().project_write.is_enforced() {
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(output.stdout, b"complete");
+    } else {
+        assert!(!output.status.success(), "{output:?}");
+        assert!(output.stdout.is_empty(), "{output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("a protected path cannot be resolved"),
+            "{output:?}"
+        );
+    }
     s.sandbox.mark_success();
     Ok(())
 }
