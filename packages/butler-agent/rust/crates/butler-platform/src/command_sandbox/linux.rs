@@ -330,7 +330,7 @@ pub(super) fn trampoline() -> Result<(), Error> {
     let mut timing = timing::Timing::new();
     let mut arguments = std::env::args().skip(1);
     match arguments.next().as_deref() {
-        Some("--probe-seccomp") => return seccomp::apply(false),
+        Some("--probe-seccomp") => return seccomp::apply(seccomp::Metadata::Denied),
         Some("--probe-mountns-child") => return mountns::probe_child(),
         Some("--probe-mountns") => {
             match mountns::tier() {
@@ -452,7 +452,14 @@ fn install_policy(
     if status.ruleset != RulesetStatus::FullyEnforced || !status.no_new_privs {
         return Err("Landlock was not fully enforced".into());
     }
-    seccomp::apply(sealed)?;
+    let metadata = if sealed {
+        seccomp::Metadata::Open
+    } else if policy.project.is_some() && !mounted {
+        seccomp::Metadata::Modes
+    } else {
+        seccomp::Metadata::Denied
+    };
+    seccomp::apply(metadata)?;
     timing.mark("seccomp");
     Ok(match (mounted, sealed) {
         (true, true) => mountns::Tier::MPlus,
