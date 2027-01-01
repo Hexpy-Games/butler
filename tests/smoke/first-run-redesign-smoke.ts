@@ -14,7 +14,7 @@ import { nativeSmokeRuntime } from "../support/native-smoke-runtime";
 import { settleFirstRun } from "../support/first-run-visual";
 import { installIntroProbe, assertIntroIdle, assertOpening } from "../support/first-run-intro";
 import { agreeToConsent, answer, atScreen, passWelcome, press, question, skipImport, walkToReady } from "../support/first-run-screens";
-import { assertButlerConversation, firstCards, land, pickAhead, toneLine } from "../support/first-run-items";
+import { assertButlerConversation, backWhileChecking, firstCards, land, pickAhead, toneLine } from "../support/first-run-items";
 
 const runtime = await nativeSmokeRuntime(import.meta.url);
 if (runtime !== null) process.exit(runtime);
@@ -471,6 +471,9 @@ try {
   }
   writeFileSync(join(output, "measurements.json"), JSON.stringify(measurements, null, 2));
   assert.equal(server.stubModelCalls.length, 0, "setup makes no provider calls");
+  await reset(page, "ko", "light");
+  await reachProviders(page, "ko");
+  await backWhileChecking(page, firstRunCopy.ko, server, stub);
   await landing(page, 390);
   await landing(page, 1280);
   await firstCards(page, server, stub);

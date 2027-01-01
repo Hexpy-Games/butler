@@ -44,6 +44,47 @@ export async function toneLine(page: Page) {
   await question(page).getByRole("textbox", { name: copies.firstRun.botLabel, exact: true }).fill("");
 }
 
+/** Leaving a form while its check runs: the late answer saves, registers and changes nothing. */
+export async function backWhileChecking(page: Page, copy: FirstRunCopy, server: NativeAppServerHandle, stub: Stub) {
+  const openai = page.locator('[data-card-id="openai"]');
+  await page.locator('[aria-controls="first-run-more-providers"]').click();
+  await openai.click();
+  await page.locator("#first-run-api-key").fill("stub-api-key-for-smoke");
+  await atScreen(page, "import");
+  await press(page, copy.back);
+  await atScreen(page, "connect");
+  await press(page, copy.back);
+  await openai.click();
+  await leaveWhileHeld(page, copy, stub, "holdVerify", "/setup/credentials/verify",
+    () => page.locator("#first-run-api-key").fill("stub-api-key-for-smoke-again"));
+  assert.equal(await openai.getAttribute("aria-current"), "true", "OpenAI is still the connection");
+  await question(page).getByRole("button", { name: copy.next, exact: true }).waitFor();
+
+  await page.locator('[data-card-id="other"]').click();
+  const catalog = await server.api<{ registered_models: { model_ref: string; server_url?: string }[] }>("/model-catalog");
+  await page.locator("#first-run-server-url").fill(catalog.registered_models.find((model) => model.model_ref === "local/stub")!.server_url!);
+  await leaveWhileHeld(page, copy, stub, "holdDiscover", "/model-catalog/local/discover", () => press(page, copy.customConnect));
+}
+
+/** Starts a check, presses Back while it is held, and lets its answer reach the App. */
+async function leaveWhileHeld(page: Page, copy: FirstRunCopy, stub: Stub, hold: "holdVerify" | "holdDiscover", path: string, start: () => Promise<unknown>) {
+  const held = stub.state.held;
+  stub.state[hold] = true;
+  await start();
+  await waitBrowser(async () => stub.state.held > held, "the check is running");
+  await press(page, copy.back);
+  await page.locator("#first-run-connect-title").waitFor();
+  stub.state.writes.length = 0;
+  const answered = page.waitForResponse((response) => response.url().includes(path) && response.request().method() === "POST");
+  stub.state[hold] = false;
+  await (await answered).finished();
+  // Whatever the App does with an answer starts before it next paints.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  assert.equal(await page.locator("#first-run-connect-title").count(), 1, "the list stays");
+  assert.deepEqual(stub.state.writes.filter((write) => /^POST \/(credentials|model-catalog\/(registered-models|local-models))$|^PATCH \/settings$/.test(write)), [],
+    "nothing saved or registered after Back");
+}
+
 type Landing = { frames: number; bare: number; carried: boolean; titles: string[]; done: boolean };
 
 /**

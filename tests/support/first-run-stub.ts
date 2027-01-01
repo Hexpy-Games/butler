@@ -10,6 +10,10 @@ export async function firstRunStub(gateway: NativeAppServerHandle) {
     importEmpty: false, importRuns: 0, importUndos: 0, agentSources: [] as string[], agentRequests: [] as Record<string, unknown>[], agentPassthrough: false,
     memoryModel: "unset" as "unset" | "off" | "ready",
     holdProfile: false, heldProfile: 0, mail: false,
+    /** Holds the key check or the server search; `held` counts the ones that arrived while held. */
+    holdVerify: false, holdDiscover: false, held: 0,
+    /** Every request that writes, as "METHOD /path". */
+    writes: [] as string[],
   };
   const catalog = await gateway.api<ModelCatalogView>("/model-catalog");
   const localModel = catalog.registered_models!.find(model => model.model_ref === "local/stub")!;
@@ -48,6 +52,12 @@ export async function firstRunStub(gateway: NativeAppServerHandle) {
       response.end(); return;
     }
     const path = new URL(request.url!, "http://localhost").pathname;
+    if (request.method !== "GET") state.writes.push(`${request.method} ${path}`);
+    const held = () => path === "/setup/credentials/verify" ? state.holdVerify : path === "/model-catalog/local/discover" && state.holdDiscover;
+    if (held()) {
+      state.held++;
+      while (held()) await new Promise(done => setTimeout(done, 25));
+    }
     if (await importFixture(path, request, response)) return;
     if (path === "/connectors" && state.mail) return json(response, { revision: 1, connectors: [{ plugin: "mail", connector: "mail",
       accounts: [{ id: "stub-mail", fields: { address: "person@example.test" }, enabled: true, state: "connected" }] }] });
