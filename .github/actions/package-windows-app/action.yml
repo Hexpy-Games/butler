@@ -34,7 +34,7 @@ runs:
           bun install --frozen-lockfile --ignore-scripts
           $ErrorActionPreference = 'Stop'
           if ($LASTEXITCODE) { throw 'Dependency installation failed' }
-          $archives = @(Get-ChildItem dist/release/agent/butler-agent-*-windows-x64.zip)
+          $archives = @(Get-ChildItem dist/release/agent/butler-agent-*-windows-*.zip)
           if ($archives.Count -ne 1) { throw 'Expected one Windows Agent archive' }
           $expected = (Get-Content ($archives[0].FullName + '.sha256')).Split(' ')[0]
           if ((Get-FileHash $archives[0].FullName -Algorithm SHA256).Hash.ToLower() -ne $expected) { throw 'Agent checksum mismatch' }

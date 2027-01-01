@@ -23,6 +23,19 @@ pub(super) fn install(
     {
         return activate_store(parent, arguments);
     }
+    let version = artifact
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_prefix("butler-app-"))
+        .and_then(|name| name.strip_suffix("-full.nupkg"))
+        .ok_or("Expected a full Butler Squirrel package.")?;
+    let (arch, version) = match version.strip_suffix("-arm64") {
+        Some(version) => ("arm64", version),
+        None => ("x64", version),
+    };
+    if arch != crate::launcher::node_architecture() {
+        return Err("This update package is for another Windows architecture.".into());
+    }
     if std::env::var("BUTLER_APP_DISABLE_SHELL_REGISTRATION").as_deref() == Ok("1") {
         return Err("Squirrel updates require shell registration.".into());
     }
@@ -34,31 +47,26 @@ pub(super) fn install(
     if !updater.is_file() {
         return Err("Install Butler with Setup before updating.".into());
     }
-    let name = artifact
-        .file_name()
-        .and_then(|n| n.to_str())
-        .ok_or("Invalid package name.")?;
-    if !name.starts_with("butler-app-") || !name.ends_with("-full.nupkg") {
-        return Err("Expected a full Butler Squirrel package.".into());
-    }
     let feed = artifact
         .parent()
         .ok_or("Package directory unavailable.")?
         .join(format!("squirrel-feed-{}", std::process::id()));
     crate::secure_fs::create_private_dir(&feed).map_err(|e| e.to_string())?;
-    let result = activate(artifact, &feed, &updater, parent, arguments);
+    // Squirrel reads an `-arm64` suffix as a prerelease.
+    let name = format!("butler-app-{version}-full.nupkg");
+    let result = activate(artifact, &name, &feed, &updater, parent, arguments);
     let _ = crate::secure_fs::remove_tree(&feed);
     result
 }
 
 fn activate(
     artifact: &Path,
+    name: &str,
     feed: &Path,
     updater: &Path,
     parent: u32,
     arguments: &[OsString],
 ) -> Result<(), String> {
-    let name = artifact.file_name().ok_or("Package name unavailable.")?;
     let package = feed.join(name);
     std::fs::copy(artifact, &package).map_err(|e| e.to_string())?;
     // The host has reverified the manifest SHA-256. Squirrel's local RELEASES
@@ -86,11 +94,8 @@ fn activate(
     let size = std::fs::metadata(&package)
         .map_err(|e| e.to_string())?
         .len();
-    std::fs::write(
-        feed.join("RELEASES"),
-        format!("{digest} {} {size}\n", name.to_string_lossy()),
-    )
-    .map_err(|e| e.to_string())?;
+    std::fs::write(feed.join("RELEASES"), format!("{digest} {name} {size}\n"))
+        .map_err(|e| e.to_string())?;
     println!("app-update-ready");
     super::await_activation()?;
     super::wait_for_parent(parent)?;
