@@ -1,0 +1,136 @@
+/** Behaviour of single first-run screens and of the landing that only the rendered App can show. */
+import { strict as assert } from "node:assert";
+import type { Page } from "playwright";
+import { getAppCopy } from "../../packages/butler-i18n/src/index";
+import { waitBrowser } from "./browser-agent-app";
+import type { firstRunStub } from "./first-run-stub";
+import { answer, atScreen, press, question, type FirstRunCopy } from "./first-run-screens";
+import type { NativeAppServerHandle } from "./native-app-server";
+
+type Stub = Awaited<ReturnType<typeof firstRunStub>>;
+
+/** A pick made while the one before it is still saving wins: saves run in turn and the screen moves once. */
+export async function pickAhead(page: Page, copy: FirstRunCopy, server: NativeAppServerHandle, stub: Stub) {
+  await atScreen(page, "learn");
+  stub.state.holdProfile = true;
+  await answer(page, copy.learnYes);
+  await waitBrowser(async () => stub.state.heldProfile === 1, "the first answer is being saved");
+  await answer(page, copy.learnNo);
+  assert.equal(await page.locator("[data-first-run-screen]").getAttribute("data-first-run-screen"), "learn", "no move before the save");
+  stub.state.holdProfile = false;
+  await atScreen(page, "place");
+  await waitBrowser(async () => (await server.api<{ profiling: { mode: string } }>("/personalization")).profiling.mode === "off", "the last pick is stored");
+  await press(page, copy.back);
+  await atScreen(page, "learn");
+  assert.equal(await question(page).getByRole("radio", { name: copy.learnNo }).getAttribute("aria-checked"), "true", "the last pick shows");
+}
+
+/** The tone question keeps its title and cards while the example line follows the name and the tone. */
+export async function toneLine(page: Page) {
+  const copies = getAppCopy("ko-KR");
+  const speech = copies.settings.personaPresetSpeech["neko-servant"]!;
+  const title = question(page).locator("h1");
+  const cards = () => question(page).locator("[data-tone]").evaluateAll((nodes) => nodes.map((node) => {
+    const box = node.getBoundingClientRect();
+    return [box.x, box.y, box.width, box.height];
+  }));
+  const before = { title: await title.innerText(), cards: await cards() };
+  await question(page).getByRole("textbox", { name: copies.firstRun.botLabel, exact: true }).fill("모카");
+  await question(page).locator('[data-tone="neko-servant"]').click();
+  assert.equal(await question(page).locator('[data-said="true"]').innerText(), `“${speech.line("모카", "지수 님")}”`);
+  assert.equal(await title.innerText(), before.title, "the title stays");
+  assert.deepEqual(await cards(), before.cards, "the cards stay where they were");
+  await question(page).locator('[data-tone="butler"]').click();
+  await question(page).getByRole("textbox", { name: copies.firstRun.botLabel, exact: true }).fill("");
+}
+
+type Landing = { frames: number; bare: number; carried: boolean; titles: string[]; done: boolean };
+
+/**
+ * Presses Start on the last screen and watches every frame until 버틀러's conversation has settled: a Butler mark is
+ * always on screen, the movement carries it, and the title it arrives with never changes.
+ */
+export async function land(page: Page, copy: FirstRunCopy, title: string) {
+  await page.evaluate(() => {
+    const state = window as unknown as { nativeFrame: typeof requestAnimationFrame; landing: Landing };
+    const seen: Landing = state.landing = { frames: 0, bare: 0, carried: false, titles: [], done: false };
+    const shows = (node: Element) => {
+      const box = node.getBoundingClientRect();
+      if (!box.width || !box.height || node instanceof HTMLImageElement && !node.naturalWidth) return false;
+      for (let at: Element | null = node; at; at = at.parentElement) {
+        const style = getComputedStyle(at);
+        if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) return false;
+      }
+      return true;
+    };
+    const sample = () => {
+      const marks = document.querySelectorAll('[data-first-run-screen] [data-setup-mark], [data-test-class="new-chat-empty-state"] [data-slot$="title-icon"] img');
+      seen.frames += 1;
+      if (![...marks].some(shows)) seen.bare += 1;
+      const heading = document.querySelector('[data-test-class="new-chat-empty-state"] h2')?.textContent;
+      if (heading !== undefined && heading !== null && !seen.titles.includes(heading)) seen.titles.push(heading);
+      if (document.getAnimations().some((animation) => (animation.effect as KeyframeEffect | null)?.pseudoElement === "::view-transition-group(butler-mark)")) seen.carried = true;
+      if (!seen.done) state.nativeFrame(sample);
+    };
+    sample();
+  });
+  await press(page, copy.readyStart);
+  await page.locator('[data-test-class="new-chat-suggestion"]').nth(3).waitFor();
+  await page.waitForFunction(() => !document.documentElement.dataset.setupLanding);
+  // A late read would swap the title after the movement.
+  await page.waitForTimeout(2000);
+  const seen = await page.evaluate(() => {
+    const state = (window as unknown as { landing: Landing }).landing;
+    state.done = true;
+    return state;
+  });
+  assert(seen.frames > 0 && seen.bare === 0, `a Butler mark in every frame: ${JSON.stringify(seen)}`);
+  assert(seen.carried, "the movement carries the mark");
+  assert.deepEqual(seen.titles, [title], "the title never changes");
+  return seen.frames;
+}
+
+/** The run lands in 버틀러's conversation with the list column hidden. */
+export async function assertButlerConversation(page: Page) {
+  assert.equal(await page.locator('[data-test-class~="rail-butler"]').getAttribute("aria-current"), "page");
+  assert.equal(await page.locator('[data-test-class="mac-window"]').getAttribute("data-left-open"), "false", "list column hidden");
+}
+
+/**
+ * The four first cards, one press of each kind: connecting mail opens its settings, a template fills the composer,
+ * the other sends to 버틀러. With a mail account the mail card is gone.
+ */
+export async function firstCards(page: Page, server: NativeAppServerHandle, stub: Stub) {
+  const copy = getAppCopy("ko-KR");
+  const cards = page.locator('[data-test-class="new-chat-suggestion"]');
+  assert.equal(await cards.count(), 4);
+  assert(await cards.evaluateAll((nodes) => nodes.every((node) => {
+    const box = node.getBoundingClientRect(), rail = node.closest('[data-test-class="new-chat-suggestion-rail"]')!.getBoundingClientRect();
+    return box.left >= rail.left - 1 && box.right <= rail.right + 1 && box.right <= innerWidth && box.bottom <= innerHeight;
+  })), "all four cards fit");
+  const mail = copy.briefing.mailSuggestion.title;
+  const card = (title: string) => cards.filter({ hasText: title }).getByRole("button");
+  const template = copy.briefing.general.suggestions.find((entry) => entry.id === "summarize-document")!;
+  const sending = copy.briefing.general.suggestions.find((entry) => entry.id === "organize-download-folder")!;
+  const opened = page.context().waitForEvent("page");
+  await card(mail).click();
+  const settings = await opened;
+  await settings.locator('[data-settings-section-id="mail"]').waitFor();
+  await settings.close();
+  await card(template.title).click();
+  const editor = page.locator('[contenteditable="true"]');
+  await editor.filter({ hasText: template.text.trim() }).waitFor();
+  const calls = server.stubModelCalls.length;
+  assert.equal(calls, 0, "nothing was sent before the sending card");
+  stub.state.mail = true;
+  await page.reload();
+  await page.locator('[data-test-class~="rail-butler"]').click();
+  await cards.nth(3).waitFor();
+  assert.equal(await cards.filter({ hasText: mail }).count(), 0, "no mail card once mail is connected");
+  stub.state.mail = false;
+  await card(sending.title).click();
+  await page.locator('[data-test-class="new-chat-empty-state"]').waitFor({ state: "detached" });
+  await page.getByText(sending.text, { exact: true }).first().waitFor();
+  await waitBrowser(async () => server.stubModelCalls.length > calls, "the card's text reached 버틀러");
+  await assertButlerConversation(page);
+}

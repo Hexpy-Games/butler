@@ -9,6 +9,7 @@ import { createNativeAppServer } from "../support/native-app-server";
 import { firstRunElectron } from "../support/first-run-electron";
 import { nativeSmokeRuntime } from "../support/native-smoke-runtime";
 import { settleFirstRun } from "../support/first-run-visual";
+import { atScreen, press, skipImport, walkToReady } from "../support/first-run-screens";
 
 const runtime = await nativeSmokeRuntime(import.meta.url);
 if (runtime !== null) process.exit(runtime);
@@ -90,51 +91,45 @@ async function capture(state: string) {
 type AppCopy = ReturnType<typeof getAppCopy>;
 let fixtureSources = sources;
 async function wizardCapture(state: string) { await settleFirstRun(page); await capture(state); }
-/** Consent is saved and the default model is the registered stub, so the wizard resumes at the reply language (AI ③). */
+/** Consent is saved and the default model is the registered stub, so setup resumes at profile building. */
 async function connectStub() {
   await page.reload();
-  await page.locator("#first-run-reply-language:not(:disabled)").waitFor();
+  await atScreen(page, "learn");
 }
-/** The card morph briefly shows the leaving and arriving cards; read the step once only one is left. */
-async function activeStep() {
-  await settleFirstRun(page);
-  return await page.locator("ol [aria-current=\"step\"]").innerText();
-}
-/** Step order, back targets and the import step (other AI tools) between the AI choice and the finish. */
+/** Part dots, back targets and the import screen (other AI tools) between the AI choice and the questions. */
 async function wizardFlow(copy: AppCopy) {
-  const steps = copy.firstRun.steps, text = copy.firstRun;
-  await page.locator("[data-first-run-screen=\"memory\"]").waitFor();
+  const text = copy.firstRun;
+  const part = (number: number) => page.getByRole("img", { name: text.part(number), exact: true }).count();
+  await atScreen(page, "memory");
   await page.locator("[data-memory-choice=\"off\"]").click();
-  await page.getByRole("button", { name: text.memoryChoice.continue, exact: true }).click();
   await page.locator("#first-run-connect-title").waitFor();
-  // The previous step's card may still be leaving; read the step list once it is alone.
-  await page.waitForFunction(() => document.querySelectorAll("ol").length === 1);
-  // The active step carries its substep count ("AI 연결 1/3"); the labels themselves stay the step names.
-  const labels = (await page.locator("ol li").allInnerTexts()).map(entry => entry.split("\n").at(-1)?.replace(/\s\d+\/\d+$/u, "").trim());
-  assert.deepEqual(labels, [steps.welcome, steps.consent, steps.memory, steps.connect, copy.settings.pageSections.import, steps.ready]);
-  assert.equal(await activeStep(), `4\n${steps.connect} 1/3`);
+  assert.equal(await part(2), 1, "the AI is the second part");
   await wizardCapture("connect");
-  await page.getByRole("button", { name: text.back, exact: true }).click();
-  await page.locator("[data-first-run-screen=\"memory\"]").waitFor();
-  await page.getByRole("button", { name: text.memoryChoice.continue, exact: true }).click();
+  await press(page, text.back);
+  await atScreen(page, "memory");
+  await press(page, text.next);
   await page.locator("#first-run-connect-title").waitFor();
   await connectStub();
   const runsBefore = agentRuns.length;
-  await page.getByRole("button", { name: text.next, exact: true }).click();
+  await press(page, text.back);
+  await atScreen(page, "connect");
+  await press(page, text.next);
   await page.locator("[data-agent-import-source]").nth(3).waitFor();
   // Import is one page (other AI tools); browsers are imported from Settings only.
-  assert.equal(await activeStep(), `5\n${copy.settings.pageSections.import}`, "import has no substep counter");
+  assert.equal(await part(2), 1, "import belongs to the AI part");
   await wizardCapture("wizard-agents");
-  await page.getByRole("button", { name: text.import.skip, exact: true }).click();
-  await page.getByRole("heading", { name: text.doneTitle, exact: true }).waitFor();
+  await skipImport(page, text);
+  await walkToReady(page, text, { learn: false, setUp: false });
   assert.equal(agentRuns.length, runsBefore, "Skip imports nothing");
   assert.equal(await page.locator("[data-import-source]").count(), 0, "no browser import in first run");
   await wizardCapture("ready");
-  await page.getByRole("button", { name: text.back, exact: true }).click();
-  await page.locator("#first-run-agents-title").waitFor();
-  await page.getByRole("button", { name: text.import.skip, exact: true }).click();
-  await page.getByRole("heading", { name: text.doneTitle, exact: true }).waitFor();
-  await page.getByRole("button", { name: text.finish, exact: true }).click();
+  for (const step of ["fork", "place", "learn", "import"]) {
+    await press(page, text.back);
+    await atScreen(page, step);
+  }
+  await skipImport(page, text);
+  await walkToReady(page, text, { learn: false, setUp: false });
+  await press(page, text.readyStart);
   await page.locator("[data-test-class=\"first-run-setup\"]").waitFor({ state: "detached" });
 }
 /** Settings → Personalization: other AI tools as rows, one import, then its result row (no undo) and Import more. */
@@ -179,6 +174,8 @@ try {
     await page.setViewportSize({ width: 1440, height: 1000 }); await page.reload();
     await page.locator("#first-run-language").selectOption(locale);
     await capture("welcome");
+    const name = page.locator("#first-run-name");
+    if (await name.count()) await name.fill("Jamie");
     await page.getByRole("button", { name: copy.firstRun.start, exact: true }).click();
     await page.locator("#first-run-consent-title").waitFor();
     await wizardCapture("consent");

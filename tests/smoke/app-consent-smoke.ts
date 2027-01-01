@@ -50,12 +50,18 @@ async function verifyConsent(page: Page, language: "ko" | "en", label: string) {
   assert(await page.getByRole("link", { name: copy.consentProviderLink }).evaluate((node) => node === document.activeElement), "provider link follows heading");
   assert(await page.getByRole("link", { name: copy.consentProviderLink }).evaluate((node) => node.scrollWidth <= node.clientWidth), "provider link text is not clipped");
   await page.keyboard.press("Tab");
+  // A first run has Back before the footer's other content; a renewal has nowhere to go back to.
+  const back = page.getByRole("button", { name: copy.back, exact: true });
+  if (await back.count()) {
+    assert(await back.evaluate((node) => node === document.activeElement), "Back follows link");
+    await page.keyboard.press("Tab");
+  }
   const retry = page.getByRole("button", { name: copy.memoryModel.retry, exact: true });
   if (await retry.count()) {
     assert(await retry.evaluate((node) => node === document.activeElement), "memory retry follows link");
     await page.keyboard.press("Tab");
   }
-  assert(await page.getByRole("button", { name: copy.decline, exact: true }).evaluate((node) => node === document.activeElement), "Decline follows link");
+  assert(await page.getByRole("button", { name: copy.decline, exact: true }).evaluate((node) => node === document.activeElement), "Decline follows link and Back");
   await page.keyboard.press("Tab");
   assert(await page.getByRole("button", { name: copy.agree, exact: true }).evaluate((node) => node === document.activeElement), "Agree follows Decline");
   if (smokeCapture) await page.screenshot({ path: resolve(screenshots, `${label}-actions.png`) });
@@ -69,31 +75,26 @@ async function audit(page: Page) {
   minimumContrast = Math.min(minimumContrast, result.minimum);
 }
 
+/** Keyboard order: the two names, Start, then the footer's language and help. */
 async function verifyWelcome(page: Page, copy: typeof firstRunCopy.en) {
-  const label = page.locator('label[for="first-run-language"]');
-  const original = await label.innerText();
-  await label.evaluate((node) => { node.textContent = "L".repeat(40); });
-  const above = await label.evaluate((node) => {
-    const labelBox = node.getBoundingClientRect();
-    const controlBox = document.querySelector("#first-run-language")!.getBoundingClientRect();
-    return labelBox.bottom <= controlBox.top && labelBox.left >= controlBox.left - 1
-      && labelBox.right <= controlBox.right + 1 && node.scrollWidth <= node.clientWidth;
-  });
-  assert(above, "40-character language label stays above control");
-  await assertFirstRunLayout(page);
-  await label.evaluate((node, text) => { node.textContent = text; }, original);
-  await page.locator("#first-run-language").focus();
-  await page.keyboard.press("Tab");
-  assert(await page.evaluate(() => document.activeElement?.id) === "first-run-start", "language then Start");
+  await page.locator("#first-run-name").fill("Jamie");
+  await page.locator("#first-run-name").focus();
+  for (const id of ["first-run-address", "first-run-start"]) {
+    await page.keyboard.press("Tab");
+    assert(await page.evaluate(() => document.activeElement?.id) === id, `Tab reaches ${id}`);
+  }
   assert(await page.locator("#first-run-start").evaluate((node) => getComputedStyle(node).boxShadow !== "none"), "keyboard focus ring visible");
+  await page.keyboard.press("Tab");
+  assert(await page.evaluate(() => document.activeElement?.id) === "first-run-language", "Start then language");
+  await assertFirstRunLayout(page);
   await page.keyboard.press("Tab");
   const help = page.getByRole("link", { name: copy.learnMore, exact: true });
   if (!await help.evaluate((node) => node === document.activeElement)) {
     const retry = page.getByRole("button", { name: copy.memoryModel.retry, exact: true });
-    assert(await retry.evaluate((node) => node === document.activeElement), "memory retry follows Start when present");
+    assert(await retry.evaluate((node) => node === document.activeElement), "memory retry follows language when present");
     await page.keyboard.press("Tab");
   }
-  assert(await help.evaluate((node) => node === document.activeElement), "footer help follows actions and status");
+  assert(await help.evaluate((node) => node === document.activeElement), "footer help follows language and status");
   assert(await help.evaluate((node) => node.scrollWidth <= node.clientWidth), "footer help is not clipped");
 }
 
@@ -127,7 +128,6 @@ async function runCase(width: number, language: "ko" | "en", theme: "light" | "d
     await screen(page, "welcome");
     await audit(page);
     assert(await page.locator("[data-setup-mark]").count() === 1, "plain intro mark");
-    assert(await page.locator("[data-setup-rows]").count() === 1, "intro action rows");
     assert(await page.locator("#first-run-start").evaluate((node) =>
       node !== document.activeElement && !node.matches(":focus-visible")), "fresh Start is not focused");
     if (smokeCapture) await page.screenshot({ path: resolve(screenshots, `${label}-welcome.png`) });
@@ -142,7 +142,9 @@ async function runCase(width: number, language: "ko" | "en", theme: "light" | "d
   assert(await page.evaluate(() => document.activeElement?.id) === "first-run-start", "Decline focuses Start");
   const before = await server.api<{ onboarding: typeof fresh }>("/settings");
   assert(before.onboarding.consent_version === (renewal ? 1 : null), "Decline saves no agreement");
+  assert(await page.locator("#first-run-name").count() === 0, "after declining no name is asked");
   await page.getByRole("button", { name: copy.start, exact: true }).click();
+  await screen(page, "consent");
   await page.getByRole("button", { name: copy.agree, exact: true }).click();
   // A first run asks for the memory model next; a consent renewal goes to the AI list.
   await screen(page, renewal ? "connect" : "memory");

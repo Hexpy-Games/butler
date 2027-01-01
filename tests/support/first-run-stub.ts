@@ -9,6 +9,7 @@ export async function firstRunStub(gateway: NativeAppServerHandle) {
     holdCommit: false, failCommit: false, readiness: "ready", local: false, localCalls: 0, localModels: 1,
     importEmpty: false, importRuns: 0, importUndos: 0, agentSources: [] as string[], agentRequests: [] as Record<string, unknown>[], agentPassthrough: false,
     memoryModel: "unset" as "unset" | "off" | "ready",
+    holdProfile: false, heldProfile: 0, mail: false,
   };
   const catalog = await gateway.api<ModelCatalogView>("/model-catalog");
   const localModel = catalog.registered_models!.find(model => model.model_ref === "local/stub")!;
@@ -48,6 +49,12 @@ export async function firstRunStub(gateway: NativeAppServerHandle) {
     }
     const path = new URL(request.url!, "http://localhost").pathname;
     if (await importFixture(path, request, response)) return;
+    if (path === "/connectors" && state.mail) return json(response, { revision: 1, connectors: [{ plugin: "mail", connector: "mail",
+      accounts: [{ id: "stub-mail", fields: { address: "person@example.test" }, enabled: true, state: "connected" }] }] });
+    if (path === "/personalization" && request.method === "PATCH" && state.holdProfile) {
+      state.heldProfile++;
+      while (state.holdProfile) await new Promise(done => setTimeout(done, 25));
+    }
     if (path === "/setup/oauth/start") {
       state.started++; state.starts.push(await requestBody(request));
       return json(response, { status: "pending", flow_id: `stub-${state.started}`, auth_url: "https://signin.invalid/first-run" });
