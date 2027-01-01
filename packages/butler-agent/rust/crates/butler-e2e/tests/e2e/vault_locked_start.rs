@@ -85,13 +85,50 @@ fn assert_unavailable(turn: &Value) {
     assert_eq!(turn["safe_error_code"], UNAVAILABLE, "{turn}");
 }
 
+/// Changing a Custom model is refused and saves nothing.
+async fn assert_change_refused(
+    s: &Scenario,
+    data: &Path,
+    server_url: &str,
+) -> Result<(), HarnessError> {
+    let config = data.join("butler.config.json");
+    let models = || -> Result<Value, HarnessError> {
+        Ok(serde_json::from_slice::<Value>(&fs::read(&config)?)?["models"].clone())
+    };
+    let before = models()?;
+    let changed =
+        s.gw.patch(
+            "/model-catalog/local-models/local%2Fopen",
+            json!({
+                "provider_id": "local", "api_type": "openai_compatible", "platform": "ollama",
+                "server_url": server_url, "model_id": LOCAL_MODEL,
+                "display_name": "renamed", "context_window_tokens": 131_072
+            }),
+        )
+        .await?;
+    assert_eq!(
+        changed.body["error"]["code"], "local_model_update_failed",
+        "{}",
+        changed.text
+    );
+    assert!(
+        changed.text.contains("credentials could not be read"),
+        "{}",
+        changed.text
+    );
+    assert_eq!(models()?, before);
+    Ok(())
+}
+
 #[tokio::test]
 async fn locked_vault_does_not_stop_the_agent() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let hosted = FakeServer::local_models(ChatBehavior::default()).await?;
     let open = FakeServer::local_models(ChatBehavior::default()).await?;
     let keyed = FakeServer::local_models(ChatBehavior {
-        require_key: true,
+        // synthetic: a server behind a key, in OpenAI's error shape.
+        refuse_keyless: Some(json!({"error": {
+            "message": "Missing API key.", "type": "invalid_request_error"}})),
         ..ChatBehavior::default()
     })
     .await?;
@@ -107,9 +144,13 @@ async fn locked_vault_does_not_stop_the_agent() -> Result<(), HarnessError> {
     assert_eq!(settings.status, 200, "{}", settings.text);
     let catalog = s.gw.get("/model-catalog").await?;
     assert_eq!(catalog.status, 200, "{}", catalog.text);
+    let registered = catalog.data()["registered_models"]
+        .as_array()
+        .unwrap()
+        .clone();
     for model in [HOSTED, OPEN, KEYED] {
         assert!(
-            catalog.text.contains(model),
+            registered.iter().any(|row| row["model_ref"] == model),
             "{model} is missing: {}",
             catalog.text
         );
@@ -122,7 +163,7 @@ async fn locked_vault_does_not_stop_the_agent() -> Result<(), HarnessError> {
     // 3. A Custom model saved without a key answers.
     let turn = turn_with(&s, OPEN).await?;
     assert_eq!(turn_state(&turn), "delivered", "{turn}");
-    assert!(!open.chat_requests().is_empty());
+    assert_ne!(open.chat_requests(), [] as [Value; 0]);
     assert!(
         open.seen()
             .iter()
@@ -134,23 +175,7 @@ async fn locked_vault_does_not_stop_the_agent() -> Result<(), HarnessError> {
     assert_unavailable(&turn_with(&s, KEYED).await?);
 
     // 5. Nothing is saved over keys that could not be read.
-    let config = data.join("butler.config.json");
-    let models = || -> Result<Value, HarnessError> {
-        Ok(serde_json::from_slice::<Value>(&fs::read(&config)?)?["models"].clone())
-    };
-    let before = models()?;
-    let changed =
-        s.gw.patch(
-            "/model-catalog/local-models/local%2Fopen",
-            json!({
-                "provider_id": "local", "api_type": "openai_compatible", "platform": "ollama",
-                "server_url": open.base_url, "model_id": LOCAL_MODEL,
-                "display_name": "renamed", "context_window_tokens": 131_072
-            }),
-        )
-        .await?;
-    assert!(changed.status >= 400, "{}", changed.text);
-    assert_eq!(models()?, before);
+    assert_change_refused(&s, &data, &open.base_url).await?;
 
     // 6. The vault is as it was.
     for (name, bytes) in &vault_files {

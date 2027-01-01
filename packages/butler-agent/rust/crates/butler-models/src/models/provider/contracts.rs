@@ -54,7 +54,7 @@ impl ProviderAuth {
 
     pub(crate) fn explain_refusal(&self, error: &mut ProviderRequestError) {
         // The server asked for a key that may be saved but cannot be read.
-        if matches!(self, Self::LocalKeyLocked) && matches!(error.status_code, Some(401 | 403)) {
+        if matches!(self, Self::LocalKeyLocked) && error.code == "provider_auth_error" {
             error.code = "credential_vault_unavailable".into();
             error.message = "The saved API key could not be read from the credential store.".into();
             error.retryable = false;
