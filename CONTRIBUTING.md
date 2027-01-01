@@ -72,6 +72,7 @@ The development app doesn't build the agent. It starts the executable named by `
 
 ```sh
 export BUTLER_NATIVE_AGENT_EXECUTABLE="$PWD/packages/butler-app/client/electron/.native-agent-payload/bundled-agent/bin/butler-agent"
+export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
 dev="$(mktemp -d)" && mkdir "$dev/home" "$dev/data"
 export HOME="$dev/home" BUTLER_DATA="$dev/data"
 export BUTLER_APP_SERVER_PORT=28765
