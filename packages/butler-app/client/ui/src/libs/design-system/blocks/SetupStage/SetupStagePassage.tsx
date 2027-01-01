@@ -5,7 +5,7 @@ import { SetupWizardMark, type SetupWizardIntro } from "../SetupWizardShell";
 import { runSetupIntro, type SetupIntroPhase, type SetupIntroRun } from "../SetupWizardShell/setupIntro";
 import introStyles from "../SetupWizardShell/SetupWizardIntro.module.css";
 import { copyFrame, type SetupMorphBox } from "../SetupWizardShell/setupMorphLayers";
-import { afterArrival, textGoneMs } from "./passageTiming";
+import { scheduleArrival, textGoneMs } from "./passageTiming";
 import styles from "./SetupStage.module.css";
 
 interface PassageProps {
@@ -23,6 +23,8 @@ interface PassageProps {
 interface PassageState {
   /** The step whose question is arriving. */
   moving: string | null;
+  /** The arriving question can't be seen yet, so it takes no pointer. */
+  unseen: boolean;
   introPhase: SetupIntroPhase;
 }
 
@@ -36,7 +38,7 @@ interface Leaving {
 /** One question leaves completely before the next one arrives, so two texts never share a place. */
 export class SetupStagePassage extends Component<PassageProps, PassageState> {
   /** Until the reveal starts nothing but the paper shows; while it runs a click or a key skips it. */
-  state: PassageState = { moving: null, introPhase: this.props.held || (this.props.intro === "full" && this.props.timeline) ? "pending" : null };
+  state: PassageState = { moving: null, unseen: false, introPhase: this.props.held || (this.props.intro === "full" && this.props.timeline) ? "pending" : null };
   private readonly root = createRef<HTMLDivElement>();
   private readonly frame = createRef<HTMLDivElement>();
   private readonly ghosts = createRef<HTMLDivElement>();
@@ -65,7 +67,7 @@ export class SetupStagePassage extends Component<PassageProps, PassageState> {
     // A new question starts at its top.
     if (this.props.scroller.current) this.props.scroller.current.scrollTop = 0;
     if (leaving) this.pass(leaving);
-    else this.run?.stepChanged(null, null);
+    else this.cut();
   }
 
   componentWillUnmount() {
@@ -84,10 +86,17 @@ export class SetupStagePassage extends Component<PassageProps, PassageState> {
     clearTimeout(this.drop);
     this.drop = setTimeout(() => copy.remove(), textGoneMs() + motionDuration("fast"));
     this.keepOut(box);
-    this.setState({ moving: this.props.stepKey });
-    // Once arrived, nothing may replay the animations.
+    this.setState({ moving: this.props.stepKey, unseen: true });
     this.stopArrival?.();
-    this.stopArrival = afterArrival(() => this.setState({ moving: null }));
+    // Once arrived, nothing may replay the animations.
+    this.stopArrival = scheduleArrival(() => this.setState({ unseen: false }), () => this.setState({ moving: null, unseen: false }));
+  }
+
+  /** The next question is just there, and an arrival still under way ends. */
+  private cut() {
+    this.run?.stepChanged(null, null);
+    this.stopArrival?.();
+    if (this.state.moving !== null) this.setState({ moving: null, unseen: false });
   }
 
   /** The print may leave the new question's place at once, but closes in on the old one only after it has gone. */
@@ -137,7 +146,8 @@ export class SetupStagePassage extends Component<PassageProps, PassageState> {
             </div>
             <div className={styles.swap} data-setup-rows="">
               <div aria-hidden="true" inert ref={this.ghosts} />
-              <div className={styles.frame} data-moving={this.state.moving === stepKey ? "true" : undefined} data-setup-rows="" key={stepKey} ref={this.frame}>
+              <div className={styles.frame} data-moving={this.state.moving === stepKey ? "true" : undefined} data-setup-rows=""
+                data-unseen={this.state.moving === stepKey && this.state.unseen ? "true" : undefined} key={stepKey} ref={this.frame}>
                 {children}
               </div>
             </div>

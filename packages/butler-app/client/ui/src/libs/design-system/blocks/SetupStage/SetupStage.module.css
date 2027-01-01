@@ -289,6 +289,10 @@
   );
 }
 
+.frame[data-unseen="true"] {
+  pointer-events: none;
+}
+
 @keyframes stage-leave {
   to {
     opacity: 0;
