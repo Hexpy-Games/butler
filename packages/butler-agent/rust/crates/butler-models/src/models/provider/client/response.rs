@@ -86,8 +86,9 @@ impl ModelProvider {
             ProviderAuth::ChatGptPlan { .. } => Some("chatgpt_oauth".into()),
             ProviderAuth::ChatGptCodex { .. } => Some("chatgpt_codex".into()),
             ProviderAuth::ApiKey(_) => Some("api_key".into()),
-            ProviderAuth::None => None,
+            ProviderAuth::None | ProviderAuth::LocalKeyLocked => None,
         };
+        config.auth.explain_refusal(error);
         error.endpoint = Some(safe_endpoint(&config.endpoint));
         error.model = Some(config.wire_model.clone());
         self.observations.failure(error);

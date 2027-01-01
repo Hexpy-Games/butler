@@ -19,6 +19,17 @@ pub(super) async fn read(root: &Path) -> Result<HashMap<String, String>, ModelCa
         .map_err(read_failed)?
 }
 
+/// [`read`], with `None` when the product vault holds the keys and cannot be
+/// opened or read: they are unknown, not absent.
+pub(super) async fn read_unless_locked(
+    root: &Path,
+) -> Result<Option<HashMap<String, String>>, ModelCatalogError> {
+    let root = root.to_path_buf();
+    tokio::task::spawn_blocking(move || read_keys(&root).map(Result::ok))
+        .await
+        .map_err(read_failed)?
+}
+
 fn vault(root: &Path) -> Result<Option<Arc<ProductVault>>, ModelCatalogError> {
     let vault = shared(root);
     if !vault.unattended() {
@@ -32,33 +43,45 @@ fn vault(root: &Path) -> Result<Option<Arc<ProductVault>>, ModelCatalogError> {
 }
 
 pub(super) fn read_sync(root: &Path) -> Result<HashMap<String, String>, ModelCatalogError> {
+    read_keys(root).and_then(|keys| keys)
+}
+
+/// The saved keys. The inner error is the product vault not giving them up.
+fn read_keys(
+    root: &Path,
+) -> Result<Result<HashMap<String, String>, ModelCatalogError>, ModelCatalogError> {
     if sealed::is_enabled() {
         return match sealed::read_map() {
-            Ok(map) => Ok(map
+            Ok(map) => Ok(Ok(map
                 .into_iter()
                 .filter_map(|(key, secret)| {
                     let model_ref = key.strip_prefix(VAULT_PREFIX)?;
                     butler_log::register_secret_for(&format!("local:{model_ref}"), &secret);
                     Some((model_ref.to_owned(), secret))
                 })
-                .collect()),
-            Err(sealed::SealedError::KeyPending) => Ok(HashMap::new()),
+                .collect())),
+            Err(sealed::SealedError::KeyPending) => Ok(Ok(HashMap::new())),
             Err(error) => Err(read_failed(error)),
         };
     }
-    let Some(vault) = vault(root)? else {
-        return read_file(root);
+    let vault = match vault(root) {
+        Ok(Some(vault)) => vault,
+        Ok(None) => return read_file(root).map(Ok),
+        Err(error) => return Ok(Err(error)),
     };
     Ok(vault
         .items_with_prefix(VAULT_PREFIX)
-        .map_err(read_failed)?
-        .into_iter()
-        .map(|(id, secret)| {
-            let model_ref = id[VAULT_PREFIX.len()..].to_owned();
-            butler_log::register_secret_for(&format!("local:{model_ref}"), secret.expose());
-            (model_ref, secret.expose().to_owned())
-        })
-        .collect())
+        .map_err(read_failed)
+        .map(|items| {
+            items
+                .into_iter()
+                .map(|(id, secret)| {
+                    let model_ref = id[VAULT_PREFIX.len()..].to_owned();
+                    butler_log::register_secret_for(&format!("local:{model_ref}"), secret.expose());
+                    (model_ref, secret.expose().to_owned())
+                })
+                .collect()
+        }))
 }
 
 pub(super) fn read_file(root: &Path) -> Result<HashMap<String, String>, ModelCatalogError> {
