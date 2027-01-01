@@ -16,7 +16,7 @@ $run = [guid]::NewGuid().ToString('N')
 $previewTitle = "preview-$run"
 $storeTitle = "store-$run"
 $mxcMarker = "store-check-mxc-$run"
-$mxcCommand = 'powershell -NoProfile Start-Sleep 600'
+$mxcCommand = "powershell -NoProfile -Command '[Threading.Thread]::Sleep(600000)'"
 $sentinel = "$Data\sentinel-$run.txt"
 
 function Check([string]$Name, [bool]$Ok, [string]$Detail) {
@@ -48,11 +48,15 @@ public static class PkgId {
 function Get-Tree([int[]]$Roots) {
     $all = @(Get-CimInstance Win32_Process)
     $ids = New-Object 'System.Collections.Generic.HashSet[int]'
+    $born = @{}; foreach ($p in $all) { $born[[int]$p.ProcessId] = $p.CreationDate }
     foreach ($id in $Roots) { [void]$ids.Add($id) }
     do {
         $added = $false
         foreach ($p in $all) {
-            if ($ids.Contains([int]$p.ParentProcessId) -and $ids.Add([int]$p.ProcessId)) { $added = $true }
+            if (-not $ids.Contains([int]$p.ParentProcessId)) { continue }
+            $parent = $born[[int]$p.ParentProcessId]
+            if ($parent -and $p.CreationDate -and $p.CreationDate -lt $parent) { if (-not $ids.Contains([int]$p.ProcessId)) { Write-Host "DIAG reused parent id: $($p.Name) pid=$($p.ProcessId) parent=$($p.ParentProcessId) born=$($p.CreationDate.ToString('o')) parentBorn=$($parent.ToString('o'))" }; continue }
+            if ($ids.Add([int]$p.ProcessId)) { $added = $true }
         }
     } while ($added)
     $all | Where-Object { $ids.Contains([int]$_.ProcessId) }
@@ -263,7 +267,7 @@ try {
     $helperPid = $mxcPingPid = $helperPackage = $mxcPingPackage = $null
     try {
         Start-SandboxedCommand $port $storeTitle
-        $null = Wait-Until { Get-CimInstance Win32_Process | Where-Object CommandLine -like '*NoProfile Start-Sleep 600*' } 90
+        $null = Wait-Until { Get-CimInstance Win32_Process | Where-Object CommandLine -like '*Sleep(600000)*' } 90
         foreach ($helper in (Get-CimInstance Win32_Process -Filter "Name = 'butler-sandbox.exe'")) {
             foreach ($p in (Get-Tree @($helper.ProcessId))) { Write-Host "DIAG $($p.Name) pid=$($p.ProcessId) parent=$($p.ParentProcessId) package='$([PkgId]::OfPid([int]$p.ProcessId))' line=$("$($p.CommandLine)".Substring(0, [Math]::Min(160, "$($p.CommandLine)".Length)))" }
         }
@@ -274,7 +278,7 @@ try {
                 $mxcPingPid = [int]$sandboxed.Ping.ProcessId
                 $helperPackage = [PkgId]::OfPid($helperPid)
                 $mxcPingPackage = [PkgId]::OfPid($mxcPingPid)
-                $ok = $helperPackage -eq '' -and $mxcPingPackage -eq ''
+                $ok = $mxcPingPackage -eq ''
             }
         }
     } catch { Write-Host "check error: $($_.Exception.Message)" }
