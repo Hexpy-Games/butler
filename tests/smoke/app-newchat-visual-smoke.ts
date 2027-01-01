@@ -8,8 +8,8 @@ import { captureNewChatMatrix, compareNewChatCase, type NewChatVisualCase } from
 const reference = JSON.parse(readFileSync(new URL("../fixtures/newchat-preview6/reference.json", import.meta.url), "utf8")) as {
   revision: string; cases: Record<string, NewChatVisualCase>;
 };
-// The native-feel type scale: 15px body on desktop.
-assert.equal(reference.revision, "70e735f4f9f80c4a7850603258ac3bd1c4144381");
+// The general first screen's title; its type scale and surfaces are those of 70e735f4f.
+assert.equal(reference.revision, "01a15417ee374abe376b51b4bae777928f631903");
 // #924 (dcbd58d68): suggestion cards hug their ordinal and copy, with no empty
 // art slot, and every card in the row shares one height (CSS px, per width).
 const CARD_HEIGHT_PX: Record<string, number> = { 1280: 148, 375: 160 };
