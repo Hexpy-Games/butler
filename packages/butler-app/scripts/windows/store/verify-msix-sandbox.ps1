@@ -26,14 +26,20 @@ function Start-SandboxedCommand([int]$Port, [string]$Title) {
         -Headers @{ Authorization = 'Bearer ' + (Read-Token) } -ContentType 'application/json' -Body $body
     if ($reply.StatusCode -ne 202) { throw "POST /messages returned $($reply.StatusCode), expected 202" }
 }
-function Find-SandboxedPing {
+function Find-SandboxedCommand {
     foreach ($helper in (Get-CimInstance Win32_Process -Filter "Name = 'butler-sandbox.exe'")) {
-        $ping = Get-Tree @($helper.ProcessId) | Where-Object { $_.Name -eq 'PING.EXE' -and $_.CommandLine -like '*127.0.0.2*' } | Select-Object -First 1
-        if ($ping) { return @{ Helper = $helper; Ping = $ping } }
+        $command = Get-Tree @($helper.ProcessId) | Where-Object {
+            $_.Name -eq 'powershell.exe' -and $_.CommandLine -like '*Sleep(600000)*'
+        } | Select-Object -First 1
+        if ($command) { return @{ Helper = $helper; Command = $command } }
     }
 }
 function Skip([string]$Name, [string]$Detail) {
     $line = "SKIP ${Name}: $Detail"
     Add-Content -LiteralPath "$Out\results.txt" -Value $line
     Write-Host $line
+    Write-Host "::warning title=Check not run::${Name}: $Detail"
+    if ($env:GITHUB_STEP_SUMMARY) {
+        Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding UTF8 -Value "- Not run: **$Name**: $Detail"
+    }
 }

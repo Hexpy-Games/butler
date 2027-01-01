@@ -16,7 +16,7 @@ $run = [guid]::NewGuid().ToString('N')
 $previewTitle = "preview-$run"
 $storeTitle = "store-$run"
 $mxcMarker = "store-check-mxc-$run"
-$mxcCommand = 'ping -n 600 127.0.0.2'
+$mxcCommand = "powershell -NoProfile -Command '[Threading.Thread]::Sleep(600000)'"
 $sentinel = "$Data\sentinel-$run.txt"
 
 function Check([string]$Name, [bool]$Ok, [string]$Detail) {
@@ -47,11 +47,15 @@ public static class PkgId {
 "@
 function Get-Tree([int[]]$Roots) {
     $all = @(Get-CimInstance Win32_Process)
+    $created = @{}
+    foreach ($p in $all) { $created[[int]$p.ProcessId] = $p.CreationDate }
     $ids = New-Object 'System.Collections.Generic.HashSet[int]'
     foreach ($id in $Roots) { [void]$ids.Add($id) }
     do {
         $added = $false
         foreach ($p in $all) {
+            $parentCreated = $created[[int]$p.ParentProcessId]
+            if ($parentCreated -and $p.CreationDate -and $p.CreationDate -lt $parentCreated) { continue }
             if ($ids.Contains([int]$p.ParentProcessId) -and $ids.Add([int]$p.ProcessId)) { $added = $true }
         }
     } while ($added)
@@ -92,6 +96,7 @@ function Invoke-Gateway([int]$Port, [string]$Path, [string]$Method = 'Get', [str
     Invoke-RestMethod @params
 }
 . "$PSScriptRoot\verify-msix-sandbox.ps1"
+. "$PSScriptRoot\verify-msix-certification.ps1"
 function Wait-Gateway([scriptblock]$Tree) {
     # The Agent listens on more than one port; identify the App gateway by authenticated health.
     $deadline = (Get-Date).AddSeconds(300)
@@ -116,6 +121,15 @@ function Find-SdkTool([string]$Name) {
     $hit.FullName
 }
 
+$appExe = "$AppDir\Butler.exe"
+$reader = [IO.BinaryReader]::new([IO.File]::OpenRead($appExe))
+try {
+    $reader.BaseStream.Position = 0x3c
+    $reader.BaseStream.Position = $reader.ReadUInt32()
+    if ($reader.ReadUInt32() -ne 0x00004550) { throw "Expected a PE header: $appExe" }
+    $arch = @{ 0x8664 = 'x64'; 0xAA64 = 'arm64' }[[int]$reader.ReadUInt16()]
+    if (-not $arch) { throw "Expected a Windows x64 or ARM64 executable: $appExe" }
+} finally { $reader.Dispose() }
 Copy-Item -LiteralPath $Msix -Destination "$Work\Butler.msix"
 $cert = New-SelfSignedCertificate -Type Custom -Subject $id.publisher -KeyUsage DigitalSignature `
     -FriendlyName 'Butler store check' -CertStoreLocation 'Cert:\CurrentUser\My' `
@@ -154,6 +168,7 @@ Check 'preview_uninstall_keeps_settings_file_and_sentinel' ((Test-Path $sentinel
 
 Add-AppxPackage -Path "$Work\Butler.msix"
 $pkg = Get-AppxPackage -Name $Identity
+Check 'package_architecture' ("$($pkg.Architecture)" -eq $arch) "installed=$($pkg.Architecture); App=$arch"
 $pfn = $pkg.PackageFamilyName
 $Install = $pkg.InstallLocation
 $Agent = "$Install\resources\bundled-agent\bin\butler-agent.exe"
@@ -250,43 +265,41 @@ try {
     Check 'shell_writes_visible_outside' $ok 'AppData file and HKCU probe visible outside package'
 
     $ok = $false
-    $helperPid = $mxcPingPid = $helperPackage = $mxcPingPackage = $null
+    $helperPid = $mxcCommandPid = $helperPackage = $mxcCommandPackage = $packagedChildren = $null
     try {
         Start-SandboxedCommand $port $storeTitle
-        if (Wait-Until { Find-SandboxedPing } 120) {
-            $sandboxed = Find-SandboxedPing
-            if ($sandboxed) {
-                $helperPid = [int]$sandboxed.Helper.ProcessId
-                $mxcPingPid = [int]$sandboxed.Ping.ProcessId
-                $helperPackage = [PkgId]::OfPid($helperPid)
-                $mxcPingPackage = [PkgId]::OfPid($mxcPingPid)
-                $ok = $helperPackage -eq '' -and $mxcPingPackage -eq ''
-            }
+        $sandboxed = if (Wait-Until { Find-SandboxedCommand } 120) { Find-SandboxedCommand }
+        if ($sandboxed) {
+            $helperPid, $mxcCommandPid = [int]$sandboxed.Helper.ProcessId, [int]$sandboxed.Command.ProcessId
+            $helperPackage = [PkgId]::OfPid($helperPid)
         }
+        $helperRoots = @(if ($sandboxed) { $helperPid } else { Get-CimInstance Win32_Process -Filter "Name = 'butler-sandbox.exe'" | Select-Object -ExpandProperty ProcessId })
+        $children = @(Get-Tree $helperRoots | Where-Object { $_.ProcessId -notin $helperRoots })
+        $packagedChildren = foreach ($process in $children) {
+            $package = [PkgId]::OfPid([int]$process.ProcessId)
+            if ($process.ProcessId -eq $mxcCommandPid) { $mxcCommandPackage = $package }
+            if ($package -ne '') { "$($process.Name) pid=$($process.ProcessId) package='$package'" }
+        }
+        $ok = $mxcCommandPackage -eq '' -and -not $packagedChildren
     } catch { Write-Host "check error: $($_.Exception.Message)" }
-    $detail = "helper pid=$helperPid; package='$helperPackage'; ping pid=$mxcPingPid; package='$mxcPingPackage'"
+    $detail = "helper pid=$helperPid; package='$helperPackage'; command pid=$mxcCommandPid; package='$mxcCommandPackage'"
     if (-not $ok) {
+        if ($packagedChildren) { $detail += "; packaged descendants: $($packagedChildren -join ', ')" }
         $pending = 'unavailable'
-        $outsideHelper = 'unavailable'
         $stubLog = (Get-Content -LiteralPath "$Out\stub-provider.log" -Tail 5 -ErrorAction SilentlyContinue) -join ' | '
         try {
             $chat = (Invoke-Gateway $port '/sessions').data.sessions | Where-Object title -eq $storeTitle | Select-Object -First 1
             if ($chat) { $pending = (Invoke-Gateway $port "/authority-requests?session_id=$($chat.id)").data.requests.Count }
         } catch { Write-Host "check error: $($_.Exception.Message)" }
-        try {
-            $helperRoots = @(Get-CimInstance Win32_Process -Filter "Name = 'butler-sandbox.exe'" | Select-Object -ExpandProperty ProcessId)
-            $helperTree = @(Get-Tree $helperRoots | Select-Object -ExpandProperty ProcessId)
-            $outsideHelper = [bool](Get-CimInstance Win32_Process -Filter "Name = 'PING.EXE'" | Where-Object {
-                $_.CommandLine -like '*127.0.0.2*' -and $_.ProcessId -notin $helperTree
-            })
-        } catch { Write-Host "check error: $($_.Exception.Message)" }
-        $detail += "; stub log='$stubLog'; pending authority requests=$pending; ping outside helper=$outsideHelper; probe=$mxcProbe"
-        $pings = Get-CimInstance Win32_Process -Filter "Name = 'PING.EXE'" | Where-Object CommandLine -like '*127.0.0.2*'
-        $pingDetails = foreach ($process in $pings) {
-            $parentName = Get-CimInstance Win32_Process -Filter "ProcessId = $($process.ParentProcessId)" | Select-Object -ExpandProperty Name
-            "ping $($process.ProcessId) parent=$parentName/$($process.ParentProcessId) package='$([PkgId]::OfPid([int]$process.ProcessId))'"
+        $commands = Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" | Where-Object {
+            $_.ProcessId -ne $stub.Process.Id -and $_.CommandLine -like '*Sleep(600000)*'
         }
-        if ($pingDetails) { $detail += "; $($pingDetails -join ', ')" }
+        $detail += "; stub log='$stubLog'; pending authority requests=$pending; probe=$mxcProbe"
+        $commandDetails = foreach ($process in $commands) {
+            $parentName = Get-CimInstance Win32_Process -Filter "ProcessId = $($process.ParentProcessId)" | Select-Object -ExpandProperty Name
+            "command $($process.ProcessId) parent=$parentName/$($process.ParentProcessId) package='$([PkgId]::OfPid([int]$process.ProcessId))'"
+        }
+        if ($commandDetails) { $detail += "; $($commandDetails -join ', ')" }
     }
     if ($mxcAvailable -or $ok) { Check 'sandboxed_command_outside_package' $ok $detail }
     else { Skip 'sandboxed_command_outside_package' "MXC unavailable on this host (probe=$mxcProbe); $detail" }
@@ -360,7 +373,7 @@ try {
         $agentHost = ($packaged | Where-Object { $_.Name -eq 'butler-agent.exe' -and $_.ParentProcessId -in $appPids } |
             Select-Object -First 1).ProcessId
         $descendants = @(Get-Tree @($agentHost) | Where-Object ProcessId -ne $agentHost | ForEach-Object { [int]$_.ProcessId })
-        if ($mxcAvailable -and ($helperPid -notin $descendants -or $mxcPingPid -notin $descendants)) { throw 'Agent host tree does not include the sandboxed command' }
+        if ($mxcAvailable -and ($helperPid -notin $descendants -or $mxcCommandPid -notin $descendants)) { throw 'Agent host tree does not include the sandboxed command' }
         if ($pingPid -notin $descendants) { throw 'Agent host tree does not include ping' }
         Stop-Process -Id $agentHost -Force
         $ok = Wait-Until { @(Get-Process -Id $descendants -ErrorAction SilentlyContinue).Count -eq 0 } 30
@@ -431,6 +444,7 @@ try {
     & $makeappx unpack /p "$Work\Butler.msix" /d "$Work\update"
     if ($LASTEXITCODE -ne 0) { throw "MSIX unpacking exited $LASTEXITCODE" }
     $manifestPath = "$Work\update\AppxManifest.xml"
+    Copy-Item -LiteralPath $manifestPath -Destination $Out
     [xml]$manifest = Get-Content -LiteralPath $manifestPath -Raw
     $version = [version]$manifest.Package.Identity.Version
     $manifest.Package.Identity.Version = "$($version.Major).$($version.Minor).$($version.Build + 1).$($version.Revision)"
@@ -453,20 +467,7 @@ Remove-AppxPackage -Package $pkg.PackageFullName
 } finally {
     if ($stub -and -not $stub.Process.HasExited) { Stop-Process -Id $stub.Process.Id -Force -ErrorAction SilentlyContinue }
 }
-$ok = $false
-$detail = ''
-try {
-    $appcert = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
-    if (-not (Test-Path -LiteralPath $appcert)) { throw 'appcert.exe not found in the Windows SDK' }
-    & $appcert reset | Out-Null
-    Remove-Item -LiteralPath "$Out\wack-report.xml" -ErrorAction SilentlyContinue
-    & $appcert test -appxpackagepath "$Work\Butler.msix" -reportoutputpath "$Out\wack-report.xml" | Out-File -LiteralPath "$Out\wack-stdout.txt"
-    [xml]$report = Get-Content -LiteralPath "$Out\wack-report.xml" -Raw
-    $failed = @($report.SelectNodes("//TEST[RESULT='FAIL']") | ForEach-Object { $_.NAME })
-    $ok = $report.REPORT.OVERALL_RESULT -eq 'PASS'
-    $detail = "overall=$($report.REPORT.OVERALL_RESULT); failed: $($failed -join ', ')"
-} catch { $detail = $_.Exception.Message }
-Check 'wack_passes' $ok $detail
+Test-Certification
 $filesKept = (Test-Path $sentinel) -and (Test-Path "$Data\butler.config.json")
 $ok = $false
 try { $ok = (Test-Path "$folder\x.txt") -and (Get-ItemPropertyValue 'HKCU:\Software\ButlerStoreCheck' -Name probe) -eq $guid } catch { Write-Host "check error: $($_.Exception.Message)" }

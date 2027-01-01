@@ -23,14 +23,16 @@ runs:
       run: |
         $ErrorActionPreference = 'Stop'
         $version = '${{ inputs.version }}' -replace '^v', ''
-        $zip = @(Get-ChildItem '${{ inputs.app-directory }}/butler-app-*-windows-x64-portable.zip')
+        $zip = @(Get-ChildItem -LiteralPath '${{ inputs.app-directory }}' -File |
+            Where-Object Name -Match '^butler-app-.+-windows-(x64|arm64)-portable\.zip$')
         if ($zip.Count -ne 1) { throw 'Expected one portable App zip' }
-        $setup = @(Get-ChildItem '${{ inputs.app-directory }}/ButlerSetup-*-x64.exe')
+        $arch = ($zip[0].Name -split '-')[-2]
+        $setup = @(Get-ChildItem -LiteralPath '${{ inputs.app-directory }}' -File -Filter "ButlerSetup-*-$arch.exe")
         if ($setup.Count -ne 1) { throw 'Expected one Butler Setup exe' }
         $unpacked = Join-Path $env:RUNNER_TEMP ('butler-store-app-' + [guid]::NewGuid())
         Expand-Archive -LiteralPath $zip[0].FullName -DestinationPath $unpacked
         $app = (Get-ChildItem $unpacked -Recurse -Filter Butler.exe | Select-Object -First 1).DirectoryName
-        $name = "Butler-$version-x64.msix"
+        $name = "Butler-$version-$arch.msix"
         New-Item -ItemType Directory -Force '${{ inputs.output }}' | Out-Null
         $msix = Join-Path '${{ inputs.output }}' $name
         bun run packages/butler-app/scripts/windows/store/pack-msix.ts --app $app --out $msix --app-version $version
