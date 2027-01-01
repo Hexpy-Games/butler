@@ -30,7 +30,11 @@ export function useKeyVerification({ providerId, onVerified }: {
   const verified = useRef(onVerified);
   verified.current = onVerified;
 
-  useEffect(() => () => clearTimeout(timer.current), []);
+  // Leaving the form drops the waiting check and whatever a running one answers.
+  useEffect(() => () => {
+    clearTimeout(timer.current);
+    sequence.current += 1;
+  }, []);
   useEffect(() => {
     if (!["idle", "checking", "valid", "saved"].includes(status)) document.getElementById("first-run-api-key")?.focus();
   }, [status]);

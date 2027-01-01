@@ -31,6 +31,8 @@ export function useConnectionCommit({ readinessStatus, acceptedAt, language, res
   const [failed, setFailed] = useState(false);
   const inFlight = useRef(false);
   const mounted = useRef(true);
+  const latest = useRef(pending);
+  latest.current = pending;
   /** The live connection's form is open again; the connection stays until a new one is accepted. */
   const [replacing, setReplacing] = useState(false);
   const [connected, setConnected] = useState<{ cardId: FirstRunProviderCardId; settings: SettingsView } | null>(null);
@@ -57,7 +59,8 @@ export function useConnectionCommit({ readinessStatus, acceptedAt, language, res
       setReplacing(false);
       setConnected({ cardId: pending.cardId, settings: result.settings });
     }).catch(() => {
-      if (mounted.current) setFailed(true);
+      // A connection the user left has nothing to retry.
+      if (mounted.current && latest.current === pending) setFailed(true);
     }).finally(() => {
       inFlight.current = false;
       if (mounted.current) setCommitting(false);

@@ -29,7 +29,7 @@ export function FirstRunKeyForm({ cardId, flow }: { cardId: FirstRunProviderCard
     onVerified: (credentialId) => flow.connectKey(cardId, credentialId),
   });
   const bad = isKeyFailure(key.status);
-  const connected = Boolean(flow.commit.accepted);
+  const connected = flow.commit.accepted?.cardId === cardId;
   const connecting = Boolean(flow.commit.pending) && !connected;
   return (
     <FirstRunStepCard flow={flow} contentKey={`key:${cardId}`} title={copy.keyTitle(name)}

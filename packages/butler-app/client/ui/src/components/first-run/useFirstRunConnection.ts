@@ -65,9 +65,10 @@ export function useFirstRunConnection({ mode, language, screens, setup, accepted
     screens.go(mode !== "first-run" ? "ready" : sources !== null && !bring ? "learn" : "import");
   };
   useEffect(() => {
-    if (screen !== "connect" || !advanceOnConnect || !commit.accepted) return;
+    // Not while a submit is waiting: a late answer for another card must not move the screen.
+    if (screen !== "connect" || !advanceOnConnect || !commit.accepted || commit.pending) return;
     screens.then(() => leave.current(), mode === "first-run" ? CONNECTED_MS : 0);
-  }, [screen, advanceOnConnect, commit.accepted]);
+  }, [screen, advanceOnConnect, commit.accepted, commit.pending]);
   useEffect(() => { if (screen === "finishing" && commit.connected) screens.go("learn"); }, [screen, commit.connected]);
   // Nothing to bring over, also when the search failed.
   useEffect(() => { if (screen === "import" && sources !== null && !bring) screens.go("learn"); }, [screen, sources, bring]);

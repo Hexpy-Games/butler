@@ -83,7 +83,7 @@ export function EmptyState({
   const momentLabel = (read?.live ? briefing?.moment : undefined) ?? newChatMomentLabel();
   // The title keeps its line, empty, until there is an answer: it never changes in front of the user.
   // 버틀러's own title is its name; without a briefing the general screen asks instead.
-  const unread = isGeneralNewChat ? appCopy.interfaceTemplates.homeTitle : activeChat.title;
+  const unread = activeChatId === "general" ? appCopy.interfaceTemplates.homeTitle : activeChat.title;
   const title = !isNewChat ? activeChat.title : read ? (briefing?.title ?? unread) : "\u00a0";
 
   if (epic) return <EpicEmptyState title={epic.epic.title}
