@@ -116,6 +116,15 @@ function Find-SdkTool([string]$Name) {
     $hit.FullName
 }
 
+$appExe = "$AppDir\Butler.exe"
+$reader = [IO.BinaryReader]::new([IO.File]::OpenRead($appExe))
+try {
+    $reader.BaseStream.Position = 0x3c
+    $reader.BaseStream.Position = $reader.ReadUInt32()
+    if ($reader.ReadUInt32() -ne 0x00004550) { throw "Expected a PE header: $appExe" }
+    $arch = @{ 0x8664 = 'x64'; 0xAA64 = 'arm64' }[[int]$reader.ReadUInt16()]
+    if (-not $arch) { throw "Expected a Windows x64 or ARM64 executable: $appExe" }
+} finally { $reader.Dispose() }
 Copy-Item -LiteralPath $Msix -Destination "$Work\Butler.msix"
 $cert = New-SelfSignedCertificate -Type Custom -Subject $id.publisher -KeyUsage DigitalSignature `
     -FriendlyName 'Butler store check' -CertStoreLocation 'Cert:\CurrentUser\My' `
@@ -154,6 +163,7 @@ Check 'preview_uninstall_keeps_settings_file_and_sentinel' ((Test-Path $sentinel
 
 Add-AppxPackage -Path "$Work\Butler.msix"
 $pkg = Get-AppxPackage -Name $Identity
+Check 'package_architecture' ("$($pkg.Architecture)" -eq $arch) "installed=$($pkg.Architecture); App=$arch"
 $pfn = $pkg.PackageFamilyName
 $Install = $pkg.InstallLocation
 $Agent = "$Install\resources\bundled-agent\bin\butler-agent.exe"
@@ -431,6 +441,7 @@ try {
     & $makeappx unpack /p "$Work\Butler.msix" /d "$Work\update"
     if ($LASTEXITCODE -ne 0) { throw "MSIX unpacking exited $LASTEXITCODE" }
     $manifestPath = "$Work\update\AppxManifest.xml"
+    Copy-Item -LiteralPath $manifestPath -Destination $Out
     [xml]$manifest = Get-Content -LiteralPath $manifestPath -Raw
     $version = [version]$manifest.Package.Identity.Version
     $manifest.Package.Identity.Version = "$($version.Major).$($version.Minor).$($version.Build + 1).$($version.Revision)"
