@@ -3,9 +3,10 @@ import { confirmAction } from "@/app/confirmation.ts";
 import { appCopy } from "@/app/copy.ts";
 import { isMissingRoute } from "@/app/setupConnection.ts";
 import type { ButlerVaultView } from "@/app/types.ts";
-import { changeButlerVaultPassword, declineButlerVault, enableButlerVault, fetchButlerVault, unlockButlerVault } from "./butlerVaultApi";
+import { isAdminRequiredError } from "../settings/securityApi";
+import { changeButlerVaultPassword, declineButlerVault, enableButlerVault, fetchButlerVault, renewButlerVault, unlockButlerVault } from "./butlerVaultApi";
 
-type VaultResult = { ok: true } | { ok: false; code: "vault_wrong_password" | "vault_weak_password" | "failed" };
+type VaultResult = { ok: true } | { ok: false; code: "vault_wrong_password" | "vault_weak_password" | "admin_credential_required" | "failed" };
 
 export function useButlerVault() {
   const [state, setState] = useState<"loading" | "ready" | "unsupported" | "error">("loading");
@@ -42,6 +43,7 @@ export function useButlerVault() {
       if (mounted.current) setView(result);
       return { ok: true };
     } catch (error: unknown) {
+      if (isAdminRequiredError(error)) return { ok: false, code: "admin_credential_required" };
       const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
       return { ok: false, code: code === "vault_wrong_password" || code === "vault_weak_password" ? code : "failed" };
     } finally {
@@ -69,6 +71,7 @@ export function useButlerVault() {
 
   return { state, view, busy, decline, reload,
     enable: (password?: string) => update(() => enableButlerVault(password)),
+    renew: () => update(renewButlerVault),
     unlock: (password: string) => update(() => unlockButlerVault(password)),
     changePassword: (current: string, next: string) => update(() => changeButlerVaultPassword(current, next)),
   };

@@ -101,7 +101,7 @@ pub use feedback::{
     Applied, CountsFile, Evidence, Experiment, FeedbackStore, FixEntry, FixList, Lesson,
     LessonEvent, LessonFile, LineRef, NightCount, Sealing, WorkCounts, WorkFailure, WorkRecord,
     apply_edit_list, delivered_text, owner_delete, owner_export, owner_view, purge_feedback,
-    scope_key, wipe_feedback, work_record_id,
+    scope_key, wipe_feedback, wipe_set_aside, work_record_id,
 };
 pub use generation::{
     AcceptanceBinding, ActiveDescriptor, CanonicalSnapshot, EmbeddingSlot, FreshMemoryGeneration,
