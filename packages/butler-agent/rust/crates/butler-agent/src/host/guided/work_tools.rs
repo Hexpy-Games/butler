@@ -223,11 +223,15 @@ impl GuidedWorkTools {
         self.bound_work().await
     }
 
-    pub(crate) fn settled_disposition(work: &WorkView) -> Result<Option<Value>, BtccError> {
+    pub(crate) fn settled_disposition(
+        work: &WorkView,
+        requested: Option<&str>,
+    ) -> Result<Option<Value>, BtccError> {
         let current = work.status == butler_turn::btcc::DurableWorkStatus::Abandoned
             || work.latest_disposition.as_ref().is_some_and(|disposition| {
-                butler_turn::btcc::disposition_material_fingerprint(work)
-                    .is_ok_and(|fingerprint| fingerprint == disposition.material_fingerprint)
+                answers(work, requested)
+                    && butler_turn::btcc::disposition_material_fingerprint(work)
+                        .is_ok_and(|fingerprint| fingerprint == disposition.material_fingerprint)
             });
         Ok(current.then(|| json!({"ok":true,"already_settled":true,"work":view::success(work)})))
     }
@@ -287,6 +291,17 @@ impl GuidedWorkTools {
     }
 }
 
+/// A recorded disposition answers a repeated call; other than on closed Work, only the same one.
+fn answers(work: &WorkView, requested: Option<&str>) -> bool {
+    matches!(
+        work.status,
+        butler_turn::btcc::DurableWorkStatus::Abandoned
+            | butler_turn::btcc::DurableWorkStatus::Completed
+    ) || work.latest_disposition.as_ref().is_some_and(|disposition| {
+        requested.is_some_and(|requested| json!(disposition.disposition) == requested)
+    })
+}
+
 fn settled_by_steward(work: &WorkView, requested: Option<&str>) -> Result<bool, BtccError> {
     if work.status == butler_turn::btcc::DurableWorkStatus::Abandoned {
         return Ok(true);
@@ -297,8 +312,7 @@ fn settled_by_steward(work: &WorkView, requested: Option<&str>) -> Result<bool, 
     Ok(disposition
         .disposition_revision_id
         .starts_with("steward-result-disposition:")
-        && (work.status == butler_turn::btcc::DurableWorkStatus::Completed
-            || requested.is_some_and(|requested| json!(disposition.disposition) == requested))
+        && answers(work, requested)
         && disposition.material_fingerprint
             == butler_turn::btcc::disposition_material_fingerprint(work)?)
 }
