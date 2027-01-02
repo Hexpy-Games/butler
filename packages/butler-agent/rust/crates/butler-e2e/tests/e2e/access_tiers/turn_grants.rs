@@ -1,7 +1,7 @@
-//! Exact same-turn grants after reading outside content.
+//! Saved and same-turn grants after reading outside content.
 use std::{sync::Arc, time::Duration};
 
-use super::authority::{approve, assert_counts, delivered, outputs, paused};
+use super::authority::{approve, delivered, outputs, paused};
 use super::stub::{self, Script, call};
 use butler_e2e::e2e::{
     HarnessError,
@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::task::JoinHandle;
 
-async fn setup(
+pub(super) async fn setup(
     access: Access,
 ) -> Result<(Scenario, String, Arc<Script>, JoinHandle<()>), HarnessError> {
     let (url, script, server) = stub::start().await?;
@@ -37,12 +37,12 @@ async fn setup(
     Ok((s, chat, script, server))
 }
 
-async fn walk_turn(
+pub(super) async fn walk_turn(
     s: &Scenario,
     chat: &str,
     prompt: &str,
     actions: &[(&str, &str)],
-    tainted: bool,
+    marked: &[&str],
 ) -> Result<(String, Vec<String>), HarnessError> {
     tokio::time::timeout(Duration::from_secs(60), async {
         let turn = s.gw.say_turn(chat, prompt).await?;
@@ -80,16 +80,26 @@ async fn walk_turn(
                         |row| row.get(0),
                     )?
                 };
-                assert_eq!(card["reason"] == "authority.taintReason", tainted, "{id}");
+                assert_eq!(
+                    card["reason"] == "authority.taintReason",
+                    marked.contains(&id.as_str()),
+                    "{id}"
+                );
                 let action = actions
                     .iter()
                     .find(|(call_id, _)| *call_id == id)
                     .map_or("allow", |(_, action)| *action);
+                let (action, scope) = if action == "keep" {
+                    assert_ne!(card["approval"]["operation"]["allow_conversation"], false, "{card}");
+                    ("allow", "conversation")
+                } else {
+                    (action, "once")
+                };
                 seen.push(id);
                 let reply =
                     s.gw.post(
                         &format!("/authority-requests/{reference}/{action}?session_id={chat}"),
-                        json!({"scope":"once"}),
+                        json!({"scope":scope}),
                     )
                     .await?;
                 assert_eq!(reply.status, 202, "{reply:?}");
@@ -123,11 +133,15 @@ async fn an_allowed_call_is_not_asked_twice_after_outside_content() -> Result<()
     let repeat = "Search, then repeat the calls.";
     let next = "Search and call the connector again.";
     script.rounds.lock().unwrap().extend([
-        (clean.into(), vec![echo("clean-echo", json!({}))]),
+        (
+            clean.into(),
+            vec![echo("clean-echo", json!({"text":"granted"}))],
+        ),
         (
             repeat.into(),
             vec![
                 call("outside", "web_search", &json!({"query":"research"})),
+                echo("echo0", json!({"text":"granted"})),
                 echo("echo1", json!({})),
                 echo("echo2", json!({})),
                 echo("echo3", json!({"text":"different"})),
@@ -156,13 +170,21 @@ async fn an_allowed_call_is_not_asked_twice_after_outside_content() -> Result<()
             vec![
                 call("outside-next", "web_search", &json!({"query":"research"})),
                 echo("next-echo", json!({})),
+                echo("next-granted", json!({"text":"granted"})),
             ],
         ),
     ]);
     let turn = paused(&s, &chat, clean).await?;
     approve(&s, &chat, "allow", Some("conversation")).await?;
     delivered(&s, &chat, &turn).await?;
-    let (turn, seen) = walk_turn(&s, &chat, repeat, &[], true).await?;
+    let (turn, seen) = walk_turn(
+        &s,
+        &chat,
+        repeat,
+        &[],
+        &["echo1", "echo3", "search1", "search3", "net1", "net3"],
+    )
+    .await?;
     assert_eq!(
         seen,
         [
@@ -170,7 +192,7 @@ async fn an_allowed_call_is_not_asked_twice_after_outside_content() -> Result<()
         ]
     );
     let results = outputs(&s, &chat, &turn, &script, repeat).await?;
-    assert_eq!(results.len(), 14);
+    assert_eq!(results.len(), 15);
     for result in results {
         let value: Value = serde_json::from_str(&result)?;
         let body = value
@@ -180,11 +202,89 @@ async fn an_allowed_call_is_not_asked_twice_after_outside_content() -> Result<()
         assert_eq!(body["ok"], true, "{result}");
     }
     assert_eq!(
-        walk_turn(&s, &chat, next, &[], true).await?.1,
+        walk_turn(&s, &chat, next, &[], &["next-echo"]).await?.1,
         ["next-echo"]
     );
     s.finish().await?;
     server.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_saved_grant_holds_after_outside_content() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    for access in [Access::Auto, Access::AskAlways] {
+        let (s, chat, script, server) = setup(access).await?;
+        let echo = |id, arguments: Value| {
+            call(
+                id,
+                "call_mcp_tool",
+                &json!({"server_id":"e2e","tool_name":"e2e_echo","arguments":arguments}),
+            )
+        };
+        let remote = |id, command| {
+            call(
+                id,
+                "run_command",
+                &json!({"command":command,"summary":"Check remote","state_effect":"remote_observation"}),
+            )
+        };
+        let open = |id, command| {
+            call(
+                id,
+                "run_command",
+                &json!({"command":command,"summary":"Run open","state_effect":"mutation","sandbox":"none"}),
+            )
+        };
+        let first = "Search and run the calls.";
+        let second = "Search, repeat the calls, and run variants.";
+        let calls = vec![
+            call("outside", "web_search", &json!({"query":"research"})),
+            echo("echo1", json!({})),
+            call("search1", "web_search", &json!({"query":"x ".repeat(65)})),
+            remote("net1", "echo remote"),
+            open("open1", "echo open"),
+        ];
+        let mut repeated = calls.clone();
+        repeated.extend([
+            open("open-args", "echo open more"),
+            echo("echo-new", json!({"text":"new"})),
+            call(
+                "search-new",
+                "web_search",
+                &json!({"query":"y ".repeat(65)}),
+            ),
+            remote("net-new", "echo other"),
+            open("open-joined", "echo open ; echo x"),
+        ]);
+        script
+            .rounds
+            .lock()
+            .unwrap()
+            .extend([(first.into(), calls), (second.into(), repeated)]);
+
+        let expected = ["echo1", "search1", "net1", "open1"];
+        let actions = expected.map(|id| (id, "keep"));
+        let mut marked = vec!["echo1", "search1"];
+        if access == Access::Auto {
+            marked.push("net1");
+        }
+        assert_eq!(
+            walk_turn(&s, &chat, first, &actions, &marked).await?.1,
+            expected
+        );
+
+        let mut marked = vec!["echo-new", "search-new"];
+        if access == Access::Auto {
+            marked.push("net-new");
+        }
+        assert_eq!(
+            walk_turn(&s, &chat, second, &[], &marked).await?.1,
+            ["echo-new", "search-new", "net-new", "open-joined"]
+        );
+        s.finish().await?;
+        server.abort();
+    }
     Ok(())
 }
 
@@ -207,9 +307,15 @@ async fn refused_and_unsandboxed_calls_are_asked_every_time() -> Result<(), Harn
         ],
     );
     assert_eq!(
-        walk_turn(&s, &chat, prompt, &[("net1", "deny")], true)
-            .await?
-            .1,
+        walk_turn(
+            &s,
+            &chat,
+            prompt,
+            &[("net1", "deny")],
+            &["net1", "net2", "net3"]
+        )
+        .await?
+        .1,
         ["open1", "open2", "net1", "net2", "net3"]
     );
     let reply =
@@ -227,7 +333,7 @@ async fn refused_and_unsandboxed_calls_are_asked_every_time() -> Result<(), Harn
         ],
     );
     assert_eq!(
-        walk_turn(&s, &chat, prompt, &[], true).await?.1,
+        walk_turn(&s, &chat, prompt, &[], &[]).await?.1,
         ["net1", "net2"]
     );
     s.finish().await?;
@@ -251,7 +357,7 @@ async fn only_auto_reuses_a_network_command_grant() -> Result<(), HarnessError> 
             ],
         );
         assert_eq!(
-            walk_turn(&s, &chat, prompt, &[], true).await?.1,
+            walk_turn(&s, &chat, prompt, &[], &[]).await?.1,
             ["net1", "net2"]
         );
         s.finish().await?;
@@ -261,14 +367,15 @@ async fn only_auto_reuses_a_network_command_grant() -> Result<(), HarnessError> 
 }
 
 #[tokio::test]
-async fn an_old_grant_does_not_open_an_uncontained_read_after_outside_content()
--> Result<(), HarnessError> {
+async fn an_old_grant_answers_the_same_read_after_outside_content() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (s, chat, script, server) = setup(Access::Auto).await?;
     let first = "Run a command.";
     let clean = "Run a read command.";
     let outside = "Search and repeat the read command.";
     let old = json!({"command":"echo old","summary":"Read old","state_effect":"read_only","sandbox":"none"});
+    let mut more = old.clone();
+    more["command"] = json!("echo old more");
     script.rounds.lock().unwrap().extend([
         (
             first.into(),
@@ -285,6 +392,7 @@ async fn an_old_grant_does_not_open_an_uncontained_read_after_outside_content()
                 call("outside", "web_search", &json!({"query":"research"})),
                 call("old1", "run_command", &old),
                 call("old2", "run_command", &old),
+                call("more", "run_command", &more),
             ],
         ),
     ]);
@@ -292,12 +400,9 @@ async fn an_old_grant_does_not_open_an_uncontained_read_after_outside_content()
     approve(&s, &chat, "allow", None).await?;
     delivered(&s, &chat, &turn).await?;
     insert_old_grant(&s, "echo old")?;
-    let (_, seen) = walk_turn(&s, &chat, clean, &[], false).await?;
+    let (_, seen) = walk_turn(&s, &chat, clean, &[], &[]).await?;
     assert_eq!(seen, Vec::<String>::new());
-    assert_eq!(
-        walk_turn(&s, &chat, outside, &[], false).await?.1,
-        ["old1", "old2"]
-    );
+    assert_eq!(walk_turn(&s, &chat, outside, &[], &[]).await?.1, ["more"]);
     s.finish().await?;
     server.abort();
     Ok(())
@@ -321,144 +426,5 @@ fn insert_old_grant(s: &Scenario, command: &str) -> Result<(), HarnessError> {
         "INSERT INTO btcc_conversation_permissions VALUES(?1,?2,?3,?4,'t','d','2026-11-01T00:00:00Z',NULL)",
         rusqlite::params![reference, owner, workspace, scope],
     )?;
-    Ok(())
-}
-
-#[tokio::test]
-async fn with_isolation_off_only_a_joined_command_asks_after_outside_content()
--> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    for (access, scope) in [
-        (Access::Auto, None),
-        (Access::AskExceptReads, Some("always")),
-    ] {
-        let (s, chat, script, server) = setup(access).await?;
-        let reply =
-            s.gw.patch("/settings", json!({"command_sandbox_enabled":false}))
-                .await?;
-        assert_eq!(reply.status, 200);
-        let command = |id: &str, line: &str| {
-            call(
-                id,
-                "run_command",
-                &json!({"command":line,"state_effect":"mutation","summary":"Run command"}),
-            )
-        };
-        let search = || call("outside", "web_search", &json!({"query":"research"}));
-        for (prompt, line) in [
-            ("Run a plain command.", "echo ok"),
-            ("Run two commands.", "cd . && echo two"),
-        ] {
-            script
-                .rounds
-                .lock()
-                .unwrap()
-                .insert(prompt.into(), vec![command("first", line)]);
-            let turn = paused(&s, &chat, prompt).await?;
-            approve(&s, &chat, "allow", Some("conversation")).await?;
-            delivered(&s, &chat, &turn).await?;
-        }
-        check_joined_lines(&s, &chat, &script, command, search()).await?;
-
-        let clean = "Run joined commands without searching.";
-        let outside = "Search and run the same joined commands twice.";
-        let restore = "Run the plain command again.";
-        let revoked = "Search and run the joined commands again.";
-        script.rounds.lock().unwrap().extend([
-            (clean.into(), vec![command("clean", "echo ok ; echo y")]),
-            (
-                outside.into(),
-                vec![
-                    search(),
-                    command("z1", "echo ok ; echo z"),
-                    command("z2", "echo ok ; echo z"),
-                ],
-            ),
-            (restore.into(), vec![command("restore", "echo ok")]),
-            (
-                revoked.into(),
-                vec![search(), command("revoked", "echo ok ; echo z")],
-            ),
-        ]);
-        let (_, seen) = walk_turn(&s, &chat, clean, &[], false).await?;
-        assert_eq!(seen, Vec::<String>::new());
-        let turn = paused(&s, &chat, outside).await?;
-        approve(&s, &chat, "allow", scope).await?;
-        delivered(&s, &chat, &turn).await?;
-        assert_counts(&s, &turn, 1, 0)?;
-
-        let reply = s.gw.get("/authority-permissions").await?;
-        assert_eq!(reply.status, 200);
-        let grants: Vec<_> = reply.data()["permissions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|row| row["target"] == "echo ok")
-            .map(|row| json!({"grant_ref":row["grant_ref"],"session_id":row["session_id"]}))
-            .collect();
-        let reply =
-            s.gw.post("/authority-permissions/revoke", json!({"grants":grants}))
-                .await?;
-        assert_eq!(reply.status, 200);
-        let turn = paused(&s, &chat, restore).await?;
-        approve(&s, &chat, "allow", Some("conversation")).await?;
-        delivered(&s, &chat, &turn).await?;
-        assert_eq!(
-            walk_turn(&s, &chat, revoked, &[], false).await?.1,
-            ["revoked"]
-        );
-        s.finish().await?;
-        server.abort();
-    }
-    Ok(())
-}
-
-async fn check_joined_lines(
-    s: &Scenario,
-    chat: &str,
-    script: &Script,
-    command: impl Fn(&str, &str) -> Value,
-    search: Value,
-) -> Result<(), HarnessError> {
-    let prompt = "Search and run command variants.";
-    let mut calls = vec![
-        search,
-        command("same", "echo ok"),
-        command("args", "echo ok more"),
-        command("quoted", "echo ok \"a; b (c)\" 'd; e'"),
-        command("format", "echo ok +%Y-%m-%d"),
-        command("stream", "echo ok 2>&1"),
-        command("quoted-pipe", "echo ok \"a | b\""),
-        command("index", "echo ok $x[0]"),
-        command("line", "cd . && echo two"),
-    ];
-    let joined = [
-        ("semi", "echo ok ; echo x"),
-        ("and", "echo ok && echo x"),
-        ("pipe", "echo ok | sort"),
-        ("newline", "echo ok\necho x"),
-        ("subst", "echo ok $(echo x)"),
-        ("subst-quoted", "echo ok \"$(echo x)\""),
-        ("tick", "echo ok `echo x`"),
-        ("hash", "echo ok @{a=hostname}"),
-        ("redirect", "echo ok > out.txt"),
-        ("stream-file", "echo ok >&2\u{a0}"),
-        ("open-quote", "echo ok 'x"),
-        ("escaped", "echo ok \\'; echo x\\'"),
-        ("prefix", "cd . && echo three"),
-    ];
-    calls.extend(joined.map(|(id, line)| command(id, line)));
-    script.rounds.lock().unwrap().insert(prompt.into(), calls);
-    let mut expected = Vec::new();
-    if !butler_platform::command_sandbox::quoted_operators_are_text() {
-        expected.push("quoted-pipe");
-        expected.push("index");
-    }
-    expected.extend(joined.map(|(id, _)| id));
-    let actions: Vec<_> = expected.iter().map(|&id| (id, "deny")).collect();
-    assert_eq!(
-        walk_turn(s, chat, prompt, &actions, false).await?.1,
-        expected
-    );
     Ok(())
 }

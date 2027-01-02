@@ -5,8 +5,8 @@ use butler_turn::btcc::{
 };
 use serde_json::Value;
 
-/// With command isolation off, a prefix rule covers more than one command after outside
-/// content only when the user already allowed this exact line in the conversation; another
+/// After outside content, a prefix rule covers more than one command outside isolation
+/// only when the user already allowed this exact line in the conversation; another
 /// command joined to an allowed one is not what the user allowed.
 /// An unattended run has no conversation rules, so it has no such lines either.
 pub(super) async fn joined_line(
@@ -16,10 +16,12 @@ pub(super) async fn joined_line(
     verdict: RuleVerdict,
 ) -> Result<RuleVerdict, BtccError> {
     if verdict == RuleVerdict::Allow
-        && kind
-            == (CapabilityKind::CommandMutation {
-                sandbox: CommandSandbox::Disabled,
-            })
+        && matches!(
+            kind,
+            CapabilityKind::CommandMutation {
+                sandbox: CommandSandbox::Disabled | CommandSandbox::Declined,
+            }
+        )
         && owner.taint() != TurnTaint::Clean
         && let Some(line) = line.filter(|line| {
             joins_commands(
@@ -58,12 +60,8 @@ pub(super) fn signin_taint(
     decision
 }
 
-/// Standing permissions do not cover a remote command after outside content.
-/// A grant given in this turn after the outside content covers the identical command
-/// only where the mode would run that command without a card if no outside content
-/// had been read.
-/// A file the command runs can change after the card, so a grant must not open
-/// anything the mode would ask about.
+/// After outside content a network command asks even where the mode would run it,
+/// unless a grant covers it.
 pub(super) fn remote_taint(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
@@ -74,35 +72,9 @@ pub(super) fn remote_taint(
         && call.arguments.get("state_effect").and_then(Value::as_str) == Some("remote_observation")
         && owner.taint() == TurnTaint::External
         && mode != AccessMode::FullAccess
-        && !matches!(decision, AccessDecision::Deny(_))
+        && decision == AccessDecision::Allow
     {
-        AccessDecision::Ask(if decision == AccessDecision::Allow {
-            GrantUse::ThisTurn
-        } else {
-            GrantUse::Ignore
-        })
-    } else {
-        decision
-    }
-}
-
-/// After external content, a command that runs uncontained (`sandbox:
-/// "none"`, or an ungrantable working folder) always asks, and no standing
-/// permission or prefix rule covers it. Reads the request kind only.
-pub(super) fn uncontained_taint(
-    owner: &GuidedTools,
-    kind: CapabilityKind,
-    decision: AccessDecision,
-) -> AccessDecision {
-    if kind
-        == (CapabilityKind::CommandMutation {
-            sandbox: CommandSandbox::Declined,
-        })
-        && owner.taint() != TurnTaint::Clean
-        && owner.access_mode() != AccessMode::FullAccess
-        && !matches!(decision, AccessDecision::Deny(_))
-    {
-        AccessDecision::Ask(GrantUse::Ignore)
+        AccessDecision::Ask(GrantUse::ThisTurn)
     } else {
         decision
     }

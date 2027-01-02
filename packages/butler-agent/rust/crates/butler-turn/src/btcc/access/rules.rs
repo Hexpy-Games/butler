@@ -1,4 +1,4 @@
-use super::{AccessDecision, GrantUse, TargetScope};
+use super::{AccessDecision, TargetScope};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -221,8 +221,7 @@ pub fn apply_allow(
         scope,
         TargetScope::ProjectFolder | TargetScope::AllowedFolder
     );
-    if verdict == RuleVerdict::Allow && in_scope && decision == AccessDecision::Ask(GrantUse::Honor)
-    {
+    if verdict == RuleVerdict::Allow && in_scope && decision.honors_grants() {
         AccessDecision::Allow
     } else {
         decision

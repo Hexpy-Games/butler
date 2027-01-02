@@ -7,8 +7,8 @@ use super::GuidedTools;
 use butler_core::tool_protocol::ToolName;
 use butler_turn::btcc::{
     AccessDecision, AccessMode, AccessRequest, BtccError, CapabilityKind, CommandSandbox,
-    FolderOffer, GrantUse, ModelRoundToolCall, RuleVerdict, TargetScope, ToolExecutionError,
-    apply_allow, decide, needs_scope, rule_verdict,
+    FolderOffer, ModelRoundToolCall, RuleVerdict, TargetScope, ToolExecutionError, apply_allow,
+    decide, needs_scope, rule_verdict,
 };
 use butler_turn::workspace::{
     FolderRelation, FolderRoots, ScopeRoots, allowed_folder, classify_targets,
@@ -214,7 +214,6 @@ pub(super) async fn decision_for_kind(
     );
     let decision = taint::signin_taint(owner, call, args, decision);
     let decision = taint::remote_taint(owner, call, decision);
-    let decision = taint::uncontained_taint(owner, kind, decision);
     let decision = super::turn_guard::unrequested_delete(owner, kind, decision);
     let mut access = settled(kind, grant, decision, scoped, command.is_some());
     access.decision = apply_allow(access.decision, verdict, access.scope);
@@ -240,7 +239,7 @@ fn settled(
         covered,
         ..
     } = scoped;
-    let read_offer = if decision == AccessDecision::Ask(GrantUse::Honor) {
+    let read_offer = if decision.honors_grants() {
         read_offer
     } else {
         Vec::new()

@@ -193,8 +193,7 @@ fn admission_input(
         reasoning_effort: owner.binding.reasoning_effort.clone(),
         category: Some(category(call).into()),
         public_action_title: Some(approval_reason(call, fresh)),
-        honor_standing_permission: decision == AccessDecision::Ask(GrantUse::Honor)
-            && fresh.is_none(),
+        honor_standing_permission: decision.honors_grants() && fresh.is_none(),
         turn_action: (decision == AccessDecision::Ask(GrantUse::ThisTurn))
             .then(|| turn_action(call)),
         unattended: owner.unattended(),
