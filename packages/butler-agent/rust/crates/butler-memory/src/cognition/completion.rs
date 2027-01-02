@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::cognition::{CognitionPathEnvironment, CognitionResult};
+use crate::coordination::signal_inventory_change;
 
 /// A completed conversation turn, published for memory projection.
 #[derive(Clone, Debug)]
@@ -61,6 +62,7 @@ impl CompletionPublisher {
     pub fn publish(&self, notice: &CompletionNotice) -> CognitionResult<()> {
         let observation = observation::publish(&self.memory_root, notice)?;
         queue::append(&self.memory_root, &observation, &notice.completed_at)?;
+        signal_inventory_change();
         signal_memory_work();
         Ok(())
     }
@@ -74,6 +76,7 @@ impl CompletionPublisher {
         notice: &TypedMemorySourceNotice,
     ) -> CognitionResult<String> {
         let job = queue::append_typed(&self.memory_root, notice, &(self.now_iso)())?;
+        signal_inventory_change();
         signal_memory_work();
         Ok(job)
     }

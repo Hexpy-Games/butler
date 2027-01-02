@@ -305,14 +305,18 @@ pub(super) fn begin(
     if handle.root != memory.join("generations").join(&handle.generation_id) {
         return Err(io::Error::other("Active v2 generation is required"));
     }
-    let lease = coordinator
-        .try_acquire(&CognitionWriteAcquire::immediate(
-            paths.consolidation_lock(root),
-            "memory_cleanup_accept",
+    // A short background writer may hold the lease. Compare the revision again after it releases.
+    let lease = tokio::runtime::Handle::current()
+        .block_on(coordinator.acquire(
+            CognitionWriteAcquire::immediate(
+                paths.consolidation_lock(root),
+                "memory_cleanup_accept",
+            ),
+            CognitionWaitClass::Interactive,
         ))
         .map_err(io::Error::other)?
         .ok_or_else(|| io::Error::other("Memory is in use"))?;
-    if coordinator.inventory_revision() != revision.saturating_add(1) {
+    if coordinator.inventory_revision() != revision {
         lease.release(false).map_err(io::Error::other)?;
         return Err(io::Error::other("Inventory changed"));
     }
