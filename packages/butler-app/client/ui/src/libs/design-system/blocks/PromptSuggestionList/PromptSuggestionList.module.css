@@ -353,3 +353,17 @@
     transform: none;
   }
 }
+
+/* Into Butler's first screen (landFromSetup). */
+html[data-setup-landing] .titleIcon,
+html[data-setup-landing] .compactTitleIcon {
+  view-transition-name: butler-mark;
+}
+
+html[data-setup-landing] .titleCopy {
+  view-transition-name: butler-title;
+}
+
+html[data-setup-landing] .railViewport {
+  view-transition-name: butler-rail;
+}

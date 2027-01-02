@@ -45,7 +45,6 @@ async fn start(name: &str) -> Result<Scenario, HarnessError> {
         .fixture(Fixture::Empty)
         .stub_cassette(stub()?)
         .env("BUTLER_E2E_APP_NOW", NOW);
-    butler_e2e::e2e::fixtures::onboarding_complete(&setup.sandbox.data)?;
     butler_e2e::e2e::fixtures::scheduler_ran_today(&setup.sandbox.data, NOW)?;
     let s = forget::start(setup).await?;
     s.provider()?.set_chat_responder(behavior);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { confirmAction } from "@/app/confirmation.ts";
 import { appCopy } from "@/app/copy.ts";
 import { isMissingRoute } from "@/app/setupConnection.ts";
@@ -13,8 +13,7 @@ export function useButlerVault() {
   const [busy, setBusy] = useState(false);
   const mounted = useRef(true);
 
-  useEffect(() => {
-    mounted.current = true;
+  const load = useCallback(() => {
     void fetchButlerVault().then((result) => {
       if (!mounted.current) return;
       setView(result);
@@ -22,8 +21,19 @@ export function useButlerVault() {
     }).catch((error: unknown) => {
       if (mounted.current) setState(isMissingRoute(error) ? "unsupported" : "error");
     });
-    return () => { mounted.current = false; };
   }, []);
+
+  useEffect(() => {
+    mounted.current = true;
+    load();
+    return () => { mounted.current = false; };
+  }, [load]);
+
+  /** Reads the vault again, e.g. after a failed first read. */
+  function reload(): void {
+    setState("loading");
+    load();
+  }
 
   async function update(operation: () => Promise<ButlerVaultView>): Promise<VaultResult> {
     setBusy(true);
@@ -57,7 +67,7 @@ export function useButlerVault() {
     }
   }
 
-  return { state, view, busy, decline,
+  return { state, view, busy, decline, reload,
     enable: (password?: string) => update(() => enableButlerVault(password)),
     unlock: (password: string) => update(() => unlockButlerVault(password)),
     changePassword: (current: string, next: string) => update(() => changeButlerVaultPassword(current, next)),

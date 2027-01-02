@@ -91,7 +91,6 @@ async fn mem_hot_active_refresh_reaches_another_chat() -> Result<(), HarnessErro
             "BUTLER_E2E_EMBED_MANIFEST",
             format!("{}/unavailable", server.base_url),
         );
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     fixtures::scheduler_ran_today(&setup.sandbox.data, NOW)?;
     let mut s = setup.start().await?;
     let descriptor = s
@@ -422,7 +421,6 @@ async fn mem_standing_rereads_sheet_without_new_statements() -> Result<(), Harne
             "BUTLER_E2E_EMBED_MANIFEST",
             format!("{}/unavailable", server.base_url),
         );
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     fixtures::scheduler_ran_today(&setup.sandbox.data, NOW)?;
     let mut s = setup.start().await?;
     let data = &s.sandbox.data;

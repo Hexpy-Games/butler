@@ -95,22 +95,18 @@ fn embedded_rules_give_the_expected_offsets() -> Result<(), HarnessError> {
     Ok(())
 }
 
-/// A fresh profile on the host's own zone (no TZ override) is offered the
-/// first-chat onboarding card.
+/// A fresh profile on the host's own zone (no TZ override) gets the general
+/// new-chat briefing.
 #[tokio::test]
-async fn fresh_profile_on_host_zone_offers_onboarding_card() -> Result<(), HarnessError> {
+async fn fresh_profile_on_host_zone_gets_a_general_briefing() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let s = Setup::new("LOCAL-ZONE-ONBOARDING")?
-        .fixture(Fixture::FirstConversation)
+    let s = Setup::new("LOCAL-ZONE-HOST")?
         .unset_env("TZ")
         .start()
         .await?;
     let briefing = s.gw.get("/new-chat-briefing").await?;
     assert_eq!(briefing.status, 200, "{}", briefing.text);
-    assert_eq!(briefing.data()["source"]["scope"], "onboarding");
-    let cards = briefing.data()["suggestions"].as_array().unwrap().clone();
-    assert_eq!(cards.len(), 1, "{cards:?}");
-    assert_eq!(cards[0]["id"], "butler-onboarding");
+    assert_eq!(briefing.data()["source"]["scope"], "general");
     s.finish().await
 }
 

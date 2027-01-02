@@ -35,7 +35,7 @@ function night(scene: WallpaperScene): boolean {
 export function drawIntroFrame(renderer: WallpaperRenderer, scene: WallpaperScene, box: WallpaperCanvasBox, layout: WallpaperIntroLayout | null, wake: IntroWake, t: number): boolean {
   // Before the shell measures: a 420 px card at the 20% top rule, its mark slot at the top.
   const card = layout ? introLocalRect(layout.card, box) : [box.width / 2 - 210, box.height * 0.2, 420, 344] as const;
-  const slot = layout?.slot ? { x: layout.slot.x - box.left, y: layout.slot.y - box.top } : { x: card[0] + card[2] / 2, y: card[1] + 56 };
+  const slot = layout?.slot ? { x: layout.slot.x - box.left, y: layout.slot.y - box.top, size: layout.slot.size } : { x: card[0] + card[2] / 2, y: card[1] + 56, size: 64 };
   const looks = wake.looks();
   const budget = box.coarse ? { ...INTRO_BUDGET, maxPixels: INTRO_TOUCH_PIXELS } : INTRO_BUDGET;
   const size = wallpaperCanvasSize(box, window.devicePixelRatio || 1, budget);

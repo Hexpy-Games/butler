@@ -492,6 +492,6 @@ fn interrupted_call(call: &ModelRoundToolCall, effective_name: &str, status: &st
         || !GuidedTools::supports(&call.name)
         || matches!(
             ToolName::parse(effective_name),
-            Some(ToolName::UpdateOnboardingProfile | ToolName::IngestTaskMemory)
+            Some(ToolName::IngestTaskMemory)
         )
 }

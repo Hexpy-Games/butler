@@ -140,7 +140,6 @@ tool_names! {
     TransformPublicDataTable = "transform_public_data_table",
     UpdateExplicitMemory = "update_explicit_memory",
     UpdateAutomation = "update_automation",
-    UpdateOnboardingProfile = "update_onboarding_profile",
     UpdateTodoList = "update_todo_list",
     UpdateWorkStreamState = "update_work_stream_state",
     WaitForWorker = "wait_for_worker",

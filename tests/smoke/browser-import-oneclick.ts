@@ -9,6 +9,7 @@ import { createNativeAppServer } from "../support/native-app-server";
 import { firstRunElectron } from "../support/first-run-electron";
 import { nativeSmokeRuntime } from "../support/native-smoke-runtime";
 import { settleFirstRun } from "../support/first-run-visual";
+import { atScreen, passName, press, skipImport, walkToReady } from "../support/first-run-screens";
 
 const runtime = await nativeSmokeRuntime(import.meta.url);
 if (runtime !== null) process.exit(runtime);
@@ -35,7 +36,9 @@ const agentSources = [
   { key: "opencode", name: "OpenCode", instructions: false, instructions_file: null, servers: 1, needs_secret: 0, skipped: 0, unreadable: false },
   { key: "hermes", name: "Hermes", instructions: true, instructions_file: "~/.hermes/SOUL.md", servers: 0, needs_secret: 0, skipped: 0, unreadable: false }];
 const agentRuns: string[] = [];
-let page!: import("playwright").Page;
+let page: import("playwright").Page;
+/** The App's main window; `page` is the window under test. */
+let main: typeof page;
 const proxy = createServer((request, response) => {
   void handle(request, response).catch(() => { if (!response.headersSent) response.writeHead(500); response.end(); });
 });
@@ -90,56 +93,56 @@ async function capture(state: string) {
 type AppCopy = ReturnType<typeof getAppCopy>;
 let fixtureSources = sources;
 async function wizardCapture(state: string) { await settleFirstRun(page); await capture(state); }
-/** Consent is saved and the default model is the registered stub, so the wizard resumes at the reply language (AI ③). */
+/** Consent is saved and the default model is the registered stub, so setup resumes at profile building. */
 async function connectStub() {
   await page.reload();
-  await page.locator("#first-run-reply-language:not(:disabled)").waitFor();
+  await atScreen(page, "learn");
 }
-/** The card morph briefly shows the leaving and arriving cards; read the step once only one is left. */
-async function activeStep() {
-  await settleFirstRun(page);
-  return await page.locator("ol [aria-current=\"step\"]").innerText();
-}
-/** Step order, back targets and the import step (other AI tools) between the AI choice and the finish. */
+/** Part dots, back targets and the import screen (other AI tools) between the AI choice and the questions. */
 async function wizardFlow(copy: AppCopy) {
-  const steps = copy.firstRun.steps, text = copy.firstRun;
-  await page.locator("[data-first-run-screen=\"memory\"]").waitFor();
+  const text = copy.firstRun;
+  const part = (number: number) => page.getByRole("img", { name: text.part(number), exact: true }).count();
+  await atScreen(page, "memory");
   await page.locator("[data-memory-choice=\"off\"]").click();
-  await page.getByRole("button", { name: text.memoryChoice.continue, exact: true }).click();
   await page.locator("#first-run-connect-title").waitFor();
-  // The previous step's card may still be leaving; read the step list once it is alone.
-  await page.waitForFunction(() => document.querySelectorAll("ol").length === 1);
-  // The active step carries its substep count ("AI 연결 1/3"); the labels themselves stay the step names.
-  const labels = (await page.locator("ol li").allInnerTexts()).map(entry => entry.split("\n").at(-1)?.replace(/\s\d+\/\d+$/u, "").trim());
-  assert.deepEqual(labels, [steps.welcome, steps.consent, steps.memory, steps.connect, copy.settings.pageSections.import, steps.ready]);
-  assert.equal(await activeStep(), `4\n${steps.connect} 1/3`);
+  assert.equal(await part(2), 1, "the AI is the second part");
   await wizardCapture("connect");
-  await page.getByRole("button", { name: text.back, exact: true }).click();
-  await page.locator("[data-first-run-screen=\"memory\"]").waitFor();
-  await page.getByRole("button", { name: text.memoryChoice.continue, exact: true }).click();
+  await press(page, text.back);
+  await atScreen(page, "memory");
+  await press(page, text.next);
   await page.locator("#first-run-connect-title").waitFor();
   await connectStub();
   const runsBefore = agentRuns.length;
-  await page.getByRole("button", { name: text.next, exact: true }).click();
+  await press(page, text.back);
+  await atScreen(page, "connect");
+  await press(page, text.next);
   await page.locator("[data-agent-import-source]").nth(3).waitFor();
   // Import is one page (other AI tools); browsers are imported from Settings only.
-  assert.equal(await activeStep(), `5\n${copy.settings.pageSections.import}`, "import has no substep counter");
+  assert.equal(await part(2), 1, "import belongs to the AI part");
   await wizardCapture("wizard-agents");
-  await page.getByRole("button", { name: text.import.skip, exact: true }).click();
-  await page.getByRole("heading", { name: text.doneTitle, exact: true }).waitFor();
+  await skipImport(page, text);
+  await walkToReady(page, text, { learn: false, setUp: false });
   assert.equal(agentRuns.length, runsBefore, "Skip imports nothing");
   assert.equal(await page.locator("[data-import-source]").count(), 0, "no browser import in first run");
   await wizardCapture("ready");
-  await page.getByRole("button", { name: text.back, exact: true }).click();
-  await page.locator("#first-run-agents-title").waitFor();
-  await page.getByRole("button", { name: text.import.skip, exact: true }).click();
-  await page.getByRole("heading", { name: text.doneTitle, exact: true }).waitFor();
-  await page.getByRole("button", { name: text.finish, exact: true }).click();
+  for (const step of ["fork", "place", "learn", "import"]) {
+    await press(page, text.back);
+    await atScreen(page, step);
+  }
+  await skipImport(page, text);
+  await walkToReady(page, text, { learn: false, setUp: false });
+  await press(page, text.readyStart);
   await page.locator("[data-test-class=\"first-run-setup\"]").waitFor({ state: "detached" });
+}
+/** The old UI shows settings as a page; the App has its own window, which `page` then is. */
+async function goSettings(section: string) {
+  if (before) return void await page.goto(`app://butler/?settings=${section}`);
+  await main.evaluate((section) => (window as unknown as { butlerSettingsWindow: { open(request: { section: string }): Promise<unknown> } })
+    .butlerSettingsWindow.open({ section }), section);
 }
 /** Settings → Personalization: other AI tools as rows, one import, then its result row (no undo) and Import more. */
 async function agentSettings(copy: AppCopy) {
-  await app!.page.goto("app://butler/?settings=personalization");
+  await goSettings("personalization");
   const section = page.locator("[data-settings-section-id=\"agent-import\"]");
   await section.locator("[data-agent-import-source]").nth(3).waitFor();
   // The memory import is the last row of the same section; no second import heading.
@@ -163,7 +166,7 @@ try {
   await new Promise<void>(done => proxy.listen(0, "127.0.0.1", done));
   const address = proxy.address(); assert.ok(address && typeof address !== "string");
   app = await firstRunElectron(server, `http://127.0.0.1:${address.port}`);
-  page = app.page;
+  page = main = app.page;
   await app.main(`(()=>{const {dialog}=process.getBuiltinModule('module').createRequire(${JSON.stringify(resolve("packages/butler-app/client/electron/main.mjs"))})("electron");dialog.showOpenDialog=async(_window,options)=>{
     if(options.properties.length!==1 || options.properties[0]!=="openDirectory") throw new Error("folder picker options");
     return {canceled:globalThis.importFolderCanceled===true,filePaths:[${JSON.stringify(resolve("/tmp/browser-import-picked"))}]};
@@ -176,9 +179,11 @@ try {
     const copy = getAppCopy(locale === "ko" ? "ko-KR" : "en-US");
     await server.api("/settings", { method: "PATCH", body: JSON.stringify({ language: locale, appearance_theme: theme,
       onboarding: { consent_version: null, accepted_at: null, completed_at: null }, wallpaper: { source: { kind: "none" }, motion: "paused", pauseOnBattery: false } }) });
-    await page.setViewportSize({ width: 1440, height: 1000 }); await page.goto("app://butler/");
+    await page.setViewportSize({ width: 1440, height: 1000 }); await page.reload();
     await page.locator("#first-run-language").selectOption(locale);
     await capture("welcome");
+    const name = page.locator("#first-run-name");
+    if (await name.count()) await name.fill("Jamie");
     await page.getByRole("button", { name: copy.firstRun.start, exact: true }).click();
     await page.locator("#first-run-consent-title").waitFor();
     await wizardCapture("consent");
@@ -191,7 +196,11 @@ try {
       await wizardCapture("connect");
       const current = await server.api<{ onboarding: Record<string, unknown> }>("/settings");
       await server.api("/settings", { method: "PATCH", body: JSON.stringify({ onboarding: { ...current.onboarding, completed_at: new Date().toISOString() } }) });
-    } else await wizardFlow(copy);
+    } else {
+      await passName(page, copy.firstRun, "Jamie");
+      await wizardFlow(copy);
+    }
+    page = main;
     await page.goto("app://butler/");
     if (await page.locator('[data-test-class="mac-window"]').getAttribute("data-left-open") === "false") {
       await page.getByRole("button", { name: copy.titlebar.showLeftPanel, exact: true }).click();
@@ -201,14 +210,15 @@ try {
     await emptyBookmarks.getByText(copy.library.noItems, { exact: true }).waitFor();
     await capture("drawer-empty");
     if (!before) {
-      // Settings open in their own window.
+      // Settings opens in its own window.
       const opened = page.context().waitForEvent("page");
       await emptyBookmarks.getByRole("button", { name: copy.settings.pageSections.browserImport, exact: true }).click();
-      page = await opened;
-      await page.locator('[data-settings-section-id="browser-import"]').waitFor();
+      const settings = await opened;
+      await settings.locator('[data-settings-section-id="browser-import"]').waitFor();
+      page = settings;
+      await agentSettings(copy);
     }
-    if (!before) await agentSettings(copy);
-    await app.page.goto("app://butler/?settings=browser");
+    await goSettings("browser");
     const section = page.locator('[data-settings-section-id="browser-import"]');
     await section.waitFor();
     if (before) await section.locator("[data-import-source]").nth(3).waitFor();
@@ -305,16 +315,16 @@ try {
     await choose("chrome:work"); await runImport();
     await dialog.getByText(bi.result(120, 34, 5, 240, 2), { exact: true }).waitFor();
     for (const width of captureCells([320, 390, 430])) { await page.setViewportSize({ width, height: 1000 }); await capture(`result-${width}`); }
-    await page.close(); page = app.page;
+    await page.close();
   }
   if (!before) assert.ok(runs.every(run => run.history === true), "history is selected by default");
   assert.equal(server.stubModelCalls.length, 0);
   writeFileSync(join(output, stage, "functional-results.json"), JSON.stringify({ stage, captures, runs, modelCalls: 0 }, null, 2));
   console.log(JSON.stringify({ ok: true, stage, screenshots: captures.length, modelCalls: 0 }));
 } catch (error) {
-  if (page) {
-    await page.screenshot({ path: join(output, stage, `${cell}-failure.png`) }).catch(() => {});
-    const screen = await page.evaluate(() => ({ url: location.href, language: document.documentElement.lang,
+  if (app) {
+    await app.page.screenshot({ path: join(output, stage, `${cell}-failure.png`) }).catch(() => {});
+    const screen = await app.page.evaluate(() => ({ url: location.href, language: document.documentElement.lang,
       wizard: document.querySelector("[data-first-run-screen]")?.getAttribute("data-first-run-screen"),
       buttons: [...document.querySelectorAll("button")].map(button => button.getAttribute("aria-label") ?? button.textContent) }));
     const settings = await server.api<{ language: string; onboarding: unknown }>("/settings");

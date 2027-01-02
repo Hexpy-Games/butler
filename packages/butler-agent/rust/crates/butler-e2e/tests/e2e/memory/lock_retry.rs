@@ -152,7 +152,6 @@ async fn start() -> Result<(Scenario, String, String, tokio::net::TcpListener), 
             "http://127.0.0.1:1/unavailable",
         );
     let address = setup.clock_control()?;
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     fixtures::scheduler_ran_today(&setup.sandbox.data, "2026-10-02T04:01:00.000Z")?;
     Ok((setup.start().await?, remember, address, observer))
 }

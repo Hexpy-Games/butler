@@ -120,9 +120,8 @@ async fn wiring_status_counts_saved_explicit_memory() -> Result<(), HarnessError
         .fixture(Fixture::Empty)
         .stub_cassette(cassette)
         .placeholder("NONCE", "5317");
-    // Only onboarding is completed; no memory initializer, graph, cache,
-    // embedding assets or rules are provided by the harness.
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
+    // No memory initializer, graph, cache, embedding assets or rules are
+    // provided by the harness.
     assert!(!setup.sandbox.data.join("cognition").exists());
     let s = setup.start().await?;
     s.select_model(&s.model).await?;
@@ -178,7 +177,6 @@ async fn wiring_project_rule_stays_out_of_general_prompt() -> Result<(), Harness
         .fixture(Fixture::Empty)
         .stub_cassette(cassette)
         .placeholder("NONCE", "5317");
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     assert!(!setup.sandbox.data.join("cognition").exists());
     let s = setup.start().await?;
     s.select_model(&s.model).await?;
@@ -286,7 +284,6 @@ async fn wiring_daily_project_page_reaches_project_chat() -> Result<(), HarnessE
             "BUTLER_E2E_EMBED_MANIFEST",
             format!("{}/unavailable", server.base_url),
         );
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     fixtures::scheduler_ran_today(&setup.sandbox.data, NOW)?;
     let mut s = setup.start().await?;
     bootstrap(&s.sandbox.data).await;

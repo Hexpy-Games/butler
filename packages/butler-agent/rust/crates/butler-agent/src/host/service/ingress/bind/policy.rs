@@ -2,7 +2,7 @@
 
 use super::{Envelope, IngressError};
 use butler_core::tool_protocol::ToolName;
-use butler_turn::btcc::{AccessMode, ApprovalExemptAction};
+use butler_turn::btcc::AccessMode;
 use butler_turn::workspace::{
     FolderRelation, OwnOptional, RebindWorkspaceInput, RebindWorkspaceResult, SESSION_FOLDER_KEY,
     SessionBindingStore, SessionLifecycleState, SessionRole, SessionTransportBinding,
@@ -144,7 +144,6 @@ pub(super) async fn upsert_app_binding(
         &access.turn,
         &ActionToolFacts {
             envelope,
-            data_root,
             butler_role,
             selected_memory_write,
         },
@@ -363,8 +362,7 @@ impl BindingAccess {
 /// What decides which approval-free tools an App turn is offered.
 struct ActionToolFacts<'a> {
     envelope: &'a Envelope,
-    data_root: &'a Path,
-    /// The session is a Butler session (only it runs onboarding).
+    /// The session is a Butler session.
     butler_role: bool,
     /// The session selected the legacy memory-write profile.
     selected_memory_write: bool,
@@ -373,26 +371,13 @@ struct ActionToolFacts<'a> {
 /// Required memory actions and existing approval-free actions for this turn.
 /// Forget remains a reviewed persistent effect; it has no approval exemption.
 /// The approval-free actions are:
-/// first-conversation onboarding (or the selected memory-write profile, which
-/// includes it), memory save in a Butler session, and analysis of an admitted
-/// attached image. Full access and ask-first offer them; read-only does not.
+/// the profile summary with the selected memory-write profile, memory save in
+/// a Butler session, and analysis of an admitted attached image. Full access
+/// and ask-first offer them; read-only does not.
 fn required_action_tools(mode: &AccessMode, facts: &ActionToolFacts<'_>) -> Vec<&'static str> {
-    let onboarding = mode
-        .allows_without_approval(ApprovalExemptAction::FirstConversationOnboarding)
-        && (facts.selected_memory_write
-            || facts.butler_role
-                && !butler_memory::profile::first_chat_onboarding_complete(
-                    facts.data_root,
-                    &butler_models::models::ModelConfigurationClock::now_iso(
-                        &crate::host::SystemIdentity,
-                    ),
-                ));
     let mut selected = Vec::new();
-    if onboarding {
-        selected.extend([
-            ToolName::UpdateOnboardingProfile,
-            ToolName::SummarizeUserProfile,
-        ]);
+    if facts.selected_memory_write {
+        selected.push(ToolName::SummarizeUserProfile);
     }
     // A Butler session saves what the principal asks it to remember (MEM-01);
     // task-memory ingest stays with the legacy memory-write profile.

@@ -11,7 +11,7 @@ pub const GATEWAY_CONFIG: &str = "gateways/app.json";
 pub const PROVIDER_CREDENTIALS: &str = "auth/model-provider-credentials.json";
 /// Cognition stores.
 pub const COGNITION: &str = "cognition";
-/// First-chat onboarding state.
+/// Answers from the earlier first-chat onboarding; read, never written.
 pub const ONBOARDING: &str = "personalization/onboarding.json";
 /// Active persona document.
 pub const PERSONA: &str = "personas/active.md";

@@ -31,7 +31,7 @@ const delegated = <T>(path: string, init: RequestInit = {}) => server.api<T>(pat
 const grants = () => server.api<{ grants: CanonGrant[] }>("/canon/mcp-grants");
 try {
   if (onboarding === "pending") {
-    // Enter the workspace while leaving first-chat personalization pending.
+    // Setup is not marked complete yet; do it to enter the workspace.
     const settings = await server.api<SettingsView>("/settings");
     const now = new Date().toISOString();
     await server.api("/settings", { method: "PATCH", body: JSON.stringify(onboardingCompletedPatch(settings.onboarding, now, now)) });

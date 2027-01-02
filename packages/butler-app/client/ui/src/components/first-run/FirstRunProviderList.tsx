@@ -12,6 +12,7 @@ import {
   Stack,
   Button,
   Globe2,
+  SetupWizardStepAction,
   Tag,
   Typo,
 } from "@/butler-ds";
@@ -30,6 +31,7 @@ export function FirstRunProviderList({ flow }: { flow: FirstRunFlow }) {
   return (
     <FirstRunStepCard flow={flow} contentKey="providers" title={copy.connectTitle}
       titleId="first-run-connect-title" description={copy.connectLede} onBack={flow.backFromConnect}
+      actions={flow.commit.connected ? <SetupWizardStepAction forward onClick={flow.leaveAi}>{copy.next}</SetupWizardStepAction> : undefined}
       footerStart={<Button
         aria-controls="first-run-more-providers" aria-expanded={expanded}
         iconEnd={expanded ? <ChevronUpIcon size="sm" /> : <ChevronDown size="sm" />}

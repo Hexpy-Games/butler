@@ -178,3 +178,8 @@
     transition: none;
   }
 }
+
+/* Into Butler's first screen (landFromSetup). */
+html[data-setup-landing] .rail {
+  view-transition-name: butler-sidebar;
+}

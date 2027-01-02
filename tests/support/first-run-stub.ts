@@ -9,6 +9,11 @@ export async function firstRunStub(gateway: NativeAppServerHandle) {
     holdCommit: false, failCommit: false, readiness: "ready", local: false, localCalls: 0, localModels: 1,
     importEmpty: false, importRuns: 0, importUndos: 0, agentSources: [] as string[], agentRequests: [] as Record<string, unknown>[], agentPassthrough: false,
     memoryModel: "unset" as "unset" | "off" | "ready",
+    holdProfile: false, heldProfile: 0, failProfile: false, mail: false,
+    /** Holds the key check or the server search; `held` counts the ones that arrived while held. */
+    holdVerify: false, holdDiscover: false, held: 0,
+    /** Every request that writes, as "METHOD /path". */
+    writes: [] as string[],
   };
   const catalog = await gateway.api<ModelCatalogView>("/model-catalog");
   const localModel = catalog.registered_models!.find(model => model.model_ref === "local/stub")!;
@@ -42,12 +47,25 @@ export async function firstRunStub(gateway: NativeAppServerHandle) {
   }
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     if (request.method === "OPTIONS") {
-      response.writeHead(204, { "access-control-allow-origin": "app://butler", "access-control-allow-headers": "authorization,content-type",
+      response.writeHead(204, { "access-control-allow-origin": "app://butler", "access-control-allow-headers": "authorization,content-type,traceparent",
         "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS" });
       response.end(); return;
     }
     const path = new URL(request.url!, "http://localhost").pathname;
+    if (request.method !== "GET") state.writes.push(`${request.method} ${path}`);
+    const held = () => path === "/setup/credentials/verify" ? state.holdVerify : path === "/model-catalog/local/discover" && state.holdDiscover;
+    if (held()) {
+      state.held++;
+      while (held()) await new Promise(done => setTimeout(done, 25));
+    }
     if (await importFixture(path, request, response)) return;
+    if (path === "/connectors" && state.mail) return json(response, { revision: 1, connectors: [{ plugin: "mail", connector: "mail",
+      accounts: [{ id: "stub-mail", fields: { address: "person@example.test" }, enabled: true, state: "connected" }] }] });
+    if (path === "/personalization" && request.method === "PATCH" && state.holdProfile) {
+      state.heldProfile++;
+      while (state.holdProfile) await new Promise(done => setTimeout(done, 25));
+    }
+    if (path === "/personalization" && request.method === "PATCH" && state.failProfile) return json(response, {}, 500);
     if (path === "/setup/oauth/start") {
       state.started++; state.starts.push(await requestBody(request));
       return json(response, { status: "pending", flow_id: `stub-${state.started}`, auth_url: "https://signin.invalid/first-run" });

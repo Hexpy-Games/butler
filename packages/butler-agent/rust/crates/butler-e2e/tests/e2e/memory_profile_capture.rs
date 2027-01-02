@@ -145,6 +145,7 @@ async fn basic_profile_shows_about_the_user_without_health() -> Result<(), Harne
     });
     let mut s = support::setup("MEM-PROFILE-ABOUT").await?;
     let onboarding_time = "2026-10-01T00:00:00.000Z";
+    std::fs::create_dir_all(s.sandbox.data.join("personalization"))?;
     std::fs::write(
         s.sandbox.data.join("personalization/onboarding.json"),
         json!({
