@@ -49,10 +49,7 @@ pub(super) async fn route(
             StatusCode::CREATED,
         )
     } else if let Some(lookup) = hosted_id(uri.path())? {
-        if method != Method::DELETE {
-            return Err(not_found());
-        }
-        (AppModelCatalogCommand::DeleteHosted(lookup), StatusCode::OK)
+        hosted_command(method, lookup, request).await?
     } else if method == Method::POST && uri.path() == "/model-catalog/local/discover" {
         let input = body_json(request).await?;
         if !local_discovery(&input) {
@@ -77,24 +74,7 @@ pub(super) async fn route(
             StatusCode::CREATED,
         )
     } else if let Some(lookup) = local_id(uri.path())? {
-        match method {
-            Method::PATCH => {
-                let input = body_json(request).await?;
-                if !local_registration(&input) {
-                    return Err(HttpError::public(
-                        400,
-                        "invalid_local_model_update",
-                        "Local model update requires server URL, model id, and context window.",
-                    ));
-                }
-                (
-                    AppModelCatalogCommand::UpdateLocal { lookup, input },
-                    StatusCode::OK,
-                )
-            }
-            Method::DELETE => (AppModelCatalogCommand::DeleteLocal(lookup), StatusCode::OK),
-            _ => return Err(not_found()),
-        }
+        local_command(method, lookup, request).await?
     } else {
         return Err(not_found());
     };
@@ -109,6 +89,56 @@ pub(super) async fn route(
             data,
         },
     )
+}
+
+async fn hosted_command(
+    method: Method,
+    lookup: String,
+    request: axum::http::Request<Body>,
+) -> Result<(AppModelCatalogCommand, StatusCode), HttpError> {
+    Ok(match method {
+        Method::PATCH => {
+            let input = body_json(request).await?;
+            if !hosted_registration(&input) {
+                return Err(HttpError::public(
+                    400,
+                    "invalid_hosted_model_update",
+                    "Hosted model update requires provider, model, and supported auth.",
+                ));
+            }
+            (
+                AppModelCatalogCommand::UpdateHosted { lookup, input },
+                StatusCode::OK,
+            )
+        }
+        Method::DELETE => (AppModelCatalogCommand::DeleteHosted(lookup), StatusCode::OK),
+        _ => return Err(not_found()),
+    })
+}
+
+async fn local_command(
+    method: Method,
+    lookup: String,
+    request: axum::http::Request<Body>,
+) -> Result<(AppModelCatalogCommand, StatusCode), HttpError> {
+    Ok(match method {
+        Method::PATCH => {
+            let input = body_json(request).await?;
+            if !local_registration(&input) {
+                return Err(HttpError::public(
+                    400,
+                    "invalid_local_model_update",
+                    "Local model update requires server URL, model id, and context window.",
+                ));
+            }
+            (
+                AppModelCatalogCommand::UpdateLocal { lookup, input },
+                StatusCode::OK,
+            )
+        }
+        Method::DELETE => (AppModelCatalogCommand::DeleteLocal(lookup), StatusCode::OK),
+        _ => return Err(not_found()),
+    })
 }
 
 async fn body_json(request: axum::http::Request<Body>) -> Result<Value, HttpError> {

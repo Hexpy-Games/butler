@@ -59,7 +59,7 @@ export function refuseUnrouted(route: Route, unrouted: string[]) {
 }
 
 const personalization = {
-  persona: "", eol: "", updated_at: at, persona_presets: [],
+  persona: "", eol: "", updated_at: at, persona_presets: [], persona_preset: null,
   profile: { butler_nickname: "", principal_name: "", preferred_address: "", updated_at: null, storage_label: "" },
   profiling: { mode: "off", enabled: false, consent_version: "", consented_at: null, storage_label: "", raw_profile_browser_visible: false,
     extractor_model: "", effective_extractor_model: "", extractor_uses_butler_model: true },

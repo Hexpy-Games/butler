@@ -569,7 +569,7 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
     const signal = options.signal;
     let abort: (() => void) | undefined;
     try {
-      return await callBridge<T>(bridge, "searchPlaces", { query: url.searchParams.get("q") ?? "", onCancel: (cancel: () => void) => {
+      return await callBridge<T>(bridge, "searchPlaces", { query: url.searchParams.get("q") ?? undefined, zone: url.searchParams.get("zone") ?? undefined, onCancel: (cancel: () => void) => {
         abort = cancel;
         if (signal?.aborted) cancel();
         else signal?.addEventListener("abort", cancel, { once: true });
@@ -640,6 +640,12 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
     return await callBridge<T>(bridge, "registerHostedModel", parseBody(options.body));
   }
   const hostedModelMatch = url.pathname.match(/^\/model-catalog\/registered-models\/([^/]+(?:\/[^/]+)?)$/u);
+  if (method === "PATCH" && hostedModelMatch) {
+    return await callBridge<T>(bridge, "updateHostedModel", {
+      modelRef: decodeURIComponent(hostedModelMatch[1]!),
+      request: parseBody(options.body),
+    });
+  }
   if (method === "DELETE" && hostedModelMatch) {
     return await callBridge<T>(bridge, "deleteHostedModel", {
       modelRef: decodeURIComponent(hostedModelMatch[1]!),

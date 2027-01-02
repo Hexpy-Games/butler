@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { electronViewInput } from "../support/electron-view-input";
 import { redesignApp } from "../support/browser-redesign-app";
 import { waitBrowser } from "../support/browser-agent-app";
-import { nativeAligned, shellReady } from "../support/browser-shell-acceptance";
+import { nativeAligned, shellReady, togglePane } from "../support/browser-shell-acceptance";
 import { overlayRead } from "../support/browser-pick-acceptance";
 import { pages } from "../support/browser-pick-fixtures.mjs";
 
@@ -58,7 +58,7 @@ try {
   await app.page.reload(); await shellReady(app, "en"); await app.click(getAppCopy("en-US").lists.butler);
   await app.call("open");
   tab = await app.call<string>("create", { owner: "conversation:general", profile: "signed_out", url: `${server.url.href}modal` });
-  await app.click("Show browser"); await app.call("activate", { id: tab }); await nativeAligned(app);
+  await togglePane(app, true); await app.call("activate", { id: tab }); await nativeAligned(app);
   await waitBrowser(() => app.main(`${subject()}.view.webContents.getTitle()==='Role dialog'`), "modal fixture loaded");
   await app.main(`${subject()}.view.webContents.sendInputEvent({type:'keyDown',keyCode:'S',modifiers:['meta','shift']})`);
   await waitBrowser(() => app.main(`${subject()}.picking && ${browser}.pointer.ready`), "shortcut pick overlay");

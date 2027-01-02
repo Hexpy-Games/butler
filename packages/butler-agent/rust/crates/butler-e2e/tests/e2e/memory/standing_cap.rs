@@ -25,7 +25,6 @@ async fn mem_standing_cuts_reply_that_stays_over_cap() -> Result<(), HarnessErro
             "BUTLER_E2E_EMBED_MANIFEST",
             format!("{}/unavailable", server.base_url),
         );
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     fixtures::scheduler_ran_today(&setup.sandbox.data, now)?;
     let mut s = setup.start().await?;
     let data = &s.sandbox.data;

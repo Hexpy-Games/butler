@@ -1,16 +1,32 @@
 import { strict as assert } from "node:assert";
-import { evaluateBoolean, evaluateString, waitForExpression, type CdpClient } from "./first-run-cdp";
+import { clickAnswer, evaluateBoolean, evaluateString, waitForExpression, waitForHeading, type CdpClient } from "./first-run-cdp";
 
 const enabledReply = "document.querySelector('#first-run-reply-language')?.disabled === false";
 const workspace = "!document.querySelector('[data-test-class=first-run-setup]') && Boolean(document.querySelector('[data-test-class=workspace]'))";
+const profileBuilding = "Boolean(document.querySelector('[data-first-run-screen=learn]'))";
 
-export async function chooseReplyLanguage(client: CdpClient): Promise<string> {
+/** Profile building, the weather city and the fork, ending on the last screen. */
+export async function walkToReady(client: CdpClient): Promise<void> {
+  await waitForHeading(client, "대화하면서 어떤 분인지 알아가도 될까요?");
+  await clickAnswer(client, "네, 좋아요");
+  await waitForExpression(client, "Boolean(document.querySelector('[data-first-run-screen=place]'))", "weather city");
+  await clickAnswer(client, "지금은 정하지 않을게요");
+  await waitForExpression(client, "Boolean(document.querySelector('[data-first-run-screen=fork]'))", "the fork");
+  await clickAnswer(client, "건너뛰기");
+  await waitForHeading(client, "지수 님, 준비를 마쳤습니다");
+}
+
+/** On the last screen: `walk` gets back there after the reload that resumes a saved connection. */
+export async function chooseReplyLanguage(client: CdpClient, walk: () => Promise<void>): Promise<string> {
   const initial = JSON.parse(await evaluateString(client, `window.butlerApp.getPersonalization().then((result) => { if (result?.ok !== true) throw new Error("getPersonalization failed: " + result?.error?.code); return JSON.stringify(result.data); })`));
-  assert.equal(await evaluateString(client, "document.querySelector('#first-run-reply-language')?.value"), initial.response_language, "backend default preselected");
+  const preselected = () => evaluateString(client, "document.querySelector('#first-run-reply-language')?.value");
   assert.equal(initial.response_language_explicit, false, "derived default is not explicit");
-  await reloadInto(client, enabledReply, "reply choice resumes without reconnecting");
-  assert.equal(await evaluateString(client, "document.querySelector('#first-run-reply-language')?.value"), initial.response_language);
-  const chosen = initial.response_language === "ko" ? "en" : "ko";
+  assert.equal(await preselected(), "ko", "a reply language nobody picked starts from the screen's language");
+  await reloadInto(client, profileBuilding, "a saved connection resumes without reconnecting");
+  await walk();
+  await waitForExpression(client, enabledReply, "reply language again");
+  assert.equal(await preselected(), "ko");
+  const chosen = "en";
   assert(await evaluateBoolean(client, `(() => {
     const select = document.querySelector('#first-run-reply-language');
     select.value = ${JSON.stringify(chosen)};
@@ -21,7 +37,7 @@ export async function chooseReplyLanguage(client: CdpClient): Promise<string> {
   try {
     for (const width of [320, 375, 390, 430, 768, 1280]) {
       await client.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
-      assert(await evaluateBoolean(client, "document.documentElement.scrollWidth <= innerWidth"), `reply step overflow at ${width}`);
+      assert(await evaluateBoolean(client, "document.documentElement.scrollWidth <= innerWidth"), `last screen overflow at ${width}`);
     }
   } finally {
     await client.send("Emulation.setDeviceMetricsOverride", original);

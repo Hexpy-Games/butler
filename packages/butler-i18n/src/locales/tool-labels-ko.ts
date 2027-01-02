@@ -62,7 +62,6 @@ export const additionalToolLabels = {
   recall_memory: "대화 기억 찾기",
   query_memory: "대화 기억 검색",
   summarize_user_profile: "알아가기",
-  update_onboarding_profile: "알아가기",
   read_conversation_context: "대화 기억 확인",
   list_conversation_sessions: "대화 기억 찾기",
   read_conversation_session: "대화 기억 읽기",

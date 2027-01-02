@@ -1,9 +1,8 @@
-//! The profile service: consent, personalization, onboarding, candidate
-//! capture and consolidation behind one admission-controlled handle.
+//! The profile service: consent, personalization, candidate capture and
+//! consolidation behind one admission-controlled handle.
 
 mod async_operations;
 mod extraction;
-mod onboarding_update;
 mod personalization;
 mod prompt_port;
 mod purge;
@@ -18,16 +17,16 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use super::contracts::*;
-use super::{candidates, extractor_config, naming, onboarding, projection, storage};
+use super::{candidates, extractor_config, naming, projection, storage};
 use crate::coordination::{CognitionWriteAcquire, CognitionWriteCoordinator};
 use crate::profile::ProfileCode;
-use crate::profile::presets::{PersonaLocale, PersonaPresets};
+use crate::profile::presets::PersonaPresets;
 use butler_core::configuration::ConfigurationWrites;
 use butler_models::models::ProviderPromptPort;
 
 const LOCAL_OPERATION_LIMIT: usize = 4;
 
-/// The user profile: names, onboarding, profiling consent, candidate capture and consolidation.
+/// The user profile: names, profiling consent, candidate capture and consolidation.
 pub struct ProfileService {
     data_root: PathBuf,
     cognition_root: PathBuf,
@@ -129,44 +128,6 @@ impl ProfileService {
                 host.process_id(),
                 host.now_epoch_millis(),
             )
-        })
-        .await
-    }
-
-    pub(crate) async fn render_first_chat_onboarding(
-        &self,
-        locale: &str,
-    ) -> ProfileResult<Option<String>> {
-        let root = self.data_root.clone();
-        let host = self.host.clone();
-        let presets = self.presets.clone();
-        let locale = if locale == "ko" {
-            PersonaLocale::Ko
-        } else {
-            PersonaLocale::En
-        };
-        self.run(move || Ok(onboarding::render(&root, &presets, locale, &host.now_iso())))
-            .await
-    }
-
-    /// Records first-chat onboarding answers, applies the persona and consent, and consolidates
-    /// when there is something to learn.
-    pub async fn update_first_chat_onboarding(
-        &self,
-        input: FirstChatOnboardingUpdate,
-    ) -> ProfileResult<FirstChatOnboardingUpdateResult> {
-        let guard = self.configuration_writes.acquire_owned().await;
-        let write = onboarding_update::OnboardingWrite {
-            root: self.data_root.clone(),
-            host: self.host.clone(),
-            presets: self.presets.clone(),
-            coordinator: self.coordinator.clone(),
-            sources: self.canonical_sources.clone(),
-            lock: self.lock_path(),
-        };
-        self.run(move || {
-            let _guard = guard;
-            write.apply(&input)
         })
         .await
     }

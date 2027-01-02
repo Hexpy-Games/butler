@@ -17,17 +17,14 @@ pub trait ProfilePromptPort: Send + Sync {
         None
     }
 
+    /// `language` is the reply language.
     fn naming_profile<'a>(
         &'a self,
         input: &'a PromptProjectionInput<'a>,
+        language: &'a str,
     ) -> ContextFuture<'a, Option<String>>;
     fn runtime_profile<'a>(
         &'a self,
         input: &'a PromptProjectionInput<'a>,
-    ) -> ContextFuture<'a, Option<String>>;
-    fn first_chat_onboarding<'a>(
-        &'a self,
-        input: &'a PromptProjectionInput<'a>,
-        locale: &'a str,
     ) -> ContextFuture<'a, Option<String>>;
 }

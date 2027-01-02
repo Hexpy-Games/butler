@@ -16,7 +16,6 @@ assert(existsSync(executable), "packaged Butler.exe required");
 const now = new Date().toISOString();
 const fixtures = {
   "butler.config.json": { user: { name: "E2E", language: "ko" }, system: { defaultModel: "openai/gpt-6-luna" }, metrics: { enabled: false } },
-  "personalization/onboarding.json": { schema: "butler.first_chat_onboarding.v1", status: "complete", gateway: "any", fields: {}, skipped_fields: [], created_at: now, updated_at: now, completed_at: now },
   "state/scheduler/session-sync.json": { lastRunDate: now.slice(0, 10), lastRunAt: now, status: "ok" },
   "state/scheduler/consolidation-cycle.json": { lastRunDate: now.slice(0, 10), lastRunAt: now, status: "ok" },
 };

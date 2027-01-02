@@ -7,9 +7,9 @@ import { join } from "node:path";
 import { sendBrowserCaptures } from "../support/browser-selection-send";
 import { redesignApp } from "../support/browser-redesign-app";
 import { waitBrowser } from "../support/browser-agent-app";
-import { nativeAligned, shellReady } from "../support/browser-shell-acceptance";
+import { nativeAligned, shellReady, togglePane } from "../support/browser-shell-acceptance";
 import { pointerAction } from "../support/browser-control-actions";
-import { dragPreview, emptyPick, hoverPick, pickBadges, showPickSidebar } from "../support/browser-pick-acceptance";
+import { dragPreview, emptyPick, hidePickSidebar, hoverPick, pickBadges, showPickSidebar } from "../support/browser-pick-acceptance";
 import { bridgeBrowser, latestBrowser } from "../support/browser-agent-stub";
 
 const evidence = process.env.BUTLER_BROWSER_EVIDENCE!; assert.ok(evidence);
@@ -44,6 +44,9 @@ async function drag(selector: string, screenshot?: string) {
     await showPickSidebar(app);
     await nativeAligned(app);
     peeked = await app.page.expression<boolean>("document.querySelector('[data-test-class=mac-window]').dataset.leftPeek==='true'");
+  } else {
+    await hidePickSidebar(app);
+    await nativeAligned(app);
   }
   const point = await app.page.expression<{ x: number; y: number }>(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
   const origin = await app.main<{ x:number;y:number }>(`${subject(tab)}.view.webContents.executeJavaScript('(()=>{const r=document.querySelector("h1").getBoundingClientRect();return {x:r.x+24,y:r.y+r.height/2}})()')`);
@@ -92,7 +95,7 @@ try {
   await app.page.expression("window.dropPointerProof=[];window.addEventListener('pointerup',e=>window.dropPointerProof.push({x:e.clientX,y:e.clientY,hit:document.elementFromPoint(e.clientX,e.clientY)?.outerHTML?.slice(0,400),invalid:document.querySelector('[data-slot=drag-preview]')?.dataset.invalid}),true);window.selectionDragProof=[];window.butlerBrowser.onElementDrag(e=>window.selectionDragProof.push({phase:e.phase,count:e.elements?.length,x:e.x,y:e.y}));");
   await app.call("open");
   tab = await app.call<string>("create", { owner: "conversation:general", profile: "signed_out", url: app.url });
-  await app.click("Show browser"); await app.call("activate", { id: tab }); await nativeAligned(app);
+  await togglePane(app, true); await app.call("activate", { id: tab }); await nativeAligned(app);
   await waitBrowser(() => app.main(`${subject(tab)}.status === "idle" && ${subject(tab)}.view.webContents.getTitle() === "Browser fixture"`), "fixture loaded");
   await app.main(`(()=>{const selection=globalThis.browserAgentSubject.selection,drag=selection.drag;globalThis.dragInputProof=[];
     selection.drag=function(t,input,phase){globalThis.dragInputProof.push({type:input.type,x:input.x,y:input.y,phase});return drag.call(this,t,input,phase)};})()`);

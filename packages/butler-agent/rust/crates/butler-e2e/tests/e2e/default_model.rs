@@ -36,7 +36,6 @@ async fn fresh_connected_provider_without_model_uses_routine_on_wire() -> Result
         &setup.sandbox.data,
         butler_e2e::e2e::fixtures::FIXTURE_TIME,
     )?;
-    butler_e2e::e2e::fixtures::onboarding_complete(&setup.sandbox.data)?;
     let mut s = setup.start().await?;
     let path = s.sandbox.data.join("butler.config.json");
     let config: Value = serde_json::from_slice(&std::fs::read(&path)?)?;
@@ -81,7 +80,6 @@ async fn connected_provider_routine_shares_connection_without_saving_a_model()
     let server = FakeServer::local_models(ChatBehavior::default()).await?;
     let setup = Setup::new("DEFAULT-QWEN")?.fixture(Fixture::Empty);
     fixtures::scheduler_ran_today(&setup.sandbox.data, fixtures::FIXTURE_TIME)?;
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     let config = json!({"models":{"registered":[{
         "provider_id":"qwen", "model_id":"qwen3.8-max", "auth_type":"api_key",
         "credential_id":"qwen-e2e", "api_base_url":format!("{}/v1", server.base_url)
@@ -141,7 +139,6 @@ async fn deleted_session_model_falls_back_to_the_default() -> Result<(), Harness
     let server = FakeServer::local_models(ChatBehavior::default()).await?;
     let setup = Setup::new("DEFAULT-FALLBACK")?.fixture(Fixture::Empty);
     fixtures::scheduler_ran_today(&setup.sandbox.data, fixtures::FIXTURE_TIME)?;
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     let api = format!("{}/v1", server.base_url);
     let registered: Vec<Value> = ["qwen3.7-plus", "qwen3.8-max"]
         .iter()

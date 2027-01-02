@@ -1,8 +1,7 @@
 //! Data-dir fixtures (SCENARIOS.md §0.3).
 //!
-//! `F1-ready` is the state a first-run App leaves after onboarding: the
-//! onboarding record marked complete and a config selecting a model. The
-//! reasoning effort is then set through `PATCH /settings`, as the App does.
+//! `F1-ready` is the state a first-run App leaves: a config selecting a
+//! model. The reasoning effort is then set through `PATCH /settings`, as the App does.
 
 use butler_platform::sqlite;
 use std::fs;
@@ -49,15 +48,8 @@ pub async fn default_project_folder(
 /// import (PRO-02, MIG-03): input text, not a provider response. Synthetic.
 pub const PROFILE_EXPORT: &str = "## Identity\n[unknown] - Name: Sam Rivera; prefers to be called Sam.\n[unknown] - Lives in Lisbon.\n\n## Career\n[2024-03-01] - Works as a landscape architect.\n\n## Preferences\n[unknown] - Prefers short, direct answers.\n";
 
-/// `F1-ready`: onboarding complete, `model` as the default, language `en`, timezone `UTC`.
+/// `F1-ready`: `model` as the default, language `en`, timezone `UTC`.
 pub fn ready(data: &Path, model: &str, app_now: &str) -> Result<(), HarnessError> {
-    onboarding_complete(data)?;
-    first_conversation(data, model, app_now)
-}
-
-/// `F2-first-conversation`: `F1-ready` before the first-conversation
-/// onboarding (no onboarding record), so the first chat runs onboarding.
-pub fn first_conversation(data: &Path, model: &str, app_now: &str) -> Result<(), HarnessError> {
     scheduler_ran_today(data, app_now)?;
     fs::write(
         data.join("butler.config.json"),
@@ -91,25 +83,6 @@ pub fn scheduler_ran_today(data: &Path, app_now: &str) -> Result<(), HarnessErro
                 .to_string(),
         )?;
     }
-    Ok(())
-}
-
-pub fn onboarding_complete(data: &Path) -> Result<(), HarnessError> {
-    fs::create_dir_all(data.join("personalization"))?;
-    fs::write(
-        data.join("personalization/onboarding.json"),
-        json!({
-            "schema": "butler.first_chat_onboarding.v1",
-            "status": "complete",
-            "gateway": "any",
-            "fields": {},
-            "skipped_fields": [],
-            "created_at": FIXTURE_TIME,
-            "updated_at": FIXTURE_TIME,
-            "completed_at": FIXTURE_TIME
-        })
-        .to_string(),
-    )?;
     Ok(())
 }
 
@@ -148,7 +121,7 @@ pub fn stub_chatgpt_auth(
 
 /// `F3-legacy`: a synthetic previous-generation data dir (see
 /// `fixtures/F3-legacy`): the legacy App DB built from `app-server.sql`,
-/// an unknown legacy file, onboarding and a model config.
+/// an unknown legacy file and a model config.
 pub fn legacy(data: &Path, model: &str, app_now: &str) -> Result<(), HarnessError> {
     ready(data, model, app_now)?;
     install_tree("F3-legacy/data", data)?;

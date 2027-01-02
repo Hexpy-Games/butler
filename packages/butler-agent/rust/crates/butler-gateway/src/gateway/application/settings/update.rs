@@ -2,7 +2,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
-use super::{AppSettingsFacts, model, onboarding, validation};
+use super::{
+    AppSettingsFacts, SETTINGS_KEY, events, model, onboarding, read_json, validation, wallpapers,
+    write_json,
+};
 use crate::gateway::GatewayApplicationError;
 use butler_core::public_text::trim_js_whitespace;
 
@@ -54,6 +57,59 @@ pub(super) fn project_after_refresh(
 }
 
 impl super::super::AppApplication {
+    pub(super) async fn persist_settings_update(
+        &self,
+        (mut stored_projection, schedule_mode_chosen): (Value, bool),
+        event_payload: serde_json::Map<String, Value>,
+        wallpaper_event: Option<serde_json::Map<String, Value>>,
+        root: Option<std::path::PathBuf>,
+    ) -> Result<(), crate::gateway::GatewayApplicationError> {
+        let now = self.dependencies.identity_clock.now_iso();
+        let subscribers = self.subscribers.clone();
+        let github_off = stored_projection["github_status_enabled"] != true;
+        self.storage
+            .execute(move |db| {
+                // The view resolves the schedule default (D7); store it only once
+                // the user chose one, so an unsaved default keeps following the
+                // conversation default.
+                let saved = read_json(db, SETTINGS_KEY)?
+                    .is_some_and(|stored| stored.get("schedule_access_mode").is_some());
+                if !schedule_mode_chosen
+                    && !saved
+                    && let Some(fields) = stored_projection.as_object_mut()
+                {
+                    fields.remove("schedule_access_mode");
+                }
+                write_json(db, SETTINGS_KEY, &stored_projection, &now)?;
+                events::append(
+                    db,
+                    &subscribers,
+                    "settings.updated",
+                    None,
+                    event_payload,
+                    &now,
+                )?;
+                if let Some(payload) = wallpaper_event {
+                    events::append(db, &subscribers, wallpapers::CHANGED, None, payload, &now)?;
+                }
+                if let Some(persisted_root) = root {
+                    write_json(
+                        db,
+                        DEFAULT_PROJECT_WORKSPACE_SETTING_KEY,
+                        &json!(persisted_root.to_string_lossy()),
+                        &now,
+                    )?;
+                }
+                Ok(())
+            })
+            .await
+            .map_err(super::super::app_error)?;
+        if github_off {
+            super::super::canon::git_hosting::stop(self);
+        }
+        Ok(())
+    }
+
     pub(super) async fn save_briefing_settings(
         &self,
         current: &Value,

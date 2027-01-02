@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Button,
   CheckCircle2,
@@ -32,9 +32,9 @@ export function FirstRunCustomServer({ flow }: { flow: FirstRunFlow }) {
   const [choice, setChoice] = useState<string | null>(null);
   const server = useServerForm(flow);
   const model = choice === SERVER ? undefined : local.options.find((option) => option.key === choice) ?? local.options[0];
-  const connected = Boolean(commit.connected);
+  const connected = commit.accepted?.cardId === "other";
   const connecting = Boolean(commit.pending) && !connected;
-  const action = connected ? <SetupWizardStepAction forward onClick={flow.toReply}>{copy.next}</SetupWizardStepAction>
+  const action = connected ? <SetupWizardStepAction forward onClick={flow.leaveAi}>{copy.next}</SetupWizardStepAction>
     : model ? <SetupWizardStepAction forward disabled={connecting} onClick={() => flow.connectAndAdvance("other", model)}>
       {connecting ? copy.connecting : copy.next}
     </SetupWizardStepAction>
@@ -81,11 +81,18 @@ function useServerForm(flow: FirstRunFlow) {
   const [apiKey, setApiKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  /** False once the form is left: a late answer must not bring it back. */
+  const open = useRef(false);
+  useEffect(() => {
+    open.current = true;
+    return () => { open.current = false; };
+  }, []);
   async function connect(): Promise<void> {
     setBusy(true);
     setFailed(false);
     try {
       const result = await discoverLocalModels("custom", url.trim(), apiKey.trim() || undefined);
+      if (!open.current) return;
       flow.showCustomModels(customModelOptions(result.server_url || url.trim(), result.models), apiKey.trim() || undefined);
     } catch {
       setFailed(true);

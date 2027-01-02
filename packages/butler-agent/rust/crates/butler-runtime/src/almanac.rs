@@ -2,7 +2,7 @@
 pub mod holidays;
 pub mod places;
 pub use holidays::on;
-pub use places::{Place, PlaceLabel, find, search};
+pub use places::{Place, PlaceLabel, find, for_zone, search};
 
 use std::io::{self, BufRead, BufReader};
 

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { createServer } from "node:http";
 import { redesignApp } from "../support/browser-redesign-app";
 import { waitBrowser } from "../support/browser-agent-app";
-import { nativeAligned, shellReady } from "../support/browser-shell-acceptance";
+import { nativeAligned, shellReady, togglePane } from "../support/browser-shell-acceptance";
 
 const evidence = process.env.BUTLER_BROWSER_EVIDENCE!; assert.ok(evidence);
 mkdirSync(evidence, { recursive: true });
@@ -35,7 +35,7 @@ try {
   await app.page.reload(); await shellReady(app, "en"); await app.click(getAppCopy("en-US").lists.butler);
   await app.call("open");
   tab = await app.call<string>("create", { owner: "conversation:general", profile: "signed_out", url: app.url });
-  await app.click("Show browser"); await app.call("activate", { id: tab }); await nativeAligned(app);
+  await togglePane(app, true); await app.call("activate", { id: tab }); await nativeAligned(app);
   await waitBrowser(() => app.main(`${subject(tab)}.status === 'idle' && ${subject(tab)}.view.webContents.getTitle() === 'Browser fixture'`), "fixture page");
   await app.call("pick", { id: tab, value: true }); await pick("h1");
   await waitBrowser(() => app.main(`${subject(tab)}.selections?.length === 1`), "heading pick");

@@ -29,7 +29,7 @@ export type NativeAppServerOptions = {
   butlerData?: string;
   uiRoot?: string;
   config?: Record<string, unknown>;
-  /** Marks first-chat onboarding complete before launch. Default true. */
+  /** Marks the first run complete once the agent answers. Default true. */
   onboardingComplete?: boolean;
   /** Leaves the Butler Vault offer unanswered (setup step and update prompt). Default false: the vault is declined. */
   vaultUndecided?: boolean;
@@ -259,15 +259,6 @@ export function readLocalAuthToken(butlerData: string): string | null {
   }
 }
 
-export function writeOnboardingComplete(butlerData: string): void {
-  const now = new Date().toISOString();
-  mkdirSync(join(butlerData, "personalization"), { recursive: true, mode: 0o700 });
-  writeFileSync(join(butlerData, "personalization/onboarding.json"), `${JSON.stringify({
-    schema: "butler.first_chat_onboarding.v1", status: "complete", gateway: "any", fields: {},
-    skipped_fields: [], created_at: now, updated_at: now, completed_at: now,
-  }, null, 2)}\n`, { mode: 0o600 });
-}
-
 /**
  * Marks the app's first run as done at the current consent version so smokes
  * open the workspace. Agents before #230 have no `settings.onboarding`; for
@@ -364,7 +355,6 @@ export async function createNativeAppServer(options: NativeAppServerOptions = {}
 
   const stubModelCalls: StubModelRequest[] = [];
   const stub = await startStubModel(options.stubReply, stubModelCalls, options.stubToolCall, options.stubTextStream);
-  if (options.onboardingComplete !== false) writeOnboardingComplete(butlerData);
   const configPath = join(butlerData, "butler.config.json");
   if (!existsSync(configPath)) {
     writeFileSync(configPath, `${JSON.stringify({

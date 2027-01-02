@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { electronViewInput } from "../support/electron-view-input";
 import { redesignApp } from "../support/browser-redesign-app";
 import { waitBrowser } from "../support/browser-agent-app";
-import { nativeAligned, shellReady } from "../support/browser-shell-acceptance";
+import { nativeAligned, shellReady, togglePane } from "../support/browser-shell-acceptance";
 import { overlayRead } from "../support/browser-pick-acceptance";
 
 const evidence = process.env.BUTLER_BROWSER_EVIDENCE!;
@@ -67,7 +67,7 @@ async function library() {
 }
 async function picking() {
   await app.click(getAppCopy("en-US").lists.butler); await app.call("activate", { id: tab });
-  if (!await app.page.expression("document.querySelector('[data-slot=browser-pane]')!==null")) await app.click("Show browser");
+  if (!await app.page.expression("document.querySelector('[data-slot=browser-pane]')!==null")) await togglePane(app, true);
   await nativeAligned(app);
   await app.call("pick", { id: tab, value: true });
   await waitBrowser(() => app.main(`${browser}.pointer.ready && ${subject()}.picking`), "native pick overlay ready");
@@ -269,7 +269,7 @@ async function matrix(group: string) {
 try {
   await app.page.reload(); await shellReady(app, "en"); await app.click(getAppCopy("en-US").lists.butler); await app.call("open");
   tab = await app.call<string>("create", { owner: "conversation:general", profile: "signed_out", url: app.url });
-  await app.click("Show browser"); await app.call("activate", { id: tab }); await nativeAligned(app);
+  await togglePane(app, true); await app.call("activate", { id: tab }); await nativeAligned(app);
   const crop = await app.page.expression<string>("(()=>{const c=document.createElement('canvas');c.width=300;c.height=160;const x=c.getContext('2d');x.fillStyle='#f1f1f1';x.fillRect(0,0,300,160);x.fillStyle='#252525';x.font='bold 24px sans-serif';x.fillText('Saved heading',16,48);x.font='16px sans-serif';x.fillText('Complete saved content',16,90);return c.toDataURL('image/jpeg')})()");
   const groups: string[] = [];
   for (const name of ["Reading", "Travel", "Recipes", "Projects", "Ideas", "Empty"]) groups.push((await app.gateway.api<{ id: string }>("/library/groups", { method: "POST", body: JSON.stringify({ kind: "scrap", name }) })).id);

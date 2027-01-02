@@ -184,7 +184,6 @@ async fn review_keeps_fewer_than_four_cards() -> Result<(), HarnessError> {
     let setup = Setup::new("BRIEFING-REVIEW")?
         .stub_cassette(cassette)
         .env("BUTLER_E2E_APP_NOW", NOW);
-    butler_e2e::e2e::fixtures::onboarding_complete(&setup.sandbox.data)?;
     let mut s = setup.start().await?;
     s.provider()?.set_chat_responder(|request| {
         let task = crate::memory_scripts::task(request);

@@ -21,6 +21,7 @@ export const noticeDirectories = [
   "packages/butler-agent/rust/crates/butler-core/src/js_date/parse",
   "packages/butler-agent/rust/crates/butler-agent/resources",
   "packages/butler-agent/rust/crates/butler-platform/data", "packages/butler-agent/resources",
+  "packages/butler-agent/rust/crates/butler-runtime/data",
 ];
 
 export function sha256(value) {

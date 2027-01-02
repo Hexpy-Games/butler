@@ -28,7 +28,6 @@ pub(super) async fn setup(id: &str) -> Result<Scenario, HarnessError> {
             "BUTLER_E2E_EMBED_MANIFEST",
             "http://127.0.0.1:1/unavailable",
         );
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     fixtures::scheduler_ran_today(&setup.sandbox.data, NOW)?;
     memory_fixture::initialize_empty(&setup.sandbox.data)?;
     setup.start().await

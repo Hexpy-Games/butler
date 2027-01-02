@@ -1,0 +1,7 @@
+zones.tsv holds the country and zone name columns of zone.tab from the IANA
+time zone database (https://www.iana.org/time-zones), version 2026f.
+
+zone.tab states:
+
+This file is in the public domain, so clarified as of
+2009-05-17 by Arthur David Olson.
