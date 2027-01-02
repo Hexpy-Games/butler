@@ -341,7 +341,7 @@ pub(super) fn publish(
 pub(super) fn json_error(error: serde_json::Error) -> AppStorageError {
     AppStorageError::new(AppStorageCode::AutomationJsonFailed, error.to_string()).with_source(error)
 }
-fn detail(row: records::AutomationRow) -> AutomationDetail {
+pub(super) fn detail(row: records::AutomationRow) -> AutomationDetail {
     let prompt = row.prompt.clone();
     AutomationDetail {
         summary: records::summary(row),

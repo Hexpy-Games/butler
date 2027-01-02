@@ -1513,6 +1513,10 @@ const butlerApp = Object.freeze({
     method: "POST",
     body: JSON.stringify(request ?? {}),
   }),
+  updateHostedModel: ({ modelRef, request } = {}) => requestBridgeResult(`/model-catalog/registered-models/${encodeURIComponent(modelRef ?? "")}`, {
+    method: "PATCH",
+    body: JSON.stringify(request ?? {}),
+  }),
   deleteHostedModel: ({ modelRef } = {}) => requestJson(`/model-catalog/registered-models/${encodeURIComponent(modelRef ?? "")}`, {
     method: "DELETE",
   }),
