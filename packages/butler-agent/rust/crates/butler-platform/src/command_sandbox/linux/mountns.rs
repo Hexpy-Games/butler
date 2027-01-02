@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 mod cache;
 mod harden;
 mod views;
-pub(super) use harden::Sealing;
+use harden::Sealing;
 #[cfg(feature = "test-support")]
 pub use views::verify_mount_plan_contract;
 
@@ -156,10 +156,17 @@ pub(super) fn reason() -> &'static str {
     }
 }
 
-/// Masks existing secrets and hides other views of the writable roots.
+pub(super) struct Masking {
+    pub(super) sealing: Option<Sealing>,
+    /// Protected paths left for Landlock to withhold.
+    pub(super) withheld: Vec<PathBuf>,
+}
+
+/// Masks secrets and hides other views of the writable roots. Absent paths
+/// and write-denied folders that contain a writable root are withheld instead.
 /// With M+ requested, also binds the writable roots and returns the mounts
 /// [`Sealing::seal`] makes read-only afterwards.
-pub(super) fn mask(policy: &Policy) -> Result<Option<Sealing>, Error> {
+pub(super) fn mask(policy: &Policy) -> Result<Masking, Error> {
     let root = policy.project.as_ref().ok_or("missing project")?;
     // A hidden view covers everything below it.
     let hidden = |path: &Path| {
@@ -171,6 +178,8 @@ pub(super) fn mask(policy: &Policy) -> Result<Option<Sealing>, Error> {
     let mut secrets = policy.secrets.clone();
     secrets.retain(|path| !hidden(path));
     let inventoried: std::collections::HashSet<_> = policy.secrets.iter().collect();
+    let mut withheld = Vec::new();
+    let mut held = Vec::new();
     // Every list is already alias-closed (see expand_views).
     for path in policy.credentials.iter().chain(&policy.write_denied) {
         if inventoried.contains(path)
@@ -182,8 +191,27 @@ pub(super) fn mask(policy: &Policy) -> Result<Option<Sealing>, Error> {
         {
             continue;
         }
-        if path == root || policy.extra.contains(path) || !path.exists() {
+        if path == root || policy.extra.contains(path) {
             return Err("private root cannot be masked".into());
+        }
+        match std::fs::symlink_metadata(path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                withheld.push(path.clone());
+                continue;
+            }
+            result => result?,
+        };
+        if !policy.credentials.contains(path)
+            && policy
+                .writable
+                .iter()
+                .chain(&policy.project)
+                .chain(&policy.extra)
+                .any(|root| root != path && root.starts_with(path))
+        {
+            withheld.push(path.clone());
+            held.push(path.clone());
+            continue;
         }
         secrets.push(path.clone());
     }
@@ -196,13 +224,31 @@ pub(super) fn mask(policy: &Policy) -> Result<Option<Sealing>, Error> {
         return Err("private mount overlaps writable scratch".into());
     }
     let secrets = collapse(outermost(secrets), &policy.mask_scopes)?;
+    let ancestors = mask_ancestors(&secrets, &policy.mask_scopes)?;
+    enter()?;
+    // Bind the writable roots first, so masks below need no later copy.
+    let mut sealing = policy
+        .mountns_plus
+        .then(|| harden::prepare(policy).ok())
+        .flatten();
+    for path in ancestors {
+        bind(&path, &path, MsFlags::empty())?;
+    }
+    if !held.is_empty() {
+        sealing = sealing.and_then(|sealing| sealing.hold(&held, policy).ok());
+    }
+    mask_entries(&secrets)?;
+    Ok(Masking { sealing, withheld })
+}
+
+fn mask_ancestors(secrets: &[PathBuf], scopes: &[PathBuf]) -> Result<BTreeSet<PathBuf>, Error> {
     let mut ancestors = BTreeSet::new();
-    for secret in &secrets {
+    for secret in secrets {
         // Mount follows symlinks. Such an entry cannot be pinned by its name.
         if std::fs::symlink_metadata(secret)?.file_type().is_symlink() {
             return Err("secret symlink cannot be mount-pinned".into());
         }
-        let scope = innermost_scope(secret, &policy.mask_scopes);
+        let scope = innermost_scope(secret, scopes);
         let mut parent = secret.parent();
         while let Some(path) = parent
             .filter(|path| scope.is_some_and(|scope| *path != scope && path.starts_with(scope)))
@@ -211,17 +257,7 @@ pub(super) fn mask(policy: &Policy) -> Result<Option<Sealing>, Error> {
             parent = path.parent();
         }
     }
-    enter()?;
-    // Bind the writable roots first, so masks below need no later copy.
-    let sealing = policy
-        .mountns_plus
-        .then(|| harden::prepare(policy).ok())
-        .flatten();
-    for path in ancestors {
-        bind(&path, &path, MsFlags::empty())?;
-    }
-    mask_entries(&secrets)?;
-    Ok(sealing)
+    Ok(ancestors)
 }
 
 fn innermost_scope<'a>(path: &Path, scopes: &'a [PathBuf]) -> Option<&'a Path> {

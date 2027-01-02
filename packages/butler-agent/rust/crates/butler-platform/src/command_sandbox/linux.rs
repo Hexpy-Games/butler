@@ -417,7 +417,8 @@ fn install_policy(
     let mounted = masked.is_some();
     // M+ only adds read-only mounts; a failure keeps M's metadata denial.
     let sealed = masked
-        .flatten()
+        .as_ref()
+        .and_then(|masking| masking.sealing.as_ref())
         .is_some_and(|sealing| sealing.seal(&policy.views).is_ok());
     if policy.mountns && policy.project.is_some() {
         // The old cwd may name the unmasked mount below new ones, even after
@@ -447,7 +448,8 @@ fn install_policy(
     )?;
     data_reads::grant_attachments(&mut rules, files)?;
     if policy.project.is_some() {
-        complement::project_write(&mut rules, policy, mounted, &policy.mounts)?;
+        let withheld = masked.as_ref().map(|masking| masking.withheld.as_slice());
+        complement::project_write(&mut rules, policy, withheld, &policy.mounts)?;
     }
     timing.mark("project_write");
     let status = rules.restrict_self()?;
