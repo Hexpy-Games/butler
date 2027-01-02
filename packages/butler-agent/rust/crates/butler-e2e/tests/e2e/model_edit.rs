@@ -30,7 +30,6 @@ async fn editing_a_model_changes_it_in_place() -> Result<(), HarnessError> {
     .await?;
     let setup = Setup::new("MODEL-EDIT")?.fixture(Fixture::Empty);
     fixtures::scheduler_ran_today(&setup.sandbox.data, fixtures::FIXTURE_TIME)?;
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     let api = format!("{}/v1", server.base_url);
     let registered: Vec<Value> = [model_a, model_b]
         .iter()
