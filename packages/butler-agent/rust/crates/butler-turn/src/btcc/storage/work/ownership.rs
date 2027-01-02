@@ -7,7 +7,7 @@ use crate::btcc::authority::questions::question_followup_text;
 use crate::btcc::storage::common::json;
 use crate::btcc::storage::tool_journal::{AskedBy, asked_by};
 use crate::btcc::work::WorkTurnScope;
-use crate::btcc::{BtccError, StorageCode};
+use crate::btcc::{BtccError, ChildRole, StorageCode};
 
 use super::{BtccStorage, STEWARD_OWNED_WORKS_SQL, StorageError, StorageResult, common, read};
 
@@ -136,6 +136,27 @@ pub(in crate::btcc::storage) fn may_close(
     work_id: &str,
 ) -> StorageResult<bool> {
     Ok(asked_by(db, turn_id)? == AskedBy::User || !users(db, work_id)?)
+}
+
+pub(in crate::btcc::storage) fn holds_users_work(
+    db: &Connection,
+    turn_id: &str,
+    relation_id: &str,
+) -> StorageResult<bool> {
+    let Some(relation) = super::super::subsessions::read(db, "r.relation_id=?1", relation_id)?
+    else {
+        return Ok(false);
+    };
+    if relation.packet.child_role != ChildRole::Steward {
+        return Ok(false);
+    }
+    let Some(parent) = relation.packet.parent_work_ref else {
+        return Ok(false);
+    };
+    Ok(
+        common::work(db, &parent.work_id)?.is_some_and(|work| work.is_open())
+            && !may_close(db, turn_id, &parent.work_id)?,
+    )
 }
 
 impl BtccStorage {

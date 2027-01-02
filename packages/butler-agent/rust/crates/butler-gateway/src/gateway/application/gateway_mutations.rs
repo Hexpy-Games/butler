@@ -192,10 +192,11 @@ impl GatewayMutationCommands for AppApplication {
         id: String,
         current_session_id: String,
         action: String,
+        unasked: bool,
     ) -> ApplicationFuture<bool> {
         let this = self.clone_handle();
         Box::pin(async move {
-            this.defer_session_action_owned(id, current_session_id, action)
+            this.defer_session_action_owned(id, current_session_id, action, unasked)
                 .await
         })
     }

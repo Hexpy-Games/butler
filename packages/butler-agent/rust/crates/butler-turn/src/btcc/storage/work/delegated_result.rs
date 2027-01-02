@@ -5,6 +5,27 @@ use crate::btcc::{ActionStatus, ChildRole, StoredSubsessionDelegation, WorkStage
 use butler_canon::store::{outside_text_below_sql, outside_text_test_sql};
 use rusqlite::{Connection, params};
 
+/// How a Steward's ending counts for the Work it was given: Work the handing turn may not
+/// close waits for the user, unless the user stopped the Steward.
+pub(in crate::btcc::storage) fn settled_status<'a>(
+    db: &Connection,
+    relation: &StoredSubsessionDelegation,
+    status: &'a str,
+) -> StorageResult<&'a str> {
+    if matches!(status, "success" | "completed" | "blocked")
+        || status == "cancelled" && relation.packet.stopped_by_user
+    {
+        return Ok(status);
+    }
+    let Some(parent) = &relation.packet.parent_work_ref else {
+        return Ok(status);
+    };
+    if !super::may_close(db, &relation.parent_turn_id, &parent.work_id)? {
+        return Ok("blocked");
+    }
+    Ok(status)
+}
+
 pub(in crate::btcc::storage) fn settle(
     db: &Connection,
     relation: &StoredSubsessionDelegation,
@@ -39,12 +60,12 @@ pub(in crate::btcc::storage) fn settle(
     if plan.plan_revision_id != parent.plan_revision_id {
         return Ok(());
     }
-    let disposition = match status {
+    let disposition = match settled_status(db, relation, status)? {
         "success" | "completed" => "completed",
         "blocked" => "blocked",
         _ => "abandoned",
     };
-    let (summary, condition) = result_text(db, relation, disposition, summary)?;
+    let (summary, condition) = result_text(db, relation, (status, disposition), summary)?;
     let mut actions = work.action_progress.clone();
     for action in &mut actions {
         action.status = match disposition {
@@ -79,7 +100,7 @@ pub(in crate::btcc::storage) fn settle(
 fn result_text<'a>(
     db: &Connection,
     relation: &StoredSubsessionDelegation,
-    disposition: &str,
+    (status, disposition): (&str, &str),
     summary: &'a str,
 ) -> StorageResult<(&'a str, Option<String>)> {
     let outside = relation
@@ -105,7 +126,7 @@ fn result_text<'a>(
             "The steward's result came from content outside Butler, so it is not copied here.";
         return Ok((summary, (disposition == "blocked").then(|| summary.into())));
     }
-    let condition = if disposition == "blocked" {
+    let condition = if status == "blocked" {
         let child = common::work(db, &relation.root_work_id)?
             .map(|_| read::view(db, &relation.root_work_id))
             .transpose()?;
@@ -114,7 +135,7 @@ fn result_text<'a>(
             .and_then(|d| d.next_condition)
             .or_else(|| Some(summary.into()))
     } else {
-        None
+        (disposition == "blocked").then(|| summary.into())
     };
     Ok((summary, condition))
 }

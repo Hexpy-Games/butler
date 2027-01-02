@@ -81,6 +81,10 @@ pub trait AppSubsessionPort: Send + Sync {
         Box::pin(async { Ok(Vec::new()) })
     }
 
+    fn users_work_held_below(&self, _turn: String, _roots: Vec<String>) -> ApplicationFuture<bool> {
+        Box::pin(async { Err(GatewayApplicationError::internal()) })
+    }
+
     /// Stops every open delegation below a removed conversation.
     fn cancel_subtree(&self, _parent: String) -> ApplicationFuture<()> {
         Box::pin(async { Ok(()) })

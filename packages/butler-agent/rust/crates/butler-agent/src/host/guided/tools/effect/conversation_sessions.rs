@@ -61,10 +61,18 @@ struct Chat {
     previous_title: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct ResolvedChat {
+    session_id: String,
+    runtime_session_id: String,
+    title: String,
+    previous_title: Option<String>,
+}
+
 /// The App's answer to a `resolve` request.
 #[derive(Deserialize)]
 struct Resolved {
-    chats: Vec<Chat>,
+    chats: Vec<ResolvedChat>,
     unknown: Vec<String>,
     project_name: Option<String>,
 }
@@ -73,6 +81,7 @@ pub(super) async fn prepare(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
     occurrence: &str,
+    unasked: bool,
 ) -> Result<(String, Value, Arc<dyn EffectAdapter>), BtccError> {
     let Some(current_session_id) = owner.binding.app_session_id.clone() else {
         return Err(BtccError::relayed(
@@ -83,13 +92,27 @@ pub(super) async fn prepare(
     let request = validate(&call.arguments).ok_or_else(invalid_arguments)?;
     let mut input = Value::Object(call.arguments.clone());
     if !super::automation::restore_reviewed_input(owner, occurrence, &mut input).await? {
-        input = resolve(&owner.app_endpoint, request).await?;
+        let (reviewed, roots) = resolve(&owner.app_endpoint, request).await?;
+        if unasked
+            && matches!(reviewed.action.as_str(), "stop" | "archive")
+            && owner
+                .subsessions
+                .users_work_held_below(owner.binding.turn_id.clone(), roots)
+                .await?
+        {
+            return Err(BtccError::relayed(
+                "steward_holds_users_work",
+                "This Steward works on the user's Work, so this turn cannot stop it. Nothing was changed.",
+            ));
+        }
+        input = serde_json::to_value(reviewed).map_err(|_| invalid_arguments())?;
     }
     let target = target_of(&input);
     let adapter = ConversationEffect {
         endpoint: owner.app_endpoint.clone(),
         current_session_id,
         target: target.clone(),
+        unasked,
     };
     Ok((target, input, Arc::new(adapter)))
 }
@@ -150,7 +173,10 @@ fn non_blank(value: &Value) -> Option<String> {
 }
 
 /// Ids the App knows become chats with the App's titles; the rest stay unknown.
-async fn resolve(endpoint: &ActiveAppEndpoint, request: Request) -> Result<Value, BtccError> {
+async fn resolve(
+    endpoint: &ActiveAppEndpoint,
+    request: Request,
+) -> Result<(Reviewed, Vec<String>), BtccError> {
     let body = json!({"op":"resolve","session_ids":request.session_ids,
         "project_id":request.project_id});
     let unavailable = || {
@@ -172,23 +198,35 @@ async fn resolve(endpoint: &ActiveAppEndpoint, request: Request) -> Result<Value
     }
     let resolved = Resolved::deserialize(&payload["data"]).map_err(|_| unavailable())?;
     let mut seen = HashSet::new();
-    let chats = resolved
+    let (chats, roots): (Vec<_>, Vec<_>) = resolved
         .chats
         .into_iter()
         .filter(|chat| seen.insert(chat.session_id.clone()))
-        .collect::<Vec<_>>();
+        .map(|chat| {
+            (
+                Chat {
+                    session_id: chat.session_id,
+                    title: chat.title,
+                    previous_title: chat.previous_title,
+                },
+                chat.runtime_session_id,
+            )
+        })
+        .unzip();
     if chats.is_empty() {
         return Err(not_found());
     }
-    serde_json::to_value(Reviewed {
-        action: request.action,
-        chats,
-        unknown: resolved.unknown,
-        title: request.title,
-        project_id: request.project_id,
-        project_name: resolved.project_name,
-    })
-    .map_err(|_| invalid_arguments())
+    Ok((
+        Reviewed {
+            action: request.action,
+            chats,
+            unknown: resolved.unknown,
+            title: request.title,
+            project_id: request.project_id,
+            project_name: resolved.project_name,
+        },
+        roots,
+    ))
 }
 
 fn target_of(input: &Value) -> String {
@@ -225,6 +263,7 @@ struct ConversationEffect {
     endpoint: Arc<ActiveAppEndpoint>,
     current_session_id: String,
     target: String,
+    unasked: bool,
 }
 
 impl EffectAdapter for ConversationEffect {
@@ -340,7 +379,8 @@ impl ConversationEffect {
             .collect::<Vec<_>>();
         let body = json!({"op":"apply","request_id":request_id,
             "current_session_id":self.current_session_id,"action":operation.action,
-            "session_ids":session_ids,"title":operation.title,"project_id":operation.project_id});
+            "session_ids":session_ids,"title":operation.title,"project_id":operation.project_id,
+            "unasked":self.unasked});
         let sent = tokio::select! {
             biased;
             () = signal.cancelled() => return Ok(uncertain("conversation_outcome_unknown")),

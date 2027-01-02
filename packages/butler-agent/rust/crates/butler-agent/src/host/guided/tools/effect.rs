@@ -88,8 +88,6 @@ async fn execute_effect(
     let mut scope = command_scope(owner, invocation.cancellation.clone());
     if call.name == ToolName::RunCommand {
         scope.attachments = command_attachments(owner).await?;
-    }
-    if call.name == ToolName::RunCommand {
         match super::background_command::scope(owner, &call.arguments).await {
             Ok(background) => scope.background = background,
             Err(reason) => {
@@ -137,7 +135,8 @@ async fn execute_effect(
         }
     }
     scope.extra_write_roots = contained.extra_write_roots.clone();
-    let prepared = prepare(owner, call, occurrence, (scope, contained), &work).await;
+    let unasked = decision == AccessDecision::Allow && !super::access::resumes(owner, occurrence);
+    let prepared = prepare(owner, call, occurrence, (scope, contained, unasked), &work).await;
     let (target, input, adapter) = match prepared {
         Ok(prepared) => prepared,
         Err(PrepareError::NoAdapter) => {
@@ -232,7 +231,7 @@ async fn prepare(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
     occurrence: &str,
-    (scope, contained): (CommandScope<'_>, Contained),
+    (scope, contained, unasked): (CommandScope<'_>, Contained, bool),
     work: &WorkView,
 ) -> Result<(String, Value, Arc<dyn EffectAdapter>), PrepareError> {
     if session_worktree::supports(&call.name) {
@@ -252,7 +251,7 @@ async fn prepare(
     } else if topic_conversation::supports(&call.name) {
         topic_conversation::prepare(owner, call, occurrence).map_err(PrepareError::Failed)
     } else if conversation_sessions::supports(&call.name) {
-        conversation_sessions::prepare(owner, call, occurrence)
+        conversation_sessions::prepare(owner, call, occurrence, unasked)
             .await
             .map_err(PrepareError::Failed)
     } else if call.name == ToolName::RequestServiceRestart {

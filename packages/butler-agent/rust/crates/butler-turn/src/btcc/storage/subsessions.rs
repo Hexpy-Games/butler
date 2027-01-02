@@ -42,7 +42,8 @@ pub(crate) use unreceived::{worker_result_message_id, worker_result_turn_id};
 use rusqlite::{OptionalExtension, params};
 use serde_json::Value;
 
-use self::decode::{direction_row, list, read};
+pub(in crate::btcc::storage) use self::decode::read;
+use self::decode::{direction_row, list};
 use self::directions::queued_instruction;
 use super::{BtccStorage, StorageError};
 use crate::btcc::StorageCode;

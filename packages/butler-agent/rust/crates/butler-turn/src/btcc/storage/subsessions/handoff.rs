@@ -251,11 +251,15 @@ impl SqliteSubsessionRepository {
 impl SqliteSubsessionRepository {
     pub(crate) async fn settlement_result(&self, result: String) -> StorageResult<Option<Value>> {
         self.storage.read(move |db| {
-            let row: Option<(String,String,String,String)> = db.query_row(
-                "SELECT status,summary,acceptance_evidence_json,child_turn_id FROM btcc_steward_results WHERE result_id=?1", [result],
-                |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?)),
+            let row: Option<(String,String,String,String,String)> = db.query_row(
+                "SELECT status,summary,acceptance_evidence_json,child_turn_id,relation_id FROM btcc_steward_results WHERE result_id=?1", [result],
+                |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?)),
             ).optional().map_err(StorageError::sqlite)?;
-            row.map(|(status,summary,evidence,turn)| {
+            row.map(|(status,summary,evidence,turn,relation)| {
+                let relation = read(db, "r.relation_id=?1", &relation)?.ok_or_else(|| {
+                    StorageError::new(StorageCode::SubsessionRelationMissing, "Subsession relation is missing")
+                })?;
+                let status = super::super::work::settled_status(db, &relation, &status)?;
                 let evidence: Vec<String> = serde_json::from_str(&evidence).map_err(|error| StorageError::new(StorageCode::SubsessionResultInvalid, error.to_string()).with_source(error))?;
                 Ok(serde_json::json!({"status":status,"summary":summary,"acceptance_evidence":evidence,"child_turn_id":turn}))
             }).transpose()

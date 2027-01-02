@@ -1,6 +1,9 @@
 //! Narrow read of the BTCC execution authority used by App relocation admission.
 
+use rusqlite::Connection;
+
 use super::{SqliteSubsessionRepository, StorageError};
+use crate::btcc::storage::work::holds_users_work;
 
 impl SqliteSubsessionRepository {
     pub(in crate::btcc) async fn latest_turn_id(&self, session: String) -> Option<String> {
@@ -207,30 +210,25 @@ impl SqliteSubsessionRepository {
         root: String,
     ) -> Result<Vec<(String, String)>, StorageError> {
         self.storage
+            .read(move |db| open_delegations_below(db, &root))
+            .await
+    }
+
+    pub async fn users_work_held_below(
+        &self,
+        turn: String,
+        roots: Vec<String>,
+    ) -> Result<bool, StorageError> {
+        self.storage
             .read(move |db| {
-                db.prepare_cached(
-                    r"WITH RECURSIVE below(parent,session,relation,depth,created) AS (
-                    SELECT r.parent_session_id,r.child_session_id,r.relation_id,0,r.created_at
-                    FROM btcc_session_relations r
-                    WHERE r.parent_session_id=?1 AND r.activity_role IN ('steward','worker')
-                    UNION ALL
-                    SELECT r.parent_session_id,r.child_session_id,r.relation_id,b.depth+1,r.created_at
-                    FROM below b JOIN btcc_session_relations r ON r.parent_session_id=b.session
-                    WHERE r.activity_role IN ('steward','worker'))
-                SELECT b.parent,b.relation FROM below b
-                JOIN btcc_session_relations r ON r.relation_id=b.relation
-                WHERE r.activity_terminal=0
-                    OR (SELECT t.semantic_state FROM btcc_turns t WHERE t.session_id=b.session
-                        ORDER BY t.rowid DESC LIMIT 1) IN ('admitted','delivery_committed')
-                    OR EXISTS (SELECT 1 FROM btcc_subsession_directions i
-                        WHERE i.relation_id=b.relation AND i.status='pending')
-                ORDER BY b.depth,b.created DESC",
-                )
-                .map_err(StorageError::sqlite)?
-                .query_map([root], |row| Ok((row.get(0)?, row.get(1)?)))
-                .map_err(StorageError::sqlite)?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(StorageError::sqlite)
+                for root in roots {
+                    for (_, relation) in open_delegations_below(db, &root)? {
+                        if holds_users_work(db, &turn, &relation)? {
+                            return Ok(true);
+                        }
+                    }
+                }
+                Ok(false)
             })
             .await
     }
@@ -286,4 +284,33 @@ impl SqliteSubsessionRepository {
             })
             .await
     }
+}
+
+fn open_delegations_below(
+    db: &Connection,
+    root: &str,
+) -> Result<Vec<(String, String)>, StorageError> {
+    db.prepare_cached(
+        r"WITH RECURSIVE below(parent,session,relation,depth,created) AS (
+        SELECT r.parent_session_id,r.child_session_id,r.relation_id,0,r.created_at
+        FROM btcc_session_relations r
+        WHERE r.parent_session_id=?1 AND r.activity_role IN ('steward','worker')
+        UNION ALL
+        SELECT r.parent_session_id,r.child_session_id,r.relation_id,b.depth+1,r.created_at
+        FROM below b JOIN btcc_session_relations r ON r.parent_session_id=b.session
+        WHERE r.activity_role IN ('steward','worker'))
+    SELECT b.parent,b.relation FROM below b
+    JOIN btcc_session_relations r ON r.relation_id=b.relation
+    WHERE r.activity_terminal=0
+        OR (SELECT t.semantic_state FROM btcc_turns t WHERE t.session_id=b.session
+            ORDER BY t.rowid DESC LIMIT 1) IN ('admitted','delivery_committed')
+        OR EXISTS (SELECT 1 FROM btcc_subsession_directions i
+            WHERE i.relation_id=b.relation AND i.status='pending')
+    ORDER BY b.depth,b.created DESC",
+    )
+    .map_err(StorageError::sqlite)?
+    .query_map([root], |row| Ok((row.get(0)?, row.get(1)?)))
+    .map_err(StorageError::sqlite)?
+    .collect::<Result<Vec<_>, _>>()
+    .map_err(StorageError::sqlite)
 }
