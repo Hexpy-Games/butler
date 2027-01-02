@@ -152,7 +152,7 @@ fn granted_home_protects_missing_stores_and_butler_data() -> Result<(), HarnessE
         assert!(!output.status.success(), "{output:?}");
         assert!(!home.join("Downloads/another.txt").exists());
     };
-    std::fs::create_dir(home.join("store"))?;
+    std::fs::create_dir_all(home.join("store/keyrings"))?;
     std::fs::create_dir(home.join(".local"))?;
     let share = home.join(".local/share");
     butler_platform::secure_fs::symlink(Path::new("../store"), &share)?;

@@ -457,7 +457,9 @@ fn install_policy(
     if status.ruleset != RulesetStatus::FullyEnforced || !status.no_new_privs {
         return Err("Landlock was not fully enforced".into());
     }
-    // Metadata calls require sealed mounts and masks for all protected paths.
+    // Open metadata calls only when every mount outside the writable roots
+    // is read-only and every protected path is masked. A command can cause
+    // masking to fail, so that fallback keeps metadata calls denied.
     let metadata = if sealed && withheld.is_some_and(<[PathBuf]>::is_empty) {
         seccomp::Metadata::Open
     } else if policy.project.is_some() && !policy.mountns {

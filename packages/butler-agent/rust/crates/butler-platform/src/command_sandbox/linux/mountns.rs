@@ -95,9 +95,9 @@ pub(super) fn remember(data: &Path) {
 }
 
 /// Closes denials over other mount views. Another view of a writable root
-/// is denied (and on Tier M hidden) as a whole, so entries below the roots
-/// need no per-entry view resolution: with thousands of secrets, that
-/// resolution dominated setup. The canonical paths stay individually denied.
+/// is denied (and on Tier M hidden) as a whole, so entries below a root on
+/// the same mount need no per-entry view resolution. Their canonical paths
+/// stay individually denied.
 pub(super) fn expand_views(policy: &mut Policy) -> Result<(), Error> {
     let snapshot = views::snapshot()?;
     policy.mounts = snapshot.devices();
@@ -133,10 +133,12 @@ pub(super) fn expand_views(policy: &mut Policy) -> Result<(), Error> {
     }
     policy.mask_scopes = roots.iter().chain(&policy.views).cloned().collect();
     let close = |paths: &[PathBuf]| -> Result<Vec<PathBuf>, Error> {
-        let (mut below, other): (Vec<_>, Vec<_>) = paths
-            .iter()
-            .cloned()
-            .partition(|path| roots.iter().any(|root| path.starts_with(root)));
+        // Nested mounts can have views outside the writable root's views.
+        let (mut below, other): (Vec<_>, Vec<_>) = paths.iter().cloned().partition(|path| {
+            roots
+                .iter()
+                .any(|root| path.starts_with(root) && snapshot.same_mount(root, path))
+        });
         below.extend(snapshot.withheld(&other, Some(&roots))?);
         below.extend(policy.views.iter().cloned());
         Ok(below)

@@ -10,7 +10,8 @@ use super::Error;
 /// Metadata policy for chmod, chown and xattr calls. Landlock mediates none of them.
 #[derive(Clone, Copy)]
 pub(super) enum Metadata {
-    /// Refuse all metadata changes for read-only commands and Tier M.
+    /// Refuse all metadata changes for read-only commands, Tier M, and
+    /// runs with an unmasked protected path.
     Denied,
     /// Allow ordinary permission bits for Tier L project commands. Without
     /// read-only mounts, this also reaches the user's own files outside the
