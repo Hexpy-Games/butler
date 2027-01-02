@@ -134,7 +134,7 @@ impl GuidedWorkTools {
         if name == ToolName::RecordWorkDisposition
             && let Some(work) = self.bound_work().await?
             && args.get("work_id").and_then(Value::as_str) == Some(work.work_id.as_str())
-            && settled_by_steward(&work)?
+            && settled_by_steward(&work, args.get("disposition").and_then(Value::as_str))?
         {
             return Ok(json!({"ok":true,"already_settled":true,"work":view::success(&work)}));
         }
@@ -287,7 +287,7 @@ impl GuidedWorkTools {
     }
 }
 
-fn settled_by_steward(work: &WorkView) -> Result<bool, BtccError> {
+fn settled_by_steward(work: &WorkView, requested: Option<&str>) -> Result<bool, BtccError> {
     if work.status == butler_turn::btcc::DurableWorkStatus::Abandoned {
         return Ok(true);
     }
@@ -297,6 +297,8 @@ fn settled_by_steward(work: &WorkView) -> Result<bool, BtccError> {
     Ok(disposition
         .disposition_revision_id
         .starts_with("steward-result-disposition:")
+        && (work.status == butler_turn::btcc::DurableWorkStatus::Completed
+            || requested.is_some_and(|requested| json!(disposition.disposition) == requested))
         && disposition.material_fingerprint
             == butler_turn::btcc::disposition_material_fingerprint(work)?)
 }

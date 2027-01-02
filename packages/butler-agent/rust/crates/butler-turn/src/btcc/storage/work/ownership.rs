@@ -12,7 +12,7 @@ use crate::btcc::{BtccError, ChildRole, StorageCode};
 use super::{BtccStorage, STEWARD_OWNED_WORKS_SQL, StorageError, StorageResult, common, read};
 
 /// The Work the turn goes on with: the session's pointer, except that a turn the user
-/// asked for passes over Butler's own, closed or other-scope Work to the user's open one.
+/// asked for passes over Butler's own Work to what the user worked on last, when that is open.
 pub(super) fn current(
     db: &Connection,
     scope: &WorkTurnScope,
@@ -23,11 +23,10 @@ pub(super) fn current(
     {
         return Ok(head);
     }
-    if let Some(work) = &head
-        && work.is_open()
-        && common::matches_scope(work, scope)
-        && users(db, &work.id)?
-    {
+    let Some(work) = &head else {
+        return Ok(head);
+    };
+    if users(db, &work.id)? {
         return Ok(head);
     }
     let (kind, scope_ref) = match scope.project_ref.as_deref() {
@@ -36,21 +35,31 @@ pub(super) fn current(
     };
     let mut statement = db
         .prepare(&format!(
-            "SELECT work_id FROM btcc_guided_works
-             WHERE session_id=?1 AND status IN ('open','blocked')
-             AND scope_kind=?2 AND scope_ref=?3 AND work_id NOT IN ({STEWARD_OWNED_WORKS_SQL})
+            "SELECT work_id, status IN ('open','blocked')
+                             AND work_id NOT IN ({STEWARD_OWNED_WORKS_SQL})
+             FROM btcc_guided_works
+             WHERE session_id=?1 AND scope_kind=?2 AND scope_ref=?3
+             AND created_at >= (
+                 SELECT MIN(created_at) FROM btcc_guided_works
+                 WHERE session_id=?1 AND scope_kind=?2 AND scope_ref=?3
+                 AND status IN ('open','blocked')
+             )
              ORDER BY created_at DESC, rowid DESC"
         ))
         .map_err(StorageError::sqlite)?;
     let works = statement
         .query_map((&scope.session_id, kind, scope_ref), |row| {
-            row.get::<_, String>(0)
+            Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?))
         })
         .map_err(StorageError::sqlite)?;
-    for id in works {
-        let id = id.map_err(StorageError::sqlite)?;
+    for work in works {
+        let (id, can_continue) = work.map_err(StorageError::sqlite)?;
         if users(db, &id)? {
-            return common::work(db, &id);
+            return if can_continue {
+                common::work(db, &id)
+            } else {
+                Ok(head)
+            };
         }
     }
     Ok(head)
@@ -138,6 +147,7 @@ pub(in crate::btcc::storage) fn may_close(
     Ok(asked_by(db, turn_id)? == AskedBy::User || !users(db, work_id)?)
 }
 
+/// Whether this Steward holds open Work the turn may not close.
 pub(in crate::btcc::storage) fn holds_users_work(
     db: &Connection,
     turn_id: &str,

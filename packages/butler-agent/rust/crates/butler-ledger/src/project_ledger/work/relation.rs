@@ -66,10 +66,11 @@ impl ProjectWorkRepository {
                 .head
                 .as_ref()
                 .is_none_or(|head| head.view.work_id != id)
-            && let Ok((works, _)) = self.session_works(&scope.session_id, Some(&[id])).await
-            && let Some(current) = works.into_iter().next()
         {
-            relation.current = Some(current);
+            let (works, _) = self.session_works(&scope.session_id, Some(&[id])).await?;
+            if let Some(current) = works.into_iter().next() {
+                relation.current = Some(current);
+            }
         }
         Ok(relation)
     }

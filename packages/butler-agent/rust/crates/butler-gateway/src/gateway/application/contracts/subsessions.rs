@@ -81,6 +81,7 @@ pub trait AppSubsessionPort: Send + Sync {
         Box::pin(async { Ok(Vec::new()) })
     }
 
+    /// Whether a Steward at work below one of the conversations holds open Work the turn may not close.
     fn users_work_held_below(&self, _turn: String, _roots: Vec<String>) -> ApplicationFuture<bool> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }

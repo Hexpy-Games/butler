@@ -214,6 +214,7 @@ impl SqliteSubsessionRepository {
             .await
     }
 
+    /// Whether a Steward at work below one of the conversations holds open Work the turn may not close.
     pub async fn users_work_held_below(
         &self,
         turn: String,
