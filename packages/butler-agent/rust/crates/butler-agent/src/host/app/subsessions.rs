@@ -123,6 +123,16 @@ impl AppSubsessionPort for AppSubsessions {
         Box::pin(control::waiting_turns(self.service.clone(), parent))
     }
 
+    fn users_work_held_below(&self, turn: String, roots: Vec<String>) -> ApplicationFuture<bool> {
+        let service = self.service.clone();
+        Box::pin(async move {
+            service
+                .users_work_held_below(turn, roots)
+                .await
+                .map_err(GatewayApplicationError::internal_from)
+        })
+    }
+
     fn cancel_subtree(&self, parent: String) -> ApplicationFuture<()> {
         let service = self.service.clone();
         Box::pin(async move { control::cancel_subtree(&service, parent).await })

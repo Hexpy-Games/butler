@@ -4,7 +4,7 @@ use crate::btcc::work::{
     ContinueWorkCommand, ReplacePlanCommand, StartWorkCommand, WorkTurnScope, WorkView,
 };
 
-use super::{StorageError, StorageResult, common, read, tool_result};
+use super::{StorageError, StorageResult, common, ownership, read, tool_result};
 use crate::btcc::StorageCode;
 
 pub(super) fn start(
@@ -92,7 +92,7 @@ pub(super) fn continue_work(
     }
     let turn = common::relation_turn(db, &input.scope)?;
     let bound = common::bound(db, &input.scope.turn_id)?;
-    let head = common::head(db, &input.scope.session_id)?;
+    let head = ownership::current(db, &input.scope)?;
     if let Some(bound) = &bound
         && bound.id != input.work_id
     {
@@ -144,7 +144,7 @@ pub(super) fn bind_open(
 ) -> StorageResult<Option<WorkView>> {
     let turn = common::turn(db, scope)?;
     let bound = common::bound(db, &scope.turn_id)?;
-    let head = common::head(db, &scope.session_id)?;
+    let head = ownership::current(db, scope)?;
     if expected.is_some_and(|id| {
         bound.as_ref().is_none_or(|b| b.id != id) && head.as_ref().is_none_or(|h| h.id != id)
     }) {
@@ -197,8 +197,8 @@ pub(super) fn abandon_bound_turn(
     read::view(db, &bound.id).map(Some)
 }
 
-/// The Work a Plan update applies to: the turn's bound (or the session
-/// head's) open Work, or a new Work when the update starts new work or none
+/// The Work a Plan update applies to: the turn's bound or current
+/// open Work, or a new Work when the update starts new work or none
 /// is open. Records the start/continue relation mutation it implies.
 pub(super) fn select_for_plan(
     db: &Connection,
@@ -208,7 +208,11 @@ pub(super) fn select_for_plan(
     let input = &command.input;
     let turn = common::relation_turn(db, &input.scope)?;
     let bound = common::bound(db, &input.scope.turn_id)?;
-    let head = common::head(db, &input.scope.session_id)?;
+    let head = if command.start_new {
+        common::head(db, &input.scope.session_id)?
+    } else {
+        ownership::current(db, &input.scope)?
+    };
     check_plan_relation(db, command, bound.as_ref(), head.as_ref())?;
     let current = bound.as_ref().or(head.as_ref());
     if command.start_new {
@@ -400,7 +404,6 @@ pub(super) fn create_and_bind(
     let work_id = common::record_id("work", call_id);
     let now = clock();
     db.execute("INSERT INTO btcc_guided_works (work_id, session_id, scope_kind, scope_ref, origin_turn_id, origin_message_id, objective, status, created_at, updated_at) VALUES (?1, ?2, 'session', ?2, ?3, ?4, ?5, 'open', ?6, ?6)", params![work_id, scope.session_id, scope.turn_id, turn.message_id, objective, now]).map_err(StorageError::sqlite)?;
-    db.execute("INSERT INTO btcc_guided_work_session_heads (session_id, work_id, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(session_id) DO UPDATE SET work_id = excluded.work_id, updated_at = excluded.updated_at", params![scope.session_id, work_id, now]).map_err(StorageError::sqlite)?;
     bind(db, turn, &work_id, clock)?;
     common::head(db, &scope.session_id)?.ok_or_else(|| {
         common::error(
@@ -439,8 +442,10 @@ fn bind(
         return Ok(());
     }
     let revision: u64 = db.query_row("SELECT COALESCE(MAX(revision), 0) + 1 FROM btcc_guided_turn_work_bindings WHERE turn_id = ?1", [&turn.id], |row| row.get(0)).map_err(StorageError::sqlite)?;
+    let now = clock();
     db.execute("UPDATE btcc_guided_turn_work_bindings SET is_current = 0 WHERE turn_id = ?1 AND is_current = 1", [&turn.id]).map_err(StorageError::sqlite)?;
-    db.execute("INSERT INTO btcc_guided_turn_work_bindings (binding_revision_id, turn_id, session_id, work_id, revision, is_current, bound_at) VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6)", params![common::record_id("binding", &format!("{}\0{revision}\0{work_id}", turn.id)), turn.id, turn.session_id, work_id, revision, clock()]).map_err(StorageError::sqlite)?;
+    db.execute("INSERT INTO btcc_guided_turn_work_bindings (binding_revision_id, turn_id, session_id, work_id, revision, is_current, bound_at) VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6)", params![common::record_id("binding", &format!("{}\0{revision}\0{work_id}", turn.id)), turn.id, turn.session_id, work_id, revision, now]).map_err(StorageError::sqlite)?;
+    db.execute("INSERT INTO btcc_guided_work_session_heads (session_id, work_id, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(session_id) DO UPDATE SET work_id = excluded.work_id, updated_at = excluded.updated_at", params![turn.session_id, work_id, now]).map_err(StorageError::sqlite)?;
     Ok(())
 }
 

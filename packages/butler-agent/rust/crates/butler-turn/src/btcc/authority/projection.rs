@@ -97,6 +97,14 @@ pub(super) fn request(
         question_state: None,
     })
 }
+pub(super) fn exact_input_shown(capability: &str, reason: &str, input: &serde_json::Value) -> bool {
+    reason == "authority.taintReason"
+        && input.as_object().is_some_and(|arguments| {
+            crate::btcc::CapabilityKind::of_call(capability, arguments, false)
+                .persists_beyond_turn()
+        })
+}
+
 /// Fresh approval must show the complete public action, not only its target.
 pub(in crate::btcc::authority) fn exact_approval(
     record: &AuthorityRecord,
@@ -122,11 +130,7 @@ pub(in crate::btcc::authority) fn exact_approval(
     {
         operation.allow_conversation = Some(false);
     }
-    if record.reason == "authority.taintReason"
-        && let Some(arguments) = input.as_object()
-        && crate::btcc::CapabilityKind::of_call(&record.capability, arguments, false)
-            .persists_beyond_turn()
-    {
+    if exact_input_shown(&record.capability, &record.reason, input) {
         // The exact call input, never redacted: the approver must see what will persist.
         approval.examples.push(input.to_string());
         approval.examples_truncated.push(false);

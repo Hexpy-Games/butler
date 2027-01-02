@@ -364,6 +364,7 @@ async fn list_automations(
                     &call.name,
                     call.arguments.clone(),
                     &owner.binding.source_session_id,
+                    false,
                 )
                 .await
         }

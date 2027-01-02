@@ -245,6 +245,15 @@ async fn windows_command_tool_native_matrix() -> Result<(), HarnessError> {
         "Windows native commands"
     );
     let system_root = std::env::var("SystemRoot").unwrap_or_default();
+    // On a fresh machine the first start of node.exe waits for the disk to read
+    // an 80 MB file. Do that outside the timed commands: the matrix checks what
+    // Butler passes to a command, not the machine's disk.
+    let started = std::time::Instant::now();
+    let node = std::process::Command::new("node")
+        .args(["-e", "0"])
+        .status()?;
+    eprintln!("first node start: {:?}", started.elapsed());
+    assert!(node.success(), "node must start outside Butler: {node}");
     let mut outputs = Vec::new();
     for (case, command, expected) in [
         (

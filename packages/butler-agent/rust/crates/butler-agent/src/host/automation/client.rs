@@ -133,8 +133,9 @@ impl ScheduleClient {
     pub(crate) async fn tool(
         &self,
         name: &str,
-        args: Map<String, Value>,
+        mut args: Map<String, Value>,
         session: &str,
+        butler_started: bool,
     ) -> Result<Value, ScheduleError> {
         let id = args.get("id").and_then(Value::as_str).unwrap_or("");
         if matches!(name, "update_automation" | "delete_automation") && !safe_id(id) {
@@ -170,6 +171,7 @@ impl ScheduleClient {
                     "browser_signin": args.get("browser_signin"),
                     "browser_payment": args.get("browser_payment"),
                     "source_session_id": session,
+                    "butler_started": butler_started,
                 }))).await?
             }
             "list_automations" => {
@@ -181,7 +183,9 @@ impl ScheduleClient {
                 self.request(Method::GET, path, None).await?
             }
             "update_automation" => {
-                self.request(Method::PATCH, &path(""), Some(Value::Object(args)))
+                let path = path("");
+                args.insert("butler_started".into(), Value::Bool(butler_started));
+                self.request(Method::PATCH, &path, Some(Value::Object(args)))
                     .await?
             }
             "delete_automation" => self.request(Method::DELETE, &path(""), None).await?,

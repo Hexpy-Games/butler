@@ -17,6 +17,8 @@ use super::{ProjectWorkRepository, invalid};
 pub(super) struct Relation {
     pub head: Option<Snapshot>,
     pub binding: Option<Snapshot>,
+    /// The Work an unbound turn goes on with.
+    pub current: Option<Snapshot>,
 }
 
 /// Which bound Work an operation may act on.
@@ -47,16 +49,35 @@ impl ProjectWorkRepository {
                 turn_id: Some(scope.turn_id.clone()),
             })
             .await?;
+        let no_current = located.session_head_work_id.is_some()
+            && located.binding_work_id.is_none()
+            && located.current_work_id.is_none();
         let hints = [located.session_head_work_id, located.binding_work_id]
             .into_iter()
             .flatten()
             .collect::<Vec<_>>();
-        self.relation_from_ids(
-            &scope.session_id,
-            Some(&scope.turn_id),
-            (!hints.is_empty()).then_some(hints),
-        )
-        .await
+        let mut relation = self
+            .relation_from_ids(
+                &scope.session_id,
+                Some(&scope.turn_id),
+                (!hints.is_empty()).then_some(hints),
+            )
+            .await?;
+        if no_current && relation.binding.is_none() {
+            relation.current = None;
+        } else if relation.binding.is_none()
+            && let Some(id) = located.current_work_id
+            && relation
+                .head
+                .as_ref()
+                .is_none_or(|head| head.view.work_id != id)
+        {
+            let (works, _) = self.session_works(&scope.session_id, Some(&[id])).await?;
+            if let Some(current) = works.into_iter().next() {
+                relation.current = Some(current);
+            }
+        }
+        Ok(relation)
     }
 
     pub(super) async fn relation_from_ids(
@@ -93,7 +114,11 @@ impl ProjectWorkRepository {
                 .iter()
                 .find(|work| turn_id.is_some_and(|turn| has_binding(work, turn)))
                 .cloned();
-            return Ok(Relation { head, binding });
+            return Ok(Relation {
+                current: head.clone(),
+                head,
+                binding,
+            });
         }
         Err(invalid("project_work_snapshot_unstable"))
     }
@@ -157,7 +182,7 @@ impl ProjectWorkRepository {
         let relation = self.relation(scope).await?;
         Ok(relation
             .binding
-            .or_else(|| relation.head.filter(|head| is_open(&head.view))))
+            .or_else(|| relation.current.filter(|current| is_open(&current.view))))
     }
 
     pub(super) async fn require_bound(
