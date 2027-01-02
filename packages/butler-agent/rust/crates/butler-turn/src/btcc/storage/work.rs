@@ -13,7 +13,7 @@ mod monitoring;
 mod mutation;
 mod observer;
 mod ownership;
-pub(in crate::btcc::storage) use ownership::may_close;
+pub(in crate::btcc::storage) use ownership::{current_id as current_work_id, may_close};
 pub(super) mod read;
 pub(super) mod relation;
 mod review;

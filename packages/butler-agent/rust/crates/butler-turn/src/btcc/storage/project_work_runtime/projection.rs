@@ -7,6 +7,7 @@ use crate::btcc::work::{
     ProjectWorkOperationIdentity, WorkResultFact, WorkStatus, WorkTurnScope, WorkView,
 };
 
+use super::super::work::current_work_id;
 use super::super::{StorageError, StorageResult};
 
 fn invalid(code: StorageCode) -> StorageError {
@@ -63,8 +64,43 @@ pub(super) fn locate(
         .flatten();
     Ok(ProjectWorkCanonicalLocation {
         session_head_work_id,
+        current_work_id: match (&input.session_id, &input.turn_id, &binding_work_id) {
+            (Some(session_id), Some(turn_id), None) => {
+                locate_current(db, input, session_id, turn_id)?
+            }
+            _ => None,
+        },
         binding_work_id,
     })
+}
+
+fn locate_current(
+    db: &Connection,
+    input: &ProjectWorkLocateInput,
+    session_id: &str,
+    turn_id: &str,
+) -> StorageResult<Option<String>> {
+    let scope = WorkTurnScope {
+        session_id: session_id.to_owned(),
+        turn_id: turn_id.to_owned(),
+        project_ref: Some(input.scope.app_project_id.clone()),
+    };
+    let Some(id) = current_work_id(db, &scope)? else {
+        return Ok(None);
+    };
+    db.query_row(
+        "SELECT work_id FROM btcc_guided_works
+         WHERE work_id=?1 AND scope_kind='project' AND scope_ref=?2
+         AND ledger_project_id=?3 AND canonical_head_sha256 IS NOT NULL",
+        params![
+            id,
+            input.scope.app_project_id,
+            input.scope.ledger_project_id
+        ],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(StorageError::sqlite)
 }
 
 pub(super) fn original_request(

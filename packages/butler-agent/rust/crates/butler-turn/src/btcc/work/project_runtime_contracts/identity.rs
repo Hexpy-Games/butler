@@ -32,6 +32,8 @@ pub struct ProjectWorkOperationIdentity {
 pub struct ProjectWorkCanonicalLocation {
     pub session_head_work_id: Option<String>,
     pub binding_work_id: Option<String>,
+    /// The Work an unbound turn goes on with; none when no turn is given or the turn is bound.
+    pub current_work_id: Option<String>,
 }
 
 /// A turn's binding revision to a project Work.

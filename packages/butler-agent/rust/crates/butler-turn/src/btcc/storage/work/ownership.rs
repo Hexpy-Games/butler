@@ -6,9 +6,62 @@ use serde_json::Value;
 use crate::btcc::authority::questions::question_followup_text;
 use crate::btcc::storage::common::json;
 use crate::btcc::storage::tool_journal::{AskedBy, asked_by};
+use crate::btcc::work::WorkTurnScope;
 use crate::btcc::{BtccError, StorageCode};
 
 use super::{BtccStorage, STEWARD_OWNED_WORKS_SQL, StorageError, StorageResult, common, read};
+
+/// The Work the turn goes on with: the session's pointer, except that a turn the user
+/// asked for passes over Butler's own, closed or other-scope Work to the user's open one.
+pub(super) fn current(
+    db: &Connection,
+    scope: &WorkTurnScope,
+) -> StorageResult<Option<common::WorkRow>> {
+    let head = common::head(db, &scope.session_id)?;
+    if common::bound(db, &scope.turn_id)?.is_some()
+        || !matches!(asked_by(db, &scope.turn_id), Ok(AskedBy::User))
+    {
+        return Ok(head);
+    }
+    if let Some(work) = &head
+        && work.is_open()
+        && common::matches_scope(work, scope)
+        && users(db, &work.id)?
+    {
+        return Ok(head);
+    }
+    let (kind, scope_ref) = match scope.project_ref.as_deref() {
+        Some(project) => ("project", project),
+        None => ("session", scope.session_id.as_str()),
+    };
+    let mut statement = db
+        .prepare(&format!(
+            "SELECT work_id FROM btcc_guided_works
+             WHERE session_id=?1 AND status IN ('open','blocked')
+             AND scope_kind=?2 AND scope_ref=?3 AND work_id NOT IN ({STEWARD_OWNED_WORKS_SQL})
+             ORDER BY created_at DESC, rowid DESC"
+        ))
+        .map_err(StorageError::sqlite)?;
+    let works = statement
+        .query_map((&scope.session_id, kind, scope_ref), |row| {
+            row.get::<_, String>(0)
+        })
+        .map_err(StorageError::sqlite)?;
+    for id in works {
+        let id = id.map_err(StorageError::sqlite)?;
+        if users(db, &id)? {
+            return common::work(db, &id);
+        }
+    }
+    Ok(head)
+}
+
+pub(in crate::btcc::storage) fn current_id(
+    db: &Connection,
+    scope: &WorkTurnScope,
+) -> StorageResult<Option<String>> {
+    Ok(current(db, scope)?.map(|work| work.id))
+}
 
 fn users(db: &Connection, work_id: &str) -> StorageResult<bool> {
     let mut statement = db
