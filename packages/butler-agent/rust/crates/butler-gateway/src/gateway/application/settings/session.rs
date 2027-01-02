@@ -125,6 +125,57 @@ pub(in crate::gateway::application) fn update_session_controls(
     ))
 }
 
+pub(in crate::gateway::application) fn replace_session_model(
+    db: &Connection,
+    subscribers: &EventSubscribers,
+    facts: &AppSettingsFacts,
+    from: &str,
+    to: &str,
+    now: &str,
+) -> Result<(), AppStorageError> {
+    let mut statement = db
+        .prepare(
+            "SELECT key, substr(key, length('session-controls:') + 1)
+         FROM app_settings
+         WHERE key >= 'session-controls:' AND key < 'session-controls;'
+           AND json_extract(value_json, '$.model') = ?1",
+        )
+        .map_err(AppStorageError::sqlite)?;
+    let rows = statement
+        .query_map([from], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(AppStorageError::sqlite)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(AppStorageError::sqlite)?;
+    let update = AppSessionControlUpdate {
+        model: Some(to.to_owned()),
+        ..Default::default()
+    };
+    for (key, chat_id) in rows {
+        db.execute(
+            "UPDATE app_settings SET value_json = json_set(value_json, '$.model', ?1),
+             updated_at = ?2 WHERE key = ?3",
+            rusqlite::params![to, now, key],
+        )
+        .map_err(AppStorageError::sqlite)?;
+        let (_, explicit_key, _) = session_control_keys(&chat_id);
+        if read_json(db, &explicit_key)?.and_then(|value| value.as_bool()) == Some(true) {
+            let exists = db
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM chats WHERE id=?1)",
+                    [&chat_id],
+                    |row| row.get::<_, bool>(0),
+                )
+                .map_err(AppStorageError::sqlite)?;
+            if exists {
+                update_session_controls(db, subscribers, facts, &chat_id, &update, now)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn session_control_keys(chat_id: &str) -> (String, String, String) {
     let key = safe_local_session_id(chat_id);
     (
