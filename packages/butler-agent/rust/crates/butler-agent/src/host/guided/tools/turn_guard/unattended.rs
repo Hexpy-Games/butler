@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::GuidedTools;
 
-/// What a grant for `capability` would cover, for the run report.
+/// The kind of skipped step reported for `capability`.
 fn grant_kind(capability: &str) -> &'static str {
     match capability {
         // A remote observation is a contained writing command; network is open.
@@ -41,19 +41,17 @@ pub(in crate::host::guided::tools) fn unattended_feedback(
     capability: &str,
     subject: &str,
 ) -> Value {
-    let reason = if permission_applies {
+    let detail = if permission_applies {
         "No saved permission covers this step."
     } else {
         "Saved permissions do not apply to this step."
     };
-    let required_grant =
-        permission_applies.then(|| json!({"kind":grant_kind(capability),"subject":subject}));
     json!({"ok":false,"error":{
-        "reason":reason,
+        "detail":detail,
         "code":"schedule_permission_required",
         "message":"This run cannot ask for permission, so this step did not run.",
         "recoverable":true,
-        "required_grant":required_grant,
+        "skipped_step":{"kind":grant_kind(capability),"subject":subject},
         "next_action":super::super::feedback::repair("schedule_permission_required"),
     }})
 }
