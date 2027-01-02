@@ -158,12 +158,13 @@ pub(super) fn reason() -> &'static str {
 
 pub(super) struct Masking {
     pub(super) sealing: Option<Sealing>,
-    /// Protected paths left for Landlock to withhold.
+    /// Protected paths withheld by Landlock instead of masked.
     pub(super) withheld: Vec<PathBuf>,
 }
 
-/// Masks secrets and hides other views of the writable roots. Absent paths
-/// and write-denied folders that contain a writable root are withheld instead.
+/// Masks protected paths and hides other views of the writable roots. Absent paths
+/// and non-credential folders strictly containing a writable root are withheld instead.
+/// Project and extra roots are exceptions to denials that only restrict reads.
 /// With M+ requested, also binds the writable roots and returns the mounts
 /// [`Sealing::seal`] makes read-only afterwards.
 pub(super) fn mask(policy: &Policy) -> Result<Masking, Error> {
@@ -181,7 +182,10 @@ pub(super) fn mask(policy: &Policy) -> Result<Masking, Error> {
     let mut withheld = Vec::new();
     let mut held = Vec::new();
     // Every list is already alias-closed (see expand_views).
-    for path in policy.credentials.iter().chain(&policy.write_denied) {
+    let admitted = |path: &PathBuf| path == root || policy.extra.contains(path);
+    let read_denied = policy.denied.iter().filter(|path| !admitted(path));
+    let protected = policy.credentials.iter().chain(&policy.write_denied);
+    for path in protected.chain(read_denied) {
         if inventoried.contains(path)
             || hidden(path)
             || !policy
@@ -191,7 +195,7 @@ pub(super) fn mask(policy: &Policy) -> Result<Masking, Error> {
         {
             continue;
         }
-        if path == root || policy.extra.contains(path) {
+        if admitted(path) {
             return Err("private root cannot be masked".into());
         }
         match std::fs::symlink_metadata(path) {

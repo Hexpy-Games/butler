@@ -79,11 +79,14 @@ fn granted_home_protects_missing_stores_and_butler_data() -> Result<(), HarnessE
         &home.join(".ssh"),
         &home.join("Downloads"),
         &home.join(".config/app"),
+        &home.join(".config/Butler"),
         &scratch,
     ] {
         std::fs::create_dir_all(directory)?;
     }
     std::fs::write(home.join(".ssh/id_test"), "private-marker")?;
+    let profile_state = home.join(".config/Butler/state");
+    std::fs::write(&profile_state, "private-marker")?;
     let state = data.join("state.txt");
     std::fs::write(&state, "data-marker")?;
     let mode = butler_platform::secure_fs::file_mode(&std::fs::metadata(&state)?);
@@ -121,6 +124,8 @@ fn granted_home_protects_missing_stores_and_butler_data() -> Result<(), HarnessE
         ("mkdir .config/gh", false),
         ("mv .config moved", false),
         ("cat .ssh/id_test", false),
+        ("cat .config/Butler/state", false),
+        ("echo x > .config/Butler/state", false),
         ("echo x > .butler/state.txt", false),
         ("chmod 777 .butler/state.txt", false),
         ("mkdir .butler/new", false),
@@ -135,6 +140,7 @@ fn granted_home_protects_missing_stores_and_butler_data() -> Result<(), HarnessE
         assert!(!home.join(path).exists());
     }
     assert!(home.join(".config").is_dir());
+    assert_eq!(std::fs::read_to_string(profile_state)?, "private-marker");
     assert_eq!(std::fs::read_to_string(&state)?, "data-marker");
     assert_eq!(
         butler_platform::secure_fs::file_mode(&std::fs::metadata(&state)?),
