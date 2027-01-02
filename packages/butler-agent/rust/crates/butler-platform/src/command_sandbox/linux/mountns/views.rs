@@ -80,6 +80,13 @@ impl Snapshot {
         self.mounts.get(index)
     }
 
+    pub(super) fn same_mount(&self, first: &Path, second: &Path) -> bool {
+        match (self.owner(first), self.owner(second)) {
+            (Some(first), Some(second)) => std::ptr::eq(first, second),
+            _ => false,
+        }
+    }
+
     fn backing(&self, path: &Path) -> Result<(&str, PathBuf), Error> {
         let owner = self.owner(path).ok_or("project mount is unknown")?;
         let relative = beneath(path, &owner.target).ok_or("invalid mount prefix")?;

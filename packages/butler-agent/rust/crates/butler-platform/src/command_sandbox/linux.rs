@@ -417,7 +417,8 @@ fn install_policy(
     let mounted = masked.is_some();
     // M+ only adds read-only mounts; a failure keeps M's metadata denial.
     let sealed = masked
-        .flatten()
+        .as_ref()
+        .and_then(|masking| masking.sealing.as_ref())
         .is_some_and(|sealing| sealing.seal(&policy.views).is_ok());
     if policy.mountns && policy.project.is_some() {
         // The old cwd may name the unmasked mount below new ones, even after
@@ -446,8 +447,9 @@ fn install_policy(
         timing,
     )?;
     data_reads::grant_attachments(&mut rules, files)?;
+    let withheld = masked.as_ref().map(|masking| masking.withheld.as_slice());
     if policy.project.is_some() {
-        complement::project_write(&mut rules, policy, mounted, &policy.mounts)?;
+        complement::project_write(&mut rules, policy, withheld, &policy.mounts)?;
     }
     timing.mark("project_write");
     let status = rules.restrict_self()?;
@@ -455,8 +457,10 @@ fn install_policy(
     if status.ruleset != RulesetStatus::FullyEnforced || !status.no_new_privs {
         return Err("Landlock was not fully enforced".into());
     }
-    // A contained command can cause masking to fail, so deny metadata on that fallback.
-    let metadata = if sealed {
+    // Open metadata calls only when every mount outside the writable roots
+    // is read-only and every protected path is masked. A command can cause
+    // masking to fail, so that fallback keeps metadata calls denied.
+    let metadata = if sealed && withheld.is_some_and(<[PathBuf]>::is_empty) {
         seccomp::Metadata::Open
     } else if policy.project.is_some() && !policy.mountns {
         seccomp::Metadata::Modes

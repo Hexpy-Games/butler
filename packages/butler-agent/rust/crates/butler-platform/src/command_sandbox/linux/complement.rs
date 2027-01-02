@@ -5,9 +5,10 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 use super::Error;
-use landlock::{
-    ABI, Access, AccessFs, BitFlags, PathBeneath, PathFd, RulesetCreated, RulesetCreatedAttr,
-};
+use landlock::{AccessFs, BitFlags, PathBeneath, PathFd, RulesetCreated, RulesetCreatedAttr};
+
+mod project_write;
+pub(super) use project_write::project_write;
 
 /// Denied paths, and the directories on their ancestor chains by inode.
 /// Landlock rules attach to inodes: a mount view (WSL's /mnt/wslg/distro
@@ -415,74 +416,6 @@ fn file_rights(rights: BitFlags<AccessFs>, directory: bool) -> BitFlags<AccessFs
                 | AccessFs::Truncate
                 | AccessFs::IoctlDev)
     }
-}
-
-pub(super) fn project_write(
-    rules: &mut RulesetCreated,
-    policy: &super::Policy,
-    mounted: bool,
-    mounts: &HashMap<PathBuf, u64>,
-) -> Result<(), Error> {
-    let root = policy.project.as_deref().ok_or("missing project")?;
-    let rights = AccessFs::from_all(ABI::V3) & !(AccessFs::MakeChar | AccessFs::MakeBlock);
-    let deny_execute = execution_denials()?;
-    if mounted {
-        let none = Denied::new(BTreeSet::new(), &[], mounts);
-        let extra = policy.extra.iter().map(PathBuf::as_path);
-        for root in std::iter::once(root).chain(extra.filter(|path| *path != root)) {
-            grant_complement(rules, root, &none, &deny_execute, rights)?;
-        }
-    } else {
-        // Tier L root: create and write only; delete, rename and reads follow the per-entry rules.
-        let data = policy.write_denied.iter().filter(|path| {
-            let name = path.file_name().unwrap_or_default().to_string_lossy();
-            !policy.secrets.contains(path) && !super::super::secret_name(&name)
-        });
-        let protected = policy.credentials.iter().chain(data).cloned().collect();
-        let remove = AccessFs::RemoveFile | AccessFs::RemoveDir;
-        let write = rights & !(AccessFs::from_read(ABI::V3) | AccessFs::Refer | remove);
-        let protected = Denied::new(protected, &deny_execute, mounts);
-        grant_complement(rules, root, &protected, &deny_execute, write)?;
-        let mut blocked = [&policy.write_denied[..], &policy.credentials].concat();
-        blocked.extend(project_secrets(root)?);
-        let blocked = Denied::new(blocked.into_iter().collect(), &deny_execute, mounts);
-        for entry in std::fs::read_dir(root)? {
-            let entry = entry?;
-            let kind = entry.file_type()?;
-            if kind.is_dir() || kind.is_file() {
-                grant_complement(rules, &entry.path(), &blocked, &deny_execute, rights)?;
-            }
-        }
-    }
-    // Scratch is an explicit exception to private data-root exclusion, but never to credential
-    // roots or existing project secret targets. REFER is withheld everywhere else. Denials are
-    // alias-closed: a secret symlink's target is denied too, and it is kept out of scratch even
-    // when its own name looks ordinary.
-    let mut scratch_denied: BTreeSet<_> = policy.credentials.iter().cloned().collect();
-    scratch_denied.extend(
-        policy
-            .denied
-            .iter()
-            .filter(|path| {
-                !mounted
-                    || !(path.starts_with(root)
-                        || policy.extra.iter().any(|root| path.starts_with(root)))
-            })
-            .filter(|path| {
-                path.file_name()
-                    .is_some_and(|name| super::super::secret_name(&name.to_string_lossy()))
-                    || policy
-                        .writable
-                        .iter()
-                        .any(|scratch| path.starts_with(scratch))
-            })
-            .cloned(),
-    );
-    let scratch = Denied::new(scratch_denied, &deny_execute, mounts);
-    for path in &policy.writable {
-        grant_complement(rules, path, &scratch, &deny_execute, rights)?;
-    }
-    Ok(())
 }
 
 fn execution_denials() -> Result<Vec<PathBuf>, Error> {
