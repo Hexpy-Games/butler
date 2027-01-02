@@ -184,7 +184,7 @@ const butlerVault: AppCopy["butlerVault"] = {
   renewHint: "The key to this vault can't be found. If you moved the data folder or replaced the system password store, put it back and the vault opens again.",
   renew: "Create",
   renewTitle: "Create a new vault?",
-  renewMessage: "Put back the data folder or old system password store to reopen this vault. Create a new one only if you can't.",
+  renewMessage: "To reopen this vault, restore the data folder or password store. If you can't, create a new one.",
   renewDetails: [
     "Re-enter passwords, cards, personal details and API keys",
     "What Butler learned is lost. It relearns from new chats",

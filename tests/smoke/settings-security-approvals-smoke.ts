@@ -138,6 +138,7 @@ async function runLocale(locale: "ko" | "en") {
           await Promise.all([page.waitForResponse(response => response.url().endsWith("/settings") && response.request().method() === "PATCH"), toggle.click()]);
           assert.equal((await server.api<{ plan_mode_default: boolean }>("/settings")).plan_mode_default, !previous);
           await page.getByText(appCopy.settings.saved, { exact: true }).waitFor({ state: "visible" });
+          await page.mouse.move(0, 0);
           await page.getByText(appCopy.settings.saved, { exact: true }).waitFor({ state: "hidden" });
         }
         await screenshot(page, key, "conversation-input");
@@ -180,6 +181,11 @@ async function runLocale(locale: "ko" | "en") {
           assert.equal(await dialog.count(), 0);
           assert.equal(renewCalls, 0);
           await screenshot(page, `${key}-disabled`, "butler-vault");
+          await renew.hover();
+          const disabledReason = page.getByRole("tooltip").filter({ hasText: appCopy.settings.security.hostOnly });
+          await disabledReason.waitFor({ state: "visible" });
+          assert(await disabledReason.evaluate(node => node.scrollWidth <= node.clientWidth
+            && node.scrollHeight <= node.clientHeight), `${key} renew tooltip text overflows`);
           canRenew = true;
           await page.goto(new URL("?settings=security", server.url).href, { waitUntil: "domcontentloaded" });
           await renew.waitFor();

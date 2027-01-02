@@ -197,7 +197,7 @@ const butlerVault: AppCopy["butlerVault"] = {
     "프로필과 프로젝트 기억은 지난 대화로 다시 만들고, 며칠 걸릴 수 있어요",
     "SSH로 연결한 컴퓨터는 다시 연결해야 할 수 있어요",
   ],
-  renewNote: "대화와 AI 계정 로그인은 남고, 지금 금고는 지우지 않고 보관해요.",
+  renewNote: "대화와 AI 로그인은 남고, 예전 금고는 따로 보관해요.",
   renewed: "금고를 새로 만들었어요",
   lockedReason: "버틀러 금고가 잠겨 있어 이 모델의 API 키를 읽지 못했습니다.",
   stored: "보관 중",

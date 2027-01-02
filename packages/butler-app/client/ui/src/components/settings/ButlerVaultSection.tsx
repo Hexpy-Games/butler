@@ -26,7 +26,7 @@ export function butlerVaultSection(state: ReturnType<typeof useButlerVaultSectio
   if (view.state === "locked" && view.unlock !== "password" && view.key_missing) {
     return <SettingsSection id="butler-vault" kind="form" title={copy.name} description={copy.lockedPassword}>
       <SettingsField id="butler-vault-renew" label={copy.renewLabel} description={copy.renewHint}
-        control={<Tooltip label={view.can_renew ? undefined : appCopy.settings.security.hostOnly}>
+        control={<Tooltip wrap label={view.can_renew ? undefined : appCopy.settings.security.hostOnly}>
           <Button variant="secondary" disabled={!view.can_renew || vault.busy} aria-busy={vault.busy} onClick={async () => {
             if (!await confirmAction(copy.renewMessage, {
               title: copy.renewTitle, confirmLabel: copy.renew, destructive: true,
