@@ -25,7 +25,6 @@ async fn general_clear_archives_history_preserves_memory_and_starts_fresh()
         .fixture(Fixture::Empty)
         .env("BUTLER_CLEAR_PROFILE", "1")
         .env("BUTLER_OLLAMA_BASE_URL", server.base_url.clone());
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     fixtures::scheduler_ran_today(&setup.sandbox.data, fixtures::FIXTURE_TIME)?;
     let graph = super::memory_fixture::initialize_empty(&setup.sandbox.data)?;
     let memory = sqlite::open(&graph)?;

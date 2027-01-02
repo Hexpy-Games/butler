@@ -35,9 +35,6 @@ pub enum Fixture {
     Ready,
     /// `F3-legacy` (synthetic previous-generation data dir).
     Legacy,
-    /// `F2-first-conversation`: like `F1-ready` with the first-conversation
-    /// onboarding not done yet.
-    FirstConversation,
 }
 
 /// The global access mode a scenario starts with (`PATCH /settings`).
@@ -302,9 +299,6 @@ impl Setup {
         match fixture {
             Fixture::Ready => fixtures::ready(&sandbox.data, &choice.model, &app_now)?,
             Fixture::Legacy => fixtures::legacy(&sandbox.data, &choice.model, &app_now)?,
-            Fixture::FirstConversation => {
-                fixtures::first_conversation(&sandbox.data, &choice.model, &app_now)?;
-            }
             Fixture::Empty => {}
         }
         let wire = super::chatgpt_wire::Scope::new(&launch.env);

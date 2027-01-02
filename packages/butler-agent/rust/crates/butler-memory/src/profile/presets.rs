@@ -54,6 +54,15 @@ pub struct PersonaPreset {
     pub content: String,
 }
 
+/// The preset a persona document is unchanged from.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct PersonaPresetMatch {
+    /// Preset id.
+    pub id: String,
+    /// Language of the matching preset text.
+    pub locale: PersonaLocale,
+}
+
 /// Host supplies the program home. No directory watcher or contents cache is
 /// retained: an external template edit is visible on the next operation.
 pub struct PersonaPresets {
@@ -127,6 +136,30 @@ impl PersonaPresets {
         None
     }
 
+    /// The first preset whose text `document` still is, asking `locale` first.
+    pub(crate) fn matching(
+        &self,
+        document: &str,
+        locale: PersonaLocale,
+    ) -> Option<PersonaPresetMatch> {
+        let wanted = body(document);
+        if wanted.is_empty() {
+            return None;
+        }
+        let other = match locale {
+            PersonaLocale::En => PersonaLocale::Ko,
+            PersonaLocale::Ko => PersonaLocale::En,
+        };
+        [locale, other]
+            .into_iter()
+            .flat_map(|candidate| self.list(candidate))
+            .find(|preset| body(&preset.content) == wanted)
+            .map(|preset| PersonaPresetMatch {
+                id: preset.name,
+                locale: preset.locale,
+            })
+    }
+
     pub(crate) fn eol_template(&self) -> PathBuf {
         self.resource_root.join("templates/eol.template.md")
     }
@@ -179,6 +212,12 @@ fn parse_frontmatter(text: &str) -> (std::collections::HashMap<String, String>, 
     let body = &rest[end + 4..];
     let body = body.strip_prefix('\n').unwrap_or(body);
     (fields, trim_js_whitespace_start(body))
+}
+
+/// A persona document without its front matter, as compared with presets.
+fn body(document: &str) -> String {
+    let text = document.replace("\r\n", "\n");
+    trim_js_whitespace(parse_frontmatter(&text).1).to_owned()
 }
 
 fn label(name: &str) -> String {

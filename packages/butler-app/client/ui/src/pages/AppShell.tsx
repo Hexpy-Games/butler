@@ -75,6 +75,8 @@ import { useSettingsWindowHost } from "@/components/settings/window/useSettingsW
 import { FirstRunSetup } from "@/components/first-run/FirstRunSetup.tsx";
 import { useOnboardingGate } from "@/hooks/useOnboardingGate.ts";
 import { useOnboardingStore } from "@/stores/onboardingStore.ts";
+import { landFirstRun } from "./landFirstRun.ts";
+import { useNewChatStore } from "@/stores/newChatStore.ts";
 import { LegacyDataRecovery } from "@/components/first-run/LegacyDataRecovery.tsx";
 
 export function AppShell() {
@@ -102,10 +104,15 @@ function AppOnboardingShell() {
             key={mode}
             mode={mode}
             onCancel={closeRerun}
-            onComplete={(result) => {
-              if (result) useOnboardingStore.getState().setConnected(result.cardId);
-              markComplete();
-              closeRerun();
+            onComplete={() => {
+              const enter = () => {
+                markComplete();
+                closeRerun();
+              };
+              if (mode === "first-run") return void landFirstRun(enter);
+              // Setup run again may have changed the names or the tone the remembered title carries.
+              useNewChatStore.setState({ last: null });
+              enter();
             }}
           />
         </ErrorBoundary>
@@ -127,16 +134,6 @@ function AppBootState() {
       <AdaptiveShellWorkspace><Stack fill justify="center" cross="center"><Spinner /></Stack></AdaptiveShellWorkspace>
     </AdaptiveShell>
   );
-}
-
-/** After a first run, open a new chat. The connect step already showed the connection. */
-function useFirstRunLanding() {
-  const connectedCardId = useOnboardingStore((state) => state.connectedCardId);
-  useEffect(() => {
-    if (!connectedCardId) return;
-    useOnboardingStore.getState().setConnected(null);
-    useButlerStore.getState().openNewChat();
-  }, [connectedCardId]);
 }
 
 /** First-run renders outside the themed workspace, so theme the portal root. */
@@ -206,7 +203,6 @@ type WorkspacePanels = ReturnType<typeof useWorkspacePanels>;
 function AppWorkspaceShell() {
   useAppBootstrap();
   useSettingsWindowHost();
-  useFirstRunLanding();
   useAgentRuntimeState();
   useOrganizationNotice();
   useCommandPaletteHotkey();

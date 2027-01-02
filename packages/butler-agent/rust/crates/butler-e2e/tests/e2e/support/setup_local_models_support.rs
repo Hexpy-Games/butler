@@ -14,7 +14,7 @@ use butler_e2e::e2e::scenario::{Fixture, Scenario, Setup};
 use serde_json::{Value, json};
 
 /// A fresh install that finds `ollama` (and no LM Studio: its address is a
-/// closed port), with first-conversation onboarding already done.
+/// closed port), with setup already done.
 pub(crate) async fn with_local_server(
     id: &str,
     ollama: &FakeServer,
@@ -36,7 +36,6 @@ pub(crate) async fn with_local_server_env(
         .fixture(Fixture::Empty)
         .env("BUTLER_OLLAMA_BASE_URL", ollama.base_url.clone())
         .env("BUTLER_LM_STUDIO_BASE_URL", closed);
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     fixtures::scheduler_ran_today(&setup.sandbox.data, fixtures::FIXTURE_TIME)?;
     setup.start().await
 }

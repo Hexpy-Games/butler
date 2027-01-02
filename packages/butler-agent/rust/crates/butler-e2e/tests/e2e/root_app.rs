@@ -10,7 +10,6 @@ mod agent_exit;
 mod hooks;
 mod mail;
 mod onboarding;
-mod onboarding_form;
 mod plugins;
 mod project_folder_browser;
 mod project_git;

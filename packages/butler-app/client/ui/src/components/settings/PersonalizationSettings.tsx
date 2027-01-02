@@ -1,5 +1,5 @@
 import { useAppLocale } from "@/app/copy.ts";
-import { appCopy } from "@/app/copy.ts";
+import { appCopy, defaultAddress } from "@/app/copy.ts";
 import { useButlerStore } from "@/app/store.ts";
 import { runtimeModels } from "@/app/utils.ts";
 import {
@@ -19,7 +19,7 @@ import { PersonalizationProfilingSettings } from "./PersonalizationProfilingSett
 import { PersonalizationTextFields } from "./PersonalizationTextFields";
 
 export function PersonalizationSettings() {
-  useAppLocale();
+  const appLocale = useAppLocale();
   const personalization = useSettingsUIStore((state) => state.personalization);
   const personalizationDraft = useSettingsUIStore(
     (state) => state.personalizationDraft,
@@ -47,13 +47,16 @@ export function PersonalizationSettings() {
     personalization,
     personalizationDraft,
   );
-  const profileFields = profileFieldOptions(
-    settingsFields,
-    settingsPlaceholders,
-  );
+  const profileFields = profileFieldOptions(settingsFields, {
+    ...settingsPlaceholders,
+    preferredAddress:
+      defaultAddress(profileDraft.principal_name, appLocale) ||
+      settingsPlaceholders.preferredAddress,
+  });
   const personaPresetOptions = personaPresetOptionsFrom(
     personalization?.persona_presets ?? [],
     settingsCopy.options.customPersona,
+    settingsCopy.personaPresetNames,
   );
   const responseLanguageOptions = [
     { value: "en", label: settingsCopy.options.english },

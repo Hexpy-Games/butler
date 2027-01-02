@@ -2,7 +2,11 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""Refresh the bundled place data from the GeoNames dump."""
+"""Refresh the bundled place data from the GeoNames dump, and the zone table from zone.tab.
+
+--zones-only writes the zone table without downloading anything.
+"""
+import argparse
 import gzip
 import shutil
 from io import TextIOWrapper
@@ -13,7 +17,10 @@ from urllib.request import urlopen
 from zipfile import ZipFile
 
 BASE = "https://download.geonames.org/export/dump/"
-OUTPUT = Path(__file__).resolve().parents[2] / "packages/butler-agent/rust/crates/butler-runtime/data/places.tsv.gz"
+DATA = Path(__file__).resolve().parents[2] / "packages/butler-agent/rust/crates/butler-runtime/data"
+OUTPUT = DATA / "places.tsv.gz"
+ZONES = DATA / "zones.tsv"
+ZONE_TAB = Path("/usr/share/zoneinfo/zone.tab")
 EXCLUDED_FEATURES = {"PPLX", "PPLH", "PPLQ", "PPLW"}
 # CLDR unitPreferences, temperature category, weather usage.
 FAHRENHEIT = {"BS", "BZ", "KY", "PR", "PW", "US"}
@@ -79,7 +86,15 @@ def rows(directory):
                names.get((ident, "en"), r[2]), names.get((ident, "ko"), ""))
 
 
-def main():
+def zones(zone_tab):
+    """One `CC<TAB>Zone` line per zone.tab row, sorted by zone."""
+    rows = [(r[0], r[2]) for r in text_rows(zone_tab) if not r[0].startswith("#") and len(r) > 2]
+    lines = [f"{country}\t{zone}\n" for country, zone in sorted(rows, key=lambda r: r[1])]
+    ZONES.write_text("".join(lines), encoding="utf-8", newline="\n")
+    print(f"{len(lines)} zones")
+
+
+def places():
     with TemporaryDirectory() as temporary:
         directory = Path(temporary)
         for filename in ("cities15000.zip", "admin1CodesASCII.txt", "countryInfo.txt", "alternateNamesV2.zip"):
@@ -90,6 +105,16 @@ def main():
             for count, row in enumerate(rows(directory), 1):
                 output.write(("\t".join(row) + "\n").encode())
     print(f"{count} rows, {OUTPUT.stat().st_size} bytes")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--zone-tab", type=Path, default=ZONE_TAB)
+    parser.add_argument("--zones-only", action="store_true")
+    arguments = parser.parse_args()
+    zones(arguments.zone_tab)
+    if not arguments.zones_only:
+        places()
 
 
 if __name__ == "__main__":
