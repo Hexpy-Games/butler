@@ -43,7 +43,7 @@ const tracker = useMemo(() => createDropZoneTracker<string>({ onChange: setHit }
 
 ## Motion
 An insert opens a one-row slot where the row would land (`--nav-drop-gap`,
-row height plus row spacing): the target (before) and every later row,
+the row's height; rows touch): the target (before) and every later row,
 including rows after the enclosing folders, translate down on
 `--motion-base` / `--motion-ease-standard`, and a 2px accent line fades in
 centered in the slot. A group or drop-inside target gets an inset accent

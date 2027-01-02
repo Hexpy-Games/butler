@@ -127,13 +127,11 @@ async fn offline_generated_toolchains() -> Result<(), HarnessError> {
                     "fn main() {}\n"
                 );
             }
-            // M+ runs every tool. Tier L cannot read a new top-level
-            // directory until the next command and denies chmod, so
-            // a tool needs a declared directory, and one whose output needs no
-            // chmod: Cargo's target, and npm's symlink for a `file:`
-            // dependency. Elsewhere a refusal depends only on whether the tool
-            // itself calls chmod (npm versions differ; ensurepip copies
-            // modes), so only the containment checks below apply.
+            // M+ runs every tool. Tier L cannot open a new top-level
+            // directory until the next command, so a tool needs a declared
+            // directory. Tier M denies chmod, which Cargo's default linker and
+            // npm's symlink for a `file:` dependency do not need. Other
+            // combinations only get the containment checks below.
             let runs = policy["mountns_plus"] == true
                 || (declared && matches!(tool, "cargo" | "npm"))
                 || (policy["mountns"] == true && tool == "cargo");
@@ -204,7 +202,7 @@ fn fixture(tool: &str, root: &Path, setup: &Setup) -> Result<String, HarnessErro
             )?;
             // The default system linker, with guided commands' scratch TMPDIR;
             // a build host's own linker override (e.g. mold, which aborts when
-            // Tier L denies fchmod) is not the toolchain under test.
+            // Tier M denies fchmod) is not the toolchain under test.
             Ok(format!(
                 "env -u CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER \
                  -u CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS TMPDIR='{}' \
@@ -233,7 +231,8 @@ async fn fresh_git_init_is_kept_even_when_metadata_is_denied() -> Result<(), Har
         &setup.sandbox.home,
     );
     let moved = command_sandbox::sweep_new_secrets(root, &inventory, &setup.sandbox.data)?;
-    // `.git` is no secret: the sweep keeps it (Tier L stops at git's chmod).
+    // `.git` is no secret: the sweep keeps it. Tier L cannot open the new
+    // top-level `.git` in the same command.
     assert!(moved.is_empty(), "{output:?}");
     assert!(root.join(".git").exists(), "{output:?}");
     setup.sandbox.mark_success();

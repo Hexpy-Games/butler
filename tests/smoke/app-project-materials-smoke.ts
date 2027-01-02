@@ -5,6 +5,7 @@ import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 import { createNativeAppServer } from "../support/native-app-server.ts";
 import { materialsToolCalls, seedProjectMaterials, type ProjectMaterialsContent } from "../support/project-materials-fixture.ts";
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
+import { openProjectDashboard } from "../support/app-lists.ts";
 
 const content: ProjectMaterialsContent = {
   project: "여행 준비",
@@ -41,7 +42,7 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
   await server.signIn(page);
   await page.goto(server.url, { waitUntil: "load" });
-  await page.getByRole("button", { name: `${content.project} ${copy.sidebar.projectDashboard}`, exact: true }).click();
+  await openProjectDashboard(page, content.project);
   const tab = page.getByRole("tab", { name: copy.projectSignpost.materials, exact: true });
   await tab.click();
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { SpaceSidebar } from "@/components/space/SpaceSidebar";
+import { AppRail } from "@/components/lists/AppRail";
+import { ListSidebar } from "@/components/lists/ListSidebar";
 import { HARNESS_NAVIGATION } from "@/app/fixtures";
-import { SidebarSettingsItem } from "@/components/layout/SidebarSettingsItem";
 import { subscribeNativeUpdateProgress } from "@/stores/updateProgressStore";
 import { appCopy, setAppCopyLanguage } from "@/app/copy";
 import { appShellTheme } from "@/app/utils";
@@ -9,7 +9,7 @@ import { EMPTY_SETTINGS } from "@/app/constants";
 import { useButlerStore } from "@/app/store";
 import type { AppUpdateState } from "@/app/api";
 import type { UpdateProgressView, UpdateStatusView } from "@/app/types";
-import { SidebarShell, NavRow, AdaptiveShell, AdaptiveShellSidebar, AdaptiveShellWorkspace, ScrollArea, Button, ButtonContainer, PageContainer, SettingsHeader, Stack, Typo } from "@/butler-ds";
+import { AdaptiveShell, AdaptiveShellRail, AdaptiveShellSidebar, AdaptiveShellWorkspace, ScrollArea, Button, ButtonContainer, PageContainer, SettingsHeader, Stack, Typo } from "@/butler-ds";
 import { UpdatesSettings } from "@/components/settings/UpdatesSettings";
 import { emptyComponentStatus } from "@/components/settings/emptyComponentStatus";
 import { AppToaster } from "@/components/common/AppToaster";
@@ -25,7 +25,6 @@ const ownerNavigation = {
     ...HARNESS_NAVIGATION.space.nodes[1]!, key: `s:chat-${index}`, entityId: `chat-${index}`, parentKey: null, scopeProjectId: null, position: index,
   })) },
 };
-const ownerRows = Array.from({ length: 600 }, (_, index) => <NavRow key={index} label={`Chat ${index + 1}`} />);
 const stages: UpdateProgressView["stage"][] = ["idle", "checking", "downloading", "verifying", "ready", "applying", "restarting", "failed", "completed"];
 let revision = 0;
 const restartListeners = new Set<(state: AppUpdateState) => void>();
@@ -83,10 +82,9 @@ export function UpdateProgressHarness() {
     return () => { window.butlerApp = previous; };
   }, [stage, unknown, theme, locale, error, restart, noBytes]);
   return (
-    <AdaptiveShell leftOpen={sidebar} rightOpen={false} theme={appShellTheme({ ...EMPTY_SETTINGS, appearance_theme: theme })}>
-      <AdaptiveShellSidebar open={sidebar}>{installed && sidebar && (params.has("baseline")
-        ? <SidebarShell footer={<SidebarSettingsItem />}>{ownerRows}</SidebarShell>
-        : <SpaceSidebar />)}</AdaptiveShellSidebar>
+    <AdaptiveShell leftOpen={sidebar} rightOpen={false} rail={sidebar} theme={appShellTheme({ ...EMPTY_SETTINGS, appearance_theme: theme })}>
+      {installed && sidebar && <AdaptiveShellRail><AppRail listed="chats" onSection={() => undefined} onLeave={() => undefined} /></AdaptiveShellRail>}
+      <AdaptiveShellSidebar open={sidebar}>{installed && sidebar && <ListSidebar />}</AdaptiveShellSidebar>
       <AdaptiveShellWorkspace><ScrollArea fill>
         <PageContainer width="full"><Stack gap="lg">
           <SettingsHeader title={appCopy.settings.sections.updates} description={appCopy.settings.sectionDescriptions.updates} />

@@ -57,6 +57,7 @@ pub(super) fn validate_message_request(
         plan_mode: object.get("plan_mode").cloned(),
         subsession_result: None,
         schedule_run: None,
+        started_by: None,
     })
 }
 

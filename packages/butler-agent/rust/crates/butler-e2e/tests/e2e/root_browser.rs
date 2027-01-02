@@ -35,6 +35,7 @@ mod browser_tab_claims;
 mod browser_tool_args;
 mod browser_usage;
 mod browsing_settings;
+mod butler_step;
 mod command_wake;
 mod documents;
 mod downloads_live;

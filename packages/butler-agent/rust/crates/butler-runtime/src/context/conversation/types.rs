@@ -25,6 +25,9 @@ pub(crate) struct ConversationContextMessage {
     pub role: ConversationRole,
     pub text: String,
     pub parts: Vec<ConversationContextPart>,
+    /// The message holds the answer given on a question card.
+    #[serde(skip)]
+    pub card_answer: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -144,4 +147,6 @@ pub(crate) struct ConversationContextResult {
     /// A returned message belongs to a turn that began outside Butler.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub outside_content: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_outside: Option<bool>,
 }

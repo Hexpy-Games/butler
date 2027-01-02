@@ -18,8 +18,14 @@ pub fn outside_run(context: &Value) -> Option<ScheduleRunContext> {
         browser: None,
         connector_event: true,
         delivered,
+        exact_addresses: false,
         scheduled_at: None,
     })
+}
+
+/// A later answer whose turn carries the note that it was read from outside.
+pub fn read_outside_answer(context: &Value) -> bool {
+    context["messageOrigin"] == "question_followup" && context["readOutside"] == true
 }
 
 /// The turn opened text from outside Butler midway, and no user asked for its work.

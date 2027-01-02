@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { createNativeAppServer } from "../support/native-app-server.ts";
 import type { NavigationView, SessionSummary } from "../../packages/butler-app/client/ui/src/app/types.ts";
 import { LEGACY_FIRST_RUN_STORAGE_KEY as FIRST_RUN_STORAGE_KEY, legacyFirstRunCompleteRecord } from "../../packages/butler-app/client/ui/src/app/onboarding.ts";
+import { sortChats } from "../support/app-lists.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "butler-group-drop-"));
 const server = await createNativeAppServer({
@@ -32,13 +33,7 @@ try {
     await route.continue();
   });
   await page.goto(server.url);
-  const sidebar = page.locator('[data-test-class="app-sidebar"]');
-  await sidebar.waitFor();
-  if (await sidebar.getAttribute("data-collapsed") === "true") {
-    const show = page.getByRole("button", { name: "사이드바 보기", exact: true });
-    await show.waitFor();
-    await show.click();
-  }
+  await sortChats(page, "group");
   const sourceRow = page.locator(`[data-tree-item="s:${source.id}"]`);
   const targetRow = page.locator(`[data-tree-item="s:${target.id}"]`);
   await sourceRow.waitFor();

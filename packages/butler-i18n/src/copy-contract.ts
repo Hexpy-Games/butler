@@ -280,6 +280,7 @@ interface ConversationCopy {
     dailyAt: (time: string) => string; weekdaysAt: (time: string) => string;
     unopened: (count: number) => string;
     action: (frequency: string, title: string, date?: string) => string;
+    timing: (frequency: string, date?: string) => string;
   };
   quotes: {
     quote: string;
@@ -629,7 +630,7 @@ export interface AppCopy {
     signedOut: string;
     revokeUnconfirmed: string;
   };
-  shell: { footerNav: string; update: { downloading: string; working: string; ready: string; failed: string; restart: string } };
+  shell: { update: { downloading: string; working: string; ready: string; failed: string; restart: string } };
   publishing: typeof import("./locales/publishing.ts").PUBLISHING_COPY["en-US"];
   sessionInfo: typeof import("./locales/session-info.ts").SESSION_INFO_COPY["en-US"];
   computers: typeof import("./locales/computers.ts").COMPUTERS_COPY["en-US"];
@@ -1075,11 +1076,8 @@ export interface AppCopy {
     navigation: string;
     undo: string;
     conversationList: string;
-    primaryActions: string;
     search: string;
     favorites: string;
-    favoritesHint: string;
-    allFavorites: string;
     working: string;
     attention: string;
     /** A finished reply the owner has not read; the sidebar dot's name. */
@@ -1120,6 +1118,15 @@ export interface AppCopy {
     rowMenu: (title: string) => string;
     organized: (title: string) => string;
     relocationDescription: (source: string, target: string) => string;
+  };
+  /** The desktop rail and the list column beside it. */
+  lists: {
+    places: string; butler: string; chats: string; projects: string; allProjects: string; switchProject: string;
+    filter: string; all: string; running: string; attention: string; pinned: string; open: string; done: string; more: string; sort: string; byRecent: string; byGroup: string;
+    today: string; yesterday: string; week: string; month: string; older: string; recent: string;
+    empty: string; noProjects: string; plans: string; add: string; dashboard: string;
+    chatCount: (count: number) => string;
+    plan: (title: string, done: number, total: number) => string;
   };
   interfaceStatus: {
     thinking: string;
@@ -2224,20 +2231,6 @@ export interface AppCopy {
       removeHost: (host: string) => string;
       invalidHost: string;
       sameHost: string;
-    };
-    workStatus: {
-      title: string;
-      description: string;
-      loading: string;
-      empty: string;
-      unavailable: string;
-      details: string;
-      latestReport: string;
-      recentArtifacts: string;
-      actions: (completed: number, total: number) => string;
-      effects: (count: number) => string;
-      states: Record<"running" | "completed" | "attention" | "operational_action" | "operational_interruption", string>;
-      stages: Record<"conception" | "planning" | "execution" | "review" | "validation" | "reporting", string>;
     };
     systemEventLabels: {
       titles: {

@@ -17,5 +17,10 @@ GGML_BMI2 = { value = "ON", force = true }
 # local transcription about ten times slower. Both MSVC and Clang/GCC accept these.
 CMAKE_C_FLAGS_RELEASE = { value = "-O2 -DNDEBUG", force = true }
 CMAKE_CXX_FLAGS_RELEASE = { value = "-O2 -DNDEBUG", force = true }
+# ggml refuses MSVC on Windows ARM64, and clang-cl compiles C++ without
+# exceptions unless told otherwise. Only that target reads these names.
+CC_aarch64_pc_windows_msvc = "clang-cl"
+CXX_aarch64_pc_windows_msvc = "clang-cl"
+CXXFLAGS_aarch64_pc_windows_msvc = "/EHsc"
 # Oldest macOS the app supports; newer system symbols must stay weak imports.
 MACOSX_DEPLOYMENT_TARGET = { value = "13.0", force = true }

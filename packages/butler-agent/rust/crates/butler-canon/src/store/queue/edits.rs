@@ -16,6 +16,7 @@ pub fn edit(tx: &Transaction<'_>, ctx: &Context, session: &str, input: &Value) -
         .find(|i| i["epic_id"] == id.as_str())
         .ok_or(Error::NotFound)?;
     let source = text(item, "chain_id")?;
+    let turn = input["turn_id"].as_str();
     let chain = chains.get(source).ok_or(Error::NotFound)?.clone();
     let running = items
         .iter()
@@ -41,6 +42,9 @@ pub fn edit(tx: &Transaction<'_>, ctx: &Context, session: &str, input: &Value) -
             let head = format!("head:{session}:{}", rev + 1);
             tx.execute(sql::INSERT_CHAIN, params![session, head, id.as_str()])?;
             tx.execute(sql::DETACH, params![session, id.as_str(), head])?;
+            if let Some(turn) = turn {
+                tx.execute(sql::ADD_ORIGIN, params![session, head, turn])?;
+            }
             next
         }
         "move_between" => {
@@ -55,7 +59,7 @@ pub fn edit(tx: &Transaction<'_>, ctx: &Context, session: &str, input: &Value) -
                 Placement::NewStep(index(input, "index")?)
             };
             let (next, other) = chain.move_many_between(other, &ids, placement, &running)?;
-            save(tx, session, destination, &other)?;
+            save(tx, session, destination, &other, turn)?;
             next
         }
         _ => return Err(Error::Invalid("queue edit")),
@@ -66,6 +70,7 @@ pub fn edit(tx: &Transaction<'_>, ctx: &Context, session: &str, input: &Value) -
         session,
         source,
         chains.get(source).ok_or(Error::NotFound)?,
+        turn,
     )?;
     engine::after_edit(tx, ctx, session)?;
     changed(tx, ctx, session)?;

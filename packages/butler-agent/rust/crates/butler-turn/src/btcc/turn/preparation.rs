@@ -324,6 +324,17 @@ impl DefaultTurnPreparation {
         .await
         .map_err(BtccError::from)?;
         admission.admit_inbound().await.map_err(BtccError::from)?;
+        // A turn that goes on may do so after a card the user answered.
+        if admission_kind == Admission::Replay {
+            let answers = self
+                .repositories
+                .turn_answers(request.turn_id.clone())
+                .await?;
+            admission
+                .admit_card_answers(answers)
+                .await
+                .map_err(BtccError::from)?;
+        }
         let admission_input_hash = request::admission_hash(&command)?;
         let turn = PreparedTurn {
             preparation_id: request.turn_id.clone(),
@@ -366,9 +377,9 @@ impl TurnPreparation for DefaultTurnPreparation {
                 })?;
             let now = self.conversation_store.identity_clock().now_iso();
             for s in settled {
-                if s.outside {
+                if let Some(read_only) = s.outside {
                     self.conversation_store
-                        .mark_outside_turn(&s.turn_id)
+                        .mark_outside_turn(&s.turn_id, read_only)
                         .await?;
                 }
                 if let Some(answered) = self

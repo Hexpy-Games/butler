@@ -74,8 +74,9 @@ lints below enforce most of this; the rest is review.
 - Import public design-system APIs from `@/butler-ds`.
 - Keep domain components in `packages/butler-app/client/ui/src/components`.
 - Keep every component responsive from the start; validate at iPhone-width mobile, tablet-ish, and desktop viewports.
-- Preserve Butler's visual language: compact glass-influenced surfaces, 30px
-  controls where appropriate, quiet hairline borders, flat active selection, and
+- Preserve Butler's visual language: borderless blurred cards in the
+  conversation, glass only on floating layers, 30px controls where appropriate,
+  one solid highlight in menus, flat active selection in lists, and
   fast subtle motion.
 - Active navigation states are flat backgrounds. Do not add outline, shadow,
   inset border, or glow treatments to active rows.

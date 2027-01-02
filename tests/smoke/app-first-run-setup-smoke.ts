@@ -1,6 +1,6 @@
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { chooseReplyLanguage, verifyReplyLanguageSaved } from "../support/first-run-reply-language";
-import { connectToElectronPage, waitForExpression, evaluateBoolean, evaluateString, clickButton, fillInput, waitForHeading, waitForText, type CdpClient } from "../support/first-run-cdp";
+import { connectToElectronPage, connectToSettingsWindow, waitForExpression, evaluateBoolean, evaluateString, clickButton, fillInput, waitForHeading, waitForText, type CdpClient } from "../support/first-run-cdp";
 import { spawnElectron, stopElectronChild } from "../support/electron-child";
 import { smokeElectronArgs } from "../support/smoke-browser.ts";
 import { freeGatewayPort } from "../support/native-app-server.ts";
@@ -58,7 +58,7 @@ let stubModelPort = 0;
 
 let electronProcess: ChildProcess | null = null;
 let appServerPort: number | null = null;
-let cdp: CdpClient | null = null;
+let cdp: CdpClient | null = null, electronDebugPort = 0;
 let ownedListenerPids = new Set<number>();
 const output: string[] = [];
 
@@ -199,7 +199,7 @@ async function main(): Promise<void> {
   await startStubModelServer();
   const serverPort = await freeGatewayPort();
   appServerPort = serverPort;
-  const debugPort = await freePort();
+  const debugPort = electronDebugPort = await freePort();
   assertPortAvailable(serverPort);
   assertPortAvailable(debugPort);
   // Unpackaged Electron resolves the native Agent from an absolute
@@ -431,12 +431,13 @@ async function verifyMemoryStep(client: CdpClient): Promise<void> {
 }
 
 /** Settings → Memory carries the same switch, off after the first-run choice. */
-async function verifyMemorySettings(client: CdpClient): Promise<void> {
-  await clickButton(client, "설정");
+async function verifyMemorySettings(main: CdpClient): Promise<void> {
+  await clickButton(main, "설정");
+  const client = await connectToSettingsWindow(electronDebugPort);
   await clickButton(client, "기억");
   await waitForExpression(client, "document.querySelector('[data-settings-section-id=memory-model] [role=switch]')?.getAttribute('aria-checked') === 'false'", "memory model switch off");
   await evaluateBoolean(client, "(() => { document.querySelector('[data-settings-section-id=memory-model]')?.scrollIntoView({ block: 'center' }); return true; })()");
-  await captureThemes(client, "settings-memory-model-switch");
+  await captureThemes(client, "settings-memory-model-switch"); client.close();
 }
 
 async function verifyConnection(cdp: CdpClient): Promise<void> {
@@ -482,7 +483,6 @@ async function verifyConnection(cdp: CdpClient): Promise<void> {
     "no connected toast after first-run");
   await verifyReplyLanguageSaved(cdp, replyLanguage);
   await verifyMemorySettings(cdp);
-
 }
 
 try {

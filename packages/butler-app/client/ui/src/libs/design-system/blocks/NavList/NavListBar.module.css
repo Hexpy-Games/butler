@@ -1,0 +1,51 @@
+.bar {
+  display: flex;
+  height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: var(--space-xs);
+}
+
+.button {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 0 var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--font-size-1);
+  line-height: var(--typo-caption-line-height);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--motion-ease-standard);
+}
+
+.button:hover {
+  background: var(--nav-hover-bg, var(--selection));
+}
+
+.button[data-active] {
+  background: var(--nav-selected-bg, var(--selection-strong));
+  color: var(--text-primary);
+}
+
+.button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: -2px;
+}
+
+.bar .button svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+}

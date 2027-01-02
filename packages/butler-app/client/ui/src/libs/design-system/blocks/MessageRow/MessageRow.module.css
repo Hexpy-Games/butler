@@ -216,7 +216,7 @@
 .statusContent {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
+  overflow-x: clip;
 }
 
 .statusContent > * {
@@ -290,5 +290,29 @@
     animation: none;
     background: none;
     -webkit-text-fill-color: currentcolor;
+  }
+}
+
+/* An answer's actions wait for the pointer or the keyboard; the time stays. */
+@media (hover: hover) and (pointer: fine) {
+  .assistant .footer {
+    font-size: var(--typo-note-size);
+    line-height: var(--typo-note-line-height);
+  }
+
+  .assistant .footer > time {
+    order: -1;
+  }
+
+  .assistant .footer > :not(time) {
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--motion-ease-standard);
+  }
+
+  .assistant:is(:hover, :focus-within) .footer > :not(time),
+  .assistant
+    .footer:has([data-state="open"], [aria-expanded="true"])
+    > :not(time) {
+    opacity: 1;
   }
 }

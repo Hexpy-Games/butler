@@ -1,5 +1,5 @@
-export const DEFAULT_LEFT_PANEL_WIDTH = 304;
-export const LEFT_PANEL_MIN_WIDTH = 248;
+export const DEFAULT_LEFT_PANEL_WIDTH = 344;
+export const LEFT_PANEL_MIN_WIDTH = 320;
 export const LEFT_PANEL_MAX_WIDTH = 420;
 export const DEFAULT_RIGHT_PANEL_WIDTH = 376;
 export const RIGHT_PANEL_MIN_WIDTH = 292;

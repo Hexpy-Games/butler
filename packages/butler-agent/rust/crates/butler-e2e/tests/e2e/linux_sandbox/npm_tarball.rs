@@ -92,6 +92,10 @@ fn tier(root: &Path, force_l: bool) -> Result<&'static str, HarnessError> {
 /// Packs a local `archive-cli` tarball into `root/archive.tgz` and writes the
 /// install script; returns the command that runs it.
 pub(crate) fn fixture(root: &Path, s: &Scenario) -> Result<String, HarnessError> {
+    // The Agent's fixed PATH may omit the directory containing npm and node.
+    let npm_dir = std::env::var_os("PATH")
+        .and_then(|path| std::env::split_paths(&path).find(|dir| dir.join("npm").is_file()))
+        .expect("npm must be on the test process's PATH");
     let source = root.join("source");
     std::fs::create_dir(&source)?;
     std::fs::write(source.join("package.json"), MANIFEST)?;
@@ -120,29 +124,20 @@ pub(crate) fn fixture(root: &Path, s: &Scenario) -> Result<String, HarnessError>
          npm install ./archive.tgz --offline --ignore-scripts --no-audit --no-fund \
          --no-save --package-lock=false && node_modules/.bin/archive-cli",
     )?;
-    Ok("sh install.sh".into())
+    Ok(format!(
+        "PATH='{}':\"$PATH\" sh install.sh",
+        npm_dir.display()
+    ))
 }
 
 fn assert_result(body: &Value, tier: &str, root: &Path) -> Result<(), HarnessError> {
     assert_eq!(body["sandbox"], "project_write_contained", "{body}");
     assert_eq!(body["timed_out"], false, "{body}");
-    if tier == "M+" {
-        assert_eq!(body["ok"], true, "{body}");
-        assert_eq!(body["exit_code"], 0, "{body}");
-        assert_package(root)?;
-        let stdout = body["stdout"].as_str().unwrap();
-        assert!(stdout.contains("added 1 package"), "{body}");
-        assert!(stdout.ends_with("archive-bin-complete\n"), "{body}");
-        eprintln!(
-            "npm tarball tier=M+: complete package, executable .bin, bin output=archive-bin-complete"
-        );
-    } else {
+    if tier == "M" {
         assert_eq!(body["ok"], false, "{body}");
-        assert_ne!(
-            body["exit_code"].as_i64().expect("command exited"),
-            0,
-            "{body}"
-        );
+        let exit_code = body["exit_code"].as_i64().expect("command exited");
+        assert_ne!(exit_code, 0, "{body}");
+        assert_ne!(exit_code, 127, "{body}");
         let hint = body["next_action"].as_str().unwrap_or_default();
         assert!(hint.contains("ran contained"), "{body}");
         assert!(
@@ -152,6 +147,16 @@ fn assert_result(body: &Value, tier: &str, root: &Path) -> Result<(), HarnessErr
                 .contains("archive-bin-complete")
         );
         eprintln!("npm tarball tier={tier}: contained failure; approval retry hint={hint}");
+    } else {
+        assert_eq!(body["ok"], true, "{body}");
+        assert_eq!(body["exit_code"], 0, "{body}");
+        assert_package(root)?;
+        let stdout = body["stdout"].as_str().unwrap();
+        assert!(stdout.contains("added 1 package"), "{body}");
+        assert!(stdout.ends_with("archive-bin-complete\n"), "{body}");
+        eprintln!(
+            "npm tarball tier={tier}: complete package, executable .bin, bin output=archive-bin-complete"
+        );
     }
     Ok(())
 }

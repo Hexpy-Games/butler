@@ -121,6 +121,16 @@ export const stories: ShowcaseStory[] = [
       </Stack>
     ),
   },
+  {
+    // The glyphs, not the hit areas, meet the row's two ends.
+    name: "Optical start and end alignment",
+    render: (context) => (
+      <Stack align="row" cross="center" justify="between" gap="sm">
+        <IconButton label={text(context).newProject} opticalAlign="start"><FolderPlus size="md" /></IconButton>
+        <IconButton label={text(context).more} opticalAlign="end"><MoreHorizontal size="md" /></IconButton>
+      </Stack>
+    ),
+  },
 ];
 
 export const stateMatrix: ShowcaseStateMatrix = {

@@ -18,7 +18,7 @@ export const guidance: ShowcaseGuidance = {
     { name: "Question in the conversation", description: "placement=\"conversation\": the panel brings its own flat Card radius=\"lg\" and control-radius buttons; no ComposerCard.", render: () => <ConversationExample /> },
   ],
   doDont: [{ do: { caption: "Keep all answers readable.", render: () => <Example /> }, dont: { caption: "Do not replace skipped questions with a vague success message.", render: () => <Typo.Label>All done</Typo.Label> } }],
-  content: ["Use terse localized labels; mark unanswered questions as skipped.", "Recommended is a hint, never a default answer."],
+  content: ["Use terse localized labels; mark unanswered questions as skipped.", "Recommended is a hint, never a default answer.", "In the conversation the panel takes the MessageCard standard: 16px inset, icons in one column, text on one edge, no dividers."],
   accessibility: ["Radio and checkbox semantics, labeled inputs, roving row focus and keyboard shortcuts. Native Tabs owns tab keyboard behavior. No motion is added beyond DS primitives."],
-  tokens: ["--control-hit-target", "--space-sm", "--space-md", "--icon-size-lg", "--selection", "--adaptive-composer-radius", "--radius-control", "--radius-popover"],
+  tokens: ["--control-hit-target", "--space-sm", "--space-md", "--icon-size-lg", "--selection", "--adaptive-composer-radius", "--radius-control", "--radius-popover", "--message-card-inset", "--message-card-text"],
 };

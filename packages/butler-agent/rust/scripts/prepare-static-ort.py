@@ -32,7 +32,7 @@ MIN_FREE_BYTES = 8 * 1024**3
 MAX_DOWNLOAD_SECONDS = 20 * 60
 MAX_ARCHIVE_BYTES = 512 * 1024**2
 
-from static_ort_targets import TARGETS
+from static_ort_registry import TARGETS
 from static_ort_host import command, fail, sha256
 
 
@@ -50,7 +50,7 @@ def host_target():
         if sys.platform == system and platform.machine() in machines:
             return name
     fail("Static ONNX Runtime preparation supports only macOS arm64, Linux x64/arm64 "
-         "and Windows x64 hosts.")
+         "and Windows x64/arm64 hosts.")
 
 
 def target_lock(lock, target):
@@ -327,7 +327,7 @@ def prepare(stage, lock, target):
     command([str(cmake), "--version"])
     command([str(ninja), "--version"])
     command([str(protoc), "--version"])
-    lib_path = run_build(stage, ort, cmake, ninja, eigen, target, lock)
+    lib_path = run_build(stage, ort, cmake, ninja, eigen, spec.get("build_as", target), lock)
     prebuilt.create_deps_alias(stage / "build")
     return lib_path, protoc
 
@@ -353,7 +353,6 @@ def prepare_tool(name, executable, cache_root, lock, target, archive=None):
         if not staged.is_file():
             fail(f"Pinned build tool missing: {staged}")
         staged.chmod(staged.stat().st_mode | 0o111)
-        command([str(staged), "--version"])
         try:
             extracted.rename(complete)
         except OSError:
@@ -362,6 +361,8 @@ def prepare_tool(name, executable, cache_root, lock, target, archive=None):
     finally:
         if stage.exists():
             shutil.rmtree(native_path(stage))
+    # Windows may still hold a program just started, so run it only after the move.
+    command([str(tool), "--version"])
     return tool
 
 
@@ -471,7 +472,7 @@ def main():
         return
     fingerprint = prebuilt.key(SCRIPT, lock, target)
     require_prebuilt = args.require_prebuilt or (
-        target != "windows-x64" and os.environ.get("GITHUB_ACTIONS") == "true" and not args.build_only)
+        not target.startswith("windows-") and os.environ.get("GITHUB_ACTIONS") == "true" and not args.build_only)
     complete = prepare_cache(cache_root, fingerprint, lock, target, args.build_only, require_prebuilt)
     print(json.dumps({
         "ort_lib_path": str(complete / "build/Release"),

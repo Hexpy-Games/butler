@@ -40,6 +40,13 @@ export function useHeldWhilePaneLeaves<T>(value: T): T {
   return leaving ? held.current : value;
 }
 
+/** What the chat column and the pane share: the split less the handle's box. */
+function splitRoom(split: HTMLElement, handle: HTMLElement | null): number {
+  if (!handle) return split.clientWidth;
+  const box = getComputedStyle(handle);
+  return split.clientWidth - handle.offsetWidth - parseFloat(box.marginLeft) - parseFloat(box.marginRight);
+}
+
 /**
  * The conversation frame's split slot inside AdaptiveShellWorkspace (below the titlebar): chat | browser
  * pane, the chat column resizable from 340px to whatever leaves the pane 375px. Pass `splitOpen` to AdaptiveShell while the
@@ -67,17 +74,19 @@ export function AdaptiveShellSplit({
   const handle = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!split || !present) return undefined;
-    const measure = () => {
-      const node = handle.current, box = node && getComputedStyle(node);
-      setRoom(split.clientWidth - (node && box ? node.offsetWidth + parseFloat(box.marginLeft) + parseFloat(box.marginRight) : 0));
-    };
+    const measure = () => setRoom(splitRoom(split, handle.current));
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(split);
     return () => observer.disconnect();
   }, [split, present]);
   const width = clampBrowserChatWidth(chatWidth, room);
-  useLayoutEffect(() => { if (present && width !== chatWidth) onChatWidthChange?.(width); }, [present, width, chatWidth, onChatWidthChange]);
+  useLayoutEffect(() => {
+    if (!split || !present || width === chatWidth) return;
+    // The sidebar may have stepped aside since the room was measured: only a width that still doesn't fit is given up.
+    const now = splitRoom(split, handle.current);
+    if (now === room) onChatWidthChange?.(width); else setRoom(now);
+  }, [split, present, room, width, chatWidth, onChatWidthChange]);
   const resize = (next: number) => onChatWidthChange?.(clampBrowserChatWidth(next, room));
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = event.shiftKey ? KEY_STEP * 3 : KEY_STEP;
@@ -95,6 +104,8 @@ export function AdaptiveShellSplit({
     event.currentTarget.toggleAttribute("data-dragging", true);
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    // Released while the handle was gone: no pointerup reached it.
+    if (!event.buttons) drag.current = null;
     if (drag.current) resize(drag.current.width + event.clientX - drag.current.x);
   };
   const onPointerEnd = (event: PointerEvent<HTMLDivElement>) => {

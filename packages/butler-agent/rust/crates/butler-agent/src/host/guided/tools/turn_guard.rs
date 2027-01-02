@@ -6,13 +6,20 @@ use butler_core::json::JsonDocument;
 use butler_turn::btcc::{
     AccessDecision, AccessMode, AuthorityLoopContinuation, BtccError, CapabilityKind, GrantUse,
     InheritedReading, PolicyRole, ScheduleRunContext, ToolExecutionError, TurnTaint, outside_run,
-    user_schedule, user_typed,
+    read_outside_answer, user_schedule, user_typed,
 };
 use parking_lot::Mutex;
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use std::sync::Arc;
 
 use super::GuidedTools;
+
+mod unattended;
+
+pub(super) use unattended::{
+    schedule_browser_feedback, unattended_denial, unattended_feedback, unattended_question,
+    unattended_result,
+};
 
 /// The continuation extension that carries the taint across a suspension.
 const TAINT_KEY: &str = "turnTaint";
@@ -26,6 +33,7 @@ pub(crate) struct TurnGuard {
     pub(super) schedule_run: Option<butler_turn::btcc::ScheduleRunContext>,
     pub(super) initial_taint: TurnTaint,
     pub(super) sites: MessageSites,
+    delivered: bool,
     pub(super) inherited: Option<Vec<String>>,
     ordered_by: Option<String>,
     /// The user wrote this turn's message: the App did not compose it (no
@@ -43,7 +51,7 @@ pub(super) enum MessageSites {
     Message,
     /// Only the follow-up's extracted words count.
     UserWords,
-    /// A connector delivery or its delegated work uses extracted words and exact search results.
+    /// Use extracted user words and exact search results.
     Delivery,
 }
 
@@ -80,20 +88,24 @@ impl TurnGuard {
             });
         let user_started = user_typed(context);
         let requested = (user_started && *role == PolicyRole::Butler) || user_schedule(context);
+        let delivered = outside_run(context).is_some_and(|run| run.delivered);
+        let schedule_run = context
+            .get("scheduleRun")
+            .cloned()
+            .and_then(|run| serde_json::from_value::<ScheduleRunContext>(run).ok());
+        let exact_addresses = schedule_run.as_ref().is_some_and(|run| run.exact_addresses);
         Self {
             owning_schedule,
-            schedule_run: context
-                .get("scheduleRun")
-                .cloned()
-                .and_then(|run| serde_json::from_value(run).ok()),
+            schedule_run,
             initial_taint: initial_taint(context, restored),
-            sites: if outside_run(context).is_some_and(|run| run.delivered) {
+            sites: if delivered || exact_addresses {
                 MessageSites::Delivery
             } else if context["messageOrigin"] == "question_followup" {
                 MessageSites::UserWords
             } else {
                 MessageSites::Message
             },
+            delivered,
             inherited: None,
             ordered_by: None,
             user_started,
@@ -162,6 +174,7 @@ fn initial_taint(context: &Value, restored: Option<&AuthorityLoopContinuation>) 
         || attached
         || outside_quote
         || context["messageOrigin"] == "command_event"
+        || read_outside_answer(context)
     {
         TurnTaint::External
     } else {
@@ -243,12 +256,30 @@ impl GuidedTools {
 
     /// The turn opened text an outside turn left. Only a turn the user
     /// asked for keeps its permission; any other counts as begun outside.
-    pub(super) fn mark_opened(&self) {
+    pub(super) async fn mark_opened(&self) {
         if self.binding.turn_guard.requested {
             self.mark_external();
         } else {
             *self.turn_taint.lock() = TurnTaint::ConnectorEvent;
+            self.restrict_addresses_after_connector_mark().await;
         }
+    }
+
+    /// Apply the address rule after raising the connector mark.
+    async fn restrict_addresses_after_connector_mark(&self) {
+        self.exact_addresses
+            .get_or_init(|| async {
+                let exact = !self
+                    .journal
+                    .requested_by_user(self.binding.turn_id.clone())
+                    .await
+                    .unwrap_or(false);
+                if exact {
+                    self.web_session.exact_results();
+                }
+                exact
+            })
+            .await;
     }
 
     /// An approved read or command of `call_id` reached beyond the project: it
@@ -282,7 +313,7 @@ impl GuidedTools {
                 self.state.lock().has_other_tool_result = true;
             }
             if opened {
-                self.mark_opened();
+                self.mark_opened().await;
             } else if external {
                 self.mark_external();
             }
@@ -313,7 +344,6 @@ impl GuidedTools {
             .instruction_run_context(&self.binding.source_session_id)
             .await
             .map_err(ToolExecutionError::Integrity)?;
-        // Outside text opened in this session or below it makes this turn ask without changing its instructions.
         if self
             .subsessions
             .began_outside(&self.binding.source_session_id)
@@ -321,9 +351,17 @@ impl GuidedTools {
             .map_err(ToolExecutionError::Integrity)?
         {
             *self.turn_taint.lock() = TurnTaint::ConnectorEvent;
+            if self
+                .subsessions
+                .opened_outside(&self.binding.source_session_id)
+                .await
+                .map_err(ToolExecutionError::Integrity)?
+            {
+                self.restrict_addresses_after_connector_mark().await;
+            }
         }
         if let Some(run) = run {
-            if run.delivered {
+            if run.delivered || run.exact_addresses {
                 self.web_session.exact_results();
             }
             *self.instruction_run.lock() = Some(run);
@@ -361,104 +399,21 @@ impl GuidedTools {
 
     /// The run's attendance, browser options and connector provenance pass to the turns it causes. Its due time does not: only the turn the scheduler started can be late.
     pub(super) fn inherited_run(&self) -> Option<butler_turn::btcc::ScheduleRunContext> {
+        let exact_addresses = self.exact_addresses.get() == Some(&true);
         let connector_event = self.taint() == TurnTaint::ConnectorEvent;
         let mut result = self
             .current_run()
             .or_else(|| connector_event.then(ScheduleRunContext::attended))?;
         result.connector_event |= connector_event;
-        result.delivered |= self.binding.turn_guard.sites == MessageSites::Delivery;
+        result.delivered |= self.binding.turn_guard.delivered;
+        result.exact_addresses |= exact_addresses
+            || self
+                .binding
+                .turn_guard
+                .schedule_run
+                .as_ref()
+                .is_some_and(|run| run.exact_addresses);
         result.scheduled_at = None;
         Some(result)
     }
-}
-
-/// What a grant for `capability` would cover, for the run report.
-fn grant_kind(capability: &str) -> &'static str {
-    match capability {
-        // A remote observation is a contained writing command; network is open.
-        "run_command" | "run_command_remote_observation" => "command",
-        "call_mcp_tool" => "connector",
-        "web_search" | "web_read" | "browser_read" => "web_request",
-        "write_file" | "edit_file" => "file_edit",
-        "read_file" | "list_files" | "grep_files" => "file_read",
-        "create_automation" | "update_automation" | "delete_automation" | "run_due_automations" => {
-            "schedule"
-        }
-        "set_wallpaper" | "save_wallpaper_module" => "settings",
-        "start_topic_conversation" | "manage_conversation_sessions" => "conversation",
-        name if name.starts_with("browser_") => "browser",
-        _ => "other",
-    }
-}
-
-/// D8: the result an unattended run gets instead of an approval it cannot
-/// receive. No authority request exists; the run reports the skipped step.
-pub(super) fn unattended_result(
-    owner: &GuidedTools,
-    capability: &str,
-    subject: &str,
-) -> Result<JsonDocument, ToolExecutionError> {
-    let value = unattended_feedback(owner, capability, subject);
-    JsonDocument::from_value(&value).map_err(super::effect::wire_error)
-}
-
-pub(super) fn unattended_feedback(owner: &GuidedTools, capability: &str, subject: &str) -> Value {
-    json!({"ok":false,"error":{
-        "reason": (owner.taint() != TurnTaint::Clean)
-            .then_some("This run read outside content, so the step needs a fresh permission."),
-        "code":"schedule_permission_required",
-        "message":"This scheduled run cannot ask for permission, so this step did not run.",
-        "recoverable":true,
-        "required_grant":{"kind":grant_kind(capability),"subject":subject},
-        "next_action":super::feedback::repair("schedule_permission_required"),
-    }})
-}
-
-/// D8 for questions: an unattended run cannot wait for an answer either.
-pub(super) fn unattended_question() -> Value {
-    json!({"ok":false,"error":{
-        "code":"schedule_question_unavailable",
-        "message":"This scheduled run cannot ask the user.",
-        "recoverable":true,
-        "next_action":super::feedback::repair("schedule_question_unavailable"),
-    }})
-}
-
-/// A denied scheduled action needs a different mode, rather than a waiting review.
-pub(super) async fn unattended_denial(
-    owner: &GuidedTools,
-    call: &butler_turn::btcc::ModelRoundToolCall,
-) -> Result<JsonDocument, ToolExecutionError> {
-    super::attention::skipped_call(owner, call).await;
-    let subject = call
-        .arguments
-        .get("path")
-        .and_then(Value::as_str)
-        .unwrap_or(&call.name);
-    unattended_result(owner, &call.name, subject)
-}
-
-/// The same fail-fast response and run attention for scheduled and Run now turns.
-pub(super) async fn schedule_browser_feedback(
-    owner: &GuidedTools,
-    call: &butler_turn::btcc::ModelRoundToolCall,
-    input: &Value,
-    target: &str,
-    code: &str,
-) -> Option<Value> {
-    let message = match code {
-        "schedule_signin_off" => {
-            "This schedule's Use sign-in info option (로그인 정보 사용) is off, so this run cannot use signed-in sites."
-        }
-        "schedule_payment_off" => {
-            "This schedule's Use payment info option (결제 정보 사용) is off, so this run cannot pay."
-        }
-        _ => return None,
-    };
-    super::attention::skipped_input(owner, call, input.clone(), target, code).await;
-    Some(
-        json!({"ok":false,"status":"not_dispatched","reason":code,"error":{
-            "code":code,"message":message,"recoverable":true,"next_action":super::feedback::repair(code)
-        }}),
-    )
 }

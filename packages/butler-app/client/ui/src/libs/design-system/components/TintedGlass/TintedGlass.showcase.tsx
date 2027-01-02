@@ -17,14 +17,14 @@ const copy = {
   "en-US": {
     background: [
       "Messages keep scrolling behind the composer while you type.",
-      "The glass keeps this text readable at the edges and quiet in the middle.",
-      "Edge fades reveal the 4px blur; the center stays opaque.",
+      "The glass keeps this text readable, alike from edge to edge.",
+      "A 32px blur lets only a trace of color through.",
       "Popovers and menus use the same tinted surface at a smaller size.",
       "Colored marks show how the tint mixes with content behind it.",
       "Messages keep scrolling behind the composer while you type.",
     ],
     composerTitle: "Composer surface",
-    composerBody: "Edge fades reveal the 4px blur while the center stays opaque like the composer surface.",
+    composerBody: "The fill is even and the 32px blur lets only a trace of color through.",
     popover: "Popover sized surface",
   },
   "ko-KR": {

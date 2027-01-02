@@ -26,6 +26,9 @@ impl ProviderAuthMode {
 /// an API key is wiped from memory when the lease is dropped.
 pub enum ProviderAuth {
     None,
+    /// A Custom model whose saved key, if it has one, cannot be read now.
+    /// No credential is sent.
+    LocalKeyLocked,
     ApiKey(zeroize::Zeroizing<String>),
     ChatGptPlan {
         authorization: zeroize::Zeroizing<String>,
@@ -42,10 +45,19 @@ pub enum ProviderAuth {
 impl ProviderAuth {
     pub(crate) fn mode(&self) -> ProviderAuthMode {
         match self {
-            Self::None => ProviderAuthMode::None,
+            Self::None | Self::LocalKeyLocked => ProviderAuthMode::None,
             Self::ApiKey(_) => ProviderAuthMode::ApiKey,
             Self::ChatGptPlan { .. } => ProviderAuthMode::ChatGptPlan,
             Self::ChatGptCodex { .. } => ProviderAuthMode::ChatGptCodex,
+        }
+    }
+
+    pub(crate) fn explain_refusal(&self, error: &mut ProviderRequestError) {
+        // The server asked for a key that may be saved but cannot be read.
+        if matches!(self, Self::LocalKeyLocked) && error.code == "provider_auth_error" {
+            error.code = "credential_vault_unavailable".into();
+            error.message = "The saved API key could not be read from the credential store.".into();
+            error.retryable = false;
         }
     }
 
@@ -61,7 +73,7 @@ impl ProviderAuth {
                 registration,
                 ..
             } => Some((authorization, registration)),
-            Self::None | Self::ApiKey(_) => None,
+            Self::None | Self::LocalKeyLocked | Self::ApiKey(_) => None,
         }
     }
 }

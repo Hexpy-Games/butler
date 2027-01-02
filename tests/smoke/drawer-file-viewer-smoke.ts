@@ -9,6 +9,7 @@ import type { Page } from "playwright";
 import { installSessionBrowser } from "../support/session-info-fixtures";
 import { DRAWER_SESSION, drawerDoc, drawerFiles, drawerOutput, installDrawerGateway } from "../support/drawer-viewer-fixtures";
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser";
+import { showRail } from "../support/app-lists.ts";
 
 const cases = captureCells(["light", "dark"]);
 if (await runSmokeCases(cases, "BUTLER_DRAWER_CASE", import.meta.path, { isolate: true })) process.exit(0);
@@ -25,8 +26,7 @@ try {
   await installDrawerGateway(page, resolve("packages/butler-app/client/ui/dist"), base);
   await page.goto(`${base}/?visual=components&theme=${theme}&locale=ko`);
   await page.locator('[data-test-class~="conversation"]').waitFor();
-  const sidebar = page.getByRole("button", { name: "사이드바 보기", exact: true });
-  if (await sidebar.count()) await sidebar.click();
+  await showRail(page);
   await openDrawer(page);
   await capture(page, "drawer");
   await page.locator(`[data-library-item="${drawerFiles[0]!.id}"]`).getByText(drawerFiles[0]!.title, { exact: true }).click();
@@ -108,7 +108,7 @@ try {
     await page.getByRole("menuitem", { name: "대화로 이동", exact: true }).waitFor();
     if (item === drawerFiles[0]) await capture(page, "secondary-menu");
     await page.getByRole("menuitem", { name: "대화로 이동", exact: true }).click();
-    assert.equal(await page.locator('[data-test-class="titlebar-title"]').innerText(), getAppCopy("ko-KR").space.general);
+    assert.equal(await page.locator('[data-test-class="titlebar-title"]').innerText(), getAppCopy("ko-KR").lists.butler);
     await page.locator('[data-test-class~="conversation"]').waitFor();
     assert.equal(await page.locator('[data-test-class="library-page"]').count(), 0);
     if (item === drawerFiles[0]) await capture(page, "secondary-conversation");

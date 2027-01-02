@@ -1,4 +1,5 @@
 /** S2 public UI and dual ownership fence, real isolated Electron 44 App. */
+import { carryToList, pressHubConversation } from "../support/electron-list-row";
 import { captureCells } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -27,7 +28,7 @@ try {
     await waitBrowser(() => app.page.expression("Boolean(document.querySelector('[data-slot=browser-pane]'))"), "browser pane mounted");
     await nativeAligned(app);
     await app.shot(`${language}-${theme}-${width}-hub-groups`);
-    await app.page.clickSelector('[data-slot="titlebar-leading"] button');
+    await pressHubConversation(app.page);
     await waitBrowser(() => app.page.expression("Boolean(document.querySelector('[data-slot=browser-pane]'))"), "browser pane mounted");
     await nativeAligned(app);
     assert.equal(await app.page.expression("document.querySelectorAll('[data-slot=tab-strip] [role=tab]').length"), 2);
@@ -37,10 +38,9 @@ try {
     await app.shot(`${language}-${theme}-${width}-bring-menu`);
     await app.page.press("Escape");
     await togglePane(app, false);
-    if (await app.page.expression("document.querySelector('[data-test-class=mac-window]').getAttribute('data-left-open') === 'false'")) await app.click(language === "ko" ? "사이드바 보기" : "Show sidebar");
     await app.click(language === "ko" ? "브라우저" : "Browser");
     await app.call("activate", { id: mine });
-    await app.page.clickSelector('[data-slot="titlebar-leading"] button');
+    await pressHubConversation(app.page);
     await app.shot(`${language}-${theme}-${width}-conversation-menu`);
     await app.page.press("Escape");
   }
@@ -49,7 +49,7 @@ try {
   const site = signInSite();
   try {
     await app.call("activate", { id: first }); await app.click("Browser");
-    await app.page.clickSelector('[data-slot="titlebar-leading"] button');
+    await pressHubConversation(app.page);
     await waitBrowser(() => app.page.expression("Boolean(document.querySelector('[data-slot=browser-pane]'))"), "conversation browser pane");
     await userTabsKeepSignIn(app, new URL(site.url), "conversation:general", '[data-slot=browser-pane] button[aria-label="New tab"]',
       '[data-slot=browser-pane] button[aria-label^="New tab in "]:not([aria-label="New tab in My tabs"])', async () => {
@@ -58,7 +58,7 @@ try {
       });
   } finally { site.stop(true); }
   await app.call("activate", { id: first }); await app.click("Browser");
-  await app.page.clickSelector('[data-slot="titlebar-leading"] button');
+  await pressHubConversation(app.page);
   await app.click("Bring in a tab");
   await app.page.clickText("Browser fixture", '[role="menuitem"]');
   await waitBrowser(async () => (await state()).tabs.find((tab) => tab.id === mine)?.owner === "conversation:general", "bring changes ownership");
@@ -74,10 +74,12 @@ try {
   assert.equal(new Set(after).size, before.length); assert.ok(before.every((id) => after.includes(id)));
   const index = after.indexOf(second);
   const source = await center(`[data-test-class="tab-strip-tab"]:nth-child(${index + 1}) [role="tab"]`);
-  const destination = await center(`[data-tree-item="s:${other.session.id}"] [data-test-class~="tree-row"]`);
-  const rowsBefore = await app.page.expression("[...document.querySelectorAll('[data-tree-item]')].map(n=>[n.dataset.treeItem,n.offsetTop])");
+  const row = `[data-tree-item="s:${other.session.id}"] [data-test-class~="tree-row"]`;
   await app.main(`${app.win}.webContents.sendInputEvent({type:'mouseDown',x:${source.x},y:${source.y},button:'left',clickCount:1})`);
   await app.page.movePointer(source.x + 10, source.y);
+  await carryToList(app.page, source.y, row, app.page.movePointer);
+  const destination = await center(row);
+  const rowsBefore = await app.page.expression("[...document.querySelectorAll('[data-tree-item]')].map(n=>[n.dataset.treeItem,n.offsetTop])");
   await app.page.movePointer(destination.x, destination.y);
   await waitBrowser(() => app.page.expression("Boolean(document.querySelector('[data-drop=outside]'))"), "conversation outside drop feedback");
   assert.deepEqual(await app.page.expression("[...document.querySelectorAll('[data-tree-item]')].map(n=>[n.dataset.treeItem,n.offsetTop])"), rowsBefore);
@@ -89,7 +91,7 @@ try {
   assert.equal((await app.internal("tab.observe", second, {}, other.session.id)).status, "ok");
   await app.call("move", { tabId: mine, toGroupId: "mine", index: 0 });
   await togglePane(app, false); await app.click("Browser"); await app.call("activate", { id: mine });
-  await app.page.clickSelector('[data-slot="titlebar-leading"] button'); await app.page.clickText("New chat", '[role="menuitem"]');
+  await pressHubConversation(app.page); await app.page.clickText("New chat", '[role="menuitem"]');
   await waitBrowser(async () => (await state()).tabs.find((tab) => tab.id === mine)?.owner !== "mine", "new conversation handover");
   assert.equal(await app.page.expression("Boolean(document.querySelector('[data-slot=adaptive-shell-split-chat]'))"), true);
   writeFileSync(join(evidence, "result.json"), JSON.stringify({ ok: true, elapsedMs: Date.now() - started, before, after, state: await state() }, null, 2));

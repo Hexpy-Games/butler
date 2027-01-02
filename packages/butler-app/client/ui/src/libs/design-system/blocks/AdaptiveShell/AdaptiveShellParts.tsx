@@ -8,6 +8,7 @@ import {
 import { cn } from "../../lib/utils";
 import { windowDragClassName, type WindowDragProps } from "../../lib/windowDrag";
 import styles from "./AdaptiveShell.module.css";
+import rail from "./AdaptiveShellRail.module.css";
 import cards from "./AdaptiveShellCards.module.css";
 import { ResizeGrip, resizeHandleClassName } from "./ResizeGrip";
 
@@ -18,6 +19,11 @@ import { ResizeGrip, resizeHandleClassName } from "./ResizeGrip";
  */
 export function AdaptiveShellTitle({ className, ...props }: DsBaseProps<HTMLAttributes<HTMLDivElement>>) {
   return <div className={cn(cards.title, className)} data-slot="adaptive-shell-title" {...props} />;
+}
+
+/** The icon column at the leading edge (AdaptiveShell `rail`); it holds a NavRail. */
+export function AdaptiveShellRail({ className, ...props }: DsBaseProps<HTMLAttributes<HTMLDivElement>>) {
+  return <div className={cn(rail.rail, className)} data-slot="adaptive-shell-rail" data-peek-companion="" {...props} />;
 }
 
 /**

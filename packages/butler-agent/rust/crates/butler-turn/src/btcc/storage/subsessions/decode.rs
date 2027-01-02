@@ -272,6 +272,7 @@ pub(super) fn direction_row(
     row: &rusqlite::Row<'_>,
 ) -> rusqlite::Result<StoredSubsessionDirection> {
     Ok(StoredSubsessionDirection {
+        source_parent_turn_id: row.get(5)?,
         instruction_id: row.get(0)?,
         relation_id: row.get(1)?,
         revision: row.get(2)?,

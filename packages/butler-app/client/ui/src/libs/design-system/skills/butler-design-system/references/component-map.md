@@ -50,19 +50,24 @@ Tags: layout, responsive, spacing, region, density
 Use `Card` for a simple bordered content container that should not imply an
 overlay or window material.
 
-Use `TintedGlass` for compact translucent containers that need Butler's fixed
-20px edge fade, tokenized tint, and 4px backdrop blur. Use
+Use `MessageCard` for a card in the conversation (work, results, a question, an
+approval) and `Card surface="message"` for a block there with its own layout: a
+blurred fill, no outline, one inset and one text edge.
+
+Use `TintedGlass` for floating layers: an even, nearly opaque fill over a 32px
+blur. The composer alone is `LiquidGlass`. Use
 `tintedGlassSurfaceClassName` instead of wrapping when another primitive already
 owns the accessible content element, such as Radix select, popover, or menu
 content.
 
 Wrong turns:
 
-- Do not recreate tinted-glass gradients in product CSS.
+- Do not recreate glass or its blur in product CSS.
+- Do not put a border on a conversation card to tell it from the next one.
 - Do not add extra wrapper DOM around Radix content just to apply glass styling.
 - Do not use TintedGlass as a decorative page section.
 
-Tags: surface, card, container, glass, overlay
+Tags: surface, card, container, glass, overlay, conversation
 
 ## Typography
 
@@ -238,7 +243,13 @@ Blocks are compositional presentational components built from design-system prim
 
 ### Navigation Blocks
 
-Use `NavRow` for sidebar navigation items with icon, label, badge, active state, and inline actions.
+Use `NavRail` for the app's few top places, as icons at the window's edge.
+
+Use `NavList` inside `SidebarShell surface="list"` for the one list beside the
+rail: `NavListTitle`, `NavListBar`, `NavListGroup`, `NavListSection` and
+`NavListRow`. Use `SidebarStage` to go into a row and come back.
+
+Use `NavRow` for labelled navigation items (settings, a menu of screens) with icon, label, badge, active state, and inline actions.
 
 `NavRow` layout has two regions: label and control. The label region contains
 the icon plus text and expands with `minmax(0, 1fr)`; label text truncates only
@@ -266,7 +277,10 @@ Wrong turns:
 - Do not center-align row labels as a group; icon and label are left-aligned,
   controls are right-aligned.
 
-Tags: navigation, sidebar, row, section, collapsible, actions
+- Do not show two lists side by side, or nest a list in a list; open it with
+  `SidebarStage`.
+
+Tags: navigation, sidebar, rail, list, row, section, collapsible, actions
 
 ### Form Blocks
 

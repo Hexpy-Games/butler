@@ -267,7 +267,8 @@ async function editFlows(page: Page, id: string, items: string[]) {
     assert(boxes[1]!.width > 0, `what it waits for keeps visible room: ${JSON.stringify(boxes)}`);
     // A truncated caption shows its full text on hover, without taking a tab stop or keyboard focus.
     const cut = after.getByText(name, { exact: true });
-    assert(await cut.evaluate(node => node.scrollWidth > node.clientWidth), "this caption is truncated in this layout");
+    await after.evaluate(node => { (node as HTMLElement).style.maxWidth = "150px"; });
+    assert(await cut.evaluate(node => node.scrollWidth > node.clientWidth), "a narrow step truncates its caption");
     const focusBefore = await page.evaluate(() => document.activeElement?.getAttribute("data-step-grip") ?? document.activeElement?.tagName);
     await cut.hover();
     const hoverText = page.getByRole("tooltip").filter({ hasText: word });
@@ -277,6 +278,7 @@ async function editFlows(page: Page, id: string, items: string[]) {
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-step-grip") ?? document.activeElement?.tagName), focusBefore, "hover leaves keyboard focus alone");
     await page.mouse.move(0, 0);
     await hoverText.waitFor({ state: "hidden" });
+    await after.evaluate(node => { (node as HTMLElement).style.maxWidth = ""; });
   }
   await shot(page, "stack");
   const moved = await keyboardEdit(page, id, third!, ["ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown"], true);

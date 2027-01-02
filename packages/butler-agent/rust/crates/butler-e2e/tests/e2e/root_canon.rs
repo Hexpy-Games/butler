@@ -5,6 +5,7 @@
 )]
 //! E2E scenarios of the canon domain (one test binary per domain; see Cargo.toml).
 mod answer_blocks;
+mod butler_step;
 mod canon_criteria;
 mod canon_git;
 mod canon_github;

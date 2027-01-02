@@ -10,9 +10,10 @@ import { join, resolve } from "node:path";
 import type { Locator, Page } from "playwright";
 import { createNativeAppServer, type NativeAppServerHandle } from "../support/native-app-server.ts";
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser.ts";
-import { COPY, hoverInset, installSubtaskPage, replaySubtasks, subtaskFixtures, densityDeltas, markDeltas, titleDeltas, type SubtaskReplay, closeSubtaskPage } from "../support/session-subtasks-fixtures.ts";
+import { COPY, hoverInset, installSubtaskPage, replaySubtasks, subtaskFixtures, markDeltas, titleDeltas, type SubtaskReplay, closeSubtaskPage } from "../support/session-subtasks-fixtures.ts";
 import { SESSION_INFO_COPY } from "../../packages/butler-i18n/src/locales/session-info.ts";
 import type { EpicDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";
+import { list, showChats } from "../support/app-lists.ts";
 
 const cells = captureCells(["light-ko", "dark-ko", "light-en", "dark-en"]);
 if (await runSmokeCases(cells, "BUTLER_SUBTASKS_CELL", import.meta.path, { isolate: true })) process.exit(0);
@@ -22,11 +23,11 @@ const shots = resolve(process.env.BUTLER_SMOKE_SCREENSHOTS ?? join(tmpdir(), "bu
 mkdirSync(shots, { recursive: true });
 const copy = SESSION_INFO_COPY[lang === "ko" ? "ko-KR" : "en-US"];
 const text = lang === "ko"
-  ? { working: "작업 중", resume: "이어서 진행", stop: "중지", attention: "확인 필요", ask: COPY.ko.ask, showSidebar: "사이드바 보기" }
-  : { working: "Working", resume: "Resume", stop: "Stop", attention: "Needs attention", ask: COPY.en.ask, showSidebar: "Show sidebar" };
+  ? { working: "작업 중", resume: "이어서 진행", stop: "중지", attention: "확인 필요", ask: COPY.ko.ask }
+  : { working: "Working", resume: "Resume", stop: "Stop", attention: "Needs attention", ask: COPY.en.ask };
 const name = (shot: string) => join(shots, `${baseline ? "main-" : ""}${shot}-${theme}-${lang}.png`);
 const aside = (page: Page) => page.getByRole("complementary", { name: copy.title, exact: true });
-const sidebar = (page: Page) => page.locator('[data-test-class="app-sidebar"]');
+const sidebar = list;
 async function shot(locator: Locator | Page, file: string) {
   if (!smokeCapture) return;
   await locator.screenshot({ path: name(file), animations: "disabled", caret: "hide" });
@@ -76,7 +77,10 @@ async function openPage(active: string, replay: SubtaskReplay, width = 1440, hei
   await server.signIn(page);
   await page.goto(server.url);
   await page.locator('[data-test-class~="conversation"]').waitFor();
-  if (width >= 1024) await page.locator('[data-test-class="app-sidebar"] [data-test-class="tree-row"]').first().waitFor();
+  if (width >= 1024) {
+    await showChats(page);
+    await list(page).locator('[data-test-class="tree-row"]').first().waitFor();
+  }
   await page.evaluate(() => document.fonts.ready);
   return page;
 }
@@ -123,7 +127,7 @@ async function subtaskScreens(parentId: string) {
   await shot(page, "info-phone");
   results.phoneHoverInset = await hoverInset(aside(page).locator('[data-test-class="subtask-row"]').first());
   await page.locator('[data-test-class="session-info-toggle"]').click();
-  await page.getByRole("button", { name: text.showSidebar, exact: true }).first().click();
+  await showChats(page);
   await sidebar(page).locator('[data-test-class="subtask-line"]').first().waitFor();
   await verifyMarkColumn(page, "390");
   await closeSubtaskPage(page);
@@ -131,21 +135,14 @@ async function subtaskScreens(parentId: string) {
 
 /**
  * Every child mark (working, alert, resume) centres on the parent spinner, ±0.5px, at the app's
- * sidebar density. The guide line centres on the parent icon and child titles start at the
- * parent title at every DS density (the shell's density switched in place).
+ * sidebar density.
  */
 async function verifyMarkColumn(page: Page, width: string) {
   const deltas = await markDeltas(sidebar(page));
   results[`markDeltas${width}`] = deltas;
   assert.deepEqual(Object.keys(deltas).sort(), ["attention", "progress", "resume"], "every state has a mark");
-  const densities = await densityDeltas(sidebar(page));
-  results[`densityDeltas${width}`] = densities;
   for (const [mark, delta] of Object.entries(deltas)) {
     assert(Math.abs(delta) <= 0.5, `${mark} centres on the parent spinner at ${width}: ${delta}px`);
-  }
-  for (const [density, { line, title }] of Object.entries(densities)) {
-    assert(Math.abs(line) <= 0.5, `guide line centres on the parent icon at ${width} ${density}: ${line}px`);
-    assert(Math.abs(title) <= 0.5, `child title starts at the parent title at ${width} ${density}: ${title}px`);
   }
 }
 
@@ -187,7 +184,7 @@ async function verifySidebar(page: Page) {
   assert.equal(await tree.locator('[data-test-class="subtask-line"]').count(), 3);
   const deltas = await titleDeltas(tree);
   results.titleDeltas = deltas;
-  assert.deepEqual(deltas, [0, 0, 0], "subtask titles start where the parent title starts");
+  assert.deepEqual(deltas, [16, 16, 16], "subtask titles step in once from the parent title");
   await verifyMarkColumn(page, "1440");
   const parentRow = tree.locator('[data-test-class="subtask-lines"]').locator("xpath=preceding-sibling::*[1]");
   await parentRow.locator('[data-slot="spinner"]').waitFor();

@@ -20,7 +20,7 @@ export function CanonGitField({ epic, disabled, locked, onWrite }: {
   const { links, hosting } = useCanonGitLinks(epic);
   const shown = [...links].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
   const online = useCanonOnlineLink(epic.project_id)?.state === "linked";
-  return <KeyValueRow valueTextSize="caption" label={copy.label} value={
+  return <KeyValueRow controls="plain" valueTextSize="caption" label={copy.label} value={
     <Stack inline align="row" justify="end" cross="center" gap="xs" wrap minWidth="0" maxWidth="full" data-test-class="canon-git-field">
       {shown.map(link => <GitLinkTag key={`${link.kind}:${link.repo}:${link.ref}`} link={link} problem={hosting?.problem} />)}
       <Tooltip wrap label={locked ?? (online ? copy.online : undefined)}><Box minWidth="0" shrink>

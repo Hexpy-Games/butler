@@ -3,7 +3,9 @@
 use std::collections::HashSet;
 
 use rusqlite::{Connection, OptionalExtension, params};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
+
+mod context;
 
 use super::snapshot_references::{project_references, quote_sources};
 use super::*;
@@ -11,6 +13,7 @@ use crate::gateway::MessageContentPart;
 use crate::gateway::application::storage::AppStorageCode;
 use crate::gateway::ui_language::UiLanguage;
 use butler_turn::btcc::{AccessMode, ExecutionControls};
+use context::rebuilt_context;
 
 impl AppApplication {
     pub(super) async fn prepare_claimed_native(
@@ -196,6 +199,7 @@ fn claimed_snapshot(
                 let resolution = parse_value(resolution_json.as_deref().unwrap_or("{}"), 9)?;
                 Ok(ClaimedNativeSnapshot {
                     message_origin: string_field(&resolution, "message_origin"),
+                    started_by: resolution.get("started_by").cloned(),
                     app_posted: row.get(17)?,
                     session_id: row
                         .get::<_, Option<String>>(16)?
@@ -284,74 +288,6 @@ fn rebuilt_turn(
         image_admission: assets.image_admission,
         raw_source: "app-server".into(),
     }
-}
-
-fn rebuilt_context(
-    snapshot: &ClaimedNativeSnapshot,
-    session_references: Value,
-    quotes: Vec<Value>,
-    access: &AccessMode,
-    folder: String,
-) -> Map<String, Value> {
-    let mut context = Map::new();
-    context.insert("version".into(), Value::from(1));
-    if let Some(origin) = &snapshot.message_origin {
-        context.insert("messageOrigin".into(), origin.clone().into());
-    }
-    if snapshot.app_posted {
-        context.insert("appPosted".into(), true.into());
-    }
-    context.insert("defaultProjectFolder".into(), folder.into());
-    if let Some(seed) = snapshot.branch_seed.clone() {
-        context.insert("branchSeed".into(), seed);
-    }
-    context.insert("projectSources".into(), snapshot.project_sources.clone());
-    context.insert("outputStore".into(), snapshot.output_store.clone().into());
-    if let Some(parts) = snapshot.content_parts.as_ref() {
-        let mut content = json!(parts);
-        if content.get("quotes").is_some() {
-            content["quotes"] = Value::Array(quotes);
-        }
-        context.insert("contentParts".into(), content);
-    }
-    context.insert("sessionReferences".into(), session_references);
-    context.insert(
-        "projectReferences".into(),
-        snapshot.project_references.clone(),
-    );
-    context.insert(
-        "session".into(),
-        json!({"id":snapshot.chat_id,"kind":if snapshot.session_kind=="project"{"project"}else{"chat"},
-            "accessMode":settings::access_mode_name(access)}),
-    );
-    context.insert(
-        "conversation".into(),
-        json!({"chatId":snapshot.chat_id,"userMessageId":snapshot.message_id,
-            "turnId":snapshot.turn_id,"turnAttempt":snapshot.turn_attempt}),
-    );
-    if let Some(project) = snapshot.project.as_ref() {
-        let mut value = json!({"id":project.id,"workspacePath":project.workspace_path});
-        if let Some(id) = project.ledger_project_id.as_ref() {
-            value["ledgerProjectId"] = Value::String(id.clone());
-        }
-        context.insert("project".into(), value);
-    }
-    context.insert(
-        "model".into(),
-        json!({"requestedModelRef":snapshot.execution_controls.get("model_ref"),
-            "reasoningEffort":snapshot.execution_controls.get("reasoning_effort")}),
-    );
-    if let Some(value) = snapshot.authority_request_ref.as_ref() {
-        context.insert("authorityRequestRef".into(), value.clone().into());
-        context.insert(
-            "authorityClientMessageId".into(),
-            snapshot.message_id.clone().into(),
-        );
-    }
-    if let Some(value) = snapshot.accepted_proposal.as_ref() {
-        context.insert("acceptedProposal".into(), value.clone());
-    }
-    context
 }
 
 pub(super) fn session_hint(chat_id: &str) -> String {

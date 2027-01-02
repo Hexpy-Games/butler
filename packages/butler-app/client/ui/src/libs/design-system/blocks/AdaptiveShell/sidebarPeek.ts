@@ -11,6 +11,7 @@ export interface SidebarPeekControllerOptions {
   /** The left-edge hover zone, or null while it is not rendered. */
   edge: () => Element | null;
   onChange: (open: boolean, reason?: SidebarPeekCloseReason) => void;
+  /** `Infinity`: only a press outside, Escape or window blur closes it. */
   dismissMs?: number;
   setTimer?: (run: () => void, ms: number) => unknown;
   clearTimer?: (timer: unknown) => void;
@@ -38,7 +39,7 @@ export function createSidebarPeekController({
     onChange(false, reason);
   };
   const arm = (reason: SidebarPeekCloseReason) => {
-    if (!open || timer !== null) return;
+    if (!open || timer !== null || dismissMs === Infinity) return;
     timer = setTimer(() => { timer = null; close(reason); }, dismissMs);
   };
   /** Opens the peek at the left-edge hover zone. */

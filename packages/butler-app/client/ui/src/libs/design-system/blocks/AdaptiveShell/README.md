@@ -121,6 +121,26 @@ block. Do not use it as a generic card or nested panel.
   (cards frame: the viewer is the second card) stays full height however
   short its content. Scroll inside it with `ScrollArea fill`.
 
+## Rail (`rail`)
+
+- `AdaptiveShell rail` with an `AdaptiveShellRail` holding a `NavRail`: the
+  app's places stand as a 68px column of icons at the leading edge, and the
+  sidebar becomes one list column beside it (`SidebarShell surface="list"`).
+  The root keeps the rail's room as padding, so tracks, resizing and the
+  product's panel widths work inside it unchanged.
+- The list and the content card meet without a gap: square where they touch, one
+  hairline between them. With the list folded the content card has its round
+  corners back.
+- Folded, the list floats beside the rail as a peek, under the window's title
+  row, when the pointer rests on its icon (`NavRailItem onRest`) or at the
+  window's edge. The rail is a peek companion: pointing at it keeps the list.
+  Pass `dismissMs: Infinity` to `useSidebarPeek` for a list opened by a press; it
+  then closes only on a press outside, Escape or window blur.
+- A press on a menu or a dialog opened from the peek keeps it open: only a press
+  inside the shell counts as outside.
+- The folding toggle stands over the rail; the list's title starts after it.
+- The rail is hidden while settings fill the screen.
+
 ## Cards frame (`frame="cards"`)
 
 The approved app shell (2026-10-09). Default `frame="flat"` keeps today's
@@ -143,12 +163,13 @@ rectangular shell.
   desktop lifts the shell (#1187); a solid shell takes the global tones.
 - Sidebar row fills follow the surface too, never a platform check. The root
   picks `--sidebar-hover-bg` / `--sidebar-selected-bg` with the shell layer
-  (`--mac-sidebar-*` on macOS, `--windows-sidebar-*` on Windows; browsers and
-  Linux leave them unset) and the docked sidebar maps them to NavRow's
-  `--nav-hover-bg` / `--nav-selected-bg`. Light tinted shells (macOS and
-  Windows translucent, `.sidebar-solid` everywhere) set the white family;
-  the white base of web and Linux translucent, the drawer and the peek card
-  (both clear them) and all of dark keep the `--selection` shades.
+  (`--mac-sidebar-*` on macOS, `--windows-sidebar-*` on Windows) and the docked
+  sidebar and the rail map them to `--nav-hover-bg` / `--nav-selected-bg`: a
+  light ink tint, so a row reads over any desktop. The drawer and the peek card
+  clear them and keep the `--selection` shades.
+- The inset beside and below the cards moves the window, as the title row does.
+  Those strips cover the 8px inset alone, so they never take a click from a
+  card or the sidebar.
 - Content sits in rounded cards (`--shell-card-bg`, `--shell-card-radius`
   12, one quiet `--shell-card-edge`, `--shell-card-shadow` none), inset
   `--shell-card-inset` (8) from the window and `--shell-card-gap` (8) from

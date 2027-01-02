@@ -38,8 +38,13 @@
   --tag-padding-block: calc(var(--space-xs) / 2);
   --tag-padding-inline-sm: var(--space-sm);
   --tag-padding-inline-md: calc(var(--space-sm) + var(--space-xs) / 2);
-  --menu-item-height: 32px;
-  --menu-item-padding-block: 6px;
+  --menu-item-height: 26px;
+  --menu-item-padding-block: 3px;
+  /* The keyboard or pointer row of a menu: one solid fill, white on it. */
+  --menu-highlight-fg: var(--neutral-white);
+  --menu-highlight-fg-quiet: rgba(255, 255, 255, 0.82);
+  --menu-highlight-badge-bg: rgba(255, 255, 255, 0.18);
+  --menu-highlight-badge-line: rgba(255, 255, 255, 0.4);
   --menu-item-line-height: calc(
     var(--menu-item-height) - 2 * var(--menu-item-padding-block)
   );
@@ -463,6 +468,8 @@
   --grayscale-10: #26282c;
   --grayscale-11: #1f2023;
   --grayscale-12: #141516;
+  --blue-menu-day: #0064e1;
+  --blue-menu-night: #0059d1;
 
   --blue-01: #e6f2ff;
   --blue-02: #b3d9ff;
@@ -557,6 +564,16 @@
   /* Trace palette: span bar fills tuned per theme. Each hue has an -alt
      partner (a clearly lighter or deeper shade of the same hue) for the
      hatch between adjacent segments. Role tokens: --trace-*. */
+  --blue-indigo: #006284;
+  --blue-indigo-dark: #51a8dd;
+  --purple-lavender: #6e75a4;
+  --purple-lavender-dark: #8b81c3;
+  --green-patina: #24936e;
+  --green-patina-dark: #5dac81;
+  --blue-sky: #3a8fb7;
+  --blue-sky-dark: #78c2c4;
+  --purple-violet: #77428d;
+  --purple-violet-dark: #b28fce;
   --trace-light-model: #007aff;
   --trace-light-model-alt: #0058c2;
   --trace-light-tool: #b48cf8;
@@ -691,53 +708,57 @@
   --typo-h4-line-height: 26px;
   --typo-h4-letter-spacing: 0;
 
-  --typo-h5-size: 16px;
+  --typo-h5-size: 17px;
   --typo-h5-weight: 560;
   --typo-h5-line-height: 24px;
   --typo-h5-letter-spacing: 0;
 
-  --typo-h6-size: 14px;
+  --typo-h6-size: 15px;
   --typo-h6-weight: 560;
-  --typo-h6-line-height: 20px;
+  --typo-h6-line-height: 22px;
   --typo-h6-letter-spacing: 0;
 
-  --typo-body-size: 14px;
+  --typo-body-size: 15px;
   --typo-body-weight: 400;
-  --typo-body-line-height: 20px;
+  --typo-body-line-height: 22px;
   /* Reading prose (messages, Markdown). */
-  --typo-body-line-height-document: 22px;
+  --typo-body-line-height-document: 23px;
   --typo-body-letter-spacing: 0;
 
-  --typo-caption-size: 12px;
+  /* Quiet notes: sidebar headings, table headers, answer times. */
+  --typo-note-size: 12px;
+  --typo-note-line-height: 16px;
+
+  --typo-caption-size: 13px;
   --typo-caption-weight: 400;
-  --typo-caption-line-height: 16px;
+  --typo-caption-line-height: 18px;
   /* Single-line chips and tags (padding sets the height). */
-  --typo-caption-line-height-tight: 14px;
+  --typo-caption-line-height-tight: 16px;
   --typo-caption-letter-spacing: 0;
 
-  --typo-label-size: 13px;
+  --typo-label-size: 14px;
   --typo-label-weight: 500;
-  --typo-label-line-height: 18px;
+  --typo-label-line-height: 20px;
   /* Single-line tabs, chips and fields (padding sets the height). */
-  --typo-label-line-height-tight: 16px;
+  --typo-label-line-height-tight: 18px;
   --typo-label-letter-spacing: 0;
 
-  --typo-code-size: 13px;
+  --typo-code-size: 14px;
   --typo-code-weight: 400;
-  --typo-code-line-height: 20px;
+  --typo-code-line-height: 22px;
   --typo-code-letter-spacing: 0;
   --typo-code-font: var(--typo-code-weight) var(--typo-code-size) /
     var(--typo-code-line-height) var(--font-family-code);
 
   /* App UI Typography Tokens - Compact variants for app chrome */
-  --typo-app-title-size: 15px;
+  --typo-app-title-size: 16px;
   --typo-app-title-weight: 620;
-  --typo-app-title-line-height: 20px;
+  --typo-app-title-line-height: 22px;
   --typo-app-title-letter-spacing: 0;
 
-  --typo-panel-title-size: 15px;
+  --typo-panel-title-size: 16px;
   --typo-panel-title-weight: 620;
-  --typo-panel-title-line-height: 20px;
+  --typo-panel-title-line-height: 22px;
   --typo-panel-title-letter-spacing: 0;
 
   --typo-dashboard-title-size: 24px;
@@ -754,14 +775,14 @@
   --typo-new-chat-title-line-height-sm: 36px;
   --typo-new-chat-title-letter-spacing: 0;
 
-  --typo-section-title-size: 13px;
+  --typo-section-title-size: 14px;
   --typo-section-title-weight: 500;
-  --typo-section-title-line-height: 18px;
+  --typo-section-title-line-height: 20px;
   --typo-section-title-letter-spacing: 0;
 
-  --typo-panel-section-title-size: 15px;
-  --typo-panel-section-title-weight: 500;
-  --typo-panel-section-title-line-height: 22px;
+  --typo-panel-section-title-size: 16px;
+  --typo-panel-section-title-weight: 560;
+  --typo-panel-section-title-line-height: 24px;
   --typo-panel-section-title-letter-spacing: 0;
 
   --typo-metric-value-size: 18px;
@@ -805,6 +826,9 @@
      section titles, attachment chips, composer decision rows): the label
      line-height (integer px). */
   --line-height-compact: var(--typo-label-line-height);
+  /* Line icons beside row text: 1.5 is drawn at 1px in a 16px icon, thinner
+     than the letters beside it. */
+  --icon-stroke-row: 1.8;
   --icon-size-xs: 12px;
   --icon-size-sm: 14px;
   --icon-size-md: 16px;
@@ -823,8 +847,19 @@
   --sidebar-icon-column: 18px;
   --sidebar-row-gap: 10px;
   --radius-control: calc(8px / var(--ui-scale));
+  /* A row inside a menu, or the thumb of a segmented track. */
+  --radius-item: calc(6px / var(--ui-scale));
   --radius-panel: calc(10px / var(--ui-scale));
   --radius-popover: calc(12px / var(--ui-scale));
+
+  /* Cards in the conversation: one inset, one icon column, one text edge. */
+  --message-card-inset: var(--space-lg);
+  --message-card-gap: var(--space-md);
+  --message-card-text: calc(
+    var(--message-card-inset) + var(--icon-size-lg) + var(--message-card-gap)
+  );
+  /* No outline: a nearly opaque fill over the blurred conversation background. */
+  --message-card-filter: blur(32px);
   /* Buttons and fields at the 44px touch size (--control-hit-target). */
   --radius-control-touch: calc(12px / var(--ui-scale));
   --radius-composer: calc(22px / var(--ui-scale));
@@ -843,23 +878,35 @@
   --control-bg: rgba(255, 255, 255, 0.82);
   --control-hover-bg: rgba(255, 255, 255, 0.94);
   --context-bar-bg: rgba(246, 246, 244, 0.82);
-  --composer-glass-bg: rgba(255, 255, 255, 0.52);
+  --message-card-bg: rgba(243, 244, 245, 0.86);
+  --message-card-hover: rgba(236, 237, 239, 0.9);
+  --message-card-control: rgba(255, 255, 255, 1);
+  --composer-glass-bg: rgba(255, 255, 255, 0.88);
+  --liquid-glass-tint: rgba(255, 255, 255, 0.47);
+  --liquid-glass-edge: rgba(0, 0, 0, 0.09);
   --composer-glass-control-bg: rgba(246, 247, 249, 0.3);
-  --composer-glass-border: rgba(255, 255, 255, 0.65);
+  --composer-glass-border: rgba(0, 0, 0, 0.12);
   --composer-glass-divider: rgba(0, 0, 0, 0.045);
   --composer-glass-highlight: rgba(255, 255, 255, 0.42);
   --composer-glass-lowlight: rgba(0, 0, 0, 0.035);
   --composer-glass-glint: transparent;
   --composer-glass-shadow: 0 12px 28px rgba(0, 0, 0, 0.06);
-  --composer-glass-blur: 4px;
+  --composer-glass-blur: 32px;
   --composer-glass-filter: saturate(1.35) blur(var(--composer-glass-blur));
-  --tinted-glass-bg: var(--composer-glass-bg);
+  /* Menu highlight, segmented thumb, boxes inside an answer. */
+  --menu-highlight-bg: var(--blue-menu-day);
+  --segmented-track: var(--selection);
+  --segmented-thumb: var(--neutral-white);
+  --segmented-thumb-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  --content-box-bg: rgba(32, 35, 39, 0.028);
+  --content-box-line: rgba(32, 35, 39, 0.09);
+  --tinted-glass-bg: rgba(246, 247, 248, 0.86);
   --tinted-glass-tint: rgba(255, 255, 255, 1);
   --tinted-glass-edge-size: 20px;
   --tinted-glass-border: var(--composer-glass-border);
   --tinted-glass-highlight: var(--composer-glass-highlight);
-  --tinted-glass-shadow: var(--composer-glass-shadow);
-  --tinted-glass-blur: 4px;
+  --tinted-glass-shadow: 0 5px 18px rgba(0, 0, 0, 0.13);
+  --tinted-glass-blur: 32px;
   --tinted-glass-filter: saturate(1.35) blur(var(--tinted-glass-blur));
   /* ManagementPage calm background: a veil in the page tone over the wallpaper. */
   --management-page-veil: rgba(255, 255, 255, 0.4);
@@ -885,10 +932,12 @@
      --nav-hover-bg / --nav-selected-bg): a white family, hover part of the
      way to white and selected the workspace white. A shell on a white base
      (web/Linux translucent) defines none and keeps the --selection shades. */
-  --mac-sidebar-hover-bg: rgba(255, 255, 255, 0.45);
-  --mac-sidebar-selected-bg: var(--workspace-bg);
-  --windows-sidebar-hover-bg: rgba(255, 255, 255, 0.6);
-  --windows-sidebar-selected-bg: var(--workspace-bg);
+  --sidebar-hover-bg: rgba(32, 35, 39, 0.05);
+  --sidebar-selected-bg: rgba(32, 35, 39, 0.11);
+  --mac-sidebar-hover-bg: rgba(32, 35, 39, 0.05);
+  --mac-sidebar-selected-bg: rgba(32, 35, 39, 0.11);
+  --windows-sidebar-hover-bg: rgba(32, 35, 39, 0.05);
+  --windows-sidebar-selected-bg: rgba(32, 35, 39, 0.11);
   --sidebar-collapsed-bg: rgba(244, 245, 247, 0.18);
   /* Shell surfaces (frame="cards"): the one shell is the window material; cards are
      the workspace surface with one quiet edge. */
@@ -972,11 +1021,18 @@
   --butler-ink-blue: rgb(0, 120, 191);
   --butler-ink-purple: rgb(96, 56, 156);
   --butler-ink-pink: rgb(255, 72, 176);
+  /* Sidebar menu glyphs: one hue per entry, at least 3:1 on the shell.
+     No red, orange or amber: those mean error and warning. */
+  --nav-icon-indigo: var(--blue-indigo);
+  --nav-icon-lavender: var(--purple-lavender);
+  --nav-icon-green: var(--green-patina);
+  --nav-icon-sky: var(--blue-sky);
+  --nav-icon-violet: var(--purple-violet);
   /* Riso print paper (the default wallpaper, its paper overlay and the intro):
      each theme's --conversation-bg ends on it, so the print and the plain
      background share one paper; --riso-paper follows the theme. The print's
      inks are the Butler inks. */
-  --riso-paper-day: rgb(250, 250, 248);
+  --riso-paper-day: rgb(255, 255, 255);
   --riso-paper-night: rgb(22, 23, 25);
   --riso-paper: var(--riso-paper-day);
   /* The Butler mark's key ink (the plain logo; the intro's printed key). */
@@ -1062,11 +1118,11 @@
 }
 
 [data-sidebar-density="comfortable"] {
-  --sidebar-row-height: var(--control-height-md);
+  --sidebar-row-height: 32px;
   --sidebar-row-padding-inline: var(--space-sm);
   --sidebar-icon-size: var(--icon-size-md);
-  --sidebar-row-gap: 10px;
-  --sidebar-row-spacing: var(--space-xs);
+  --sidebar-row-gap: var(--space-sm);
+  --sidebar-row-spacing: 0px;
   --sidebar-action-size: var(--control-hit-target);
   --sidebar-icon-surface-size: var(--space-xl);
   --sidebar-icon-optical-offset: 0px;
@@ -1213,20 +1269,20 @@
     --typo-h3-line-height: 28px;
     --typo-h4-line-height: 26px;
     --typo-h5-line-height: 24px;
-    --typo-h6-line-height: 20px;
-    --typo-body-line-height: 20px;
-    --typo-caption-line-height: 16px;
-    --typo-label-line-height: 18px;
-    --typo-code-line-height: 20px;
-    --typo-app-title-line-height: 20px;
-    --typo-panel-title-line-height: 20px;
+    --typo-h6-line-height: 22px;
+    --typo-body-line-height: 22px;
+    --typo-caption-line-height: 18px;
+    --typo-label-line-height: 20px;
+    --typo-code-line-height: 22px;
+    --typo-app-title-line-height: 22px;
+    --typo-panel-title-line-height: 22px;
     --typo-dashboard-title-line-height: 32px;
-    --typo-section-title-line-height: 18px;
-    --typo-panel-section-title-line-height: 22px;
+    --typo-section-title-line-height: 20px;
+    --typo-panel-section-title-line-height: 24px;
     --typo-metric-value-line-height: 26px;
-    --typo-caption-line-height-tight: 14px;
-    --typo-label-line-height-tight: 16px;
-    --typo-body-line-height-document: 22px;
+    --typo-caption-line-height-tight: 16px;
+    --typo-label-line-height-tight: 18px;
+    --typo-body-line-height-document: 23px;
     --typo-new-chat-title-line-height-sm: 36px;
   }
 }
@@ -1324,9 +1380,14 @@
   --control-bg: rgba(255, 255, 255, 0.08);
   --control-hover-bg: rgba(255, 255, 255, 0.13);
   --context-bar-bg: rgba(255, 255, 255, 0.06);
-  --composer-glass-bg: rgba(30, 30, 32, 0.7);
+  --message-card-bg: rgba(42, 43, 47, 0.86);
+  --message-card-hover: rgba(50, 51, 56, 0.9);
+  --message-card-control: rgba(255, 255, 255, 0.1);
+  --composer-glass-bg: rgba(30, 31, 34, 0.88);
+  --liquid-glass-tint: rgba(22, 23, 26, 0.47);
+  --liquid-glass-edge: transparent;
   --composer-glass-control-bg: rgba(255, 255, 255, 0.045);
-  --composer-glass-border: rgba(0, 0, 0, 0.08);
+  --composer-glass-border: rgba(255, 255, 255, 0.14);
   --composer-glass-divider: rgba(255, 255, 255, 0.055);
   --composer-glass-highlight: rgba(255, 255, 255, 0.11);
   --composer-glass-lowlight: rgba(0, 0, 0, 0.16);
@@ -1340,15 +1401,22 @@
     rgba(255, 255, 255, 0) 100%
   );
   --composer-glass-shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
-  --composer-glass-blur: 4px;
+  --composer-glass-blur: 32px;
   --composer-glass-filter: saturate(1.3) blur(var(--composer-glass-blur));
-  --tinted-glass-bg: var(--composer-glass-bg);
+  /* Menu highlight, segmented thumb, boxes inside an answer. */
+  --menu-highlight-bg: var(--blue-menu-night);
+  --segmented-track: rgba(0, 0, 0, 0.28);
+  --segmented-thumb: rgba(255, 255, 255, 0.2);
+  --segmented-thumb-shadow: 0 1px 2px rgba(0, 0, 0, 0);
+  --content-box-bg: rgba(255, 255, 255, 0.045);
+  --content-box-line: rgba(255, 255, 255, 0.09);
+  --tinted-glass-bg: rgba(44, 45, 49, 0.86);
   --tinted-glass-tint: rgba(23, 24, 26, 1);
   --tinted-glass-edge-size: 20px;
   --tinted-glass-border: var(--composer-glass-border);
   --tinted-glass-highlight: var(--composer-glass-highlight);
-  --tinted-glass-shadow: var(--composer-glass-shadow);
-  --tinted-glass-blur: 4px;
+  --tinted-glass-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  --tinted-glass-blur: 32px;
   --tinted-glass-filter: saturate(1.3) blur(var(--tinted-glass-blur));
   /* ManagementPage calm background: a veil in the page tone over the wallpaper. */
   --management-page-veil: rgba(26, 27, 30, 0.46);
@@ -1369,10 +1437,12 @@
   --windows-sidebar-text-secondary: var(--neutral-dark-acrylic-text-secondary);
   --windows-sidebar-text-tertiary: var(--neutral-dark-acrylic-text-tertiary);
   /* Dark keeps the --selection shades on every shell. */
-  --mac-sidebar-hover-bg: initial;
-  --mac-sidebar-selected-bg: initial;
-  --windows-sidebar-hover-bg: initial;
-  --windows-sidebar-selected-bg: initial;
+  --sidebar-hover-bg: rgba(255, 255, 255, 0.06);
+  --sidebar-selected-bg: rgba(255, 255, 255, 0.14);
+  --mac-sidebar-hover-bg: rgba(255, 255, 255, 0.06);
+  --mac-sidebar-selected-bg: rgba(255, 255, 255, 0.14);
+  --windows-sidebar-hover-bg: rgba(255, 255, 255, 0.06);
+  --windows-sidebar-selected-bg: rgba(255, 255, 255, 0.14);
   --sidebar-collapsed-bg: rgba(20, 21, 23, 0.18);
   /* Shell surfaces (frame="cards"): the one shell is the window material; cards are
      the workspace surface with one quiet edge. */
@@ -1424,6 +1494,13 @@
   --butler-ink-blue: rgb(96, 140, 255);
   --butler-ink-purple: rgb(150, 96, 236);
   --butler-ink-pink: rgb(255, 112, 190);
+  /* Sidebar menu glyphs: one hue per entry, at least 3:1 on the shell.
+     No red, orange or amber: those mean error and warning. */
+  --nav-icon-indigo: var(--blue-indigo-dark);
+  --nav-icon-lavender: var(--purple-lavender-dark);
+  --nav-icon-green: var(--green-patina-dark);
+  --nav-icon-sky: var(--blue-sky-dark);
+  --nav-icon-violet: var(--purple-violet-dark);
   --riso-paper: var(--riso-paper-night);
   --butler-mark-ink: rgb(255, 255, 255);
   /* Softer in dark so the page card's rim does not glow; the riso edge is separate. */
@@ -1564,23 +1641,35 @@
   --control-bg: rgba(255, 255, 255, 0.82);
   --control-hover-bg: rgba(255, 255, 255, 0.94);
   --context-bar-bg: rgba(246, 246, 244, 0.82);
-  --composer-glass-bg: rgba(255, 255, 255, 0.52);
+  --message-card-bg: rgba(243, 244, 245, 0.86);
+  --message-card-hover: rgba(236, 237, 239, 0.9);
+  --message-card-control: rgba(255, 255, 255, 1);
+  --composer-glass-bg: rgba(255, 255, 255, 0.88);
+  --liquid-glass-tint: rgba(255, 255, 255, 0.47);
+  --liquid-glass-edge: rgba(0, 0, 0, 0.09);
   --composer-glass-control-bg: rgba(246, 247, 249, 0.3);
-  --composer-glass-border: rgba(255, 255, 255, 0.65);
+  --composer-glass-border: rgba(0, 0, 0, 0.12);
   --composer-glass-divider: rgba(0, 0, 0, 0.045);
   --composer-glass-highlight: rgba(255, 255, 255, 0.42);
   --composer-glass-lowlight: rgba(0, 0, 0, 0.035);
   --composer-glass-glint: transparent;
   --composer-glass-shadow: 0 12px 28px rgba(0, 0, 0, 0.06);
-  --composer-glass-blur: 4px;
+  --composer-glass-blur: 32px;
   --composer-glass-filter: saturate(1.35) blur(var(--composer-glass-blur));
-  --tinted-glass-bg: var(--composer-glass-bg);
+  /* Menu highlight, segmented thumb, boxes inside an answer. */
+  --menu-highlight-bg: var(--blue-menu-day);
+  --segmented-track: var(--selection);
+  --segmented-thumb: var(--neutral-white);
+  --segmented-thumb-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  --content-box-bg: rgba(32, 35, 39, 0.028);
+  --content-box-line: rgba(32, 35, 39, 0.09);
+  --tinted-glass-bg: rgba(246, 247, 248, 0.86);
   --tinted-glass-tint: rgba(255, 255, 255, 1);
   --tinted-glass-edge-size: 20px;
   --tinted-glass-border: var(--composer-glass-border);
   --tinted-glass-highlight: var(--composer-glass-highlight);
-  --tinted-glass-shadow: var(--composer-glass-shadow);
-  --tinted-glass-blur: 4px;
+  --tinted-glass-shadow: 0 5px 18px rgba(0, 0, 0, 0.13);
+  --tinted-glass-blur: 32px;
   --tinted-glass-filter: saturate(1.35) blur(var(--tinted-glass-blur));
   /* ManagementPage calm background: a veil in the page tone over the wallpaper. */
   --management-page-veil: rgba(255, 255, 255, 0.4);
@@ -1604,10 +1693,12 @@
      --nav-hover-bg / --nav-selected-bg): a white family, hover part of the
      way to white and selected the workspace white. A shell on a white base
      (web/Linux translucent) defines none and keeps the --selection shades. */
-  --mac-sidebar-hover-bg: rgba(255, 255, 255, 0.45);
-  --mac-sidebar-selected-bg: var(--workspace-bg);
-  --windows-sidebar-hover-bg: rgba(255, 255, 255, 0.6);
-  --windows-sidebar-selected-bg: var(--workspace-bg);
+  --sidebar-hover-bg: rgba(32, 35, 39, 0.05);
+  --sidebar-selected-bg: rgba(32, 35, 39, 0.11);
+  --mac-sidebar-hover-bg: rgba(32, 35, 39, 0.05);
+  --mac-sidebar-selected-bg: rgba(32, 35, 39, 0.11);
+  --windows-sidebar-hover-bg: rgba(32, 35, 39, 0.05);
+  --windows-sidebar-selected-bg: rgba(32, 35, 39, 0.11);
   --sidebar-collapsed-bg: rgba(244, 245, 247, 0.18);
   /* Shell surfaces (frame="cards"): the one shell is the window material; cards are
      the workspace surface with one quiet edge. */
@@ -1668,6 +1759,13 @@
   --butler-ink-blue: rgb(0, 120, 191);
   --butler-ink-purple: rgb(96, 56, 156);
   --butler-ink-pink: rgb(255, 72, 176);
+  /* Sidebar menu glyphs: one hue per entry, at least 3:1 on the shell.
+     No red, orange or amber: those mean error and warning. */
+  --nav-icon-indigo: var(--blue-indigo);
+  --nav-icon-lavender: var(--purple-lavender);
+  --nav-icon-green: var(--green-patina);
+  --nav-icon-sky: var(--blue-sky);
+  --nav-icon-violet: var(--purple-violet);
   --riso-paper: var(--riso-paper-day);
   /* The Butler mark's key ink (the plain logo; the intro's printed key). */
   --butler-mark-ink: rgb(10, 10, 11);
@@ -1750,12 +1848,12 @@
   --mac-sidebar-bg: rgba(246, 247, 249, 0.98);
   --windows-sidebar-bg: rgba(246, 247, 249, 0.98);
   /* The opaque shell is tinted on every platform: the white row family. */
-  --sidebar-hover-bg: rgba(255, 255, 255, 0.6);
-  --sidebar-selected-bg: var(--workspace-bg);
-  --mac-sidebar-hover-bg: rgba(255, 255, 255, 0.6);
-  --mac-sidebar-selected-bg: var(--workspace-bg);
-  --windows-sidebar-hover-bg: rgba(255, 255, 255, 0.6);
-  --windows-sidebar-selected-bg: var(--workspace-bg);
+  --sidebar-hover-bg: rgba(32, 35, 39, 0.05);
+  --sidebar-selected-bg: rgba(32, 35, 39, 0.11);
+  --mac-sidebar-hover-bg: rgba(32, 35, 39, 0.05);
+  --mac-sidebar-selected-bg: rgba(32, 35, 39, 0.11);
+  --windows-sidebar-hover-bg: rgba(32, 35, 39, 0.05);
+  --windows-sidebar-selected-bg: rgba(32, 35, 39, 0.11);
 }
 
 .theme-light.sidebar-solid {
@@ -1763,12 +1861,12 @@
   --mac-sidebar-bg: rgba(246, 247, 249, 0.98);
   --windows-sidebar-bg: rgba(246, 247, 249, 0.98);
   /* The opaque shell is tinted on every platform: the white row family. */
-  --sidebar-hover-bg: rgba(255, 255, 255, 0.6);
-  --sidebar-selected-bg: var(--workspace-bg);
-  --mac-sidebar-hover-bg: rgba(255, 255, 255, 0.6);
-  --mac-sidebar-selected-bg: var(--workspace-bg);
-  --windows-sidebar-hover-bg: rgba(255, 255, 255, 0.6);
-  --windows-sidebar-selected-bg: var(--workspace-bg);
+  --sidebar-hover-bg: rgba(32, 35, 39, 0.05);
+  --sidebar-selected-bg: rgba(32, 35, 39, 0.11);
+  --mac-sidebar-hover-bg: rgba(32, 35, 39, 0.05);
+  --mac-sidebar-selected-bg: rgba(32, 35, 39, 0.11);
+  --windows-sidebar-hover-bg: rgba(32, 35, 39, 0.05);
+  --windows-sidebar-selected-bg: rgba(32, 35, 39, 0.11);
 }
 
 .theme-dark.sidebar-solid {
@@ -1778,12 +1876,12 @@
   /* An opaque shell takes the global text tones. */
   --windows-sidebar-text-secondary: var(--color-text-secondary);
   --windows-sidebar-text-tertiary: var(--color-text-tertiary);
-  --sidebar-hover-bg: initial;
-  --sidebar-selected-bg: initial;
-  --mac-sidebar-hover-bg: initial;
-  --mac-sidebar-selected-bg: initial;
-  --windows-sidebar-hover-bg: initial;
-  --windows-sidebar-selected-bg: initial;
+  --sidebar-hover-bg: rgba(255, 255, 255, 0.06);
+  --sidebar-selected-bg: rgba(255, 255, 255, 0.14);
+  --mac-sidebar-hover-bg: rgba(255, 255, 255, 0.06);
+  --mac-sidebar-selected-bg: rgba(255, 255, 255, 0.14);
+  --windows-sidebar-hover-bg: rgba(255, 255, 255, 0.06);
+  --windows-sidebar-selected-bg: rgba(255, 255, 255, 0.14);
 }
 
 * {
@@ -1804,7 +1902,8 @@ body {
   overflow: hidden;
   background: transparent;
   color: var(--text-primary);
-  font: var(--typo-body-size)/var(--typo-body-line-height) var(--font-body);
+  font: var(--typo-body-weight) var(--typo-body-size) /
+    var(--typo-body-line-height) var(--font-body);
   letter-spacing: 0;
   /* App chrome never selects on drag; content opts back in (DS README, Text selection). */
   user-select: none;
@@ -1948,20 +2047,20 @@ input[type="radio"]:not(:disabled),
   --typo-h2-size: 24px;
   --typo-h3-size: 20px;
   --typo-h4-size: 18px;
-  --typo-h5-size: 16px;
-  --typo-h6-size: 14px;
-  --typo-body-size: 14px;
-  --typo-caption-size: 12px;
-  --typo-label-size: 13px;
-  --typo-code-size: 13px;
+  --typo-h5-size: 17px;
+  --typo-h6-size: 15px;
+  --typo-body-size: 15px;
+  --typo-caption-size: 13px;
+  --typo-label-size: 14px;
+  --typo-code-size: 14px;
   --typo-code-font: var(--typo-code-weight) var(--typo-code-size) /
     var(--typo-code-line-height) var(--font-family-code);
-  --typo-app-title-size: 15px;
-  --typo-panel-title-size: 15px;
+  --typo-app-title-size: 16px;
+  --typo-panel-title-size: 16px;
   --typo-dashboard-title-size: 24px;
   --typo-new-chat-title-size-sm: 34px;
-  --typo-section-title-size: 13px;
-  --typo-panel-section-title-size: 15px;
+  --typo-section-title-size: 14px;
+  --typo-panel-section-title-size: 16px;
   --typo-metric-value-size: 18px;
   --font-code: var(--typo-code-size)/var(--typo-code-line-height)
     var(--font-family-code);

@@ -4,7 +4,7 @@ import { closeSync, createReadStream, openSync, realpathSync, writeSync } from "
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, isAbsolute, relative, resolve } from "node:path";
 
-import { windowsPackageVersion } from "./scripts/windows-package-version.mjs";
+import { windowsPackageAsset } from "./scripts/windows-package-version.mjs";
 
 /** Reverify the DATA-staged package before letting the platform helper activate it. */
 export async function prepareAppPackageUpdate({ artifactPath, dataRoot, installation, executable, parent, externalServerUrl = null, arguments: launchArguments = [], onStage = async () => {} }) {
@@ -17,7 +17,7 @@ export async function prepareAppPackageUpdate({ artifactPath, dataRoot, installa
     throw new Error("Update package is outside verified staging.");
   }
   if (candidate.endsWith(".nupkg") && basename(candidate) !==
-      `butler-app-${windowsPackageVersion(staged.available_version)}-full.nupkg`) {
+      windowsPackageAsset(staged.available_version, process.arch)) {
     throw new Error("Squirrel package differs from the selected App version.");
   }
   await onStage("verifying");

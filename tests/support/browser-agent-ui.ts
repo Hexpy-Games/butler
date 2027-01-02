@@ -1,3 +1,4 @@
+import { openListRow } from "./electron-list-row";
 import { shellReady } from "./browser-shell-acceptance";
 import { strict as assert } from "node:assert";
 import { writeFileSync } from "node:fs";
@@ -11,7 +12,7 @@ export async function browserOutputEntry(app:App,evidence:string,sessionId:strin
   await app.page.reload();
   await app.page.waitForFunction(()=>Boolean(document.querySelector('[data-test-class="app-sidebar"]')));
   await shellReady(app, "en");
-  await app.page.clickText(sessionTitle,'[data-test-class="app-sidebar"] button, [data-test-class="app-sidebar"] [role="button"]');
+  await openListRow(app.page, sessionTitle);
   await app.page.waitForFunction(()=>Boolean(document.querySelector('[data-test-class="message-artifact-list"] [aria-label="Browser task"]')));
   await app.page.clickText("Browser task",'[data-test-class="message-artifact-list"] *');
   await app.page.waitForFunction(()=>Boolean(document.querySelector('[data-test-class="artifact-viewer"] iframe')));

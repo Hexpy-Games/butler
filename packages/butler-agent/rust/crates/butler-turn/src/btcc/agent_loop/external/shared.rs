@@ -1,4 +1,4 @@
-//! Dialect-neutral event loop, stream accumulator, session-ref persistence, and launch types.
+//! Dialect-neutral event loop, tool dispatch, session-ref persistence, and launch types.
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::pin::Pin;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use tokio::io::{BufReader, Lines};
 use tokio::process::{Child, ChildStdout, Command};
 use tokio::sync::mpsc;
@@ -14,7 +14,6 @@ use tokio_util::sync::CancellationToken;
 
 use crate::btcc::{
     AgentLoopError, AgentLoopProgress, BtccCode, BtccError, BtccRepositories, ReasoningEffort,
-    RuntimeTurnEventInput,
 };
 use crate::workspace::SessionBindingStore;
 
@@ -23,6 +22,7 @@ use super::super::ports::propagated;
 use super::super::state::cancelled;
 use super::dialect::Dialect;
 use super::registry::ToolRequest;
+use super::reply_stream::ReplyStream;
 
 pub(super) enum ToolDispatchOutcome {
     Continue,
@@ -54,6 +54,7 @@ pub(super) trait ExternalToolHandler: Send {
 
 pub(super) enum PromptOutcome {
     Answer(String),
+    Stopped(&'static str),
     Suspend(Box<AuthorityLoopContinuation>),
     /// The turn waits for child work it started.
     Waiting,
@@ -62,10 +63,22 @@ pub(super) enum PromptOutcome {
     ForeignTool(String),
 }
 
+pub(super) fn stop_code(reason: &Value) -> Option<&'static str> {
+    match reason.as_str()? {
+        "max_tokens" => Some("provider_output_truncated"),
+        "model_context_window_exceeded" => Some("provider_context_limit_exceeded"),
+        "refusal" => Some("provider_response_refused"),
+        _ => None,
+    }
+}
+
 #[derive(Deserialize, Serialize)]
 struct SessionRef {
     session: String,
     turn: String,
+    /// Every turn in the program session was resumed under the visibility rule.
+    #[serde(default)]
+    checked: bool,
     /// The Butler session whose Claude session `session` still is.
     /// The first run copies it instead of continuing it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -106,7 +119,7 @@ pub(in crate::btcc) fn copied_session_ref(
         return None;
     }
     let entry = parse_session_refs(stored).remove(provider)?;
-    if entry.turn != last_turn {
+    if !entry.checked || entry.turn != last_turn {
         return None;
     }
     serialize_session_refs(&BTreeMap::from([(
@@ -114,6 +127,7 @@ pub(in crate::btcc) fn copied_session_ref(
         SessionRef {
             session: entry.session,
             turn: turn.to_owned(),
+            checked: true,
             copy_of: Some(entry.copy_of.unwrap_or_else(|| from_session.to_owned())),
         },
     )]))
@@ -157,12 +171,13 @@ impl<'a> SessionRefStore<'a> {
             return Ok(None);
         };
         let current = entry.turn == self.turn_id
-            || repositories
-                .previous_turn_id(self.butler_session_id, self.turn_id)
-                .await
-                .map_err(propagated)?
-                .as_deref()
-                == Some(entry.turn.as_str());
+            || entry.checked
+                && repositories
+                    .visible_previous_turn_id(self.butler_session_id, self.turn_id)
+                    .await
+                    .map_err(propagated)?
+                    .as_deref()
+                    == Some(entry.turn.as_str());
         Ok(current.then(|| StoredSession {
             id: entry.session.clone(),
             copy_of: entry.copy_of.clone(),
@@ -179,11 +194,16 @@ impl<'a> SessionRefStore<'a> {
         {
             return Ok(());
         }
+        let checked = !self
+            .refs
+            .get(self.provider)
+            .is_some_and(|entry| entry.turn == self.turn_id && !entry.checked);
         self.refs.insert(
             self.provider.to_owned(),
             SessionRef {
                 session: trimmed.to_owned(),
                 turn: self.turn_id.to_owned(),
+                checked,
                 copy_of: None,
             },
         );
@@ -200,6 +220,8 @@ pub(super) struct ExternalContext<'a, H> {
     pub tool_rx: &'a mut mpsc::UnboundedReceiver<ToolRequest>,
     pub handler: &'a mut H,
     pub progress: &'a dyn AgentLoopProgress,
+    pub model_ref: &'a str,
+    pub stream: ReplyStream,
     pub cancellation: &'a CancellationToken,
     pub session_refs: SessionRefStore<'a>,
 }
@@ -275,11 +297,18 @@ pub(super) async fn next_child_event<H: ExternalToolHandler>(
                 return Ok(LoopStep::Line(line));
             }
             request = context.tool_rx.recv() => {
-                if let Some(request) = request
-                    && let ToolDispatchOutcome::Suspend(continuation) =
+                if let Some(request) = request {
+                    if !context.stream.stdout_calls
+                        && let ToolRequest::Call { name, arguments, .. } = &request
+                    {
+                        context.stream.call(name, Some(arguments));
+                        context.stream.save_thinking(context.progress, context.model_ref).await;
+                    }
+                    if let ToolDispatchOutcome::Suspend(continuation) =
                         context.handler.handle(request).await?
-                {
-                    return Ok(LoopStep::Suspended(continuation));
+                    {
+                        return Ok(LoopStep::Suspended(continuation));
+                    }
                 }
             }
         }
@@ -298,90 +327,6 @@ pub(super) async fn check_unless_stopped<H: ExternalToolHandler>(
         }
         checked = context.handler.check_answer(answer) => checked,
     }
-}
-
-pub(super) struct StreamAccumulator {
-    stream_id: String,
-    sequence: u64,
-    pub text: String,
-}
-
-impl StreamAccumulator {
-    pub(super) fn new() -> Self {
-        Self {
-            stream_id: new_stream_id(),
-            sequence: 0,
-            text: String::new(),
-        }
-    }
-
-    pub(super) async fn push_delta(&mut self, delta: &str, progress: &dyn AgentLoopProgress) {
-        if delta.is_empty() {
-            return;
-        }
-        self.text.push_str(delta);
-        self.sequence = self.sequence.saturating_add(1);
-        let payload = Map::from_iter([
-            ("streamId".into(), self.stream_id.clone().into()),
-            ("sequence".into(), self.sequence.into()),
-            ("textDelta".into(), delta.into()),
-            ("target".into(), "final_candidate".into()),
-        ]);
-        emit_event(progress, "model.stream.text_delta", payload).await;
-    }
-
-    pub(super) async fn complete(&self, progress: &dyn AgentLoopProgress) {
-        let payload = Map::from_iter([
-            ("streamId".into(), self.stream_id.clone().into()),
-            ("status".into(), "completed".into()),
-        ]);
-        emit_event(progress, "model.stream.completed", payload).await;
-    }
-
-    /// The text streamed so far led to a tool call: the App drops it, and what
-    /// follows is a new stream. `text` keeps it all.
-    pub(super) async fn end_round(&mut self, progress: &dyn AgentLoopProgress) {
-        if self.sequence == 0 {
-            return;
-        }
-        self.discard(progress).await;
-        // Identical events are stored once, so the next discard needs its own id.
-        self.stream_id = new_stream_id();
-        self.sequence = 0;
-    }
-
-    pub(super) async fn discard(&self, progress: &dyn AgentLoopProgress) {
-        self.drop_stream(None, progress).await;
-    }
-
-    /// Discards an answer Butler sent back, so the App clears its text now.
-    pub(super) async fn reject(&self, progress: &dyn AgentLoopProgress) {
-        self.drop_stream(Some("answer_rejected"), progress).await;
-    }
-
-    async fn drop_stream(&self, reason: Option<&str>, progress: &dyn AgentLoopProgress) {
-        if self.sequence == 0 {
-            return;
-        }
-        let mut payload = Map::from_iter([
-            ("streamId".into(), self.stream_id.clone().into()),
-            ("status".into(), "discarded".into()),
-        ]);
-        if let Some(reason) = reason {
-            payload.insert("reason".into(), reason.into());
-        }
-        emit_event(progress, "model.stream.completed", payload).await;
-    }
-}
-
-fn new_stream_id() -> String {
-    format!("ext-stream-{}", uuid::Uuid::new_v4())
-}
-
-async fn emit_event(progress: &dyn AgentLoopProgress, kind: &str, payload: Map<String, Value>) {
-    let mut event = RuntimeTurnEventInput::new(kind);
-    event.payload = Some(payload);
-    let _ = progress.emit(event).await;
 }
 
 pub(super) fn io_err(code: &'static str, error: std::io::Error) -> BtccError {

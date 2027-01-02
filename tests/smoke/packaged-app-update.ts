@@ -6,6 +6,7 @@ import { chmodSync, cpSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, r
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { electronPage, type ElectronPage } from "../support/electron-page-cdp.ts";
+import { openedSettings } from "../support/electron-settings-window.ts";
 import { createMacDmg, createMacZip, prepareBundledAgentResource } from "../../packages/butler-app/scripts/release/package-app-release.ts";
 import { verifyMacFrameworkLinks, verifyMacPackageMetadata } from "../../deploy/app/native-mac-package-smoke.ts";
 import { stageElectronPackageSource } from "../../packages/butler-app/scripts/release/electron-package-source.ts";
@@ -299,18 +300,20 @@ async function smoke() {
   }
   await page.waitForFunction(() => Array.from(document.querySelectorAll('button, [role="button"]')).some(e => e.getAttribute("aria-label") === "Settings" || e.textContent?.trim() === "Settings"));
   await clickNamed(page, "Settings");
-  await clickNamed(page, "Updates");
-  await page.waitForFunction(() => Boolean(document.querySelector("[data-test-id='update-component-app'] button")));
+  const settings = await openedSettings(page, debugPort, Boolean(process.env.BUTLER_UPDATE_SMOKE_FROM_BUNDLE));
+  await settings.waitForFunction(() => Boolean(document.querySelector('[data-test-class="settings-navigation-scroll"]')));
+  await clickNamed(settings, "Updates");
+  await settings.waitForFunction(() => Boolean(document.querySelector("[data-test-id='update-component-app'] button")));
   // A published baseline may still have the preview switch; a build of this source does not.
-  if (!process.env.BUTLER_UPDATE_SMOKE_FROM_BUNDLE) assert.equal(await page.expression(`Boolean(document.querySelector("[data-setting-id='update-previews']"))`), false);
-  const rowText = () => page.expression<string>(`document.querySelector('[data-test-id="update-component-app"]').innerText`);
-  if (discovery) await checkPublishedFeed(page);
-  await waitForUpdateButton(page);
+  if (!process.env.BUTLER_UPDATE_SMOKE_FROM_BUNDLE) assert.equal(await settings.expression(`Boolean(document.querySelector("[data-setting-id='update-previews']"))`), false);
+  const rowText = () => settings.expression<string>(`document.querySelector('[data-test-id="update-component-app"]').innerText`);
+  if (discovery) await checkPublishedFeed(settings);
+  await waitForUpdateButton(settings);
   assert.match(await rowText(), candidate, "Settings shows the exact candidate version");
   console.log(`OFFERED: ${await rowText()}`);
-  if (mode === "now" || mode === "defer") await work.start(page, session.id);
-  await page.expression(`document.querySelector("[data-test-id='update-component-app'] button").click()`);
-  if (mode === "now" || mode === "defer") await work.choose(page);
+  if (mode === "now" || mode === "defer") await work.start(settings, session.id);
+  await settings.expression(`document.querySelector("[data-test-id='update-component-app'] button").click()`);
+  if (mode === "now" || mode === "defer") await work.choose(settings);
   await waitForOldExit();
   await browser.close(); browser = null;
   console.log(`RELAUNCH ${to}: ${installed}`);

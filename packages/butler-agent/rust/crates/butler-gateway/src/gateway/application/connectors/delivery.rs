@@ -77,9 +77,11 @@ impl AppApplication {
                 unattended: true,
                 connector_event: true,
                 delivered: true,
+                exact_addresses: false,
                 browser: None,
                 scheduled_at: None,
             }),
+            started_by: None,
         };
         let (key, now) = (id.clone(), self.dependencies.identity_clock.now_iso());
         self.storage

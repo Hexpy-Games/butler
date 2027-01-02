@@ -10,7 +10,7 @@ type App = Awaited<ReturnType<typeof redesignApp>>;
 const CHIPS = '[data-slot="element-chip"]';
 const SENT = 'article [data-test-class="message-attachment-list"]';
 export async function sendBrowserCaptures(app: App, tab: string) {
-  await app.click(getAppCopy("en-US").space.general);
+  await app.click(getAppCopy("en-US").lists.butler);
   await waitBrowser(() => app.page.expression(`document.querySelectorAll('${CHIPS}').length===2&&Array.from(document.querySelectorAll('${CHIPS} img')).every(i=>i.complete&&i.naturalWidth>0)`), "capture chips ready");
   for (const theme of captureCells(["light", "dark"])) {
     await app.settings("en", theme, 1440);

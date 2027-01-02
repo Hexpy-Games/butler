@@ -3,6 +3,7 @@ import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 import { HARNESS_MESSAGES, HARNESS_MODEL_CATALOG, HARNESS_NAVIGATION, HARNESS_PRIMARY_MODEL, HARNESS_SS03_OBSERVER_VIEW } from "../../packages/butler-app/client/ui/src/app/fixtures.ts";
 import { canonFocusResponse } from "./canon-sidebar-fixture.ts";
 import { installSessionBrowser } from "./session-info-fixtures.ts";
+import { list, showChats, showProjects, showRail } from "./app-lists.ts";
 
 const copy = getAppCopy("ko-KR");
 export type State = "fits" | "overflows";
@@ -21,9 +22,7 @@ const transcript = test("conversation-scroll");
 const aside = slot("conversation-aside-scroll");
 const popover = slot("popover-content");
 async function sidebar(page: Page) {
-  const show = page.getByRole("button", { name: copy.titlebar.showLeftPanel, exact: true });
-  if (await show.count()) await show.first().click();
-  await page.locator(test("app-sidebar")).waitFor();
+  await showChats(page);
 }
 async function settings(page: Page) {
   await sidebar(page);
@@ -60,20 +59,18 @@ export const surfaces: Surface[] = [
   { name: "permission-menu", s: popover, c: child, note: "OptionMenu root; mobile sheet is the vertical scroller", width: 390, heights: [860, 240],
     navigate: async p => { await engaged(p); await p.locator(test("access-button")).click(); } },
   { name: "sidebar-menu", s: '[role="menu"]', c: child, note: "first in-flow menu group", heights: [860, 160],
-    navigate: async p => { await sidebar(p); await p.getByRole("button", { name: copy.space.menu, exact: true }).click();
-      await p.getByRole("menuitem", { name: copy.sidebar.newProject, exact: true }).waitFor(); } },
+    navigate: async p => { await sidebar(p); await list(p).locator(test("list-more")).click();
+      await p.getByRole("menuitem", { name: copy.space.newGroup, exact: true }).waitFor(); } },
   { name: "command-palette", s: '[role="dialog"] div:has(> [role="listbox"])', c: '[role="listbox"]', note: "results listbox; query narrows built-in settings results",
-    navigate: async (p, state) => { await sidebar(p); await p.getByRole("button", { name: copy.sidebar.search, exact: true }).first().click();
+    navigate: async (p, state) => { await sidebar(p); await list(p).getByRole("button", { name: copy.space.search, exact: true }).click();
       await p.locator('[role="dialog"] input').fill(state === "fits" ? "Gap" : ""); await p.waitForTimeout(300); } },
   { name: "document", s: scroll + ':has([data-test-class="document-reading-page"])', c: child, note: "document reading ScrollArea content",
     route: "&doc=doc-focus", heights: [1600, 400] },
   { name: "project-folder-list", s: '[role="dialog"] ' + scroll, c: child, note: "folder list ScrollArea content",
-    navigate: async p => { await sidebar(p); await p.getByRole("button", { name: copy.space.menu, exact: true }).click();
-      await p.getByRole("menuitem", { name: copy.sidebar.newProject, exact: true }).click();
+    navigate: async p => { await showProjects(p); await list(p).getByRole("button", { name: copy.space.newProject, exact: true }).click();
       await p.getByRole("button", { name: copy.sidebar.chooseProjectFolder, exact: true }).click(); } },
   { name: "dialog-self", s: '[role="dialog"]', c: ":scope > div", note: "ProjectCreateDialog in-flow Stack after its visually hidden title; resize, no synthetic dialog", heights: [860, 180],
-    navigate: async p => { await sidebar(p); await p.getByRole("button", { name: copy.space.menu, exact: true }).click();
-      await p.getByRole("menuitem", { name: copy.sidebar.newProject, exact: true }).click(); } },
+    navigate: async p => { await showProjects(p); await list(p).getByRole("button", { name: copy.space.newProject, exact: true }).click(); } },
   { name: "dialog-scroll-body", s: test("steward-observer-transcript"), c: child, note: "SessionObserverDialog product ScrollArea content",
     route: "&surface=ss03", heights: [2400, 360] },
   { name: "autoGrow-textarea", s: '[data-canon-inline-editor] textarea', c: ":scope", note: "native textarea border box; product epic description edit",
@@ -93,7 +90,7 @@ export const surfaces: Surface[] = [
       await trigger.focus(); await p.keyboard.press("Space"); } },
   { name: "browser-TabRail", s: slot("tab-rail-shelf-scroll"), c: child, note: "shelf ScrollArea wrapper; fit/overflow on horizontal axis, gap formula remains vertical", axis: "x", width: 390 },
   { name: "browser-TabStrip", s: slot("tab-strip") + ' [class*="_scroller_"]', c: '[data-test-class="tab-strip-tab"]:last-of-type', note: "last in-flow tab button (group wrappers use display:contents); horizontal states, vertical gap formula", axis: "x",
-    navigate: async p => { await sidebar(p); await p.locator(test("app-sidebar")).getByRole("button", { name: copy.browser.title, exact: true }).click(); } },
+    navigate: async p => { await showRail(p); await p.locator(test("browser-entry")).click(); } },
   { name: "project-document-picker", s: slot("filtered-select-results"), c: child, note: "composer nested project-document results content",
     navigate: async p => { await engaged(p); await p.locator(test("attachment-button")).click();
       await p.getByRole("button", { name: copy.interfaceDetails.projectDocuments, exact: true }).click(); } },

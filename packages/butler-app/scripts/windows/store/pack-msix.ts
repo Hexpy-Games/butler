@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { storePackageVersion } from "./store-version.ts";
 import { processRoleFileNames } from "../../../client/electron/scripts/process-role-names.mjs";
+import { windowsExecutableArchitecture } from "../../../client/electron/scripts/windows-executable-architecture.mjs";
 
 const usage = "bun run packages/butler-app/scripts/windows/store/pack-msix.ts --app <folder> --out <file.msix> --app-version <M.m.p[-preview.N]>";
 const flags = ["--app", "--out", "--app-version"];
@@ -24,17 +25,23 @@ const { name: identityName, publisher, publisherDisplayName } = JSON.parse(
 ) as { name: string; publisher: string; publisherDisplayName: string };
 const appVersion = values.get("--app-version")!;
 const version = storePackageVersion(appVersion);
-if (!existsSync(join(app, "Butler.exe"))) throw new Error("App folder must contain Butler.exe");
+const appExecutable = join(app, "Butler.exe");
+if (!existsSync(appExecutable)) throw new Error("App folder must contain Butler.exe");
+const arch = windowsExecutableArchitecture(appExecutable);
 if (!publisher.startsWith("CN=")) throw new Error("Publisher must start with CN=");
 if (!/^[A-Za-z0-9.-]{3,50}$/u.test(identityName)) throw new Error("Invalid identity name");
 const bin = join(app, "resources/bundled-agent/bin");
+for (const name of ["butler-agent.exe", "butler-sandbox.exe"]) {
+  const executable = join(bin, name);
+  if (windowsExecutableArchitecture(executable) !== arch) throw new Error(`Expected a Windows ${arch} executable: ${executable}`);
+}
 const roleNames = processRoleFileNames("win32");
 if (readdirSync(bin).some(name => roleNames.includes(name))) {
   throw new Error("Store packages must not contain Agent process role links or copies");
 }
 const replacements: Record<string, string> = {
   IdentityName: identityName, Publisher: publisher, Version: version,
-  PublisherDisplayName: publisherDisplayName,
+  PublisherDisplayName: publisherDisplayName, Architecture: arch,
 };
 const escapes: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" };
 const manifest = readFileSync(join(import.meta.dir, "AppxManifest.xml"), "utf8")

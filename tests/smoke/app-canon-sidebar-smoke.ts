@@ -68,7 +68,7 @@ try {
       await verifySidebarRightClick(page, planId);
       await openPlan(page, planId); await verifyOverviewLayout(page, width); await capture(page, `${prefix}-overview`);
       await openPlan(page, planId);
-      await page.getByRole("button", { name: "새 과제", exact: true }).click();
+      await page.locator('[data-slot="adaptive-shell-workspace"]').getByRole("button", { name: "새 과제", exact: true }).click();
       await page.getByRole("dialog").waitFor();
       await page.waitForFunction(expected => Boolean(document.querySelector('[data-test-class~="project-dashboard-wallpaper"][data-module="butler.silk"]')) === expected, wallpaper);
       await capture(page, `${prefix}-dialog`);

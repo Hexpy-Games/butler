@@ -166,15 +166,22 @@ impl SpoolPaths {
             File::open(&self.stderr)
                 .await
                 .map_err(CommandError::io)?
-                .take(64)
+                .take(4096)
                 .read_to_end(&mut prefix)
                 .await
                 .map_err(CommandError::io)?;
-            if butler_platform::command_sandbox::isolation_failure(summary.exit_code, &prefix) {
+            if let Some(reason) =
+                butler_platform::command_sandbox::isolation_failure(summary.exit_code, &prefix)
+            {
                 self.discard().await;
+                let mut message = String::from("The command sandbox could not be fully enforced");
+                if !reason.is_empty() {
+                    message.push_str(": ");
+                    message.push_str(&reason);
+                }
                 return Err(CommandError::new(
                     CommandCode::CommandObservationIsolationUnavailable,
-                    "The command sandbox could not be fully enforced",
+                    message,
                 ));
             }
         }

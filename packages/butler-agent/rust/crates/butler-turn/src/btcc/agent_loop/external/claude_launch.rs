@@ -71,6 +71,7 @@ pub(super) fn build_args(launch: &ExternalLaunchConfig, instructions_path: &Path
     .to_string();
     let settings = json!({
         "env": settings_env(&TURN_ENV),
+        "showThinkingSummaries": true,
         "hooks": {
             "PreToolUse": [{
                 "matcher": "*",
@@ -100,6 +101,7 @@ pub(super) fn build_args(launch: &ExternalLaunchConfig, instructions_path: &Path
         "--output-format".into(),
         "stream-json".into(),
         "--verbose".into(),
+        "--include-partial-messages".into(),
         "--append-system-prompt-file".into(),
         instructions_path.to_string_lossy().into_owned(),
         "--mcp-config".into(),

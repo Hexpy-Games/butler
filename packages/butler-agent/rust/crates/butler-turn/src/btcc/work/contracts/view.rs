@@ -351,6 +351,8 @@ pub struct WorkContext {
     /// A turn that began outside wrote part of this Work, and the reading turn did not begin outside.
     #[serde(default)]
     pub withheld: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub read_outside: bool,
     #[serde(default)]
     pub tasks: Vec<crate::btcc::WorkTask>,
     pub work: WorkView,

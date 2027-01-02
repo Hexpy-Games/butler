@@ -153,6 +153,38 @@
         "shared_library": false,
         "minimal_build": false
       }
+    },
+    "windows-arm64": {
+      "rust_target": "aarch64-pc-windows-msvc",
+      "tools": {
+        "cmake": {
+          "version": "3.31.10",
+          "url": "https://github.com/Kitware/CMake/releases/download/v3.31.10/cmake-3.31.10-windows-arm64.zip",
+          "sha256": "5bf429626c0fbcfc38a4f7247736e0fedd625197681b07d6b9f5a702f557eb3e",
+          "digest_origin": "matches official Kitware release API digest"
+        },
+        "ninja": {
+          "version": "1.12.1",
+          "url": "https://github.com/ninja-build/ninja/releases/download/v1.12.1/ninja-winarm64.zip",
+          "sha256": "79c96a50e0deafec212cfa85aa57c6b74003f52d9d1673ddcd1eab1c958c5900",
+          "digest_origin": "matches the winget-pkgs manifest for Ninja 1.12.1; no upstream digest was published in release API"
+        },
+        "protoc": {
+          "version": "33.1",
+          "url": "https://github.com/protocolbuffers/protobuf/releases/download/v33.1/protoc-33.1-win64.zip",
+          "sha256": "d7a207fb6eec0e4b1b6613be3b7d11905375b6fd1147a071116eb8e9f24ac53b",
+          "digest_origin": "matches official protobuf release API digest; no Windows ARM64 build is published, so it runs under emulation"
+        }
+      },
+      "build": {
+        "configuration": "Release",
+        "generator": "Ninja",
+        "architecture": "arm64",
+        "parallel_jobs": 4,
+        "unit_tests": false,
+        "shared_library": false,
+        "minimal_build": false
+      }
     }
   }
 }

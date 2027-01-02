@@ -13,6 +13,17 @@
   border-radius: var(--radius-popover);
 }
 
+/* message: the buttons on the fill take a fill of their own. */
+.card[data-surface="message"] {
+  --secondary: var(--message-card-control);
+  --secondary-border: transparent;
+
+  border: 0;
+  background: var(--message-card-bg);
+  -webkit-backdrop-filter: var(--message-card-filter);
+  backdrop-filter: var(--message-card-filter);
+}
+
 .card[data-padding="none"] {
   padding: 0;
 }
@@ -71,6 +82,10 @@
 
 .card[data-interactive="true"]:hover {
   background: var(--selection);
+}
+
+.card[data-surface="message"][data-interactive="true"]:hover {
+  background: var(--message-card-hover);
 }
 
 .card[data-interactive="true"]:focus-visible {

@@ -5,6 +5,7 @@ import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createNativeAppServer, type StubModelRequest } from "../support/native-app-server";
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser";
+import { openGeneralChat } from "../support/app-lists.ts";
 
 if (await runSmokeCases(captureCells(["light", "dark"]), "BUTLER_IMAGE_FAILURE_CASE", import.meta.path, { isolate: true })) process.exit(0);
 const theme = process.env.BUTLER_IMAGE_FAILURE_CASE ?? "light";
@@ -66,7 +67,7 @@ try {
   await server.api("/settings/image-model", { method: "PUT", body: JSON.stringify({ model_ref: "openai/gpt-image-2.5-sunburst", credential_id: key.credential.id }) });
   await server.signIn(page);
   await page.goto(server.url);
-  await page.locator('[data-test-class~="tree-row"][aria-label="대화"]').click();
+  await openGeneralChat(page);
   await waitFor(() => sessionId === "general", "general chat selected");
   const editor = page.locator('[contenteditable="true"]');
   await editor.waitFor(); active = true;

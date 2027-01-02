@@ -5,6 +5,7 @@ import type { Page } from "playwright";
 import { createNativeAppServer, type NativeAppServerHandle, type StubModelRequest } from "./native-app-server.ts";
 import { launchSmokeBrowser } from "./smoke-browser.ts";
 import { cardMatrix, cropDirectory, cropPhase, cropRegion, shouldCaptureState } from "./canon-registration-crops.ts";
+import { list, showProject } from "./app-lists.ts";
 
 type Tool = { name: string; arguments: Record<string, unknown> };
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
@@ -31,7 +32,7 @@ export async function captureReviewCrops() {
     try {
       await server.signIn(context);
       const page = await context.newPage();
-      await sidebarCrops(page, server, project.id);
+      await sidebarCrops(page, server, project.id, "제품 개선");
       if (process.env.BUTLER_SMOKE_BASELINE === "1") {
         console.log(JSON.stringify({ result: "PASS", phase: cropPhase, states: ["sidebar"], absent: "origin/main has no proposal cards or canon_propose" }));
         return;
@@ -129,7 +130,7 @@ async function send(page: Page, message: string) {
   await page.getByText(reply, { exact: true }).first().waitFor();
 }
 
-async function sidebarCrops(page: Page, server: NativeAppServerHandle, project: string) {
+async function sidebarCrops(page: Page, server: NativeAppServerHandle, project: string, title: string) {
   const epic = await server.api<{ id: string }>(`/projects/${project}/canon/epics`, post({ title: "입력 오류 · 홈 대화" }));
   const home = await server.api<{ session_id: string }>(`/canon/epics/${epic.id}/conversation`, post({}));
   const state = await server.api<{ home_session_id: string; session_ids: string[] }>(`/canon/epics/${epic.id}`);
@@ -140,12 +141,8 @@ async function sidebarCrops(page: Page, server: NativeAppServerHandle, project: 
     await server.api("/settings", patch({ appearance_theme: theme }));
     await page.setViewportSize({ width, height: 1100 });
     await page.mouse.move(width - 8, 1092); await page.reload();
-    await page.getByRole("button", { name: /^사이드바 (보기|숨기기)$/u }).first().waitFor();
-    const show = page.getByRole("button", { name: "사이드바 보기", exact: true });
-    if (await show.isVisible()) await show.click();
-    const projectRow = page.locator(`[data-tree-item="p:${project}"] [data-test-class="tree-row"]`).first();
-    if (await projectRow.getAttribute("aria-expanded") === "false") await projectRow.click();
+    await showProject(page, title);
     await page.locator(`[data-canon-epic="${epic.id}"]`).waitFor();
-    await cropRegion(page, page.locator(`[data-tree-item="p:${project}"]`), `${cropPhase}-sidebar-${width}-${theme}`);
+    await cropRegion(page, list(page), `${cropPhase}-sidebar-${width}-${theme}`);
   }
 }

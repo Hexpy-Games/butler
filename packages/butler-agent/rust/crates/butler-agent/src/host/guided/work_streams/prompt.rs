@@ -9,6 +9,7 @@ impl Store {
         session_id: &str,
         project_id: Option<&str>,
         turn_id: &str,
+        marks_read: bool,
     ) -> Result<Value, BtccError> {
         self.recover_pending()?;
         let records = self
@@ -34,7 +35,9 @@ impl Store {
         let Some(stream) = selected else {
             return Ok(json!({"text":"","worker_task_ids":[]}));
         };
-        let text = if outside(stream) && stream["last_user_turn_id"].as_str() != Some(turn_id) {
+        let text = if (outside(stream) || marks_read && read_outside(stream))
+            && stream["last_user_turn_id"].as_str() != Some(turn_id)
+        {
             let id = string(stream, "id").ok_or_else(|| error("work_stream_record_invalid"))?;
             let state =
                 string(stream, "state").ok_or_else(|| error("work_stream_record_invalid"))?;

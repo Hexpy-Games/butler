@@ -24,6 +24,9 @@ impl ModelConfiguration {
             }
         }
         if provider == "local" {
+            if read.local_credentials.is_none() {
+                return Ok(ProviderAuth::LocalKeyLocked);
+            }
             return Ok(read
                 .local_credential_secret(model_ref)
                 .map(|secret| ProviderAuth::ApiKey(zeroize::Zeroizing::new(secret.to_owned())))

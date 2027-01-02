@@ -8,9 +8,9 @@ pub use changes::{Changes, CommandChanges};
 mod denial;
 pub use denial::{
     EXECUTION_FAILURE_EXIT, EXECUTION_FAILURE_MARKER, EXECUTION_TIMEOUT_EXIT,
-    EXECUTION_TIMEOUT_MARKER, contained_failure, execution_failure, execution_failure_exit,
-    execution_timeout, execution_timeout_exit, isolation_failure, isolation_failure_exit,
-    sandbox_denial,
+    EXECUTION_TIMEOUT_MARKER, ISOLATION_FAILURE_MARKER, contained_failure, execution_failure,
+    execution_failure_exit, execution_timeout, execution_timeout_exit, isolation_failure,
+    isolation_failure_exit, sandbox_denial,
 };
 mod credentials;
 pub mod mxc_policy;

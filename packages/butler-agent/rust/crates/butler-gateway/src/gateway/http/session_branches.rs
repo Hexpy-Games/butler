@@ -63,6 +63,7 @@ pub(super) async fn post(
                     plan_mode: None,
                     subsession_result: None,
                     schedule_run: None,
+                    started_by: None,
                 },
             })
             .await?;
@@ -211,6 +212,7 @@ fn app_branch_request(body: AppSessionBranchRequest) -> Option<AppStartTopicConv
     Some(AppStartTopicConversationRequest {
         request_id: body.request_id,
         current_session_id: None,
+        turn_id: None,
         source_session_id: Some(body.source_session_id),
         source_message_id: Some(body.source_message_id),
         title: body.title,

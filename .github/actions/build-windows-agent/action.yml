@@ -1,5 +1,5 @@
 name: Build unsigned Windows Agent
-description: Build and package the x64 browser-UI Agent preview
+description: Build and package the browser-UI Agent preview for the runner's architecture
 inputs:
   version:
     required: false
@@ -33,7 +33,7 @@ runs:
     - uses: ilammy/msvc-dev-cmd@v1
       if: inputs.self-hosted-runner != 'true'
       with:
-        arch: x64
+        arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
     - uses: actions/download-artifact@v4
       if: inputs.native-deps-artifact != ''
       with:
@@ -53,9 +53,9 @@ runs:
       if: inputs.self-hosted-runner != 'true'
       with:
         native-deps: static-ort
-        artifact-cache-platform: windows-x64
+        artifact-cache-platform: ${{ runner.arch == 'ARM64' && 'windows-arm64' || 'windows-x64' }}
         snapshot-profile: ${{ inputs.profile }}
-        snapshot-target: x86_64-pc-windows-msvc
+        snapshot-target: ${{ runner.arch == 'ARM64' && 'aarch64-pc-windows-msvc' || 'x86_64-pc-windows-msvc' }}
         cache-key: ${{ inputs.cache-key }}-target-v1
         cargo-target-dir: ${{ inputs.cargo-target-dir }}
         prepared-static-ort: ${{ inputs.native-deps-artifact != '' }}
@@ -85,6 +85,8 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
         BUTLER_MEMORY_IMPLEMENTATION_COMMIT: ${{ github.sha }}
+        WINDOWS_PLATFORM: ${{ runner.arch == 'ARM64' && 'windows-arm64' || 'windows-x64' }}
+        WINDOWS_TARGET: ${{ runner.arch == 'ARM64' && 'aarch64-pc-windows-msvc' || 'x86_64-pc-windows-msvc' }}
       shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}"
       working-directory: packages/butler-agent/rust
       run: |
@@ -102,29 +104,29 @@ runs:
         }
         $env:TARGET_SNAPSHOT_PROFILE = '${{ inputs.profile }}'
         $env:TARGET_SNAPSHOT_FEATURES = 'butler-agent/static-ort'
-        $env:CARGO_BUILD_TARGET = 'x86_64-pc-windows-msvc'
+        $env:CARGO_BUILD_TARGET = $env:WINDOWS_TARGET
         # Runner setup bypasses rust-agent-setup; restore after setting exact flags.
         if ('${{ inputs.self-hosted-runner }}' -eq 'true') {
           $ErrorActionPreference = 'Continue'
-          $env:CARGO_TARGET_DIR = python "$env:GITHUB_WORKSPACE/.github/scripts/cargo-artifact-cache.py" target windows-x64 static-ort native
+          $env:CARGO_TARGET_DIR = python "$env:GITHUB_WORKSPACE/.github/scripts/cargo-artifact-cache.py" target $env:WINDOWS_PLATFORM static-ort native
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $ErrorActionPreference = 'Continue'
-          python "$env:GITHUB_WORKSPACE/.github/scripts/cargo-artifact-cache.py" restore windows-x64 static-ort native
+          python "$env:GITHUB_WORKSPACE/.github/scripts/cargo-artifact-cache.py" restore $env:WINDOWS_PLATFORM static-ort native
           $ErrorActionPreference = 'Stop'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         }
         $ErrorActionPreference = 'Continue'
-        cargo build --timings -j 8 --locked --profile ${{ inputs.profile }} --no-default-features --features static-ort --target x86_64-pc-windows-msvc -p butler-agent --bin butler-agent -p butler-platform --bin butler-sandbox
+        cargo build --timings -j 8 --locked --profile ${{ inputs.profile }} --no-default-features --features static-ort --target $env:WINDOWS_TARGET -p butler-agent --bin butler-agent -p butler-platform --bin butler-sandbox
         $ErrorActionPreference = 'Stop'
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         if ('${{ inputs.self-hosted-runner }}' -eq 'true') {
           $ErrorActionPreference = 'Continue'
-          python "$env:GITHUB_WORKSPACE/.github/scripts/cargo-artifact-cache.py" save-local windows-x64 static-ort native
+          python "$env:GITHUB_WORKSPACE/.github/scripts/cargo-artifact-cache.py" save-local $env:WINDOWS_PLATFORM static-ort native
           $ErrorActionPreference = 'Stop'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         }
         foreach ($name in @('butler-agent.exe', 'butler-sandbox.exe')) {
-          $binary = "$env:CARGO_TARGET_DIR/x86_64-pc-windows-msvc/${{ inputs.profile }}/$name"
+          $binary = "$env:CARGO_TARGET_DIR/$env:WINDOWS_TARGET/${{ inputs.profile }}/$name"
           # A runner has development DLLs installed. Refuse a dependency they hide.
           $ErrorActionPreference = 'Continue'
           $imports = & dumpbin /dependents $binary
@@ -146,6 +148,8 @@ runs:
         if-no-files-found: error
         retention-days: 14
     - name: Package ZIP and shared Agent manifests
+      env:
+        WINDOWS_TARGET: ${{ runner.arch == 'ARM64' && 'aarch64-pc-windows-msvc' || 'x86_64-pc-windows-msvc' }}
       working-directory: ${{ github.workspace }}
       shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}"
       run: |
@@ -155,7 +159,7 @@ runs:
         New-Item -ItemType Directory $env:HOME,$env:BUTLER_DATA | Out-Null
         $ErrorActionPreference = 'Continue'
         python packages/butler-agent/rust/scripts/package-windows-agent.py `
-          --binary "$env:CARGO_TARGET_DIR/x86_64-pc-windows-msvc/${{ inputs.profile }}/butler-agent.exe" `
+          --binary "$env:CARGO_TARGET_DIR/$env:WINDOWS_TARGET/${{ inputs.profile }}/butler-agent.exe" `
           --resources packages/butler-agent/resources --renderer packages/butler-app/client/ui/dist `
           --output dist/release/agent --artifact-base-url '${{ inputs.artifact-base-url }}'
         $ErrorActionPreference = 'Stop'

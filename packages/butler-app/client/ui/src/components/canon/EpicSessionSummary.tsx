@@ -12,6 +12,6 @@ export function EpicSessionSummary({ epic, tasks }: { epic: EpicDetail; tasks: E
     <ProgressMeter label={appCopy.sessionInfo.work} ariaLabel={appCopy.sessionInfo.work}
       value={counts.total ? completed / counts.total * 100 : 0} meta={copy.done(completed, counts.total)} />
     {tasks?.actions.filter(action => action.status === "active").map(action => <KeyValueRow
-      key={`${action.work_id}:${action.actionKey}`} label={action.description} value={copy.actionStatuses[action.status]} />)}
+      key={`${action.work_id}:${action.actionKey}`} label={action.description} valueTextSize="caption" value={copy.actionStatuses[action.status]} />)}
   </Stack>;
 }

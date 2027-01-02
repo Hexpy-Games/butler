@@ -8,9 +8,14 @@ import { NavRowContent } from "./NavRowContent";
 import type { SidebarDensity } from "../SidebarShell/SidebarShell";
 import { dsClass } from "../../lib/internal";
 
+/** A hue for a primary menu entry's icon; the label keeps the row color. */
+export type NavRowIconTone = "indigo" | "lavender" | "green" | "sky" | "violet";
+
 export interface NavRowProps extends DsPrivateStyleProps, WindowDragProps {
   /** Icon element to display at the start */
   icon?: ReactNode;
+  /** Color the icon alone; omit for the quiet row color. */
+  iconTone?: NavRowIconTone;
   /** Expose a supplied icon action to keyboard and assistive technology. */
   iconInteractive?: boolean;
   /** Multi-line label with vertical breathing room and first-line icon alignment. */
@@ -49,6 +54,7 @@ export interface NavRowProps extends DsPrivateStyleProps, WindowDragProps {
 
 export function NavRow({
   icon,
+  iconTone,
   iconInteractive = false,
   multiline = false,
   label,
@@ -71,7 +77,7 @@ export function NavRow({
 }: NavRowProps) {
   const hasHoverActions = Boolean(actions && actionsVisibility !== "visible");
   const content = (
-    <NavRowContent icon={icon} reserveIcon={reserveIcon} iconInteractive={iconInteractive} label={label}
+    <NavRowContent icon={icon} iconTone={disabled ? undefined : iconTone} reserveIcon={reserveIcon} iconInteractive={iconInteractive} label={label}
       badge={badge} actions={actions} actionsVisibility={actionsVisibility} meta={meta} />
   );
 

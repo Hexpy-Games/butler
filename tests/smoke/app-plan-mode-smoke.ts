@@ -6,6 +6,7 @@ import type { Locator, Page } from "playwright";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 import { createNativeAppServer, type NativeAppServerOptions } from "../support/native-app-server.ts";
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
+import { openNewChat } from "../support/app-lists.ts";
 
 const copy = getAppCopy("ko-KR");
 const request = "회의 메모를 주제별로 정리해 줘.";
@@ -178,7 +179,7 @@ async function oldPlanCard(page: Page) {
 }
 
 async function newChat(page: Page): Promise<string> {
-  await page.getByRole("button", { name: copy.space.newChat, exact: true }).first().click();
+  await openNewChat(page);
   await cards(page).first().waitFor({ state: "detached" });
   await turnModeOn(page);
   const created = page.waitForResponse(response => new URL(response.url()).pathname === "/sessions"

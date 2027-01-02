@@ -36,6 +36,27 @@ impl AgentConversationStore {
         .await
     }
 
+    /// A turn's message by its source reference.
+    pub async fn read_turn_message_by_source_ref(
+        &self,
+        turn_id: &str,
+        source_ref: &str,
+    ) -> ConversationResult<Option<ConversationMessageWithParts>> {
+        let turn_id = turn_id.to_owned();
+        let source_ref = butler_core::public_text::trim_js_whitespace(source_ref).to_owned();
+        if source_ref.is_empty() {
+            return Ok(None);
+        }
+        self.execute(move |connection| {
+            read_one(
+                connection,
+                "WHERE turn_id=?1 AND source_ref=?2 ORDER BY seq ASC",
+                &[&turn_id, &source_ref],
+            )
+        })
+        .await
+    }
+
     /// A session's latest messages.
     pub async fn read_messages(
         &self,

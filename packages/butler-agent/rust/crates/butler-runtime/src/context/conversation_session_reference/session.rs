@@ -104,13 +104,13 @@ pub(super) fn read(
         "anchor_message_id":anchor,"anchor_event_id":null,"direction":direction,"returned":messages.len(),
         "truncated":truncated || rendered_count > messages.len(),"messages":messages,"summaries":summaries});
     fit_envelope(&mut result)?;
-    let returned = result["messages"].as_array().map_or(0, Vec::len);
-    if rows
+    if let Some(field) = rows
         .iter()
-        .take(returned)
-        .any(|row| row.message.from_outside())
+        .take(result["messages"].as_array().map_or(0, Vec::len))
+        .filter_map(|row| row.message.outside_result_field())
+        .min_by_key(|field| *field == "read_outside")
     {
-        result["outside_content"] = json!(true);
+        result[field] = json!(true);
     }
     Ok(result)
 }

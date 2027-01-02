@@ -2,7 +2,7 @@ import { useAppLocale } from "@/app/copy.ts";
 import { memo, useId, useState } from "react";
 import { appCopy } from "@/app/copy.ts";
 import type { ChangedFileDetail, MessageFileRef } from "@/app/types.ts";
-import { ChangedLineDiff, DisclosureRow, FileText, Inline, ListRow, Stack } from "@/butler-ds";
+import { ChangedLineDiff, DisclosureRow, Inline, Stack } from "@/butler-ds";
 import { WorkingFileMenu } from "./WorkingFileMenu";
 
 function MessageChangedFileRowComponent({ file, stored }: { file: ChangedFileDetail; stored?: MessageFileRef }) {
@@ -14,10 +14,9 @@ function MessageChangedFileRowComponent({ file, stored }: { file: ChangedFileDet
     ? appCopy.conversation.fileChanges.fileCounts(file.additions, file.deletions)
     : appCopy.conversation.fileChanges.noLineDetails;
 
-  const row = !hasLines ? <ListRow icon={<FileText size="lg" />} meta={meta} title={file.path} /> : (
+  const row = hasLines ? (
     <DisclosureRow
       controlsId={detailsId}
-      icon={<FileText size="lg" />}
       meta={meta}
       open={expanded}
       surface="plain"
@@ -30,7 +29,7 @@ function MessageChangedFileRowComponent({ file, stored }: { file: ChangedFileDet
         lines={file.lines}
       />
     </DisclosureRow>
-  );
+  ) : <DisclosureRow surface="plain" meta={meta} title={file.path} />;
   if (!stored) return row;
   // The ⋯ stays at the row header while the diff opens below it.
   return (

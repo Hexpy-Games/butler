@@ -41,6 +41,7 @@ pub(super) fn prepare(
         Arc::new(TopicConversationEffect {
             endpoint: owner.app_endpoint.clone(),
             current_session_id: owner.binding.app_session_id.clone(),
+            turn_id: owner.binding.turn_id.clone(),
             target,
         }),
     ))
@@ -49,6 +50,7 @@ pub(super) fn prepare(
 struct TopicConversationEffect {
     endpoint: Arc<ActiveAppEndpoint>,
     current_session_id: Option<String>,
+    turn_id: String,
     target: String,
 }
 
@@ -239,6 +241,7 @@ impl TopicConversationEffect {
             "current_session_id".into(),
             Value::String(current_session_id.to_owned()),
         );
+        body.insert("turn_id".into(), Value::String(self.turn_id.clone()));
         let body = Value::Object(body);
         let api = SelfApi::new(&self.endpoint);
         let deadline = Instant::now() + Duration::from_secs(60);

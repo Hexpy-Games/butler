@@ -2,7 +2,6 @@ import { useId, type MouseEvent, type ReactNode } from "react";
 import { ButtonContainer } from "../../components/ButtonContainer";
 import { Card } from "../../components/Card";
 import { Clickable } from "../../components/Clickable";
-import { Tag } from "../../components/Tag";
 import { Typo } from "../../components/Typo";
 import type { DsPrivateStyleProps } from "../../lib/dsProps";
 import { dsClass } from "../../lib/internal";
@@ -123,10 +122,10 @@ export function ItemCard({
   const heading = <Typo.Text id={titleId} className={dsClass(styles.title)} weight="semibold" lineClamp={2}>{title}</Typo.Text>;
   return (
     <article className={cn(styles.root, className)} aria-labelledby={titleId} data-slot="item-card">
-      <Card className={dsClass(styles.card)} padding="sm" interactive={Boolean(onOpen)} data-media={media ? "true" : undefined}>
+      <Card surface="message" radius="lg" className={dsClass(styles.card)} padding="sm" interactive={Boolean(onOpen)} data-media={media ? "true" : undefined}>
         {media ? <Media media={media} onOpen={onOpen} onMediaOpen={onMediaOpen} mediaLabel={mediaLabel} /> : null}
         <span className={styles.body}>
-          {eyebrow ? <span className={styles.eyebrow}><Tag tone="accent" size="sm">{eyebrow}</Tag></span> : null}
+          {eyebrow ? <Typo.Caption className={dsClass(styles.eyebrow)} weight="medium" truncate>{eyebrow}</Typo.Caption> : null}
           {subtitle ? <Typo.Caption tone="tertiary" truncate>{subtitle}</Typo.Caption> : null}
           {onOpen ? <Clickable className={dsClass(styles.open)} variant="text" onClick={onOpen}>{heading}</Clickable> : heading}
           {value ? <Value value={value} /> : null}

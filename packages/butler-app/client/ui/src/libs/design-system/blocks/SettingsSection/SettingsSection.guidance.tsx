@@ -125,7 +125,7 @@ export const guidance: ShowcaseGuidance = {
   content: [
     "Every section has a title: a short noun for what the card holds (Notifications, Servers, Your hooks), never the page title again.",
     "State copy comes from SettingsPage labels (Loading, Could not load this section., Retry); override per section only with emptyMessage or errorMessage. An empty list says so in one short line.",
-    "The page header shows only the page title and description; the sticky footer is only for pages that save explicitly.",
+    "The page header shows only the page title and description; the footer, a bar along the bottom of the pane, is only for pages that save explicitly.",
   ],
   accessibility: [
     "Each section is a section element labelled by its title heading.",

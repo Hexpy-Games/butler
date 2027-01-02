@@ -6,7 +6,7 @@ pub use failure::runtime_failure_message;
 mod host;
 mod outside;
 pub(in crate::btcc) use outside::user_requested;
-pub use outside::{opened_outside, outside_run, user_schedule, user_typed};
+pub use outside::{opened_outside, outside_run, read_outside_answer, user_schedule, user_typed};
 mod ports;
 mod preparation;
 mod progress;
@@ -87,6 +87,23 @@ impl TurnFacade {
         }
     }
 
+    /// Marks the turn's history as its stored record says, whatever the run did.
+    async fn mark_stored_outside(
+        &self,
+        turn_id: &str,
+        conversation: &dyn PreparedConversation,
+    ) -> Result<Option<bool>, BtccError> {
+        let outside = self
+            .store
+            .find_turn(turn_id)
+            .await?
+            .and_then(|turn| conversation_outside(&turn.context));
+        if let Some(read_only) = outside {
+            conversation.mark_outside(read_only).await?;
+        }
+        Ok(outside)
+    }
+
     #[tracing::instrument(name = "turn.run", skip_all, fields(trace_root = true, chat_id = %request.peer.id, turn_id = %request.turn_id, model = tracing::field::Empty, status = tracing::field::Empty), err)]
     pub(super) async fn run(&self, request: TurnRequest) -> Result<TurnOutcome, BtccError> {
         let execution = self.preparation.prepare(request).await?;
@@ -101,23 +118,30 @@ impl TurnFacade {
             tracing::Span::current().record("model", model);
         }
         let destination = progress_destination(admitted.as_ref(), &prepared.request);
-        let (mut outcome, _runtime_fresh) = self
+        let run = self
             .runtime
             .run_prepared(prepared, execution.conversation.as_ref(), destination)
-            .await?;
+            .await;
+        // A failed run keeps its marks too, and keeps its own error.
+        let turn_id = &prepared.request.turn_id;
+        let marked = self
+            .mark_stored_outside(turn_id, execution.conversation.as_ref())
+            .await;
+        let (mut outcome, _runtime_fresh) = match run {
+            Ok(run) => run,
+            Err(error) => {
+                if let Err(e) = marked {
+                    log_mark(turn_id, &e);
+                }
+                return Err(error);
+            }
+        };
+        let outside = marked?;
         outcome.admission = Some(if prepared.is_fresh {
             AdmissionKind::Fresh
         } else {
             AdmissionKind::Replay
         });
-        let outside = self
-            .store
-            .find_turn(&prepared.request.turn_id)
-            .await?
-            .is_some_and(|turn| opened_outside(&turn.context));
-        if outside {
-            execution.conversation.mark_outside().await?;
-        }
         match &outcome.result {
             TurnOutcomeKind::Delivered(_) | TurnOutcomeKind::AlreadyDelivered(_) => {
                 if let TurnOutcomeKind::Delivered(value) = &outcome.result
@@ -221,7 +245,7 @@ impl TurnFacade {
                         &[SettledTurn {
                             turn_id: turn_id.to_owned(),
                             answer_turn_id: None,
-                            outside: opened_outside(&turn.context),
+                            outside: conversation_outside(&turn.context),
                         }],
                     )
                     .await
@@ -261,6 +285,14 @@ impl TurnFacade {
         }
         Ok(outcome)
     }
+}
+
+fn log_mark(turn_id: &str, error: &BtccError) {
+    butler_core::diagnostic!(
+        "warning: outside mark failed for {}: {}",
+        turn_id,
+        error.code()
+    );
 }
 
 fn log_close(turn_id: &str, error: &BtccError) {
@@ -325,5 +357,15 @@ impl Coordinator {
 
     pub(crate) async fn close_host(self: &Arc<Self>) -> Result<(), BtccError> {
         self.close().await
+    }
+}
+
+fn conversation_outside(context: &serde_json::Value) -> Option<bool> {
+    if opened_outside(context) {
+        Some(false)
+    } else if context["readOutside"] == true && outside_run(context).is_none() {
+        Some(true)
+    } else {
+        None
     }
 }

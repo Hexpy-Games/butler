@@ -8,11 +8,11 @@ import { captureNewChatMatrix, compareNewChatCase, type NewChatVisualCase } from
 const reference = JSON.parse(readFileSync(new URL("../fixtures/newchat-preview6/reference.json", import.meta.url), "utf8")) as {
   revision: string; cases: Record<string, NewChatVisualCase>;
 };
-// #1239 (e60ee7b93): owner-approved light secondary text #696d73 -> #52565a.
-assert.equal(reference.revision, "daa2a28c91daa2f20d2659d89ab182e8636f38c1");
+// The native-feel type scale: 15px body on desktop.
+assert.equal(reference.revision, "70e735f4f9f80c4a7850603258ac3bd1c4144381");
 // #924 (dcbd58d68): suggestion cards hug their ordinal and copy, with no empty
 // art slot, and every card in the row shares one height (CSS px, per width).
-const CARD_HEIGHT_PX: Record<string, number> = { 1280: 142, 375: 160 };
+const CARD_HEIGHT_PX: Record<string, number> = { 1280: 148, 375: 160 };
 const output = resolve(process.env.BUTLER_SMOKE_SCREENSHOTS ?? ".tmp/newchat-regression/fix");
 const actual = await captureNewChatMatrix(process.env.BUTLER_SMOKE_UI_ROOT ?? "packages/butler-app/client/ui/dist", output);
 assert.deepEqual(Object.keys(actual.cases), captureCells(Object.keys(reference.cases)), "All eight viewport/theme/wallpaper cases are required");

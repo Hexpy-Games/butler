@@ -44,7 +44,8 @@ pub fn chrome_for_testing_platform() -> Option<&'static str> {
         ("macos", "x86_64") => Some("mac-x64"),
         ("linux", "x86_64") => Some("linux64"),
         ("linux", "aarch64") => Some("linux-arm64"),
-        ("windows", "x86_64") => Some("win64"),
+        // No Windows ARM64 build is published; that Windows runs x64 programs.
+        ("windows", "x86_64" | "aarch64") => Some("win64"),
         _ => None,
     }
 }

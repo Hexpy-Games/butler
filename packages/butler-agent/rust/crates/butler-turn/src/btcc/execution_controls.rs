@@ -51,6 +51,10 @@ pub const OUTSIDE_STEP_ORIGIN: &str = "outside_step";
 
 /// The schedule run a turn executes. `unattended` runs (started by the
 /// scheduler, not "run now") never wait for an approval (D8).
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "serialized run facts are read separately by attendance, origin, and address rules"
+)]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduleRunContext {
     /// The schedule, or empty when no schedule started the run.
@@ -67,6 +71,9 @@ pub struct ScheduleRunContext {
     /// A connector delivery started this run or the turn that handed it on.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub delivered: bool,
+    /// Only exact search results and the user's words supply new addresses.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exact_addresses: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheduled_at: Option<String>,
 }
@@ -80,6 +87,7 @@ impl ScheduleRunContext {
             unattended: false,
             connector_event: false,
             delivered: false,
+            exact_addresses: false,
             scheduled_at: None,
             browser: None,
         }

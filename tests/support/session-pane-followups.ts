@@ -2,6 +2,7 @@ import { verifyDelayedInlineSave } from "./session-inline-edit.ts";
 import type { NativeAppServerHandle } from "./native-app-server.ts";
 import { strict as assert } from "node:assert";
 import type { Locator, Page } from "playwright";
+import { openProjectDashboard } from "./app-lists.ts";
 
 export async function verifyTaskOrder(detail: Locator) {
   const fields = [
@@ -81,7 +82,7 @@ export async function verifyResultsList(aside: Locator, capture: (name: string) 
 }
 
 export async function verifyDashboardTask(page: Page, epicId: string, capture: (name: string) => Promise<unknown>, server: NativeAppServerHandle) {
-  await page.getByRole("button", { name: "버틀러 앱 프로젝트 대시보드", exact: true }).click();
+  await openProjectDashboard(page, "버틀러 앱");
   await page.getByRole("tab", { name: "보드", exact: true }).click();
   await page.locator(`[data-kanban-item="${epicId}"]`).getByRole("button").first().click();
   const aside = page.locator('[data-slot="management-page-aside"]');

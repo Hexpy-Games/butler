@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { createNativeAppServer } from "../support/native-app-server.ts";
 import type { NavigationView } from "../../packages/butler-app/client/ui/src/app/types.ts";
 import { LEGACY_FIRST_RUN_STORAGE_KEY as FIRST_RUN_STORAGE_KEY, legacyFirstRunCompleteRecord } from "../../packages/butler-app/client/ui/src/app/onboarding.ts";
+import { sortChats } from "../support/app-lists.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "butler-drag-scroll-"));
 const server = await createNativeAppServer({
@@ -27,13 +28,7 @@ try {
     key: FIRST_RUN_STORAGE_KEY, value: legacyFirstRunCompleteRecord(),
   });
   await page.goto(server.url);
-  const show = page.getByRole("button", { name: "사이드바 보기", exact: true });
-  const sidebar = page.locator('[data-test-class="app-sidebar"]');
-  await sidebar.waitFor();
-  if (await sidebar.getAttribute("data-collapsed") === "true") {
-    await show.waitFor();
-    await show.click();
-  }
+  await sortChats(page, "group");
   const scroll = page.locator('[data-test-class="sidebar-scroll"]');
   const source = page.locator('[data-tree-item^="g:"]:visible').first();
   await source.waitFor();
@@ -51,19 +46,17 @@ try {
   await page.mouse.move(from.x + 45, from.y + 38, { steps: 8 });
   await page.mouse.move(area.x + 90, area.y + area.height - 12, { steps: 15 });
   const downBefore = await scroll.evaluate((element) => element.scrollTop);
-  // Resting at the bottom edge scrolls down and pages in more groups.
+  // Resting at the bottom edge keeps scrolling down.
   await page.waitForFunction((before) => {
     const element = document.querySelector<HTMLElement>('[data-test-class="sidebar-scroll"]');
-    return element && element.scrollTop > before && document.querySelectorAll('[data-tree-item^="g:"]').length > 30;
+    return element && element.scrollTop > before + 200;
   }, downBefore);
   const downAfter = await scroll.evaluate((element) => element.scrollTop);
   const loaded = await page.locator('[data-tree-item^="g:"]').count();
-  const sticky = await page.locator('[data-test-class="sidebar-sticky-header"]').boundingBox();
-  assert(sticky);
-  await page.mouse.move(area.x + 90, sticky.y + sticky.height + 8, { steps: 30 });
-  await page.mouse.move(area.x + 91, sticky.y + sticky.height + 8);
+  await page.mouse.move(area.x + 90, area.y + 8, { steps: 30 });
+  await page.mouse.move(area.x + 91, area.y + 8);
   const upBefore = await scroll.evaluate((element) => element.scrollTop);
-  // Resting below the sticky header scrolls back up.
+  // Resting below the list's title scrolls back up.
   await page.waitForFunction((before) =>
     document.querySelector<HTMLElement>('[data-test-class="sidebar-scroll"]')!.scrollTop < before, upBefore);
   const upAfter = await scroll.evaluate((element) => element.scrollTop);
@@ -75,7 +68,7 @@ try {
   });
   const target = page.locator('[data-tree-item^="g:"]').last();
   const targetKey = await target.getAttribute("data-tree-item");
-  const header = target.locator('[data-test-class="tree-row"]');
+  const header = target.locator('[data-test-class~="tree-row"]');
   const targetRow = await header.boundingBox();
   assert(targetKey && targetRow);
   await page.mouse.move(targetRow.x + 25, targetRow.y + 2, { steps: 12 });

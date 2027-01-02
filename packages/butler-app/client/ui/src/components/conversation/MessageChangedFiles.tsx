@@ -2,7 +2,7 @@ import { useAppLocale } from "@/app/copy.ts";
 import { useMemo, useState } from "react";
 import { appCopy } from "@/app/copy.ts";
 import type { ChangedFileDetail, MessageFileRef, SessionArtifactSummary } from "@/app/types.ts";
-import { Button, Space, Stack, Typo } from "@/butler-ds";
+import { Button, FileText, MessageCard, Stack } from "@/butler-ds";
 import { inlineImageFiles } from "./inlineImageFiles";
 import { MessageChangedFileRow } from "./MessageChangedFileRow.tsx";
 import { MessageGeneratedFileRow } from "./MessageGeneratedFileRow";
@@ -10,8 +10,7 @@ import { workingFileRows } from "./workingFiles";
 
 const INITIAL_VISIBLE_FILES = 5;
 
-export function MessageChangedFiles({ files, attachments = [], artifacts = [], text = "", bubble = false }: {
-  bubble?: boolean;
+export function MessageChangedFiles({ files, attachments = [], artifacts = [], text = "" }: {
   files: ChangedFileDetail[];
   attachments?: MessageFileRef[];
   artifacts?: SessionArtifactSummary[];
@@ -27,21 +26,14 @@ export function MessageChangedFiles({ files, attachments = [], artifacts = [], t
   const additions = files.reduce((total, file) => total + file.additions, 0);
   const deletions = files.reduce((total, file) => total + file.deletions, 0);
   return (
-    <>
-      {!bubble && <Space size="md" />}
-      <Stack
-        aria-label={appCopy.conversation.fileChanges.regionLabel}
-        data-test-class="message-changed-file-list"
-        gap="xs"
-        role="region"
-      >
-        <Typo.Label>
-          {appCopy.conversation.fileChanges.titleSummary(
-            rows.length,
-            additions,
-            deletions,
-          )}
-        </Typo.Label>
+    <MessageCard
+      aria-label={appCopy.conversation.fileChanges.regionLabel}
+      data-test-class="message-changed-file-list"
+      role="region"
+      icon={<FileText size="lg" />}
+      title={appCopy.conversation.fileChanges.titleSummary(rows.length, additions, deletions)}
+    >
+      <Stack gap="none">
         {(expanded ? rows : rows.slice(0, INITIAL_VISIBLE_FILES)).map((row) => row.change
           ? <MessageChangedFileRow key={row.key} file={row.change} stored={row.file} />
           : row.file ? <MessageGeneratedFileRow key={row.key} file={row.file} /> : null)}
@@ -59,6 +51,6 @@ export function MessageChangedFiles({ files, attachments = [], artifacts = [], t
           </Button>
         ) : null}
       </Stack>
-    </>
+    </MessageCard>
   );
 }

@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import type { Browser, Locator } from "playwright";
 import { probeFocusRing, probeFocusRingFrames } from "./focus-ring-clipping.ts";
 import { createNativeAppServer } from "./native-app-server.ts";
+import { openProjectDashboard } from "./app-lists.ts";
 
 export async function verifyInlineTriggerRings(scope: Locator) {
   const page = scope.page();
@@ -47,12 +48,12 @@ export async function auditInlinePanes(browser: Browser) {
           await page.locator(`[data-slot="conversation-aside"]:not([data-layout="${layout}"])`).waitFor({ state: "detached" });
           await verifyInlineTriggerRings(aside); stops += 2;
         }
-        await page.getByRole("button", { name: "포커스 확인 프로젝트 대시보드", exact: true }).click();
+        await openProjectDashboard(page, "포커스 확인");
         await page.getByRole("tab", { name: "보드", exact: true }).click();
         await page.locator(`[data-kanban-item="${epic.id}"]`).getByRole("button").first().click();
-        for (const width of [1440, 1024]) {
+        for (const width of [1600, 1024]) {
           await page.setViewportSize({ width, height: 900 });
-          const layout = width === 1440 ? "docked" : "floating";
+          const layout = width === 1600 ? "docked" : "floating";
           const aside = page.locator(`[data-slot="management-page-aside"][data-layout="${layout}"]`);
           await aside.waitFor();
           await page.locator(`[data-slot="management-page-aside"]:not([data-layout="${layout}"])`).waitFor({ state: "detached" });

@@ -7,6 +7,7 @@
 mod access;
 mod access_tiers;
 mod authority_permissions;
+mod butler_step;
 mod cli_launcher;
 mod cli_project_folder;
 mod cli_remote;
@@ -14,6 +15,7 @@ mod cli_reply_language;
 mod cli_surface;
 mod external_claude;
 mod external_one_shot;
+mod external_stream;
 mod external_work;
 mod linux_sandbox;
 mod local_zone;

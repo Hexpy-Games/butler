@@ -235,7 +235,7 @@ fn current_work(state: &GuidedTextState) -> Option<String> {
     }
     // The runtime binds a child Turn (and a resumed one) before its first
     // round; saying so spares a continue_work round that changes nothing.
-    let bound = if state.work.bound && !context.withheld {
+    let bound = if state.work.bound && !context.withheld && !context.read_outside {
         "This Turn is already bound to this Work; use it without continue_work.\n"
     } else {
         ""

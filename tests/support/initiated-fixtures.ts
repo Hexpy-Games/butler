@@ -109,6 +109,7 @@ export async function installInitiatedGateway(page: Page, language: "ko" | "en",
     if (path === "/") return route.fulfill({ contentType: "text/html", body: readFileSync(join(root, "index.html"), "utf8") });
     if (path.startsWith("/assets/")) return route.fallback();
     if (route.request().method() === "POST") requests.push({ path, body: route.request().postDataJSON(), at: Date.now() });
+    if (path === "/settings/voice") return send({ enabled: false, selected: null, models: [], registered: [] });
     if (path === "/settings") {
       if (route.request().method() === "PATCH") settings = { ...settings, ...route.request().postDataJSON() };
       return send(settings);
