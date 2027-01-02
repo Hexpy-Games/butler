@@ -1,12 +1,12 @@
 //! Feedback for scheduled tool calls.
 
 use butler_core::json::JsonDocument;
-use butler_turn::btcc::{ToolExecutionError, TurnTaint};
+use butler_turn::btcc::ToolExecutionError;
 use serde_json::{Value, json};
 
 use super::GuidedTools;
 
-/// What a grant for `capability` would cover, for the run report.
+/// The kind of skipped step reported for `capability`.
 fn grant_kind(capability: &str) -> &'static str {
     match capability {
         // A remote observation is a contained writing command; network is open.
@@ -28,34 +28,30 @@ fn grant_kind(capability: &str) -> &'static str {
 /// D8: the result an unattended run gets instead of an approval it cannot
 /// receive. No authority request exists; the run reports the skipped step.
 pub(in crate::host::guided::tools) fn unattended_result(
-    owner: &GuidedTools,
+    permission_applies: bool,
     capability: &str,
     subject: &str,
 ) -> Result<JsonDocument, ToolExecutionError> {
-    let value = unattended_feedback(owner, capability, subject);
+    let value = unattended_feedback(permission_applies, capability, subject);
     JsonDocument::from_value(&value).map_err(super::super::effect::wire_error)
 }
 
 pub(in crate::host::guided::tools) fn unattended_feedback(
-    owner: &GuidedTools,
+    permission_applies: bool,
     capability: &str,
     subject: &str,
 ) -> Value {
-    let reason = match owner.taint() {
-        TurnTaint::Clean => None,
-        TurnTaint::External => {
-            Some("This run read outside content, so the step needs a permission the user saved.")
-        }
-        TurnTaint::ConnectorEvent => {
-            Some("This run read outside content, so the step needs a fresh permission.")
-        }
+    let detail = if permission_applies {
+        "No saved permission covers this step."
+    } else {
+        "Saved permissions do not apply to this step."
     };
     json!({"ok":false,"error":{
-        "reason":reason,
+        "detail":detail,
         "code":"schedule_permission_required",
-        "message":"This scheduled run cannot ask for permission, so this step did not run.",
+        "message":"This run cannot ask for permission, so this step did not run.",
         "recoverable":true,
-        "required_grant":{"kind":grant_kind(capability),"subject":subject},
+        "skipped_step":{"kind":grant_kind(capability),"subject":subject},
         "next_action":super::super::feedback::repair("schedule_permission_required"),
     }})
 }
@@ -81,7 +77,7 @@ pub(in crate::host::guided::tools) async fn unattended_denial(
         .get("path")
         .and_then(Value::as_str)
         .unwrap_or(&call.name);
-    unattended_result(owner, &call.name, subject)
+    unattended_result(false, &call.name, subject)
 }
 
 /// The same fail-fast response and run attention for scheduled and Run now turns.

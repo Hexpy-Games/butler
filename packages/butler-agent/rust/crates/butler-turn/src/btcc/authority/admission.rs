@@ -22,7 +22,9 @@ pub(super) fn admit(
     {
         Slot::Settled(result) => return Ok(*result),
         Slot::Free { .. } if input.unattended => {
-            return Ok(AuthorityAdmissionResult::Unattended);
+            return Ok(AuthorityAdmissionResult::Unattended {
+                permission_applies: input.permission_applies(),
+            });
         }
         Slot::Free {
             identity_sha,
@@ -102,9 +104,7 @@ fn free_slot(
         {
             return Ok(Slot::Settled(Box::new(AuthorityAdmissionResult::Granted)));
         }
-        if input.honor_standing_permission
-            && input.normalized_input.get("always_confirm") != Some(&serde_json::Value::Bool(true))
-            && input.capability != "browser_wait_for_user"
+        if input.permission_applies()
             && repository.has_permission(&permission::for_admission(input, collation)?.grant_ref)?
         {
             return Ok(Slot::Settled(Box::new(AuthorityAdmissionResult::Granted)));

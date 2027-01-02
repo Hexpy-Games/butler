@@ -11,7 +11,7 @@ pub(super) async fn admit(
 ) -> Result<AuthorityAdmissionResult, butler_turn::btcc::AuthorityError> {
     let facts = input.unattended.then(|| input.clone());
     let result = owner.authority.admit(input, owner.access_mode()).await?;
-    if matches!(result, AuthorityAdmissionResult::Unattended)
+    if matches!(result, AuthorityAdmissionResult::Unattended { .. })
         && let Some(facts) = facts
     {
         skipped(owner, facts, "schedule_permission_required").await;

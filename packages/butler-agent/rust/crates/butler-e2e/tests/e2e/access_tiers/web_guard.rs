@@ -203,8 +203,7 @@ async fn unattended(
             let send = output("send");
             assert!(
                 send.contains("schedule_permission_required")
-                    && send.contains("read outside content")
-                    && send.contains("a permission the user saved"),
+                    && send.contains("No saved permission covers this step."),
                 "{results:?}"
             );
             break;

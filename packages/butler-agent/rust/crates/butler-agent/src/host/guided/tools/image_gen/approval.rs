@@ -57,9 +57,13 @@ pub(super) async fn gate(
         .map_err(|e| ToolExecutionError::Integrity(e.into()))?;
     Ok(match result {
         AuthorityAdmissionResult::Granted => Gate::Allowed(None),
-        AuthorityAdmissionResult::Unattended => Gate::Return(
-            super::super::turn_guard::unattended_feedback(owner, &call.name, &call.name),
-        ),
+        AuthorityAdmissionResult::Unattended { permission_applies } => {
+            Gate::Return(super::super::turn_guard::unattended_feedback(
+                permission_applies,
+                &call.name,
+                &call.name,
+            ))
+        }
         AuthorityAdmissionResult::Pending { request_ref, .. }
         | AuthorityAdmissionResult::Allowed { request_ref, .. } => Gate::Return(
             json!({"ok":true,"authority_pending":true,"request_ref":request_ref,"status":"awaiting_allow"}),

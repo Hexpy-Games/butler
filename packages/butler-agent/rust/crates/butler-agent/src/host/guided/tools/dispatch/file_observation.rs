@@ -160,9 +160,13 @@ pub(in crate::host::guided::tools) async fn gate(
         AuthorityAdmissionResult::Modified { .. } => {
             Gate::Pending(json!({"ok":false,"error":"authority_request_modified"}))
         }
-        AuthorityAdmissionResult::Unattended => Gate::Pending(
-            super::super::turn_guard::unattended_feedback(owner, &call.name, &observed(call, args)),
-        ),
+        AuthorityAdmissionResult::Unattended { permission_applies } => {
+            Gate::Pending(super::super::turn_guard::unattended_feedback(
+                permission_applies,
+                &call.name,
+                &observed(call, args),
+            ))
+        }
     })
 }
 

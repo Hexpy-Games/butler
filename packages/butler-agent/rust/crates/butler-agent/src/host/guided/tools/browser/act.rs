@@ -236,7 +236,7 @@ async fn schedule_payment_refusal(
         )
         .await;
         return Some(super::super::turn_guard::unattended_feedback(
-            owner,
+            true,
             &call.name,
             &act_scope(prepared),
         ));
