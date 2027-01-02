@@ -255,6 +255,12 @@ export async function land(page: Page, copy: FirstRunCopy, title: string) {
     sample();
   });
   const checkBrightness = await recordLanding(page);
+  // A screen saved by an earlier workspace must not take the landing's place.
+  assert(await page.evaluate(() => {
+    const bridge = (window as unknown as { butlerApp: { writeCachedAppUiState(input: unknown): Promise<{ ok: boolean }> | { ok: boolean } } }).butlerApp;
+    const snapshot = { schema: "butler.app-ui-state.v1", cached_at: new Date().toISOString(), active_session_id: "draft:chat", left_open: false };
+    return Promise.resolve(bridge.writeCachedAppUiState({ snapshot })).then((result) => result.ok);
+  }), "an earlier saved screen is left");
   await press(page, copy.readyStart);
   await page.locator('[data-test-class="new-chat-suggestion"]').nth(3).waitFor();
   await page.waitForFunction(() => !document.documentElement.dataset.setupLanding);
