@@ -214,6 +214,21 @@ impl SqliteSubsessionRepository {
             .await
     }
 
+    /// Whether the selected delegation or one of its descendants holds Work the turn may not close.
+    pub(in crate::btcc) async fn users_work_held_by_delegation(
+        &self,
+        turn: String,
+        relation: String,
+        child: String,
+    ) -> Result<bool, StorageError> {
+        self.storage
+            .read(move |db| {
+                Ok(holds_users_work(db, &turn, &relation)?
+                    || users_work_held_below(db, &turn, &child)?)
+            })
+            .await
+    }
+
     /// Whether a Steward at work below one of the conversations holds open Work the turn may not close.
     pub async fn users_work_held_below(
         &self,
@@ -223,10 +238,8 @@ impl SqliteSubsessionRepository {
         self.storage
             .read(move |db| {
                 for root in roots {
-                    for (_, relation) in open_delegations_below(db, &root)? {
-                        if holds_users_work(db, &turn, &relation)? {
-                            return Ok(true);
-                        }
+                    if users_work_held_below(db, &turn, &root)? {
+                        return Ok(true);
                     }
                 }
                 Ok(false)
@@ -285,6 +298,15 @@ impl SqliteSubsessionRepository {
             })
             .await
     }
+}
+
+fn users_work_held_below(db: &Connection, turn: &str, root: &str) -> Result<bool, StorageError> {
+    for (_, relation) in open_delegations_below(db, root)? {
+        if holds_users_work(db, turn, &relation)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn open_delegations_below(

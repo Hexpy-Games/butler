@@ -87,6 +87,7 @@ impl SubsessionService {
                 safe_title: None,
                 child_role: SessionRole::Worker,
                 by_user: false,
+                by_tool: false,
             })
             .await;
         match result {
