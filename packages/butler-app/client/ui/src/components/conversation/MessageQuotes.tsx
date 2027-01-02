@@ -41,9 +41,9 @@ export function ComposerQuotes({ quotes, sessionId, onRemove }: {
         const Text = quote.code ? Typo.Code : Typo.Text;
         return <Box key={index} surface="muted" border="hairline" radius="popover" padding="sm" paddingStart="md" data-slot="quoted-passage">
           <Inline wrap={false} cross="start" gap="sm">
-            <Box grow minWidth="0">
+            <Box grow minWidth="0" alignSelf="center">
               <Clickable variant="text" stretch aria-description={openQuoteLabel(quote)} onClick={() => openQuote(quote, sessionId)}>
-                <Text as="span" wrap="pre" lineClamp={2} tone="secondary">{quote.text}</Text>
+                <Text as="span" wrap="pre" lineClamp={2}>{quote.text}</Text>
               </Clickable>
             </Box>
             <Tooltip label={copy.remove}>
