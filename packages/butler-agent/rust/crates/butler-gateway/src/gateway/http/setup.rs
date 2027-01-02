@@ -179,7 +179,7 @@ async fn vault_route(
         (&Method::POST, "/setup/butler-vault/decline") => setup.decline_butler_vault().await?,
         _ => return Err(not_found()),
     };
-    view.can_renew = view.key_missing.map(|_| local);
+    view.can_renew = view.key_missing.map(|missing| missing && local);
     envelope(StatusCode::OK, view)
 }
 
