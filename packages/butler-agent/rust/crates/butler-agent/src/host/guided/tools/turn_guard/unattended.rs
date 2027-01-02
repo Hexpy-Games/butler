@@ -41,9 +41,17 @@ pub(in crate::host::guided::tools) fn unattended_feedback(
     capability: &str,
     subject: &str,
 ) -> Value {
+    let reason = match owner.taint() {
+        TurnTaint::Clean => None,
+        TurnTaint::External => {
+            Some("This run read outside content, so the step needs a permission the user saved.")
+        }
+        TurnTaint::ConnectorEvent => {
+            Some("This run read outside content, so the step needs a fresh permission.")
+        }
+    };
     json!({"ok":false,"error":{
-        "reason": (owner.taint() != TurnTaint::Clean)
-            .then_some("This run read outside content, so the step needs a fresh permission."),
+        "reason":reason,
         "code":"schedule_permission_required",
         "message":"This scheduled run cannot ask for permission, so this step did not run.",
         "recoverable":true,
