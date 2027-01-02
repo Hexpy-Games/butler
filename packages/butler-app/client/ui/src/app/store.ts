@@ -972,6 +972,8 @@ function forgottenSessionPatch(state: ButlerStore, chatId: string): Partial<Butl
 const initialSettings = readCachedSettings();
 setAppCopyLanguage(initialSettings.language);
 
+const INITIAL_CHAT_ID = "draft:chat";
+
 export const useButlerStore = create<ButlerStore>()((set, get) => ({
   leftOpen: false,
   sessionInfoOpen: false,
@@ -983,7 +985,7 @@ export const useButlerStore = create<ButlerStore>()((set, get) => ({
   sidebarCollapsedProjectIds: [],
   view: initialDocumentView(),
   settingsReturnView: { kind: "session" },
-  activeChatId: "draft:chat",
+  activeChatId: INITIAL_CHAT_ID,
   navigation: EMPTY_NAVIGATION,
   navigationLoaded: false,
   navigationGeneration: 0,
@@ -1053,9 +1055,11 @@ export const useButlerStore = create<ButlerStore>()((set, get) => ({
       leftOpen: uiState.left_open,
       rightOpen: false,
     });
+    // Restoring never replaces a conversation already opened in this run.
+    const opened = get().activeChatId !== INITIAL_CHAT_ID;
     set({
-      activeChatId: uiState.active_session_id,
-      messageLoadPending: isServerBackedSessionId(uiState.active_session_id),
+      activeChatId: opened ? get().activeChatId : uiState.active_session_id,
+      messageLoadPending: opened ? get().messageLoadPending : isServerBackedSessionId(uiState.active_session_id),
       view: initialDocumentView(),
       leftOpen: panels.leftOpen,
       sessionInfoOpen: uiState.session_info_open === true,

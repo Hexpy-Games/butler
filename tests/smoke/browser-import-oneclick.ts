@@ -316,6 +316,7 @@ try {
     await dialog.getByText(bi.result(120, 34, 5, 240, 2), { exact: true }).waitFor();
     for (const width of captureCells([320, 390, 430])) { await page.setViewportSize({ width, height: 1000 }); await capture(`result-${width}`); }
     await page.close();
+    page = main;
   }
   if (!before) assert.ok(runs.every(run => run.history === true), "history is selected by default");
   assert.equal(server.stubModelCalls.length, 0);
