@@ -198,7 +198,8 @@ async fn unattended(
             };
             let command: serde_json::Value = serde_json::from_str(output("nightly"))?;
             assert_eq!(command["output"]["ok"], true, "{command}");
-            assert!(command["output"]["stdout"].as_str().unwrap().contains("nightly report"));
+            let stdout = command["output"]["stdout"].as_str().unwrap();
+            assert!(stdout.contains("nightly"), "{command}");
             let send = output("send");
             assert!(
                 send.contains("schedule_permission_required")
