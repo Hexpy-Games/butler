@@ -42,15 +42,6 @@ pub fn wipe_set_aside(data_root: &Path, paths: &CognitionPathEnvironment) -> Cog
 
 fn remove_path(data_root: &Path, path: &Path) -> CognitionResult<()> {
     ensure_data_authority(data_root, &[path])?;
-    for parent in path
-        .ancestors()
-        .skip(1)
-        .take_while(|parent| *parent != data_root)
-    {
-        if fs::symlink_metadata(parent).is_ok_and(|metadata| metadata.is_symlink()) {
-            return Err(failed(io::Error::other("Linked feedback directory")));
-        }
-    }
     let removed = fs::symlink_metadata(path).and_then(|metadata| {
         if metadata.is_dir() {
             fs::remove_dir_all(path)
