@@ -56,7 +56,7 @@ try {
  await execute({ action:"click", point:[240*sx, 180*sy], expect:"canvas marker" },true);
  assert.notEqual(observation.image.data, before, "next screenshot confirms marker changed");
  await execute({ action:"drag", point:[460*sx, 300*sy], target_point:[760*sx, 300*sy], expect:"canvas map" },true);
- await execute({ action:"scroll", point:[900*sx, 600*sy], value:"120", expect:"canvas map" },true);
+ await execute({ action:"scroll", point:[900*sx, 300*sy], value:"120", expect:"canvas map" },true);
  const state=await app.main(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(tab)}).view.webContents.executeJavaScript('({...state})')`);
  assert.deepEqual(state, { clicked:true, dragged:true, scrolled:true });
  const mismatch=await invoke("tab.prepare", tab, { observation:observation.obs, steps:[{ action:"click", point:[0, 0], expect:"button pay" }] });

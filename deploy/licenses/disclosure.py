@@ -15,6 +15,7 @@ HOMEPAGES = {
     "LobeHub provider logos": "https://github.com/lobehub/lobe-icons/blob/49a2130df7bfa5eb1b088261bff20a37e2967789/LICENSE",
     "JavaScriptCore V8 Date.parse adaptation": "https://v8.dev/",
     "Unicode CLDR timezone names": "https://github.com/unicode-org/icu/blob/release-78.1/LICENSE",
+    "IANA time zone database zone.tab": "https://www.iana.org/time-zones",
 }
 
 

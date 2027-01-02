@@ -6,7 +6,8 @@ export interface SetupWizardMarkProps {
 }
 
 /**
- * The plain Butler logo in the 64px slot of the first-run welcome card. It
+ * The plain Butler logo, 64px in the first-run welcome card (a host slot may size
+ * it otherwise; the ink intro lands at the measured slot size). It
  * stays still while Butler prepares (the preparation row shows progress). The
  * ink intro glides its printed mark onto this slot and hands over to it; without
  * WebGL2 its ring draws clockwise from the top and its bow tie prints.

@@ -1,6 +1,9 @@
 //! What the main hands a registered computer: a read-only copy of its
 //! all-chats instructions and its profile.
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use crate::host::conversation_running::mark_delegated_running;
 use crate::host::runtime::MemoryReads;
@@ -9,6 +12,7 @@ use butler_gateway::gateway::{
 };
 use butler_memory::cognition::RememberedRuleOwner;
 use butler_memory::profile::ProfileService;
+use butler_runtime::context::resolve_language;
 use butler_turn::btcc::SubsessionService;
 use butler_turn::context_ports::{ProfilePromptPort, PromptProjectionInput};
 use butler_turn::conversation::{
@@ -42,11 +46,6 @@ impl ComputerMemory {
             session_id: "",
             project_id: None,
         };
-        let naming_profile = self
-            .profile
-            .naming_profile(&input)
-            .await
-            .map_err(|_| GatewayApplicationError::internal())?;
         let runtime_profile = self
             .profile
             .runtime_profile(&input)
@@ -63,31 +62,39 @@ impl ComputerMemory {
             })
             .collect();
         let data = self.data.clone();
-        let settings = tokio::task::spawn_blocking(move || {
+        let (config, persona) = tokio::task::spawn_blocking(move || {
             let config =
                 butler_core::configuration::read_json_object(&data.join("butler.config.json"))
                     .unwrap_or_default();
-            let language = |field| {
-                config
-                    .pointer(field)
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
-            };
-            let text = |path| {
-                let bytes = std::fs::read(data.join(path)).ok()?;
-                let text = String::from_utf8_lossy(&bytes);
-                let text = butler_core::public_text::trim_js_whitespace(&text);
-                (!text.is_empty()).then(|| text.to_owned())
-            };
-            MainSettings {
-                response_language: language("/user/responseLanguage"),
-                interface_language: language("/user/language"),
-                persona: text("personas/active.md"),
-                eol: text("eol.md"),
-            }
+            let persona = document(&data.join("personas/active.md"));
+            (config, persona)
         })
         .await
         .map_err(GatewayApplicationError::internal_from)?;
+        // The environment overrides belong to each process.
+        let language = resolve_language(None, None, &config, persona.as_deref());
+        let naming_profile = self
+            .profile
+            .naming_profile(&input, language)
+            .await
+            .map_err(|_| GatewayApplicationError::internal())?;
+        // Read after the naming profile, which seeds a missing eol.md.
+        let path = self.data.join("eol.md");
+        let eol = tokio::task::spawn_blocking(move || document(&path))
+            .await
+            .map_err(GatewayApplicationError::internal_from)?;
+        let text = |field| {
+            config
+                .pointer(field)
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        };
+        let settings = MainSettings {
+            response_language: text("/user/responseLanguage"),
+            interface_language: text("/user/language"),
+            persona,
+            eol,
+        };
         serde_json::to_value(MemoryCopy {
             pending_ids: Vec::new(),
             rules,
@@ -97,6 +104,14 @@ impl ComputerMemory {
         })
         .map_err(GatewayApplicationError::internal_from)
     }
+}
+
+/// A document's trimmed text; an absent or blank one reads as none.
+fn document(path: &Path) -> Option<String> {
+    let bytes = std::fs::read(path).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    let text = butler_core::public_text::trim_js_whitespace(&text);
+    (!text.is_empty()).then(|| text.to_owned())
 }
 
 pub(super) async fn session_turns(

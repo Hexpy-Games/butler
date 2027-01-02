@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { electronViewInput } from "../support/electron-view-input";
 import { redesignApp } from "../support/browser-redesign-app";
 import { waitBrowser } from "../support/browser-agent-app";
-import { nativeAligned, sheetSettled, shellReady } from "../support/browser-shell-acceptance";
+import { nativeAligned, sheetSettled, shellReady, togglePane } from "../support/browser-shell-acceptance";
 import { showPickSidebar } from "../support/browser-pick-acceptance";
 import { pointerPage } from "../support/browser-pointer-page";
 
@@ -63,7 +63,7 @@ try {
   await app.page.reload(); await shellReady(app, "en"); await app.click(getAppCopy("en-US").lists.butler);
   await app.call("open");
   tab = await app.call<string>("create", { owner: "conversation:general", profile: "signed_out", url: server.url.href });
-  await app.click("Show browser"); await app.call("activate", { id: tab }); await nativeAligned(app);
+  await togglePane(app, true); await app.call("activate", { id: tab }); await nativeAligned(app);
   await waitBrowser(() => page("document.title==='Atlas search workspace'"), "search workspace loaded");
   await app.main(`(()=>{globalThis.pointerProof={raw:[],native:[],intercepted:[],forwarded:[],drags:[],hidden:[],uncaught:[],dialogs:[],warnings:0};
     process.on('uncaughtExceptionMonitor',e=>pointerProof.uncaught.push(String(e)));

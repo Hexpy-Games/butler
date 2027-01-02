@@ -1,7 +1,7 @@
 //! Legacy ask_first (Ask every time, owner decision #236) asks
-//! before every effect except three actions, which proceed without an
-//! approval: first-conversation onboarding (ACC-01), memory save (ACC-02)
-//! and analysis of an image the user attached. An MCP tool still asks
+//! before every effect except a few actions, which proceed without an
+//! approval, among them memory save (ACC-02) and analysis of an image the
+//! user attached. An MCP tool still asks
 //! (ACC-04), and so does the agent's wallpaper change, a persistent write of
 //! the user's settings (ACC-07).
 //!
@@ -51,44 +51,6 @@ async fn delivered_without_asking(
     let requests = s.gw.approval_requests(chat).await?;
     assert!(requests.is_empty(), "approval requested: {requests:?}");
     Ok(())
-}
-
-fn data_file(s: &Scenario, relative: &str) -> String {
-    std::fs::read_to_string(s.sandbox.data.join(relative)).unwrap_or_default()
-}
-
-/// ACC-01 — In ask-first, the first conversation's onboarding saves the
-/// principal's answers without an approval.
-#[tokio::test]
-async fn acc_01_onboarding_saves_without_approval_in_ask_first() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let name = nonce();
-    let s = Setup::new("ACC-01")?
-        .cassette("ACC-01")
-        .fixture(Fixture::FirstConversation)
-        .access(Access::AskAlways)
-        .placeholder("NONCE", &name)
-        .start()
-        .await?;
-    assert_eq!(s.gw.settings().await?["access_mode"], "ask_first");
-    let accepted =
-        s.gw.say(
-            "general",
-            &format!(
-                "Hi! My name is {name}, and please call me {name}. Save that, and skip all \
-                 of the other onboarding questions."
-            ),
-        )
-        .await?;
-    let turn_id = s.gw.accepted_turn(&accepted).await?;
-    delivered_without_asking(&s, "general", &turn_id).await?;
-    let saved = data_file(&s, "personalization/onboarding.json")
-        + &data_file(&s, "personalization/profile.json");
-    assert!(
-        saved.contains(&name),
-        "onboarding answer not saved: {saved}"
-    );
-    s.finish().await
 }
 
 /// ACC-02 — In ask-first, asking Butler to remember something saves it

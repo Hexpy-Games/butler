@@ -1,9 +1,14 @@
 use std::collections::HashMap;
 use std::io;
 
+use butler_platform::time_zone::baseline_zones;
+use unicode_normalization::UnicodeNormalization;
+
 use super::{invalid_data, iso2, lines};
 
 const DATA: &[u8] = include_bytes!("../../data/places.tsv.gz");
+/// `CC<TAB>Zone` lines from the zone database's zone.tab, sorted by zone.
+const ZONES: &str = include_str!("../../data/zones.tsv");
 
 pub struct Place {
     pub id: String,
@@ -26,7 +31,11 @@ enum Rank {
     Substring,
 }
 
-fn scan(limit: usize, rank: impl Fn(&str, [&str; 3]) -> Option<Rank>) -> io::Result<Vec<Place>> {
+/// `rank` is given a place's country code, id and native, English and Korean names.
+fn scan(
+    limit: usize,
+    rank: impl Fn(&str, &str, [&str; 3]) -> Option<Rank>,
+) -> io::Result<Vec<Place>> {
     let mut prefixes = Vec::new();
     let mut substrings = Vec::new();
     let mut countries = HashMap::new();
@@ -55,7 +64,7 @@ fn scan(limit: usize, rank: impl Fn(&str, [&str; 3]) -> Option<Rank>) -> io::Res
                 let (country, fahrenheit) = countries.get(*code).ok_or_else(invalid_data)?;
                 let lat = coordinate(lat, 90.0)?;
                 let lon = coordinate(lon, 180.0)?;
-                let output = match rank(id, [native, en, ko]) {
+                let output = match rank(code, id, [native, en, ko]) {
                     Some(Rank::Prefix) => &mut prefixes,
                     Some(Rank::Substring) if substrings.len() < limit => &mut substrings,
                     _ => continue,
@@ -122,7 +131,7 @@ pub fn search(query: &str, limit: usize) -> io::Result<Vec<Place>> {
         return Ok(Vec::new());
     }
     let compact_query = compact(&query);
-    scan(limit, |_, names| {
+    scan(limit, |_, _, names| {
         let mut substring = false;
         for name in names {
             let name = name.to_lowercase();
@@ -137,5 +146,59 @@ pub fn search(query: &str, limit: usize) -> io::Result<Vec<Place>> {
 }
 
 pub fn find(id: &str) -> io::Result<Option<Place>> {
-    Ok(scan(1, |candidate, _| (candidate == id).then_some(Rank::Prefix))?.pop())
+    Ok(scan(1, |_, candidate, _| {
+        (candidate == id).then_some(Rank::Prefix)
+    })?
+    .pop())
+}
+
+/// The city the IANA `zone` is named after, when the zone's country has a
+/// city of that name (the most populous one, as the places are sorted).
+pub fn for_zone(zone: &str) -> io::Result<Option<Place>> {
+    let Some((country, zone)) = zone_row(zone)? else {
+        return Ok(None);
+    };
+    let city = fold(zone.rsplit('/').next().unwrap_or(zone));
+    Ok(scan(1, |code, _, [native, en, _]| {
+        (code == country && (fold(native) == city || fold(en) == city)).then_some(Rank::Prefix)
+    })?
+    .pop())
+}
+
+/// The country and name of the zone.tab row for `zone`: the row of that name,
+/// else the only row that is the same zone under another name.
+fn zone_row(zone: &str) -> io::Result<Option<(&'static str, &'static str)>> {
+    let rows = ZONES
+        .lines()
+        .map(|line| {
+            line.split_once('\t')
+                .filter(|(country, name)| iso2(country) && !name.is_empty())
+                .ok_or_else(invalid_data)
+        })
+        .collect::<io::Result<Vec<_>>>()?;
+    if let Some(row) = rows.iter().find(|(_, name)| *name == zone) {
+        return Ok(Some(*row));
+    }
+    let canonical = baseline_zones()?
+        .into_iter()
+        .map(|entry| (entry.name, entry.canonical))
+        .collect::<HashMap<_, _>>();
+    let Some(wanted) = canonical.get(zone) else {
+        return Ok(None);
+    };
+    let mut same = rows
+        .into_iter()
+        .filter(|(_, name)| canonical.get(name) == Some(wanted));
+    Ok(match (same.next(), same.next()) {
+        (Some(row), None) => Some(row),
+        _ => None,
+    })
+}
+
+/// A name's letters and digits, decomposed and in lower case.
+fn fold(name: &str) -> String {
+    name.nfd()
+        .flat_map(char::to_lowercase)
+        .filter(|c| c.is_alphanumeric())
+        .collect()
 }

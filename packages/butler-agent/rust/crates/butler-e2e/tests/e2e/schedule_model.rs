@@ -24,7 +24,6 @@ async fn setup(id: &str) -> Result<(Scenario, FakeServer, String), HarnessError>
     let server = FakeServer::local_models(ChatBehavior::default()).await?;
     let setup = Setup::new(id)?.fixture(Fixture::Empty);
     fixtures::scheduler_ran_today(&setup.sandbox.data, fixtures::FIXTURE_TIME)?;
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     let api = format!("{}/v1", server.base_url);
     let registered: Vec<Value> = [X, Y, Z]
         .iter()

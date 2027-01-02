@@ -20,7 +20,6 @@ async fn start(
         .fixture(Fixture::Empty)
         .stub_cassette(cassette)
         .env("BUTLER_E2E_APP_NOW", now);
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     fixtures::scheduler_ran_today(&setup.sandbox.data, now)?;
     let s = setup.start().await?;
     s.patch_settings(json!({"timezone":"America/New_York"}), "user timezone")

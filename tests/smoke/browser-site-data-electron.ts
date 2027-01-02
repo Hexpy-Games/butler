@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 import { browserAgentApp, waitBrowser } from "../support/browser-agent-app";
+import { settingsWindowPage } from "../support/electron-settings-window";
 import { hostResolverRules, publicResolverPatch, startSignInFixtures } from "../support/signin-fixtures";
 
 const evidence = process.env.BUTLER_BROWSER_EVIDENCE; assert.ok(evidence); mkdirSync(evidence, { recursive: true });
@@ -72,23 +73,24 @@ try {
 
   // Settings › Browser: the confirm names what is cleared and what stays; cancelling clears nothing.
   await app.main(`${app.win}.webContents.loadURL('app://butler/?settings=browser')`);
+  const settings = await settingsWindowPage(app.debug);
   const button = "[data-settings-section-id=browser-site-data] button";
-  await waitBrowser(() => app.page.expression(`Boolean(document.querySelector(${JSON.stringify(button)}))`), "site data entry");
-  if (smokeCapture) writeFileSync(join(evidence, "settings-browser.png"), await app.page.screenshot());
-  await app.page.clickText(copy.clear, button);
+  await waitBrowser(() => settings.expression(`Boolean(document.querySelector(${JSON.stringify(button)}))`), "site data entry");
+  if (smokeCapture) writeFileSync(join(evidence, "settings-browser.png"), await settings.screenshot());
+  await settings.clickText(copy.clear, button);
   const dialog = "document.querySelector('[role=alertdialog]')";
-  await waitBrowser(() => app.page.expression(`Boolean(${dialog})`), "confirm");
-  const text = await app.page.expression<string>(`${dialog}.innerText`);
+  await waitBrowser(() => settings.expression(`Boolean(${dialog})`), "confirm");
+  const text = await settings.expression<string>(`${dialog}.innerText`);
   for (const line of [copy.confirmTitle, copy.confirmMessage, ...copy.itemList.split("\n"), copy.kept]) assert.ok(text.includes(line), `confirm shows: ${line}`);
-  await waitBrowser(() => app.page.expression("document.getAnimations().every(item => item.playState !== 'running')"), "confirm settled");
-  if (smokeCapture) writeFileSync(join(evidence, "confirm.png"), await app.page.screenshot());
-  await app.page.press("Escape");
-  await waitBrowser(() => app.page.expression(`!${dialog}`), "confirm closed");
+  await waitBrowser(() => settings.expression("document.getAnimations().every(item => item.playState !== 'running')"), "confirm settled");
+  if (smokeCapture) writeFileSync(join(evidence, "confirm.png"), await settings.screenshot());
+  await settings.press("Escape");
+  await waitBrowser(() => settings.expression(`!${dialog}`), "confirm closed");
   assert.deepEqual(await stored(mine), before.mine, "cancel clears nothing");
-  await app.page.clickText(copy.clear, button);
-  await waitBrowser(() => app.page.expression(`Boolean(${dialog})`), "confirm again");
-  await app.page.clickText(copy.clear, "[role=alertdialog] button");
-  await waitBrowser(() => app.page.expression(`document.body.innerText.includes(${JSON.stringify(copy.cleared)})`), "cleared toast");
+  await settings.clickText(copy.clear, button);
+  await waitBrowser(() => settings.expression(`Boolean(${dialog})`), "confirm again");
+  await settings.clickText(copy.clear, "[role=alertdialog] button");
+  await waitBrowser(() => settings.expression(`document.body.innerText.includes(${JSON.stringify(copy.cleared)})`), "cleared toast");
 
   const after = { mine: await stored(mine), theirs: await stored(theirs), signins: await savedUser(), visits: await visits() };
   assert.deepEqual(after.mine, { cookies: [], local: null }, "the signed-in profile is empty");

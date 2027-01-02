@@ -21,9 +21,10 @@ const libraryGroupEn = (word: string, unit: string) => ({
   ungroupBody: (count: number) => `Its ${count} ${unit}${count === 1 ? "" : "s"} stay.`,
 });
 
+/** ", Jamie" after Butler's own words, or nothing without an address. */
+const addressed = (address: string) => address ? `, ${address}` : "";
+
 const generalFallback: BriefingFallbackCopy = {
-    title: "What should we open today?",
-    description: "A few simple starting points are ready.",
     suggestions: [
       {
         id: "organize-download-folder",
@@ -50,20 +51,6 @@ const generalFallback: BriefingFallbackCopy = {
         title: "Daily news",
         description: "Create a schedule for news you care about every morning at 8 AM.",
         text: "Create a schedule to give me news about topics I care about every morning at 8 AM.",
-      },
-    ],
-  };
-
-const onboardingFallback: BriefingFallbackCopy = {
-    title: "Pleased to meet you. It will be my honor to serve.",
-    description:
-      "Thank you for choosing Butler, your AI agent butler. Before we begin, please tell me a little about yourself.",
-    suggestions: [
-      {
-        id: "butler-onboarding",
-        title: "Get acquainted with Butler",
-        description: "Set up the basics before using Butler.",
-        text: "Help me set up the basics.",
       },
     ],
   };
@@ -208,8 +195,7 @@ const firstRun = {
     welcomeTitle: "Welcome to Butler",
     welcomeLede: "Butler works for you on this computer. It organizes files, runs commands and keeps your schedules.",
     start: "Get started",
-    steps: { welcome: "Welcome", consent: "Consent", memory: "Memory", vault: butlerVault.name, connect: "Connect AI", ready: "Finish" },
-    consentTitle: "Before you start",
+    consentTitle: (address: string) => address ? `${address}, please read this before we start` : "Please read this before we start",
     consentItems: [
       { body: "Butler is free, open-source software." },
       { body: "Butler can create, modify and delete files and run commands on this computer.", caption: "By default it asks for your approval first. You can loosen this in settings." },
@@ -259,18 +245,16 @@ const firstRun = {
     quit: "Quit",
     interfaceLanguage: "Interface language",
     memoryChoice: {
-      title: "How should Butler remember?",
+      title: "How should I find our past chats?",
       lede: "You can change this later in Settings → Memory.",
       on: "Use memory model",
       off: "Don't use it",
-      offDescription: "Basic memory only",
-      size: (sizeMB: number) => `${sizeMB} MB`,
-      continue: "Continue",
+      offDescription: "Finds past chats by matching words. Everything else works the same.",
       saveFailed: "Couldn't save the choice",
     },
     memoryModel: {
       label: "Memory model",
-      description: (sizeMB?: number) => sizeMB ? `Finds chats better · About ${sizeMB} MB download` : "Finds chats better",
+      description: (sizeMB?: number) => sizeMB ? `Finds past chats even when you word it differently. Downloads ${sizeMB} MB.` : "Finds past chats even when you word it differently.",
       downloading: "Downloading memory model",
       verifying: "Verifying memory model",
       failed: "Couldn't download the memory model",
@@ -348,14 +332,43 @@ const firstRun = {
     readyTitle: (name: string) => `Connected to ${name}`,
     next: "Next",
     connectFirst: "Connect first",
-    replyTitle: "Which language should Butler reply in?",
-    replyBody: "You can change this later in Settings.",
-    doneTitle: "You're all set",
-    doneBody: "You can change any of this in Settings.",
+    nameTitle: "Hello! What should I call you?",
+    nameBody: "I'll call you by your name unless you'd like something else.",
+    nameLabel: "Name",
+    namePlaceholder: "e.g. Jamie",
+    addressLabel: "Nickname or title (optional)",
+    addressPlaceholder: "e.g. Dr. Lee",
+    nameFirst: "Enter your name first",
+    part: (part: number) => `Part ${part} of 3`,
+    learnTitle: "May I get to know you as we talk?",
+    learnBody: "I'll remember the tone you like, your interests and your work, and use them when I help.",
+    learnYes: "Yes, go ahead",
+    learnNo: "No, thanks",
+    placeAsk: (city: string) => `Shall I check the weather in ${city} each morning?`,
+    placeTitle: "Where should I check the weather?",
+    placeBody: "Your briefing comes at 8 every morning, with the weather and public holidays.",
+    placeYes: "Yes, please",
+    placeOther: "Somewhere else",
+    placeLater: "Not now",
+    placeNote: "Suggested from this computer's time zone. Nothing is saved until you choose. Only the city's location is sent to MET Norway, which provides the weather.",
+    placeLabel: "City",
+    placeEmpty: "Choose a city",
+    forkTitle: (address: string) => address ? `${address}, want to pick my name and tone?` : "Want to pick my name and tone?",
+    forkSetUp: { title: "Set up", description: "It's just one screen." },
+    forkSkip: { title: "Skip", description: "Start right away." },
+    toneTitle: "Pick my name and tone",
+    botLabel: "My name",
+    toneLabel: "Tone",
+    currentTone: "My current tone",
+    currentToneLine: "I'll keep the tone I have now.",
+    toneRow: "Name and tone",
+    replyRow: "Reply language",
+    briefingRow: "First briefing",
+    briefingValue: (day: "today" | "tomorrow", time: string, city: string) => `${day === "today" ? "Today" : "Tomorrow"}, ${time}\n${city}`,
+    readyStart: "Start",
     import: {
       agentsTitle: "Import from other AI tools",
       agentsBody: "Brings over instructions and MCP servers.",
-      agentsEmpty: "No AI tools to import",
       importAction: "Import",
       importing: "Importing…",
       searching: "Looking…",
@@ -376,15 +389,12 @@ const firstRun = {
     },
     summary: {
       rowAi: "AI",
-      rowReply: "Reply language",
       rowAgents: "AI tools",
       agentCounts: (instructions: number, servers: number) => [
         instructions ? `${instructions} instruction${instructions === 1 ? "" : "s"}` : "",
         servers ? `${servers} MCP server${servers === 1 ? "" : "s"}` : "",
       ].filter(Boolean).join(" · "),
     },
-    replyLanguage: "Reply language",
-    finish: "Get started",
     finishing: "Starting as soon as Butler is ready",
     finishFailed: "Couldn't finish connecting. Try again.",
     otherTitle: "Which model should Butler use?",
@@ -883,10 +893,10 @@ export const enUsCopy: AppCopy = {
     skills: "Skills",
   },
   progress: {
-    operations: { ask_user: "Question", read_project_source: "Read: checking the attached project source", delegate_to_worker: "Call worker", edit_file: "Editing: applying planned file changes", grep_files: "Searching: locating relevant implementation", list_files: "Reading: checking relevant files", project_ledger_read: "Reading: checking project records", promote_reviewed_candidate: "Applying: promoting reviewed changes", read_file: "Reading: checking relevant file contents", read_operation_result: "Checking: reviewing stored operation results", run_command: "Running command", update_onboarding_profile: "Settings: applying onboarding answers", web_read: "Reading: checking public sources", web_search: "Searching: finding public sources", write_file: "Writing: applying planned file changes" },
+    operations: { ask_user: "Question", read_project_source: "Read: checking the attached project source", delegate_to_worker: "Call worker", edit_file: "Editing: applying planned file changes", grep_files: "Searching: locating relevant implementation", list_files: "Reading: checking relevant files", project_ledger_read: "Reading: checking project records", promote_reviewed_candidate: "Applying: promoting reviewed changes", read_file: "Reading: checking relevant file contents", read_operation_result: "Checking: reviewing stored operation results", run_command: "Running command", web_read: "Reading: checking public sources", web_search: "Searching: finding public sources", write_file: "Writing: applying planned file changes" },
     fallback: "Working: using the planned tool", storageRecovery: "Coordinating storage writes", reconnecting: "Reconnecting", stopping: "Stopping the request",
   },
-  briefing: { general: generalFallback, onboarding: onboardingFallback, projectSuggestions: englishProjectFallbackSuggestions, onboardingMoment: "Getting started", projectMoment: "Project", projectTitle: name => `Continue in ${name}`, projectDescription: name => `A few ${name} starting points are ready.` },
+  briefing: { general: generalFallback, mailSuggestion: { title: "Connect your mail", description: "Butler checks new mail for you." }, projectSuggestions: englishProjectFallbackSuggestions, projectMoment: "Project", projectTitle: name => `Continue in ${name}`, projectDescription: name => `A few ${name} starting points are ready.` },
   interfaceTemplates: {
     relativeAge: seconds => seconds < 60 ? "now" : seconds < 3600 ? `${Math.floor(seconds / 60)}m` : seconds < 86400 ? `${Math.floor(seconds / 3600)}h` : `${Math.floor(seconds / 86400)}d`,
     workedFor: duration => `Worked for ${duration}`,
@@ -962,7 +972,7 @@ export const enUsCopy: AppCopy = {
     projectConversation: title => `Project conversation · ${title}`, remaining: value => `${value} remaining`, resets: value => `Resets ${value}`, expires: value => `Expires ${value}`,
     defaultSource: title => `${title} default source`, valueSource: title => `${title} value source`, deleteRow: title => `Delete ${title} row`,
     elapsed: (minutes, seconds) => `${minutes}m ${seconds}s`,
-    homeTitle: "Let's plan today's work", projectHomeTitle: name => `Choose what to work on in ${name} today`,
+    homeTitle: "What should I start on?", projectHomeTitle: name => `Choose what to work on in ${name} today`,
     notificationNewMessage: "A new message arrived.", notificationCompleted: "Work completed.", notificationFailed: "Work failed.", notificationCancelled: "Work cancelled.", notificationUpdated: "Work status updated.",
 
   },
@@ -2692,6 +2702,28 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       updateDeferred: "Butler will update automatically when work finishes.",
       updateRestarting: "Applying update and restarting Butler.",
       updateApplying: "Applying",
+    },
+    personaPresetNames: {
+      butler: "Calm butler",
+      guardian: "Warm guardian",
+      "demon-butler": "Demon butler",
+      "wolf-butler": "Polished attendant",
+      "neko-servant": "Talking cat",
+      "think-tank": "Curious kid",
+      operator: "Mission control",
+      archivist: "Careful archivist",
+      "dry-wit": "Dry wit",
+    },
+    personaPresetSpeech: {
+      butler: { line: (me, address) => `${me} here${addressed(address)}. Your dentist appointment is at 10 tomorrow. I'll remind you in the morning.`, done: (address) => `You're all set${addressed(address)}` },
+      guardian: { line: (me, address) => `${me} here${addressed(address)}. You have a dentist appointment at 10 tomorrow. Do get some rest tonight.`, done: (address) => `Everything's ready for you${addressed(address)}` },
+      "demon-butler": { line: (me, address) => `${me}, at your command${addressed(address)}. Dentist appointment, 10 tomorrow. Lateness is beneath us.`, done: (address) => `Flawlessly prepared${addressed(address)}` },
+      "wolf-butler": { line: (me, address) => `${me}, at your service${addressed(address)}. Your dentist appointment is at 10 tomorrow. There will be no need to rush.`, done: (address) => `Ready to serve you${addressed(address)}` },
+      "neko-servant": { line: (me, address) => `${me} is here${addressed(address)}, nya! Dentist appointment at 10 tomorrow. No hiding under the sofa, nya.`, done: (address) => `All ready${addressed(address)}, nya!` },
+      "think-tank": { line: (me, address) => `${me} has arrived${addressed(address)}! Ooh, you have a dentist appointment at 10 tomorrow! Why do teeth get holes?`, done: (address) => `Ready${addressed(address)}! Let's go!` },
+      operator: { line: (me, address) => `${me} here${addressed(address)}. Schedule: dentist appointment, 10 tomorrow. Next: morning reminder.`, done: (address) => `Setup complete${addressed(address)}` },
+      archivist: { line: (me, address) => `${me} here${addressed(address)}. My notes show a dentist appointment at 10 tomorrow. Your last one was six months ago.`, done: (address) => `Everything's in order${addressed(address)}` },
+      "dry-wit": { line: (me, address) => `${me} here${addressed(address)}. Your dentist appointment is at 10 tomorrow. Postpone it if you like, but cavities don't wait.`, done: (address) => `Against all odds${addressed(address)}, we're ready` },
     },
     placeholders: {
       butlerNickname: "Example: Butler, Alfred",

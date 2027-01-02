@@ -50,7 +50,6 @@ async fn start_with_title(
         &setup.sandbox.data,
         butler_e2e::e2e::fixtures::FIXTURE_TIME,
     )?;
-    butler_e2e::e2e::fixtures::onboarding_complete(&setup.sandbox.data)?;
     let s = setup.start().await?;
     s.gw.patch("/settings", json!({"access_mode":"full_access"}))
         .await?;

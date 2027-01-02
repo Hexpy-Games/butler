@@ -10,6 +10,7 @@ mod sections;
 mod types;
 
 pub use assembler::PromptAssembler;
+pub use files::resolve_language;
 pub use types::*;
 
 use crate::context::ContextResult;

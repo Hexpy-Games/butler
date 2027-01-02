@@ -318,7 +318,6 @@ fn tool_title(name: &str, args: &serde_json::Map<String, Value>) -> String {
         "read_conversation_session" => "Review a conversation",
         "summarize_user_profile" => "Get to know you",
         "update_explicit_memory" => "Save an instruction",
-        "update_onboarding_profile" => "Update your profile",
         _ => "Working",
     };
     if let Some(target) = safe_file_target(name, args) {

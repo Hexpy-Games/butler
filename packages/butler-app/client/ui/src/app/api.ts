@@ -569,7 +569,7 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
     const signal = options.signal;
     let abort: (() => void) | undefined;
     try {
-      return await callBridge<T>(bridge, "searchPlaces", { query: url.searchParams.get("q") ?? "", onCancel: (cancel: () => void) => {
+      return await callBridge<T>(bridge, "searchPlaces", { query: url.searchParams.get("q") ?? undefined, zone: url.searchParams.get("zone") ?? undefined, onCancel: (cancel: () => void) => {
         abort = cancel;
         if (signal?.aborted) cancel();
         else signal?.addEventListener("abort", cancel, { once: true });

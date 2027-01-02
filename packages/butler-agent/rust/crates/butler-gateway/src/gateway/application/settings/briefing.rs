@@ -3,7 +3,7 @@ use serde_json::{Map, Value, json};
 
 use super::super::{AppApplication, app_error};
 use super::{update::invalid_settings, validation::valid_time_of_day};
-use crate::gateway::GatewayApplicationError;
+use crate::gateway::{GatewayApplicationError, PlaceLookup};
 
 pub(super) const KEYS: &[&str] = &["briefing_enabled", "briefing_times", "briefing_place"];
 
@@ -91,9 +91,10 @@ fn label(place: &PlaceLabel) -> Value {
 }
 
 impl AppApplication {
-    pub(in crate::gateway::application) async fn search_places_owned(
+    /// Runs a place lookup off the async workers and labels it in the UI language.
+    pub(in crate::gateway::application) async fn places_owned(
         &self,
-        query: String,
+        lookup: PlaceLookup,
     ) -> Result<Value, GatewayApplicationError> {
         let facts = self.dependencies.settings_facts.snapshot()?;
         let language = self
@@ -101,10 +102,13 @@ impl AppApplication {
             .read(move |db| super::ui_language(db, &facts))
             .await
             .map_err(app_error)?;
-        let places = tokio::task::spawn_blocking(move || almanac::search(&query, 8))
-            .await
-            .map_err(GatewayApplicationError::internal_from)?
-            .map_err(GatewayApplicationError::internal_from)?;
+        let places = tokio::task::spawn_blocking(move || match lookup {
+            PlaceLookup::Name(query) => almanac::search(&query, 8),
+            PlaceLookup::Zone(zone) => Ok(almanac::for_zone(&zone)?.into_iter().collect()),
+        })
+        .await
+        .map_err(GatewayApplicationError::internal_from)?
+        .map_err(GatewayApplicationError::internal_from)?;
         let places = places
             .into_iter()
             .map(|place| {

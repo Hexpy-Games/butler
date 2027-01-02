@@ -28,7 +28,6 @@ async fn start(name: &str) -> Result<(Scenario, LiveEvents), HarnessError> {
         &setup.sandbox.data,
         butler_e2e::e2e::fixtures::FIXTURE_TIME,
     )?;
-    butler_e2e::e2e::fixtures::onboarding_complete(&setup.sandbox.data)?;
     let s = setup.start().await?;
     s.provider()?.set_chat_responder(reply);
     s.provider()?.set_smart_group_responder(classify);

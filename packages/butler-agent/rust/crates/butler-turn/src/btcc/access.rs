@@ -1,8 +1,8 @@
 //! What each access mode lets a turn do without asking the user first.
 //!
-//! Ask-first asks before every effect, with exactly three exceptions the
-//! owner granted (#236): saving first-conversation onboarding answers, saving
-//! a memory, and analyzing an image the user attached. The exceptions are
+//! Ask-first asks before every effect, with a few exceptions the owner
+//! granted (#236), among them reading back the profile summary, saving a
+//! memory, and analyzing an image the user attached. The exceptions are
 //! keyed by the action a built-in tool performs, never by a tool category or
 //! effect boundary, so an MCP tool (even one that analyzes images) still asks.
 
@@ -14,9 +14,8 @@ use crate::workspace::StoredSessionBinding;
 /// An action that ask-first access lets proceed without an approval.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ApprovalExemptAction {
-    /// Saving the answers of the first-conversation onboarding (and reading
-    /// back the profile they build).
-    FirstConversationOnboarding,
+    /// Reading back the summary of the user's profile.
+    ProfileSummary,
     /// Saving a memory, or a skill (a saved instruction loaded only when needed).
     MemorySave,
     /// Analyzing an image the user attached to the current message.
@@ -31,9 +30,7 @@ impl ApprovalExemptAction {
     /// The exempt action the built-in tool `name` performs, if any.
     pub fn of_tool(name: &str) -> Option<Self> {
         match ToolName::parse(name)? {
-            ToolName::UpdateOnboardingProfile | ToolName::SummarizeUserProfile => {
-                Some(Self::FirstConversationOnboarding)
-            }
+            ToolName::SummarizeUserProfile => Some(Self::ProfileSummary),
             ToolName::UpdateExplicitMemory | ToolName::IngestTaskMemory | ToolName::SaveSkill => {
                 Some(Self::MemorySave)
             }

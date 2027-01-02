@@ -17,11 +17,7 @@ use crate::context::ContextCode;
 pub(crate) fn is_memory_section(section: &ContextSection) -> bool {
     matches!(
         section.id.as_str(),
-        "personalization-profile"
-            | "profile-projection"
-            | "first-chat-onboarding"
-            | "hot-cache"
-            | "project-memory"
+        "personalization-profile" | "profile-projection" | "hot-cache" | "project-memory"
     ) || matches!(
         section.projection_class.as_str(),
         "recent_feedback" | "optional_hot_cache"
@@ -117,34 +113,25 @@ impl PromptAssembler {
             role_configuration.push(active_persona_reminder(&persona));
         }
         check_cancelled(request)?;
+        let config = prompt_config(&self.paths.data_root, main.as_ref())?;
+        let language = resolve_language(
+            self.environment.response_language_override.as_deref(),
+            self.environment.response_language.as_deref(),
+            &config,
+            prompt_persona(&self.paths.data_root, main.as_ref())?.as_deref(),
+        );
         push(
             &mut role_configuration,
             "personalization-profile",
             "Personalization Profile",
             self.dependencies
                 .profile
-                .naming_profile(&projection)
+                .naming_profile(&projection, language)
                 .await?,
             "live_configuration",
             "profile",
             "user",
         );
-        let onboarding = if matches!(binding.role, SessionRole::Butler) {
-            check_cancelled(request)?;
-            let config = prompt_config(&self.paths.data_root, main.as_ref())?;
-            let language = resolve_language(
-                self.environment.response_language_override.as_deref(),
-                self.environment.response_language.as_deref(),
-                &config,
-                prompt_persona(&self.paths.data_root, main.as_ref())?.as_deref(),
-            );
-            self.dependencies
-                .profile
-                .first_chat_onboarding(&projection, language)
-                .await?
-        } else {
-            None
-        };
         check_cancelled(request)?;
         let runtime_profile = self
             .dependencies
@@ -167,15 +154,6 @@ impl PromptAssembler {
                 role_configuration,
             })
             .await?;
-        push(
-            &mut common.runtime_state,
-            "first-chat-onboarding",
-            "First-Chat Onboarding",
-            onboarding,
-            "runtime_state",
-            "profile",
-            "user",
-        );
 
         check_cancelled(request)?;
         let project_memory = self
