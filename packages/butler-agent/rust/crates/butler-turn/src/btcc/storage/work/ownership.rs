@@ -13,7 +13,8 @@ use super::{BtccStorage, STEWARD_OWNED_WORKS_SQL, StorageError, StorageResult, c
 
 /// The Work the turn goes on with: the session's pointer, except that a turn the user
 /// asked for passes over Butler's own Work to what the user worked on last, when that is open.
-/// An unbound turn the user did not ask for goes on with the Work of the Steward result it reports.
+/// An unbound turn the user did not ask for goes on with the Work of the Steward result it
+/// reports if that Work is the pointer's or Butler's own, and has no current Work otherwise.
 pub(super) fn current(
     db: &Connection,
     scope: &WorkTurnScope,
@@ -23,7 +24,13 @@ pub(super) fn current(
         return Ok(head);
     }
     if !matches!(asked_by(db, &scope.turn_id), Ok(AskedBy::User)) {
-        return Ok(common::delegated_work(db, scope)?.or(head));
+        let Some(work) = common::delegated_work(db, scope)? else {
+            return Ok(head);
+        };
+        if head.as_ref().is_some_and(|head| head.id == work.id) || !users(db, &work.id)? {
+            return Ok(Some(work));
+        }
+        return Ok(None);
     }
     let Some(work) = &head else {
         return Ok(head);

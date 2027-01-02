@@ -49,6 +49,9 @@ impl ProjectWorkRepository {
                 turn_id: Some(scope.turn_id.clone()),
             })
             .await?;
+        let no_current = located.session_head_work_id.is_some()
+            && located.binding_work_id.is_none()
+            && located.current_work_id.is_none();
         let hints = [located.session_head_work_id, located.binding_work_id]
             .into_iter()
             .flatten()
@@ -60,7 +63,9 @@ impl ProjectWorkRepository {
                 (!hints.is_empty()).then_some(hints),
             )
             .await?;
-        if relation.binding.is_none()
+        if no_current && relation.binding.is_none() {
+            relation.current = None;
+        } else if relation.binding.is_none()
             && let Some(id) = located.current_work_id
             && relation
                 .head
