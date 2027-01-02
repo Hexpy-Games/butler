@@ -1,0 +1,189 @@
+/* Answer cards. The selectors carry `.answers` so they outrank the Clickable
+   row styles each card is built on. */
+.frame {
+  container: setup-answers / inline-size;
+}
+
+.answers {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.answers[data-columns="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.answers[data-columns="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.answers[data-columns="4"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.answers .answer {
+  --answer-bg: var(--color-surface-raised-opaque);
+
+  position: relative;
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  align-content: start;
+  align-items: normal;
+  gap: var(--space-5);
+  padding: var(--space-4);
+  border: var(--border-hairline) solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--answer-bg);
+  color: var(--text-primary);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    border-color var(--motion-base) var(--motion-ease-standard),
+    background-color var(--motion-base) var(--motion-ease-standard),
+    transform var(--motion-base) var(--motion-ease-standard);
+}
+
+.answers .answer:hover:not([data-disabled]) {
+  border-color: var(--line-strong);
+  background: var(--answer-bg);
+  transform: translateY(-2px);
+}
+
+.answers .answer:active:not([data-disabled]) {
+  background: var(--answer-bg);
+  transform: none;
+}
+
+.answers .answer:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.answers .answer[data-picked="true"] {
+  --answer-bg: color-mix(
+    in srgb,
+    var(--accent) 9%,
+    var(--color-surface-raised-opaque)
+  );
+
+  border-color: var(--accent);
+}
+
+/* Outranks the hover border: a card just clicked is still under the pointer. */
+.answers .answer[data-picked="true"]:hover {
+  border-color: var(--accent);
+}
+
+.answers .answer[data-disabled] {
+  cursor: not-allowed;
+}
+
+.answers .answer[data-disabled] > * {
+  opacity: 0.5;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  color: var(--text-secondary);
+}
+
+.top > span:first-child {
+  display: flex;
+}
+
+.answers .answer[data-picked="true"] .top {
+  color: var(--accent);
+}
+
+.text {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.title {
+  word-break: keep-all;
+}
+
+.description {
+  color: var(--text-secondary);
+  word-break: keep-all;
+}
+
+.answers .answer[data-plain="true"] {
+  min-height: 72px;
+  align-content: center;
+}
+
+.answers[data-dense] {
+  gap: var(--space-sm);
+}
+
+.answers[data-dense] .answer {
+  min-height: 48px;
+  padding-block: var(--space-sm);
+}
+
+.answers .answer:has(.check) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.check {
+  display: flex;
+}
+
+.group {
+  display: grid;
+  gap: var(--space-md);
+}
+
+@container setup-answers (width <= 600px) {
+  .answers[data-columns] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+  }
+
+  .answers[data-columns][data-dense] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .answers[data-dense] .answer {
+    min-height: 44px;
+  }
+
+  .answers .answer {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-md);
+    min-height: 60px;
+  }
+
+  .answers .answer:not(:has(.top)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .answers .answer:has(.check) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    min-height: 52px;
+  }
+
+  .top > :nth-child(2) {
+    position: absolute;
+    top: var(--space-4);
+    right: var(--space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .answers .answer,
+  .answers .answer:hover:not([data-disabled]) {
+    transform: none;
+    transition: none;
+  }
+}

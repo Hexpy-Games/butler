@@ -19,6 +19,9 @@ export const reviewedCopyleft = new Set([
   "native:Eigen@1d8b82b0740839c0de7f1242a3585e3390ff5f33",
 ]);
 
+// Data its publisher places in the public domain has no SPDX license.
+export const reviewedPublicDomain = new Set(["vendored:IANA time zone database zone.tab@2026f"]);
+
 export function readLock() {
   return JSON.parse(readFileSync(join(root, "bun.lock"), "utf8").replace(/,\s*([}\]])/g, "$1"));
 }
@@ -80,6 +83,7 @@ export function validateLicense(component) {
   // grants and licenses for Node/Chromium native libraries. Review on upgrade.
   if (component.id === "runtime:Electron Chromium Node suppliers@44.5.1"
       && component.license === "LicenseRef-Electron-ThirdParty") return;
+  if (component.license === "LicenseRef-Public-Domain" && reviewedPublicDomain.has(component.id)) return;
   const expression = component.license?.replaceAll("/", " OR ").trim();
   if (!expression) throw new Error(`Unknown license: ${component.id}`);
   // Evaluate SPDX OR/AND expressions; choose permissive alternatives where offered.

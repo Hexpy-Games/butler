@@ -35,12 +35,12 @@ const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 type Rect = readonly [number, number, number, number];
 
-/** The canvas (CSS px), the card keep-out and the mark slot centre, both in the canvas. */
+/** The canvas (CSS px), the card keep-out and the mark slot (centre and size), both in the canvas. */
 export interface IntroGeometry {
   width: number;
   height: number;
   card: Rect;
-  slot: { x: number; y: number };
+  slot: { x: number; y: number; size: number };
 }
 
 /** What moves besides the clock: the print beat (0..1 pulse), the pointer stir (x, y, push x, push y) and the edition. */
@@ -49,9 +49,6 @@ export interface IntroLooks {
   stir: Rect;
   night: boolean;
 }
-
-/** The mark lands in a 64 px slot. */
-const SLOT_SIZE = 64;
 
 const f = (name: string, value: number): WallpaperUniformValue => ({ name, type: "float", value });
 const v3 = (name: string, value: [number, number, number]): WallpaperUniformValue => ({ name, type: "vec3", value });
@@ -67,7 +64,7 @@ export function introUniforms(t: number, g: IntroGeometry, looks: IntroLooks): W
   const bow = settle(seg(t, T.bow));
   return [
     f("uMarkA", 1 - seg(t, T.markOut)), f("uDraw", pen), f("uDry", dry),
-    v3("uMark", [lerp(ox, g.slot.x, glide), lerp(oy, g.slot.y, glide), lerp(size, SLOT_SIZE, glide)]),
+    v3("uMark", [lerp(ox, g.slot.x, glide), lerp(oy, g.slot.y, glide), lerp(size, g.slot.size, glide)]),
     v3("uRing", [ox, oy, size]),
     f("uFlow", 1.9 * outCubic(seg(t, T.flow))), f("uBloom", outCubic(seg(t, T.bloom))),
     f("uResidue", standard(seg(t, T.residue))), f("uCardOn", standard(seg(t, T.cardOn))),

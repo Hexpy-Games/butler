@@ -199,7 +199,7 @@ mod browser_still_delivery;
 pub use browser_still_delivery::AppBrowserStillCommand;
 
 mod application_port;
-pub use application_port::{GatewayAllowedFolders, GatewayApplication};
+pub use application_port::{GatewayAllowedFolders, GatewayApplication, PlaceLookup};
 
 mod inbound_queue;
 mod message_file_store;

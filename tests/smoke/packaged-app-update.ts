@@ -351,11 +351,6 @@ function seedBackgroundOwners() {
   for (const id of ["session-sync", "consolidation-cycle"]) {
     writeFileSync(join(data, `state/scheduler/${id}.json`), JSON.stringify({ lastRunDate: now.slice(0, 10), lastRunAt: now, status: "ok" }));
   }
-  mkdirSync(join(data, "personalization"), { recursive: true });
-  writeFileSync(join(data, "personalization/onboarding.json"), JSON.stringify({
-    schema: "butler.first_chat_onboarding.v1", status: "complete", gateway: "any",
-    fields: {}, skipped_fields: [], created_at: now, updated_at: now, completed_at: now,
-  }));
 }
 
 async function cleanup() {

@@ -47,7 +47,6 @@ async fn fresh_service_uses_routine_model_and_it_runs_a_turn() -> Result<(), Har
     let setup = Setup::new("FRESH-ROUTINE-MODEL")?
         .fixture(Fixture::Empty)
         .stub_cassette(cassette);
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     fixtures::scheduler_ran_today(&setup.sandbox.data, fixtures::FIXTURE_TIME)?;
     let s = setup.start().await?;
     assert!(

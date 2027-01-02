@@ -60,7 +60,6 @@ fn builtin(name: &str) -> bool {
                 | ToolName::ToolCall
                 | ToolName::ListMcpCapabilities
                 | ToolName::SummarizeUserProfile
-                | ToolName::UpdateOnboardingProfile
                 | ToolName::ReadProjectSource
                 | ToolName::ProjectArtifacts
                 | ToolName::BindSessionGitWorktree

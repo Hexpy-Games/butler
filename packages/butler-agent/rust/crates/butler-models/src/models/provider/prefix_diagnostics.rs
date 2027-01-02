@@ -96,7 +96,7 @@ fn prepare(
         metadata: json!({
             "representation":"serialized-components-v1", "components":components,
             "inputSections":layout_sections(&components, None, None, 1), "turnId":null, "trigger":"other",
-            "instructionComponents":{"persona":null,"onboarding":null,"reminders":null},
+            "instructionComponents":{"persona":null,"reminders":null},
             "prefixBytes":prefix.len(),
             "promptCacheKeySha256":key, "providerReportedCachedTokens":null,
             "providerCachedTokensFieldPresent":null,

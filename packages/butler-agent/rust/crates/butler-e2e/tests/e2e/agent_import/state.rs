@@ -7,7 +7,6 @@ async fn agent_import_mirrors_state_waits_for_keys_and_marks_tool_filters()
 -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let setup = Setup::new("AGENT-IMPORT-STATE")?.fixture(Fixture::Empty);
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     memory_fixture::initialize_empty(&setup.sandbox.data)?;
     let command = butler_e2e::e2e::binary::mcp_fixture_binary()?;
     let mut entries = serde_json::Map::new();

@@ -44,7 +44,6 @@ async fn keychain_secrets_move_into_the_vault_when_turned_on_and_open_with_one_k
         .env("BUTLER_KIMI_BASE_URL", format!("{}/v1", chat.base_url));
     let data = setup.sandbox.data.clone();
     fill::link_keychains(&setup.sandbox.home)?;
-    fixtures::onboarding_complete(&data)?;
     fixtures::scheduler_ran_today(&data, fixtures::FIXTURE_TIME)?;
     std::fs::create_dir_all(data.join("auth"))?;
     std::fs::write(
@@ -230,7 +229,6 @@ async fn custom_model_keys_move_into_the_vault_when_turned_on() -> Result<(), Ha
     let setup = setup.env("BUTLER_LM_STUDIO_BASE_URL", closed);
     let data = setup.sandbox.data.clone();
     fill::link_keychains(&setup.sandbox.home)?;
-    fixtures::onboarding_complete(&data)?;
     fixtures::scheduler_ran_today(&data, fixtures::FIXTURE_TIME)?;
     let mut s = setup.start().await?;
     let config_path = data.join("butler.config.json");
@@ -279,7 +277,6 @@ async fn password_vault_opens_with_the_password_and_keeps_model_keys_out()
         .env("BUTLER_KIMI_BASE_URL", format!("{}/v1", chat.base_url));
     let data = setup.sandbox.data.clone();
     fill::link_keychains(&setup.sandbox.home)?;
-    fixtures::onboarding_complete(&data)?;
     fixtures::scheduler_ran_today(&data, fixtures::FIXTURE_TIME)?;
     std::fs::create_dir_all(data.join("auth"))?;
     std::fs::write(
@@ -388,7 +385,6 @@ async fn sealed_vault_opens_unattended_after_a_restart() -> Result<(), HarnessEr
         .env("BUTLER_KIMI_BASE_URL", format!("{}/v1", chat.base_url));
     let data = setup.sandbox.data.clone();
     fill::link_keychains(&setup.sandbox.home)?;
-    fixtures::onboarding_complete(&data)?;
     fixtures::scheduler_ran_today(&data, fixtures::FIXTURE_TIME)?;
     std::fs::create_dir_all(data.join("auth"))?;
     std::fs::write(

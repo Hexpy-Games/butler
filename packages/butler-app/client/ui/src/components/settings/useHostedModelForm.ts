@@ -7,9 +7,7 @@ import { notifyError, notifyStatus } from "@/app/notifications.ts";
 import { modelDisplayName } from "@/app/utils.ts";
 import { useButlerStore } from "@/app/store.ts";
 import { useSettingsUIStore } from "@/stores/settingsUIStore.ts";
-import {
-  registerHostedModel,
-} from "./modelManagementApi";
+import { registerHostedModel, updateHostedModel } from "./modelManagementApi";
 import {
   NEW_CREDENTIAL_ID,
   hostedModelProviders,
@@ -44,8 +42,15 @@ export function useHostedModelForm({
   const providerId = controlledProviderId ?? internalProviderId;
   const setProviderId = onProviderIdChange ?? setInternalProviderId;
   const providerModelOptions = useMemo(
-    () => providerModels(modelCatalog, providerId),
-    [modelCatalog, providerId],
+    () => {
+      const options = providerModels(modelCatalog, providerId);
+      if (!editingModel) return options;
+      return options.filter((model) =>
+        model.model_ref === editingModel.model_ref ||
+        !modelCatalog.registered_models?.some((registered) => registered.model_ref === model.model_ref),
+      );
+    },
+    [modelCatalog, providerId, editingModel],
   );
   const defaultApiBaseUrl = providerDefaultApiBaseUrl(modelCatalog, providerId);
   const [modelRef, setModelRef] = useState(editingModel?.model_ref ?? "");
@@ -129,7 +134,7 @@ export function useHostedModelForm({
 
   async function registerCurrentModel() {
     if (!selectedModel) return;
-    const result = await registerHostedModel({
+    const request = {
       provider_id: providerId,
       model_id: selectedModel.model_id,
       auth_type: authMethod,
@@ -142,9 +147,13 @@ export function useHostedModelForm({
       ...(apiBaseUrl.trim() && apiBaseUrl.trim() !== defaultApiBaseUrl
         ? { api_base_url: apiBaseUrl.trim() }
         : {}),
-    });
+    };
+    const result = editingModel
+      ? await updateHostedModel(editingModel.model_ref, request)
+      : await registerHostedModel(request);
     setModelCatalog(result.catalog);
-    notifyStatus(copy.registeredStatus(modelDisplayName(result.model)), {
+    const name = modelDisplayName(result.model);
+    notifyStatus(editingModel ? appCopy.settings.localModels.savedStatus(name) : copy.registeredStatus(name), {
       id: "hosted-model-save",
       tone: "ok",
     });

@@ -29,7 +29,6 @@ fn locked_data(
     open: &FakeServer,
     keyed: &FakeServer,
 ) -> Result<[(&'static str, Vec<u8>); 3], HarnessError> {
-    fixtures::onboarding_complete(data)?;
     fixtures::scheduler_ran_today(data, fixtures::FIXTURE_TIME)?;
     let auth = data.join("auth");
     fs::create_dir_all(&auth)?;

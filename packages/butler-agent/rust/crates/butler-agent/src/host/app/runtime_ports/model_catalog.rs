@@ -66,7 +66,12 @@ impl AppModelCatalog {
                 self.project_catalog().await
             }
             AppModelCatalogCommand::UpsertCredential(value) => self.upsert_credential(value).await,
-            AppModelCatalogCommand::RegisterHosted(value) => self.register_hosted(value).await,
+            AppModelCatalogCommand::RegisterHosted(value) => {
+                self.register_hosted(None, value).await
+            }
+            AppModelCatalogCommand::UpdateHosted { lookup, input } => {
+                self.register_hosted(Some(lookup), input).await
+            }
             AppModelCatalogCommand::DeleteHosted(lookup) => {
                 self.validate_model_files()?;
                 let removed = self
@@ -97,14 +102,14 @@ impl AppModelCatalog {
                 self.validate_model_files()?;
                 let input: LocalInput = decode(input)?;
                 let mutation = local_mutation(input)?;
-                let (model, _) = self
+                let (model, previous_ref) = self
                     .configuration
                     .update_local_model(&lookup, &mutation, Some(&self.validated_root()?))
                     .await
                     .map_err(|error| operation_error("local_model_update_failed", &error))?;
                 let catalog = self.refresh_catalog().await?;
                 let summary = catalog_model(&catalog, &model.model_ref)?;
-                Ok(json!({"model":summary,"catalog":catalog}))
+                Ok(json!({"model":summary,"catalog":catalog,"previous_model_ref":previous_ref}))
             }
             AppModelCatalogCommand::DeleteLocal(lookup) => {
                 self.validate_model_files()?;
@@ -146,7 +151,11 @@ impl AppModelCatalog {
         self.validated_root().map(|_| ())
     }
 
-    async fn register_hosted(&self, value: Value) -> Result<Value, GatewayApplicationError> {
+    async fn register_hosted(
+        &self,
+        lookup: Option<String>,
+        value: Value,
+    ) -> Result<Value, GatewayApplicationError> {
         self.validate_model_files()?;
         let input: HostedInput = decode(value)?;
         if input.auth_type == ProviderAuthMethod::ChatGptOauth {
@@ -179,11 +188,22 @@ impl AppModelCatalog {
             api_base_url: input.api_base_url,
             auth_profile: None,
         };
-        let registered = self
-            .configuration
-            .register_hosted_model(&mutation, Some(&self.validated_root()?))
-            .await
-            .map_err(|error| operation_error("hosted_model_registration_failed", &error))?;
+        let root = self.validated_root()?;
+        let (registered, previous_ref) = if let Some(lookup) = lookup {
+            let (model, previous_ref) = self
+                .configuration
+                .update_hosted_model(&lookup, &mutation, Some(&root))
+                .await
+                .map_err(|error| operation_error("hosted_model_update_failed", &error))?;
+            (model, Some(previous_ref))
+        } else {
+            let model = self
+                .configuration
+                .register_hosted_model(&mutation, Some(&root))
+                .await
+                .map_err(|error| operation_error("hosted_model_registration_failed", &error))?;
+            (model, None)
+        };
         let catalog = self.refresh_catalog().await?;
         let model = catalog
             .get("registered_models")
@@ -196,7 +216,11 @@ impl AppModelCatalog {
             })
             .cloned()
             .ok_or(GatewayApplicationError::internal())?;
-        Ok(json!({"model":model,"catalog":catalog}))
+        let mut result = json!({"model":model,"catalog":catalog});
+        if let Some(previous_ref) = previous_ref {
+            result["previous_model_ref"] = previous_ref.into();
+        }
+        Ok(result)
     }
 
     async fn upsert_credential(&self, value: Value) -> Result<Value, GatewayApplicationError> {

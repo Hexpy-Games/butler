@@ -186,10 +186,10 @@ export async function evaluateString(
 }
 
 /**
- * A control the user can reach: not in an inert copy of the previous step and
- * not under a running setup morph, which takes no clicks until it ends.
+ * A control the user can reach: not in the inert copy of the question that is leaving and not in one that can't be
+ * seen yet, which takes no pointer.
  */
-const REACHABLE = "((element) => !element.closest('[inert],[data-morph]'))";
+const REACHABLE = "((element) => !element.closest('[inert],[data-unseen]'))";
 
 export async function clickButton(client: CdpClient, label: string): Promise<void> {
   const find = `Array.from(document.querySelectorAll("button,[role=button]")).find((candidate) => (candidate.textContent?.trim() || candidate.getAttribute("aria-label")) === ${JSON.stringify(label)} && !candidate.disabled && ${REACHABLE}(candidate))`;
@@ -204,6 +204,13 @@ export async function clickButton(client: CdpClient, label: string): Promise<voi
     })()`,
   );
   assert(clicked, `button click failed: ${label}`);
+}
+
+/** Presses an answer card, or the button, whose words begin with `title` on the question on show. */
+export async function clickAnswer(client: CdpClient, title: string): Promise<void> {
+  const find = `Array.from(document.querySelectorAll('[data-first-run-screen] [data-answer], [data-first-run-screen] button')).find((candidate) => candidate.textContent?.trim().startsWith(${JSON.stringify(title)}) && ${REACHABLE}(candidate))`;
+  await waitForExpression(client, `Boolean(${find})`, `answer ${title}`);
+  assert(await evaluateBoolean(client, `(() => { const answer = ${find}; answer?.click(); return Boolean(answer); })()`), `answer click failed: ${title}`);
 }
 
 export async function fillInput(

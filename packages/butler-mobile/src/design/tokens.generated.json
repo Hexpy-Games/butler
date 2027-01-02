@@ -573,7 +573,11 @@
       "--typo-panel-title-line-height": 22,
       "--typo-panel-title-size": 17,
       "--typo-section-title-line-height": 22,
-      "--typo-section-title-size": 15
+      "--typo-section-title-size": 15,
+      "--typo-setup-title-line-height": 48,
+      "--typo-setup-title-line-height-greeting": 57.6,
+      "--typo-setup-title-line-height-sm": 33.6,
+      "--typo-setup-title-size-sm": 28
     },
     "Number": {
       "--font-weight-medium": 500,
@@ -1313,7 +1317,11 @@
       "--typo-panel-title-line-height": 22,
       "--typo-panel-title-size": 17,
       "--typo-section-title-line-height": 22,
-      "--typo-section-title-size": 15
+      "--typo-section-title-size": 15,
+      "--typo-setup-title-line-height": 48,
+      "--typo-setup-title-line-height-greeting": 57.6,
+      "--typo-setup-title-line-height-sm": 33.6,
+      "--typo-setup-title-size-sm": 28
     },
     "Number": {
       "--font-weight-medium": 500,
