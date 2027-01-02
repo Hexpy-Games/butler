@@ -244,7 +244,7 @@ async fn general_clears_while_a_turn_never_settles_and_its_late_answer_lands_in_
     } = held_turn("GENERAL-CLEAR-STUCK", delivering_a_file()).await?;
     let app = rusqlite::Connection::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
     app.execute(
-        "INSERT INTO app_session_deferred_actions VALUES('general',?1,'stop')",
+        "INSERT INTO app_session_deferred_actions(chat_id,turn_id,action) VALUES('general',?1,'stop')",
         [&turn],
     )?;
     let clear =

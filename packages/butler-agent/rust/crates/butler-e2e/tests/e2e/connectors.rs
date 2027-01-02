@@ -40,6 +40,7 @@ mod rules;
 mod schedule_origin;
 pub(crate) mod stub;
 mod unreported;
+mod users_work;
 use butler_e2e::e2e::{
     HarnessError,
     cassette::Cassette,

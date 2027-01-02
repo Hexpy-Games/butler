@@ -16,10 +16,11 @@ async fn setup(name: &str, now: &str) -> Result<(Scenario, String), HarnessError
     let mut setup = Setup::new(name)?
         .stub_cassette(cassette)
         .env("TZ", "UTC")
-        .env("BUTLER_E2E_APP_NOW", now);
+        .env("BUTLER_E2E_APP_NOW", now)
+        .env("BUTLER_MEMORY_SYNC_TRACE", "1");
     let address = setup.clock_control()?;
     crate::memory_fixture::initialize_empty(&setup.sandbox.data)?;
-    let s = setup.start().await?;
+    let mut s = setup.start().await?;
     s.provider()?.set_chat_responder(|_| {
         Some(butler_e2e::e2e::provider::title_response(
             "Complete scheduled report.",
@@ -27,6 +28,8 @@ async fn setup(name: &str, now: &str) -> Result<(Scenario, String), HarnessError
     });
     let reply = s.gw.patch("/settings", json!({"timezone":"UTC"})).await?;
     assert_eq!(reply.status, 200, "{reply:?}");
+    // The idle window measures a settled Agent, not its one-time first-run memory work.
+    crate::memory_fixture::finish_first_run(&mut s).await?;
     Ok((s, address))
 }
 

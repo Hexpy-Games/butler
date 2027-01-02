@@ -23,7 +23,9 @@ impl AppApplication {
         for id in ids {
             match self.action_chat(id.clone()).await? {
                 Some((session_id, title, previous)) => {
-                    let mut chat = json!({"session_id":session_id,"title":title});
+                    let runtime_session_id = self.runtime_hint(&session_id).await?;
+                    let mut chat = json!({"session_id":session_id,"title":title,
+                        "runtime_session_id":runtime_session_id});
                     if let Some(previous) = previous {
                         chat["previous_title"] = previous.into();
                     }
