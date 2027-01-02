@@ -73,7 +73,6 @@ async fn a_locked_keychain_vault_opens_when_the_store_returns() -> Result<(), Ha
         .env("BUTLER_KIMI_BASE_URL", format!("{}/v1", chat.base_url));
     let data = setup.sandbox.data.clone();
     fill::link_keychains(&setup.sandbox.home)?;
-    fixtures::onboarding_complete(&data)?;
     fixtures::scheduler_ran_today(&data, fixtures::FIXTURE_TIME)?;
     fs::write(
         data.join("butler.config.json"),

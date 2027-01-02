@@ -7,7 +7,7 @@ use butler_models::models::{
     FileOverride, SecretStoreFacts, StoreReason, credential_store_policy, vault_uses_system_store,
 };
 use butler_platform::secrets::{
-    SYSTEM_STORE_CHECKS_SIGNATURE, SecretStore, SecretText, sealed_available,
+    SYSTEM_STORE_CHECKS_SIGNATURE, SecretStore, SecretText, quietly, sealed_available,
 };
 use butler_vault::vault::{ItemKind, MIGRATION_MARKER, VaultError, shared};
 use std::{path::PathBuf, sync::Arc};
@@ -69,8 +69,10 @@ pub(super) fn view(root: PathBuf) -> ApplicationFuture<ButlerVaultView> {
 /// Whether a vault here could open without a password (keychain or sealed).
 fn opens_unattended(root: &std::path::Path) -> bool {
     let facts = SecretStoreFacts::for_data_root(root);
+    // A store that needs to ask still opens without a master password.
     facts.file_override != FileOverride::Honored
-        && ((vault_uses_system_store(root, facts) && SecretStore::system().is_ok())
+        && ((vault_uses_system_store(root, facts)
+            && quietly(|| SecretStore::system().is_ok()).unwrap_or(true))
             || sealed_available())
 }
 

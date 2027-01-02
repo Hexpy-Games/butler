@@ -5,25 +5,27 @@ use butler_e2e::e2e::{
     fake_servers::{ChatBehavior, FakeServer, LOCAL_MODEL},
     fixtures,
     gateway::turn_state,
-    scenario::{Fixture, Setup},
+    scenario::{Fixture, Scenario, Setup},
+};
+#[cfg(unix)]
+use butler_e2e::e2e::{
     ssh_shim,
     sshd::{TestSshd, user_ssh_config},
 };
-use butler_platform::secrets::{
-    SecretText, put_system_secret_for_test, take_system_secret_for_test,
+use butler_platform::{
+    secrets::{SecretText, put_system_secret_for_test, take_system_secret_for_test},
+    sqlite,
 };
 use butler_vault::vault::keychain_key;
 use reqwest::Method;
+use rusqlite::OpenFlags;
 use serde_json::{Value, json};
-use std::{fs, io::Write, process::Command, time::Duration};
+#[cfg(unix)]
+use std::process::Command;
+use std::{fs, io::Write, time::Duration};
 
-#[tokio::test]
-async fn a_lost_vault_key_can_be_renewed_even_after_the_old_key_returns() -> Result<(), HarnessError>
-{
-    butler_e2e::gate!();
-    butler_e2e::skip_unless!(fill::keychain_opt_in(), "system keychain opt-in required");
-    let chat = FakeServer::local_models(ChatBehavior::default()).await?;
-    let setup = Setup::new("VA-T7")?
+async fn enabled_vault(setup: Setup, chat: &FakeServer) -> Result<Scenario, HarnessError> {
+    let setup = setup
         .fixture(Fixture::Empty)
         .env("BUTLER_SECRET_STORE", "")
         .env("BUTLER_KIMI_BASE_URL", format!("{}/v1", chat.base_url))
@@ -31,44 +33,11 @@ async fn a_lost_vault_key_can_be_renewed_even_after_the_old_key_returns() -> Res
     let data = setup.sandbox.data.clone();
     let home = setup.sandbox.home.clone();
     fill::link_keychains(&home)?;
-    fixtures::onboarding_complete(&data)?;
     fs::write(
         data.join("butler.config.json"),
         br#"{"secrets":{"store":"system"}}"#,
     )?;
-
-    let config = user_ssh_config(&home)?;
-    let login_key = home.join("ssh-login");
-    let generated = Command::new("ssh-keygen")
-        .args(["-q", "-t", "ed25519", "-N", "", "-f"])
-        .arg(&login_key)
-        .output()?;
-    assert!(generated.status.success());
-    let sshd = TestSshd::start_with_user_keys(
-        &home.join("sshd"),
-        &login_key.with_extension("pub"),
-        &home,
-    )?;
-    writeln!(
-        fs::OpenOptions::new().append(true).open(&config)?,
-        "\nHost vault-host\n  HostName 127.0.0.1\n  Port {}\n  IdentityFile none\n  IdentityAgent none",
-        sshd.port,
-    )?;
-    let host = fs::read_to_string(sshd.host_key.with_extension("pub"))?;
-    fs::write(
-        home.join(".ssh/known_hosts"),
-        format!("[127.0.0.1]:{} {host}", sshd.port),
-    )?;
-    let password = "fixture-password";
-    let path = ssh_shim::write(&setup.sandbox.root.join("ssh-bin"), &login_key, password)?;
-    let mut s = setup
-        .env(
-            butler_platform::remote_ssh::CONFIG_FIXTURE,
-            config.to_string_lossy(),
-        )
-        .env("PATH", path)
-        .start()
-        .await?;
+    let s = setup.start().await?;
     let slot = keychain_key(&data).unwrap();
     let runner = std::env::current_exe()?;
     let key = SecretText::new(
@@ -88,14 +57,19 @@ async fn a_lost_vault_key_can_be_renewed_even_after_the_old_key_returns() -> Res
     let enabled = s.gw.post("/setup/butler-vault/enable", json!({})).await?;
     assert_eq!(enabled.data()["state"], "protected");
 
-    let computer =
-        json!({"name":"First computer","address":"vault-host","folder":"~","password":password});
-    let added = admin(&s)
-        .send(Method::POST, "/computers", Some(computer.clone()), &[])
-        .await?;
-    assert_eq!(added.status, 201, "{}", added.text);
-    let ssh_record = data.join("auth/device-ssh-key.json");
-    let original_ssh: Value = serde_json::from_slice(&fs::read(&ssh_record)?)?;
+    Ok(s)
+}
+
+#[tokio::test]
+async fn a_lost_vault_key_can_be_renewed_even_after_the_old_key_returns() -> Result<(), HarnessError>
+{
+    butler_e2e::gate!();
+    butler_e2e::skip_unless!(fill::keychain_opt_in(), "system keychain opt-in required");
+    let chat = FakeServer::local_models(ChatBehavior::default()).await?;
+    let mut s = enabled_vault(Setup::new("VA-T7")?, &chat).await?;
+    let data = s.sandbox.data.clone();
+    let home = s.sandbox.home.clone();
+    let slot = keychain_key(&data).unwrap();
     let files = ["vault-migration.json", "vault.age", "vault.age.prev"];
     let original = files.map(|name| fs::read(data.join("auth").join(name)));
     let old_key = take_system_secret_for_test(&home, &slot)?;
@@ -129,15 +103,6 @@ async fn a_lost_vault_key_can_be_renewed_even_after_the_old_key_returns() -> Res
             "set-aside file changed: {name}"
         );
     }
-    let mut computer = computer;
-    computer["name"] = json!("Second computer");
-    let added = admin(&s)
-        .send(Method::POST, "/computers", Some(computer), &[])
-        .await?;
-    assert_eq!(added.status, 201, "{}", added.text);
-    let replacement: Value = serde_json::from_slice(&fs::read(&ssh_record)?)?;
-    assert_ne!(replacement["public_key"], original_ssh["public_key"]);
-
     put_system_secret_for_test(&home, &slot, &old_key, &[&s.agent.launch.binary])?;
     s.restart().await?;
     let locked = s.gw.get("/setup/butler-vault").await?;
@@ -147,6 +112,76 @@ async fn a_lost_vault_key_can_be_renewed_even_after_the_old_key_returns() -> Res
         .send(Method::POST, "/setup/butler-vault/renew", None, &[])
         .await?;
     assert_eq!(renewed.data()["state"], "protected");
+    s.finish().await
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn renewing_the_vault_regenerates_the_device_ssh_key() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    butler_e2e::skip_unless!(fill::keychain_opt_in(), "system keychain opt-in required");
+    let chat = FakeServer::local_models(ChatBehavior::default()).await?;
+    let setup = Setup::new("VA-T7-SSH")?;
+    let data = setup.sandbox.data.clone();
+    let home = setup.sandbox.home.clone();
+    let config = user_ssh_config(&home)?;
+    let login_key = home.join("ssh-login");
+    let generated = Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+        .arg(&login_key)
+        .output()?;
+    assert!(generated.status.success());
+    let sshd = TestSshd::start_with_user_keys(
+        &home.join("sshd"),
+        &login_key.with_extension("pub"),
+        &home,
+    )?;
+    writeln!(
+        fs::OpenOptions::new().append(true).open(&config)?,
+        "\nHost vault-host\n  HostName 127.0.0.1\n  Port {}\n  IdentityFile none\n  IdentityAgent none",
+        sshd.port,
+    )?;
+    let host = fs::read_to_string(sshd.host_key.with_extension("pub"))?;
+    fs::write(
+        home.join(".ssh/known_hosts"),
+        format!("[127.0.0.1]:{} {host}", sshd.port),
+    )?;
+    let password = "fixture-password";
+    let path = ssh_shim::write(&setup.sandbox.root.join("ssh-bin"), &login_key, password)?;
+    let mut s = enabled_vault(
+        setup
+            .env(
+                butler_platform::remote_ssh::CONFIG_FIXTURE,
+                config.to_string_lossy(),
+            )
+            .env("PATH", path),
+        &chat,
+    )
+    .await?;
+    let computer =
+        json!({"name":"First computer","address":"vault-host","folder":"~","password":password});
+    let added = admin(&s)
+        .send(Method::POST, "/computers", Some(computer.clone()), &[])
+        .await?;
+    assert_eq!(added.status, 201, "{}", added.text);
+    let ssh_record = data.join("auth/device-ssh-key.json");
+    let original_ssh: Value = serde_json::from_slice(&fs::read(&ssh_record)?)?;
+    let slot = keychain_key(&data).unwrap();
+    take_system_secret_for_test(&home, &slot)?;
+    s.restart().await?;
+    let renewed = admin(&s)
+        .send(Method::POST, "/setup/butler-vault/renew", None, &[])
+        .await?;
+    assert_eq!(renewed.data()["state"], "protected");
+    let mut computer = computer;
+    computer["name"] = json!("Second computer");
+    let added = admin(&s)
+        .send(Method::POST, "/computers", Some(computer), &[])
+        .await?;
+    assert_eq!(added.status, 201, "{}", added.text);
+    let replacement: Value = serde_json::from_slice(&fs::read(&ssh_record)?)?;
+    assert_ne!(replacement["public_key"], original_ssh["public_key"]);
+
     s.finish().await
 }
 
@@ -174,7 +209,6 @@ async fn nightly_work_rebuilds_the_profile_after_vault_renewal() -> Result<(), H
     let data = setup.sandbox.data.clone();
     let home = setup.sandbox.home.clone();
     fill::link_keychains(&home)?;
-    fixtures::onboarding_complete(&data)?;
     fs::write(
         data.join("butler.config.json"),
         br#"{"secrets":{"store":"system"}}"#,
@@ -207,14 +241,31 @@ async fn nightly_work_rebuilds_the_profile_after_vault_renewal() -> Result<(), H
         "memory model",
     )
     .await?;
-    s.turn("general", FACT).await?;
+    let (turn_id, _) = s.turn("general", FACT).await?;
 
     let memory = data.join("cognition/memory");
     let active: Value = serde_json::from_slice(&fs::read(memory.join("active-generation.json"))?)?;
-    let profile = memory
+    let generation = memory
         .join("generations")
-        .join(active["generation_id"].as_str().unwrap())
-        .join("hot/standing.md");
+        .join(active["generation_id"].as_str().unwrap());
+    let graph = generation.join("graph.sqlite");
+    let source = format!("conversation_turn:{turn_id}");
+    tokio::time::timeout(Duration::from_secs(90), async {
+        let db = sqlite::open_with_flags(&graph, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        while !db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM memory_chunks WHERE source_key=?1 AND summary_status='complete' AND instr(summary, ?2)>0)",
+                [source.as_str(), FACT],
+                |row| row.get::<_, bool>(0),
+            )
+            .unwrap()
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the remembered fact reached the active memory graph");
+    let profile = generation.join("hot/standing.md");
     let feedback = data.join("cognition/feedback");
     let lessons = feedback.join("lessons/general.json");
     fs::create_dir_all(feedback.join("work/general"))?;
