@@ -38,7 +38,7 @@ pub(super) async fn gate_fresh(
         )
         .await;
         return Ok(Gate::Pending(
-            super::super::turn_guard::unattended_feedback(owner, &call.name, target),
+            super::super::turn_guard::unattended_feedback(false, &call.name, target),
         ));
     }
     if let Some(reference) = resume_reference(owner, occurrence) {
@@ -85,8 +85,8 @@ pub(super) async fn gate_fresh(
             json!({"ok":true,"authority_pending":true,"request_ref":request_ref,"status":"awaiting_allow"}),
         ),
         // Nobody can answer a payment, sign-in, upload or commit card here.
-        AuthorityAdmissionResult::Unattended => Gate::Pending(
-            super::super::turn_guard::unattended_feedback(owner, &call.name, target),
+        AuthorityAdmissionResult::Unattended { permission_applies } => Gate::Pending(
+            super::super::turn_guard::unattended_feedback(permission_applies, &call.name, target),
         ),
         _ => Gate::Pending(json!({"ok":false,"error":"authority_request_denied"})),
     })

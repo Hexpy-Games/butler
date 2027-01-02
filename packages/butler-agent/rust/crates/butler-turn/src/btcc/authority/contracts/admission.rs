@@ -31,6 +31,14 @@ pub struct AuthorityAdmissionInput {
     pub unattended: bool,
 }
 
+impl AuthorityAdmissionInput {
+    pub(in crate::btcc::authority) fn permission_applies(&self) -> bool {
+        self.honor_standing_permission
+            && self.normalized_input.get("always_confirm") != Some(&Value::Bool(true))
+            && self.capability != "browser_wait_for_user"
+    }
+}
+
 /// Whether an operation may run, waits for the user, or was answered.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AuthorityAdmissionResult {
@@ -54,5 +62,8 @@ pub enum AuthorityAdmissionResult {
         request_ref: String,
     },
     /// It would wait for the user, but the turn is unattended; nothing was stored.
-    Unattended,
+    Unattended {
+        /// Whether a saved permission could have answered it.
+        permission_applies: bool,
+    },
 }

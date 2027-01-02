@@ -185,8 +185,8 @@ async fn gate(
         | AuthorityAdmissionResult::Allowed { request_ref, .. } => Gate::Pending(
             json!({"ok":true,"authority_pending":true,"request_ref":request_ref,"status":"awaiting_allow"}),
         ),
-        AuthorityAdmissionResult::Unattended => Gate::Pending(
-            super::turn_guard::unattended_feedback(owner, &call.name, &call.name),
+        AuthorityAdmissionResult::Unattended { permission_applies } => Gate::Pending(
+            super::turn_guard::unattended_feedback(permission_applies, &call.name, &call.name),
         ),
         _ => Gate::Pending(json!({"ok":false,"error":{"code":"authority_request_denied"}})),
     })

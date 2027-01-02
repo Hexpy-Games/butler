@@ -187,7 +187,7 @@ pub(super) fn repair(code: &str) -> &'static str {
             return "Do not retry or change the schedule in this run. Finish what you can without paying, then tell the user this step needs Use payment info (결제 정보 사용), which they can turn on in the schedule's Browser (브라우저) section or ask you to turn on.";
         }
         "schedule_permission_required" => {
-            return "This scheduled run cannot ask. Skip this step, finish what you can, and report what needs permission. When the step was opening a link, include its exact address as plain text so the user can open it.";
+            return "This run cannot ask. Skip this step and do not try to reach the same result another way. Finish what you can, and report the skipped step. When the step was opening a link, include its exact address as plain text so the user can open it.";
         }
         "schedule_question_unavailable" => {
             return "This scheduled run cannot ask the user. Proceed on a reasonable assumption you state in the report, or skip the step and report what needs the user.";

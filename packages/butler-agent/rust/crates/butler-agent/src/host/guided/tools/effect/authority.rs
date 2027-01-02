@@ -258,9 +258,13 @@ async fn admit(
             "authority_request_modified",
             "The reviewed command was replaced before it could run.",
         ),
-        AuthorityAdmissionResult::Unattended => {
-            super::super::turn_guard::unattended_result(owner, adapter.capability(), &subject)
-                .map(Gate::Return)
+        AuthorityAdmissionResult::Unattended { permission_applies } => {
+            super::super::turn_guard::unattended_result(
+                permission_applies,
+                adapter.capability(),
+                &subject,
+            )
+            .map(Gate::Return)
         }
     }
 }

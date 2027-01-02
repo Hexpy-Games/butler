@@ -76,6 +76,10 @@ async fn scheduled_runs_never_wait_in_any_mode() -> Result<(), HarnessError> {
         feedback(&script, "readonly-restart")
     );
     assert!(feedback(&script, "readonly-restart").contains("schedule_permission_required"));
+    assert!(
+        feedback(&script, "readonly-restart")
+            .contains("Saved permissions do not apply to this step.")
+    );
     eprintln!("PERM-03 read_only_plan: failed_fast=true run_flagged=true");
 
     let notices = approval_notices(&s)?;
