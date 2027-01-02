@@ -441,6 +441,9 @@ async fn save_state(
             graph.close()?;
             saved
         })();
+        if result.is_ok() {
+            lease.mark_inventory_unchanged();
+        }
         let released = lease.release(result.is_ok()).map_err(CognitionError::from);
         result.and(released)
     })
