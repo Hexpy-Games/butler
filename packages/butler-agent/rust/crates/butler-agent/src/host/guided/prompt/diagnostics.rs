@@ -178,7 +178,6 @@ pub(super) fn instruction_components(documents: &[ContextDocumentRead]) -> Value
     let size = |ids: &[&str]| json!({"bytes":content(ids).len()});
     json!({
         "persona": size(&["active-persona-reminder", "personalization-profile", "profile-projection", "turn-personalization-profile"]),
-        "onboarding": hash(&content(&["first-chat-onboarding"])),
         "reminders": size(&["active-persona-reminder"]),
     })
 }

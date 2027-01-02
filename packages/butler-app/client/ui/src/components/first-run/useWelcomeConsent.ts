@@ -6,7 +6,7 @@ import { consentAcceptedPatch } from "@/app/onboarding.ts";
 import { useButlerStore } from "@/app/store.ts";
 import type { SettingsView } from "@/app/types.ts";
 
-/** Persist agreement before opening connection actions. */
+/** Persist agreement before anything that follows it. */
 export function useWelcomeConsent({ language, onAgree }: {
   language: FirstRunLanguage;
   onAgree: () => void;

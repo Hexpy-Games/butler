@@ -216,8 +216,7 @@ impl CapabilityKind {
     pub fn persists_beyond_turn(self) -> bool {
         match self {
             Self::Exempt(action) => match action {
-                ApprovalExemptAction::FirstConversationOnboarding
-                | ApprovalExemptAction::MemorySave => true,
+                ApprovalExemptAction::ProfileSummary | ApprovalExemptAction::MemorySave => true,
                 ApprovalExemptAction::AttachedImageAnalysis
                 | ApprovalExemptAction::LibraryOrganize
                 | ApprovalExemptAction::DocumentWrite => false,

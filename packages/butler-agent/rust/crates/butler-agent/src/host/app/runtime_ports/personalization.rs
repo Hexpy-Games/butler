@@ -165,6 +165,11 @@ impl AppPersonalization {
             .read_persona_presets(locale)
             .await
             .map_err(profile_error)?;
+        let persona_preset = self
+            .profile
+            .matching_persona_preset(documents.persona.clone(), locale)
+            .await
+            .map_err(profile_error)?;
         let response_language = resolve_response_language(
             user.value.get("responseLanguage").and_then(Value::as_str),
             self.response_language_environment.as_deref(),
@@ -179,6 +184,7 @@ impl AppPersonalization {
                 && user.value.get("responseLanguageDefaultSource").and_then(Value::as_str)
                     .is_none_or(|source| source == "explicit"),
             "persona_presets": presets,
+            "persona_preset": persona_preset,
             "profile": {
                 "butler_nickname": profile.butler_nickname,
                 "principal_name": profile.principal_name,

@@ -19,7 +19,6 @@ async fn general_clears_after_app_quit_interrupted_a_reply() -> Result<(), Harne
     let setup = Setup::new("GENERAL-CLEAR-INTERRUPTED")?
         .fixture(Fixture::Empty)
         .env("BUTLER_OLLAMA_BASE_URL", server.base_url.clone());
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     fixtures::scheduler_ran_today(&setup.sandbox.data, fixtures::FIXTURE_TIME)?;
     let mut s = setup.start().await?;
     let model =

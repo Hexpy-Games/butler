@@ -3,7 +3,7 @@
 use std::{fs, io::Write, path::Path};
 
 use super::ProfileService;
-use crate::profile::{PersonaLocale, PersonaPreset, ProfileCode};
+use crate::profile::{PersonaLocale, PersonaPreset, PersonaPresetMatch, ProfileCode};
 use butler_core::public_text::trim_js_whitespace;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -125,6 +125,22 @@ impl ProfileService {
             PersonaLocale::En
         };
         self.run(move || Ok(presets.list(locale))).await
+    }
+
+    /// The preset `persona` is unchanged from, asking `locale`'s presets first.
+    pub async fn matching_persona_preset(
+        &self,
+        persona: String,
+        locale: &str,
+    ) -> super::super::contracts::ProfileResult<Option<PersonaPresetMatch>> {
+        let presets = self.presets.clone();
+        let locale = if locale == "ko" {
+            PersonaLocale::Ko
+        } else {
+            PersonaLocale::En
+        };
+        self.run(move || Ok(presets.matching(&persona, locale)))
+            .await
     }
 }
 

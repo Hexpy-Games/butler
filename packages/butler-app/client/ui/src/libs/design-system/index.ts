@@ -148,6 +148,7 @@ export * from "./blocks/UsageSummaryRows";
 export * from "./blocks/UsageBars";
 export * from "./blocks/SetupWizardShell";
 export * from "./blocks/SetupWizardStepCard";
+export * from "./blocks/SetupStage";
 export * from "./blocks/TodoProgressPanel";
 export * from "./blocks/WorkerActivityPanel";
 export * from "./blocks/WorkerActivityRow";

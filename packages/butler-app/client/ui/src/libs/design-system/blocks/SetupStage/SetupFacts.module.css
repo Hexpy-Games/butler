@@ -1,0 +1,58 @@
+.frame {
+  container: setup-facts / inline-size;
+}
+
+.facts {
+  display: grid;
+  margin: 0;
+  gap: var(--space-4);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.facts[data-count="5"] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-sm);
+}
+
+.facts[data-count="6"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.fact {
+  display: grid;
+  min-height: 104px;
+  align-content: space-between;
+  gap: var(--space-5);
+  padding: var(--space-4);
+  border: var(--border-hairline) solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-raised-opaque);
+}
+
+.fact dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.value {
+  word-break: keep-all;
+}
+
+@container setup-facts (width <= 600px) {
+  .facts[data-count] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-sm);
+  }
+
+  .fact:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    min-height: 0;
+  }
+}
+
+/* Into Butler's first screen (landFromSetup). */
+html[data-setup-landing] .frame {
+  view-transition-name: butler-rail;
+}

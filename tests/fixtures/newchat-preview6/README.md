@@ -24,6 +24,11 @@ the 1280 cards are 148px tall (was 142); captions are 13px, the hero title is
 40px, the list column moves the hero right, and the cards are
 glass with a denser fill, a softer edge and a 32px blur (was an edge gradient and 4px).
 The news suggestion's copy ("매일 뉴스 받기") follows the product; nothing else differs.
+All eight cases were re-captured at `01a15417ee374abe376b51b4bae777928f631903` for the owner-approved
+general new-chat title of the new first run (#615): the fixed fallback asks
+what to start on ("무엇부터 맡기시겠습니까?"; this isolated profile has no name to
+address). The title text and this revision are the only differences; geometry
+and computed surfaces are unchanged.
 It is a rendered browser reference, not a source-string assertion.
 
 The reference was captured on macOS; macOS CI runs this smoke.

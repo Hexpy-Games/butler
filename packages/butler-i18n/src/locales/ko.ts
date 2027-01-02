@@ -27,9 +27,10 @@ const libraryGroupKo = (word: string, unit: string) => ({
   ungroupBody: (count: number) => `${unit} ${count}개는 그대로 남습니다.`,
 });
 
+/** "지수 님, …", or the sentence alone without an address. */
+const addressed = (address: string, rest: string) => address ? `${address}, ${rest}` : rest;
+
 const generalFallback: BriefingFallbackCopy = {
-    title: "오늘의 일을 같이 펼쳐볼까요",
-    description: "짧게 열어볼 만한 시작점 몇 가지가 있습니다.",
     suggestions: [
       {
         id: "organize-download-folder",
@@ -56,20 +57,6 @@ const generalFallback: BriefingFallbackCopy = {
         title: "매일 뉴스 받기",
         description: "관심 있는 뉴스를 아침 8시에 전하는 예약 작업을 만듭니다.",
         text: "매일 아침 8시에 내가 관심 있는 분야의 뉴스를 알려주는 예약 작업을 만들어줘.",
-      },
-    ],
-  };
-
-const onboardingFallback: BriefingFallbackCopy = {
-    title: "반갑습니다. 당신을 모시게 되어 기쁩니다.",
-    description:
-      "AI 에이전트 집사 버틀러를 선택해주셔서 감사합니다. 시작하기에 앞서 간단하게 당신에 대해 알려주세요.",
-    suggestions: [
-      {
-        id: "butler-onboarding",
-        title: "버틀러와 알아가기",
-        description: "버틀러를 사용하기에 앞서 기본적인 설정을 진행합니다.",
-        text: "처음 설정을 도와주세요.",
       },
     ],
   };
@@ -214,8 +201,7 @@ const firstRun = {
     welcomeTitle: "반갑습니다",
     welcomeLede: "버틀러는 이 컴퓨터에서 파일을 정리하고, 명령을 실행하고, 예약 작업을 챙기며 일을 대신합니다.",
     start: "시작하기",
-    steps: { welcome: "환영", consent: "동의", memory: "기억 방식", vault: butlerVault.name, connect: "AI 연결", ready: "마무리" },
-    consentTitle: "시작하기 전에 확인해 주세요",
+    consentTitle: (address: string) => addressed(address, "시작하기 전에 확인해 주세요"),
     consentItems: [
       { body: "버틀러는 무료로 제공되는 오픈소스 소프트웨어입니다." },
       { body: "버틀러는 이 컴퓨터에서 파일을 만들고, 수정하고, 삭제하고, 명령어를 실행할 수 있습니다.", caption: "기본값은 작업 전에 승인을 받는 것입니다. 설정에서 이 승인을 줄일 수 있습니다." },
@@ -265,18 +251,16 @@ const firstRun = {
     quit: "종료",
     interfaceLanguage: "인터페이스 언어",
     memoryChoice: {
-      title: "대화를 어떻게 기억할까요?",
+      title: "지난 대화를 어떻게 찾을까요?",
       lede: "나중에 설정 → 기억에서 바꿀 수 있습니다.",
       on: "기억 모델 사용",
       off: "사용 안 함",
-      offDescription: "기본 기억만 씁니다",
-      size: (sizeMB: number) => `${sizeMB} MB`,
-      continue: "계속",
+      offDescription: "같은 낱말이 있는 대화를 찾습니다. 다른 기능은 그대로입니다.",
       saveFailed: "선택을 저장하지 못했습니다",
     },
     memoryModel: {
       label: "기억 모델",
-      description: (sizeMB?: number) => sizeMB ? `대화를 더 잘 찾습니다 · 약 ${sizeMB} MB 내려받기` : "대화를 더 잘 찾습니다",
+      description: (sizeMB?: number) => sizeMB ? `표현이 달라도 지난 대화를 찾습니다. ${sizeMB}MB를 내려받습니다.` : "표현이 달라도 지난 대화를 찾습니다.",
       downloading: "기억 모델 받는 중",
       verifying: "기억 모델 확인 중",
       failed: "기억 모델을 받지 못했습니다",
@@ -354,14 +338,43 @@ const firstRun = {
     readyTitle: (name: string) => `${name}에 연결했습니다`,
     next: "다음",
     connectFirst: "먼저 연결하세요",
-    replyTitle: "어떤 언어로 답할까요?",
-    replyBody: "나중에 설정에서 바꿀 수 있습니다.",
-    doneTitle: "준비를 마쳤습니다",
-    doneBody: "설정에서 언제든 바꿀 수 있습니다.",
+    nameTitle: "안녕하세요, 어떻게 불러드리면 될까요?",
+    nameBody: "호칭을 비워 두시면 이름에 '님'을 붙여 부르겠습니다.",
+    nameLabel: "이름",
+    namePlaceholder: "예: 지수",
+    addressLabel: "호칭 (선택)",
+    addressPlaceholder: "예: 대표님",
+    nameFirst: "이름을 적어 주세요",
+    part: (part: number) => `3단계 중 ${part}단계`,
+    learnTitle: "대화하면서 어떤 분인지 알아가도 될까요?",
+    learnBody: "원하는 말투와 관심사, 하는 일을 기억해 두고 일할 때 참고합니다.",
+    learnYes: "네, 좋아요",
+    learnNo: "아니요, 원하지 않아요",
+    placeAsk: (city: string) => `아침마다 ${city} 날씨를 알려 드릴까요?`,
+    placeTitle: "어느 지역의 날씨를 알려 드릴까요?",
+    placeBody: "매일 아침 8시 브리핑에서 날씨와 공휴일을 알립니다.",
+    placeYes: "네, 알려 주세요",
+    placeOther: "다른 지역으로 할게요",
+    placeLater: "지금은 정하지 않을게요",
+    placeNote: "이 컴퓨터의 시간대로 제안한 도시입니다. 고르시기 전에는 저장하지 않습니다. 날씨를 제공하는 MET Norway에는 도시의 위치만 보냅니다.",
+    placeLabel: "지역",
+    placeEmpty: "도시 고르기",
+    forkTitle: (address: string) => addressed(address, "제 이름과 말투를 정해 둘까요?"),
+    forkSetUp: { title: "설정 진행", description: "한 화면이면 됩니다." },
+    forkSkip: { title: "건너뛰기", description: "바로 시작합니다." },
+    toneTitle: "제 이름과 말투를 정해 주세요",
+    botLabel: "제 이름",
+    toneLabel: "말투",
+    currentTone: "지금 쓰는 말투",
+    currentToneLine: "지금 쓰시는 말투를 그대로 씁니다.",
+    toneRow: "이름과 말투",
+    replyRow: "답변 언어",
+    briefingRow: "첫 브리핑",
+    briefingValue: (day: "today" | "tomorrow", time: string, city: string) => `${day === "today" ? "오늘" : "내일"} ${time}\n${city}`,
+    readyStart: "시작하기",
     import: {
       agentsTitle: "다른 AI에서 가져오기",
       agentsBody: "지침과 MCP 서버를 옮깁니다.",
-      agentsEmpty: "가져올 AI 도구 없음",
       importAction: "가져오기",
       importing: "가져오는 중…",
       searching: "찾는 중…",
@@ -382,13 +395,10 @@ const firstRun = {
     },
     summary: {
       rowAi: "AI",
-      rowReply: "답변 언어",
       rowAgents: "AI 도구",
       agentCounts: (instructions: number, servers: number) =>
         [instructions ? `지침 ${instructions}개` : "", servers ? `MCP 서버 ${servers}개` : ""].filter(Boolean).join(" · "),
     },
-    replyLanguage: "답변 언어",
-    finish: "시작하기",
     finishing: "버틀러 준비가 끝나면 바로 시작합니다",
     finishFailed: "연결을 마치지 못했습니다. 다시 시도하세요.",
     otherTitle: "어떤 모델을 쓸까요?",
@@ -882,10 +892,10 @@ export const koKrCopy: AppCopy = {
     skills: "스킬",
   },
   progress: {
-    operations: { ask_user: "질문", read_project_source: "조회: 첨부한 프로젝트 원문을 확인 중", delegate_to_worker: "작업자 호출", edit_file: "수정: 계획한 파일 변경을 적용 중", grep_files: "검색: 관련 구현을 찾는 중", list_files: "조회: 관련 파일 목록을 확인 중", project_ledger_read: "조회: 프로젝트 기록을 확인 중", promote_reviewed_candidate: "적용: 검토된 변경을 반영 중", read_file: "조회: 관련 파일 내용을 확인 중", read_operation_result: "확인: 저장된 작업 결과를 검토 중", run_command: "명령 실행", update_onboarding_profile: "설정: 처음 알려주신 내용을 반영 중", web_read: "조회: 공개 자료를 확인 중", web_search: "검색: 공개 자료를 찾는 중", write_file: "작성: 계획한 파일 변경을 적용 중" },
+    operations: { ask_user: "질문", read_project_source: "조회: 첨부한 프로젝트 원문을 확인 중", delegate_to_worker: "작업자 호출", edit_file: "수정: 계획한 파일 변경을 적용 중", grep_files: "검색: 관련 구현을 찾는 중", list_files: "조회: 관련 파일 목록을 확인 중", project_ledger_read: "조회: 프로젝트 기록을 확인 중", promote_reviewed_candidate: "적용: 검토된 변경을 반영 중", read_file: "조회: 관련 파일 내용을 확인 중", read_operation_result: "확인: 저장된 작업 결과를 검토 중", run_command: "명령 실행", web_read: "조회: 공개 자료를 확인 중", web_search: "검색: 공개 자료를 찾는 중", write_file: "작성: 계획한 파일 변경을 적용 중" },
     fallback: "작업: 계획한 도구를 사용 중", storageRecovery: "저장소 쓰기 순서를 조정하고 있습니다", reconnecting: "재연결 중", stopping: "요청을 중지하고 있습니다",
   },
-  briefing: { general: generalFallback, onboarding: onboardingFallback, projectSuggestions: koreanProjectFallbackSuggestions, onboardingMoment: "시작하기", projectMoment: "프로젝트", projectTitle: name => `${name}에서 이어가기`, projectDescription: name => `${name}에서 열어볼 만한 시작점 몇 가지가 있습니다.` },
+  briefing: { general: generalFallback, mailSuggestion: { title: "메일 연결하기", description: "새로 온 메일을 버틀러가 확인합니다." }, projectSuggestions: koreanProjectFallbackSuggestions, projectMoment: "프로젝트", projectTitle: name => `${name}에서 이어가기`, projectDescription: name => `${name}에서 열어볼 만한 시작점 몇 가지가 있습니다.` },
   interfaceTemplates: {
     relativeAge: seconds => seconds < 60 ? "지금" : seconds < 3600 ? `${Math.floor(seconds / 60)}분` : seconds < 86400 ? `${Math.floor(seconds / 3600)}시간` : `${Math.floor(seconds / 86400)}일`,
     workedFor: duration => `${duration} 동안 작업`,
@@ -960,7 +970,7 @@ export const koKrCopy: AppCopy = {
     projectConversation: title => `프로젝트 대화 · ${title}`, remaining: value => `${value} 남음`, resets: value => `재설정 ${value}`, expires: value => `만료 ${value}`,
     defaultSource: title => `${title} 기본 출처`, valueSource: title => `${title} 값 출처`, deleteRow: title => `${title} 행 삭제`,
     elapsed: (minutes, seconds) => `${minutes}분 ${seconds}초`,
-    homeTitle: "오늘의 일을 같이 펼쳐볼까요", projectHomeTitle: name => `${name}에서 오늘 이어갈 일을 골라볼까요`,
+    homeTitle: "무엇부터 맡기시겠습니까?", projectHomeTitle: name => `${name}에서 오늘 이어갈 일을 골라볼까요`,
     notificationNewMessage: "새 메시지가 도착했습니다.", notificationCompleted: "작업이 완료되었습니다.", notificationFailed: "작업이 실패했습니다.", notificationCancelled: "작업이 취소되었습니다.", notificationUpdated: "작업 상태가 업데이트되었습니다.",
 
   },
@@ -2695,6 +2705,28 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
       updateDeferred: "작업이 끝나면 자동으로 업데이트합니다.",
       updateRestarting: "업데이트를 적용하고 재시작합니다.",
       updateApplying: "적용 중",
+    },
+    personaPresetNames: {
+      butler: "차분한 집사",
+      guardian: "든든한 수호자",
+      "demon-butler": "악마 집사",
+      "wolf-butler": "깍듯한 수행원",
+      "neko-servant": "말하는 고양이",
+      "think-tank": "호기심 많은 꼬마",
+      operator: "칼 같은 관제사",
+      archivist: "꼼꼼한 사서",
+      "dry-wit": "능청스러운 집사",
+    },
+    personaPresetSpeech: {
+      butler: { line: (me, address) => addressed(address, `${me}입니다. 내일 10시 치과 예약입니다. 아침에 다시 알려 드리겠습니다.`), done: (address) => addressed(address, "준비를 마쳤습니다") },
+      guardian: { line: (me, address) => addressed(address, `${me}입니다. 내일 10시 치과 예약, 잊지 않으셨지요? 오늘은 일찍 주무십시오.`), done: (address) => addressed(address, "준비는 다 해 두었습니다") },
+      "demon-butler": { line: (me, address) => addressed(address, `${me} 대령했습니다. 내일 10시 치과 예약입니다. 지각 같은 건 제 사전에 없습니다.`), done: (address) => addressed(address, "완벽하게 준비했습니다") },
+      "wolf-butler": { line: (me, address) => addressed(address, `${me}입니다. 내일 10시에 치과 예약이 있으십니다. 서두르시지 않도록 미리 말씀드립니다.`), done: (address) => addressed(address, "모실 준비를 마쳤습니다") },
+      "neko-servant": { line: (me, address) => addressed(address, `${me} 왔다냐! 내일 10시 치과 예약이다냐. 소파 밑에 숨어도 소용없다냐.`), done: (address) => addressed(address, "준비 끝났다냐!") },
+      "think-tank": { line: (me, address) => addressed(address, `${me} 도착! 내일 10시에 치과 예약이 있어요. 근데 충치는 왜 생길까요?`), done: (address) => addressed(address, "준비 끝! 이제 시작해요") },
+      operator: { line: (me, address) => addressed(address, `${me}입니다. 일정: 내일 10시 치과 예약. 다음 조치: 아침 재알림.`), done: (address) => addressed(address, "준비 완료") },
+      archivist: { line: (me, address) => addressed(address, `${me}입니다. 기록을 보니 내일 10시에 치과 예약이 있습니다. 반년 만이군요.`), done: (address) => addressed(address, "빠짐없이 준비했습니다") },
+      "dry-wit": { line: (me, address) => addressed(address, `${me}입니다. 내일 10시 치과 예약입니다. 미루셔도 충치는 기다려 주지 않습니다.`), done: (address) => addressed(address, "놀랍게도 준비가 끝났습니다") },
     },
     placeholders: {
       butlerNickname: "예: 버틀러, 알프레드",

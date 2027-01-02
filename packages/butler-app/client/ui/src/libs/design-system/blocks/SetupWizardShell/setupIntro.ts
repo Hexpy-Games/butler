@@ -42,7 +42,7 @@ export function runSetupIntro({ stage, surface, frame, timeline, rerun, onPhase 
     const slot = card.querySelector("[data-setup-mark]")?.getBoundingClientRect();
     timeline.setLayout({
       card: { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
-      slot: slot ? { x: slot.left + slot.width / 2, y: slot.top + slot.height / 2 } : null,
+      slot: slot ? { x: slot.left + slot.width / 2, y: slot.top + slot.height / 2, size: slot.width } : null,
     });
   };
   const onScroll = () => {

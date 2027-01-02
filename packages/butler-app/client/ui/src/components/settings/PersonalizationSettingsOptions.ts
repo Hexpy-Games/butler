@@ -20,12 +20,13 @@ export function profileFieldOptions(
 export function personaPresetOptionsFrom(
   presets: PersonaPresetView[],
   customLabel: string,
+  names: SettingsCopy["personaPresetNames"],
 ) {
   return [
     { value: "custom", label: customLabel },
     ...presets.map((preset) => ({
       value: preset.name,
-      label: preset.label,
+      label: names[preset.name] ?? preset.label,
       description: preset.preview,
     })),
   ];

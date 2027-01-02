@@ -159,13 +159,6 @@ async fn request_layout_diagnostics_are_complete_and_request_driven() -> Result<
     let reminders = &row["instructionComponents"]["reminders"];
     assert!(reminders["bytes"].as_u64().is_some());
     assert!(reminders.get("sha256").is_none());
-    assert_eq!(
-        row["instructionComponents"]["onboarding"]
-            .as_str()
-            .unwrap()
-            .len(),
-        64
-    );
     assert!(!String::from_utf8_lossy(&bytes).contains("Reply with exactly"));
     let measurements: Vec<_> = rows
         .iter()

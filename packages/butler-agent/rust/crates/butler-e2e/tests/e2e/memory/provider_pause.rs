@@ -29,7 +29,6 @@ async fn mem_projection_quota_pause_waits_uncharged() -> Result<(), HarnessError
         .fixture(Fixture::Empty)
         .stub_cassette(cassette)
         .unset_env("BUTLER_E2E_APP_NOW");
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     fixtures::scheduler_ran_today(&setup.sandbox.data, &chrono::Utc::now().to_rfc3339())?;
     let s = setup.start().await?;
     s.select_model(&s.model).await?;
@@ -133,7 +132,6 @@ async fn mem_projection_long_reply_window_completes() -> Result<(), HarnessError
         .fixture(Fixture::Empty)
         .stub_cassette(cassette)
         .unset_env("BUTLER_E2E_APP_NOW");
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     fixtures::scheduler_ran_today(&setup.sandbox.data, &chrono::Utc::now().to_rfc3339())?;
     let s = setup.start().await?;
     s.select_model(&s.model).await?;
@@ -204,7 +202,6 @@ async fn mem_projection_failed_windows_requeue_once() -> Result<(), HarnessError
         .fixture(Fixture::Empty)
         .stub_cassette(cassette)
         .unset_env("BUTLER_E2E_APP_NOW");
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     fixtures::scheduler_ran_today(&setup.sandbox.data, &chrono::Utc::now().to_rfc3339())?;
     let mut s = setup.start().await?;
     s.select_model(&s.model).await?;
