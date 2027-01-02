@@ -65,8 +65,45 @@ export async function browserAgentApp(evidence: string, stubToolCall: (request: 
     await main(`(() => { const make=${module}(${JSON.stringify(join(electronRoot, "browser/tabs.mjs"))}).createUserBrowser;
       const dummy=make({getPath:()=>${JSON.stringify(dir)},on:()=>{}},()=>null); const proto=Object.getPrototypeOf(dummy); const publish=proto.publish; const execute=proto.execute;
       const snapshot=proto.snapshot;proto.snapshot=function(){globalThis.browserAgentSubject=this;return snapshot.call(this)};
-      proto.execute=async function(frame){try{return await execute.call(this,frame)}catch(error){globalThis.browserAgentError=String(error.stack);throw error}};
       proto.publish=function(){globalThis.browserAgentSubject=this;return publish.call(this)};
+      // Log tab-open stages. Waiting lines show the App is alive while a stage is pending, so a gap means the App or machine stopped.
+      const stage=(name,tab)=>process.stderr.write(JSON.stringify({tab_open:{stage:name,tab:tab?.id,timestamp_ms:Date.now()}})+'\\n');
+      proto.execute=async function(frame){
+        const opening=frame.op==='tab.open';
+        let timer;
+        if(opening){
+          stage('open_start');
+          timer=setInterval(()=>stage('waiting'),1000);
+        }
+        try{return await execute.call(this,frame)}
+        catch(error){globalThis.browserAgentError=String(error.stack);throw error}
+        finally{
+          if(opening){
+            clearInterval(timer);
+            stage('open_end');
+          }
+        }
+      };
+      const materialize=proto.materialize;
+      proto.materialize=function(tab){
+        const wired=tab.wired;
+        const result=materialize.call(this,tab);
+        if(wired || !tab.wired) return result;
+        stage('materialized',tab);
+        tab.identityReady.then(()=>stage('identity_ready',tab),()=>stage('identity_failed',tab));
+        const contents=tab.view.webContents;
+        contents.on('did-start-navigation',details=>{
+          if(!details.isMainFrame || details.isSameDocument) return;
+          if(details.url==='about:blank'){
+            stage('blank_started',tab);
+            tab.debuggerReady?.then(()=>stage('debugger_ready',tab),()=>stage('debugger_failed',tab));
+          }else{
+            stage('page_started',tab);
+          }
+        });
+        contents.on('dom-ready',()=>stage('dom_ready',tab));
+        return result;
+      };
     })()`);
     const call = async <T>(op: string, input: unknown = {}) => page!.expression<T>(`window.butlerBrowser.call(${JSON.stringify(op)},${JSON.stringify(input)})`);
     const shot = async (name: string, preservePointer = false) => {
