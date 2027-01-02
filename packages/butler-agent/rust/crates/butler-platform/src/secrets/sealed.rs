@@ -7,15 +7,18 @@ pub fn sealed_available() -> bool {
     #[cfg(target_os = "linux")]
     {
         static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *AVAILABLE.get_or_init(|| {
-            let probe = SecretText::new("butler credential probe".to_owned());
-            seal_secret("butler-probe", &probe)
-                .and_then(|sealed| unseal_secret("butler-probe", &sealed))
-                .is_ok_and(|opened| opened.expose() == probe.expose())
-        })
+        *AVAILABLE.get_or_init(probe_sealed)
     }
     #[cfg(not(target_os = "linux"))]
     false
+}
+
+/// Checks sealing and opening afresh, without using the availability cache.
+pub fn probe_sealed() -> bool {
+    let probe = SecretText::new("butler credential probe".to_owned());
+    seal_secret("butler-probe", &probe)
+        .and_then(|sealed| unseal_secret("butler-probe", &sealed))
+        .is_ok_and(|opened| opened.expose() == probe.expose())
 }
 
 /// The secret sealed under `name` for this user on this machine.
@@ -50,7 +53,10 @@ fn credentials(operation: &str, name: &str, input: &[u8]) -> io::Result<Vec<u8>>
         .write_all(input);
     let output = child.wait_with_output()?;
     if !output.status.success() {
-        return Err(io::Error::other("systemd-creds failed"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "systemd-creds refused the input",
+        ));
     }
     written?;
     Ok(output.stdout)

@@ -52,6 +52,7 @@ pub(super) fn view(root: PathBuf) -> ApplicationFuture<ButlerVaultView> {
                 .then_some("unsigned_build");
             ButlerVaultView {
                 state,
+                key_missing: (state == "locked").then(|| vault.key_missing()),
                 available,
                 password_reason,
                 declined: vault.declined() && !available,
@@ -89,6 +90,31 @@ pub(super) fn enable(
                 )
             })?
             .map_err(|failure| password_error(&failure))?;
+        view(root).await
+    })
+}
+
+pub(super) fn renew(root: PathBuf, plugins: Arc<Plugins>) -> ApplicationFuture<ButlerVaultView> {
+    Box::pin(async move {
+        let data_root = root.clone();
+        tokio::task::spawn_blocking(move || {
+            shared(&data_root).set_aside().map_err(|failure| {
+                if matches!(failure, VaultError::Locked) {
+                    GatewayApplicationError::Public {
+                        status: 409,
+                        code: "vault_key_not_missing".into(),
+                        message: "The vault key is not missing.".into(),
+                        source: None,
+                    }
+                } else {
+                    password_error(&failure)
+                }
+            })?;
+            vault_switch::enable(&data_root, &plugins, None)
+                .map_err(|failure| password_error(&failure))
+        })
+        .await
+        .map_err(GatewayApplicationError::internal_from)??;
         view(root).await
     })
 }

@@ -29,7 +29,7 @@ use tokio::sync::watch;
 
 use butler_gateway::gateway::{
     AppCredentialReplaceInput, AppOauthStartInput, AppProviderKeyInput, AppSetupPort,
-    ApplicationFuture, ButlerAccountRequest, CanonOnlineRequest, ExternalClisView,
+    ApplicationFuture, ButlerAccountRequest, ButlerVaultView, CanonOnlineRequest, ExternalClisView,
     GatewayApplicationError, LocalModelServersView, OauthFlowView, ProviderKeyVerificationView,
     PublishingRequest, ReplacedCredentialView, SavedCredentialView, SavedProviderKey,
     SetupReadinessView, butler_account_disabled,
@@ -397,29 +397,29 @@ impl AppSetupPort for AppSetup {
     fn turn_on_butler_vault_after_consent(&self) -> ApplicationFuture<()> {
         butler_vault::turn_on_after_consent(self.0.data_root.clone(), self.0.plugins.clone())
     }
-    fn butler_vault(&self) -> ApplicationFuture<butler_gateway::gateway::ButlerVaultView> {
+    fn butler_vault(&self) -> ApplicationFuture<ButlerVaultView> {
         butler_vault::view(self.0.data_root.clone())
     }
     fn enable_butler_vault(
         &self,
         password: Option<SecretText>,
-    ) -> ApplicationFuture<butler_gateway::gateway::ButlerVaultView> {
+    ) -> ApplicationFuture<ButlerVaultView> {
         butler_vault::enable(self.0.data_root.clone(), self.0.plugins.clone(), password)
     }
-    fn unlock_butler_vault(
-        &self,
-        password: SecretText,
-    ) -> ApplicationFuture<butler_gateway::gateway::ButlerVaultView> {
+    fn renew_butler_vault(&self) -> ApplicationFuture<ButlerVaultView> {
+        butler_vault::renew(self.0.data_root.clone(), self.0.plugins.clone())
+    }
+    fn unlock_butler_vault(&self, password: SecretText) -> ApplicationFuture<ButlerVaultView> {
         butler_vault::unlock(self.0.data_root.clone(), password)
     }
     fn change_butler_vault_password(
         &self,
         current: SecretText,
         new: SecretText,
-    ) -> ApplicationFuture<butler_gateway::gateway::ButlerVaultView> {
+    ) -> ApplicationFuture<ButlerVaultView> {
         butler_vault::password(self.0.data_root.clone(), current, new)
     }
-    fn decline_butler_vault(&self) -> ApplicationFuture<butler_gateway::gateway::ButlerVaultView> {
+    fn decline_butler_vault(&self) -> ApplicationFuture<ButlerVaultView> {
         butler_vault::decline(self.0.data_root.clone())
     }
     fn chatgpt_sign_out(&self) -> ApplicationFuture<butler_gateway::gateway::ChatGptSignOutView> {

@@ -23,11 +23,30 @@ pub(super) fn developer_id_signed() -> bool {
     false
 }
 
+const SERVICE: &str = "org.freedesktop.secrets";
+
+pub(super) fn gnome_owns_collection() -> bool {
+    use zbus::blocking::{connection::Builder, fdo::DBusProxy};
+    let owner = || -> zbus::Result<_> {
+        let connection = Builder::session()?
+            .method_timeout(std::time::Duration::from_secs(3))
+            .build()?;
+        let bus = DBusProxy::new(&connection)?;
+        let name = bus.get_name_owner(SERVICE.try_into()?)?;
+        Ok(bus.get_connection_unix_process_id(name.into())?)
+    };
+    owner().is_ok_and(|pid| {
+        std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|path| {
+            path.file_name()
+                .is_some_and(|name| name == "gnome-keyring-daemon")
+        })
+    })
+}
+
 pub(super) fn quietly<T>(f: impl FnOnce() -> T) -> Option<T> {
     use std::{io::ErrorKind, time::Duration};
     use zbus::{Error, blocking::connection::Builder, zvariant::OwnedObjectPath};
 
-    const SERVICE: &str = "org.freedesktop.secrets";
     let connection = match Builder::session()
         .and_then(|builder| builder.method_timeout(Duration::from_secs(3)).build())
     {

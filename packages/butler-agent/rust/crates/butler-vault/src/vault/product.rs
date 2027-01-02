@@ -9,6 +9,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+mod renew;
+
 pub const DECLINED_MARKER: &str = "auth/vault-declined.json";
 
 pub const MIGRATION_MARKER: &str = "auth/vault-migration.json";

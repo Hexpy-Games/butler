@@ -354,6 +354,7 @@ pub(super) const ROUTES: &[(&str, Handler)] = &[
     ("/setup/canon-online", Handler::Setup),
     ("/setup/butler-vault", Handler::Setup),
     ("/setup/butler-vault/enable", Handler::Setup),
+    ("/setup/butler-vault/renew", Handler::Setup),
     ("/setup/butler-vault/unlock", Handler::Setup),
     ("/setup/butler-vault/password", Handler::Setup),
     ("/setup/butler-vault/decline", Handler::Setup),

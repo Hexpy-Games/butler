@@ -9,6 +9,7 @@ pub fn wipe_feedback(
     paths: &CognitionPathEnvironment,
     project: Option<&str>,
 ) -> CognitionResult<()> {
+    wipe_set_aside(data_root, paths)?;
     let root = paths.feedback_root(data_root);
     ensure_data_authority(data_root, &[&root])?;
     let removed = if let Some(id) = project {
@@ -32,4 +33,18 @@ pub fn wipe_feedback(
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         result => result.map_err(failed),
     }
+}
+
+/// Removes the unreadable files kept by either memory store.
+pub fn wipe_set_aside(data_root: &Path, paths: &CognitionPathEnvironment) -> CognitionResult<()> {
+    for root in [paths.feedback_root(data_root), paths.memory_root(data_root)] {
+        let path = root.join(crate::cognition::sealed::SET_ASIDE);
+        ensure_data_authority(data_root, &[&path])?;
+        match fs::remove_dir_all(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(failed(error)),
+        }
+    }
+    Ok(())
 }

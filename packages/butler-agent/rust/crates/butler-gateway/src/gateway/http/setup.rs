@@ -157,6 +157,10 @@ async fn vault_route(
                 .enable_butler_vault(input.password.map(secret))
                 .await?
         }
+        (&Method::POST, "/setup/butler-vault/renew") => {
+            super::security_settings::local_client(request.extensions().get::<super::Client>())?;
+            setup.renew_butler_vault().await?
+        }
         (&Method::POST, "/setup/butler-vault/unlock") => {
             let input: VaultPassword = body(request).await?;
             let password = input.password.ok_or_else(|| {

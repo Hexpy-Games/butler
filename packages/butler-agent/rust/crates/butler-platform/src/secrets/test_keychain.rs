@@ -1,7 +1,7 @@
 //! Disposable keychains belong to a fresh test HOME, never the owner's search list.
-use super::SecretKey;
 #[cfg(not(target_os = "macos"))]
 use super::SecretStore;
+use super::{SecretKey, SecretText};
 use crate::secure_fs::{Canonical, is_within, same_path};
 use std::path::Path;
 
@@ -133,6 +133,46 @@ pub fn delete_system_secret_for_test(home: &Path, key: &SecretKey) -> std::io::R
             .map(|_| ())
             .map_err(|_| std::io::Error::other("test keychain cleanup failed"))
     }
+}
+
+/// Takes an existing item out of the scenario's isolated store.
+pub fn take_system_secret_for_test(home: &Path, key: &SecretKey) -> std::io::Result<SecretText> {
+    require_test_service(key)?;
+    #[cfg(target_os = "macos")]
+    {
+        use security_framework::os::macos::keychain::SecKeychain;
+        let _quiet = SecKeychain::disable_user_interaction()
+            .map_err(|_| std::io::Error::other("test keychain could not disable interaction"))?;
+        let chain = SecKeychain::open(path(home)?)
+            .map_err(|_| std::io::Error::other("test keychain open failed"))?;
+        let (value, _) = chain
+            .find_generic_password(key.service(), key.account())
+            .map_err(|_| std::io::Error::other("test keychain lookup failed"))?;
+        let value = std::str::from_utf8(value.as_ref())
+            .map_err(|_| std::io::Error::other("test keychain item is not text"))?;
+        let secret = SecretText::new(value.to_owned());
+        delete_system_secret_for_test(home, key)?;
+        Ok(secret)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let secret = test_store(home)?
+            .get(key)
+            .map_err(|_| std::io::Error::other("test keychain lookup failed"))?
+            .ok_or_else(|| std::io::Error::other("test keychain item missing"))?;
+        delete_system_secret_for_test(home, key)?;
+        Ok(secret)
+    }
+}
+
+/// Puts an item back in the isolated store, with access for the scenario binaries.
+pub fn put_system_secret_for_test(
+    home: &Path,
+    key: &SecretKey,
+    value: &SecretText,
+    applications: &[&Path],
+) -> std::io::Result<()> {
+    super::seed_system_secret_for_test_apps(home, key, value.expose(), applications)
 }
 
 #[cfg(target_os = "macos")]

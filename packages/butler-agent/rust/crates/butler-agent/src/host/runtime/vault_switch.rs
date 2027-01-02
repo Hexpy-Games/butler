@@ -20,6 +20,8 @@ pub(crate) fn enable(
     plugins: &Plugins,
     password: Option<SecretText>,
 ) -> Result<SwitchReport, VaultError> {
+    let vault = shared(data_root);
+    let _ready = vault.finish_set_aside()?;
     let store = product_store(data_root);
     let slot = select_slot(data_root, store.as_ref())?;
     if slot.is_none() && password.is_none() {
@@ -42,6 +44,8 @@ pub(crate) fn turn_on_quietly(
     plugins: &Plugins,
     at_start: bool,
 ) -> Result<bool, VaultError> {
+    let vault = shared(data_root);
+    let _ready = vault.finish_set_aside()?;
     if data_root.join(MIGRATION_MARKER).is_file()
         || models::sealed::is_enabled()
         || !data_root
@@ -182,7 +186,12 @@ pub(crate) fn restore_vault(
 /// Turns on an eligible vault, then opens it without holding up startup for a prompt.
 pub(crate) async fn open_at_start(data_root: &Path, plugins: Arc<Plugins>) {
     let root = data_root.to_owned();
-    match tokio::task::spawn_blocking(move || turn_on_quietly(&root, &plugins, true)).await {
+    match tokio::task::spawn_blocking(move || {
+        drop(shared(&root).finish_set_aside()?);
+        turn_on_quietly(&root, &plugins, true)
+    })
+    .await
+    {
         Ok(Ok(_)) => {}
         Ok(Err(error)) => butler_core::diagnostic!("[vault] turn-on failed: {error}"),
         Err(error) => butler_core::diagnostic!("[vault] turn-on failed: {error}"),

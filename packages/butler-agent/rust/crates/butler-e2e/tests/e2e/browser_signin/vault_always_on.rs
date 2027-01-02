@@ -97,6 +97,15 @@ async fn a_locked_keychain_vault_opens_when_the_store_returns() -> Result<(), Ha
     let view = s.gw.get("/setup/butler-vault").await?;
     assert_eq!(view.status, 200);
     assert_eq!(view.data()["state"], "locked");
+    assert_eq!(view.data()["key_missing"], false);
+    let refused = admin(&s)
+        .send(Method::POST, "/setup/butler-vault/renew", None, &[])
+        .await?;
+    assert_eq!(refused.status, 409);
+    assert_eq!(refused.error_code(), Some("vault_key_not_missing"));
+    assert!(data.join("auth/vault-migration.json").is_file());
+    assert!(data.join("auth/vault.age").is_file());
+    assert!(!data.join("auth/vault-aside").exists());
     restore_system_keychain_for_test(&s.sandbox.home)?;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
     loop {

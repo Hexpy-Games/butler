@@ -131,8 +131,9 @@ impl Drop for KeyFile {
 }
 
 pub(super) async fn ensure(cancel: CancellationToken) -> Result<String, HttpError> {
-    if let Some(public) = public_key().await? {
-        return Ok(public);
+    let source = SOURCE.get().ok_or(HttpError::Internal)?;
+    if let Some(key) = source.device_ssh_key(None).await? {
+        return Ok(cache(key));
     }
     let folder = FOLDER.get().ok_or(HttpError::Internal)?;
     let directory = folder.join(format!("{}.d", uuid::Uuid::new_v4()));
@@ -146,9 +147,7 @@ pub(super) async fn ensure(cancel: CancellationToken) -> Result<String, HttpErro
         .await
         .map_err(|_| HttpError::Internal)?
         .map_err(|_| HttpError::Internal)?;
-    let key = SOURCE
-        .get()
-        .ok_or(HttpError::Internal)?
+    let key = source
         .device_ssh_key(Some(result?))
         .await?
         .ok_or(HttpError::Internal)?;
