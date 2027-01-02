@@ -215,6 +215,7 @@ pub(super) async fn cancel(
             safe_title: text("safe_title"),
             child_role: butler_turn::workspace::SessionRole::Steward,
             by_user: false,
+            by_tool: true,
         })
         .await
         .map_err(ToolExecutionError::Integrity)?;

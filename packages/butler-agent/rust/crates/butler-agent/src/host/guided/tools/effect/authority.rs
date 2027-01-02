@@ -123,7 +123,7 @@ pub(in crate::host::guided::tools) async fn attention_facts(
         owner,
         call,
         &occurrence,
-        (scope, super::Contained::default()),
+        (scope, super::Contained::default(), false),
         &work,
     )
     .await?;

@@ -3,7 +3,9 @@
 mod common;
 mod delegated_result;
 mod delegation;
-pub(in crate::btcc::storage) use delegated_result::settle as settle_steward_parent;
+pub(in crate::btcc::storage) use delegated_result::{
+    settle as settle_steward_parent, settled_status,
+};
 pub(in crate::btcc::storage) use delegation::{
     legacy_parent as legacy_steward_parent, prepare as prepare_steward_work,
 };
@@ -13,7 +15,9 @@ mod monitoring;
 mod mutation;
 mod observer;
 mod ownership;
-pub(in crate::btcc::storage) use ownership::may_close;
+pub(in crate::btcc::storage) use ownership::{
+    current_id as current_work_id, holds_users_work, may_close,
+};
 pub(super) mod read;
 pub(super) mod relation;
 mod review;

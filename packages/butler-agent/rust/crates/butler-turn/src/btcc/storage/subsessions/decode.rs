@@ -114,7 +114,7 @@ fn legacy_access_mode(packet: &serde_json::Map<String, Value>) -> Value {
 }
 
 /// One delegation matching `predicate`.
-pub(super) fn read(
+pub(in crate::btcc::storage) fn read(
     db: &rusqlite::Connection,
     predicate: &str,
     value: &str,

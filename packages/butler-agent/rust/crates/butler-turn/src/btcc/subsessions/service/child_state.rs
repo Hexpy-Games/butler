@@ -86,6 +86,7 @@ impl SubsessionService {
             relation_id: Some(relation),
             safe_title: None,
             by_user: false,
+            by_tool: false,
             child_role: match child_role {
                 crate::btcc::ChildRole::Worker => SessionRole::Worker,
                 crate::btcc::ChildRole::Steward => SessionRole::Steward,
