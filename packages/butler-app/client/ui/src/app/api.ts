@@ -1355,6 +1355,7 @@ function signInBridgeCall(method: string, path: string, body: ApiOptions["body"]
 
 /** Settings → Browser → Payment methods and Profile details: main adds the admin credential. */
 function vaultBridgeCall(method: string, path: string, payload: () => unknown): { action: string; input?: unknown } | null {
+  if (path === "/setup/butler-vault/renew" && method === "POST") return { action: "renewButlerVault" };
   if (path === "/security/vault") return method === "GET" ? { action: "listVault" } : null;
   if (path === "/security/vault/purchase-sites" && method === "POST") return { action: "setPurchaseSite", input: payload() };
   const match = path.match(/^\/security\/vault\/(cards|profiles)(?:\/([0-9a-f-]{36})(?:\/(reveal|sites))?)?$/u);

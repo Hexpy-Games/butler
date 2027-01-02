@@ -3,7 +3,7 @@ import { confirmAction } from "@/app/confirmation.ts";
 import { appCopy } from "@/app/copy.ts";
 import { isMissingRoute } from "@/app/setupConnection.ts";
 import type { ButlerVaultView } from "@/app/types.ts";
-import { changeButlerVaultPassword, declineButlerVault, enableButlerVault, fetchButlerVault, unlockButlerVault } from "./butlerVaultApi";
+import { changeButlerVaultPassword, declineButlerVault, enableButlerVault, fetchButlerVault, renewButlerVault, unlockButlerVault } from "./butlerVaultApi";
 
 type VaultResult = { ok: true } | { ok: false; code: "vault_wrong_password" | "vault_weak_password" | "failed" };
 
@@ -69,6 +69,7 @@ export function useButlerVault() {
 
   return { state, view, busy, decline, reload,
     enable: (password?: string) => update(() => enableButlerVault(password)),
+    renew: () => update(renewButlerVault),
     unlock: (password: string) => update(() => unlockButlerVault(password)),
     changePassword: (current: string, next: string) => update(() => changeButlerVaultPassword(current, next)),
   };

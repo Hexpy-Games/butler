@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { confirmAction } from "@/app/confirmation.ts";
 import { appCopy } from "@/app/copy.ts";
 import { notifyError, notifyStatus } from "@/app/notifications.ts";
 import { Button, ButtonContainer, Input, SettingsField, SettingsSection, Typo } from "@/butler-ds";
@@ -22,6 +23,22 @@ export function butlerVaultSection(state: ReturnType<typeof useButlerVaultSectio
   const copy = appCopy.butlerVault;
   const { view } = vault;
   if (vault.state !== "ready" || !view) return null;
+  if (view.state === "locked" && view.unlock !== "password" && view.key_missing) {
+    return <SettingsSection id="butler-vault" kind="form" title={copy.name} description={copy.lockedPassword}>
+      <SettingsField id="butler-vault-renew" label={copy.renewLabel} description={copy.renewHint}
+        control={<Button disabled={vault.busy} aria-busy={vault.busy} onClick={async () => {
+          if (!await confirmAction(copy.renewMessage, {
+            title: copy.renewTitle, confirmLabel: copy.renew, destructive: true,
+            details: copy.renewDetails.map((text) => ({ text })), note: copy.renewNote,
+          })) return;
+          if ((await vault.renew()).ok) notifyStatus(copy.renewed);
+          else {
+            notifyError(undefined, copy.failed);
+            vault.reload();
+          }
+        }}>{copy.renew}</Button>} />
+    </SettingsSection>;
+  }
   if (view.state === "locked" && view.unlock !== "password") {
     return <SettingsSection id="butler-vault" kind="form" title={copy.name} state="empty" emptyMessage={copy.locked} />;
   }

@@ -988,6 +988,15 @@ export interface AppCopy {
     turnOn: string;
     turnedOn: string;
     locked: string;
+    renewLabel: string;
+    renewHint: string;
+    renew: string;
+    renewTitle: string;
+    renewMessage: string;
+    renewDetails: string[];
+    renewNote: string;
+    renewed: string;
+    lockedReason: string;
     stored: string;
     kinds: (counts: { api_key: number; signin: number; card: number; profile: number; plugin: number }) => string;
   };
