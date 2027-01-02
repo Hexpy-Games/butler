@@ -9,9 +9,11 @@ use rusqlite::{Connection, OptionalExtension, params};
 use std::{cmp::Reverse, collections::HashSet, sync::LazyLock};
 
 pub(crate) fn refresh(db: &Connection) -> Result<(), AppStorageError> {
+    // Keep pending chats dirty until their summaries can be shown.
     let dirty: bool = db
         .query_row_cached(
-            "SELECT EXISTS(SELECT 1 FROM app_work_monitor_dirty)",
+            "SELECT EXISTS(SELECT 1 FROM app_work_monitor_dirty d \
+             WHERE NOT EXISTS(SELECT 1 FROM app_pending_chats p WHERE p.chat_id=d.chat_id))",
             [],
             |row| row.get(0),
         )
@@ -32,7 +34,10 @@ pub(crate) fn refresh(db: &Connection) -> Result<(), AppStorageError> {
 
 fn refresh_dirty(db: &Connection) -> Result<(), AppStorageError> {
     let chats = db
-        .prepare_cached("SELECT chat_id FROM app_work_monitor_dirty")
+        .prepare_cached(
+            "SELECT chat_id FROM app_work_monitor_dirty d \
+             WHERE NOT EXISTS(SELECT 1 FROM app_pending_chats p WHERE p.chat_id=d.chat_id)",
+        )
         .map_err(AppStorageError::sqlite)?
         .query_map([], |row| row.get::<_, String>(0))
         .map_err(AppStorageError::sqlite)?
