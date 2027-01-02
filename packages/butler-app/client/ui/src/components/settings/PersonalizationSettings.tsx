@@ -14,7 +14,6 @@ import {
 import { AgentImportSection } from "./AgentImportSection";
 import { PersonalizationActions } from "./PersonalizationActions";
 import { PersonalizationProfileFields } from "./PersonalizationProfileFields";
-import { PersonalizationProfileMigration } from "./PersonalizationProfileMigration";
 import { PersonalizationProfilingSettings } from "./PersonalizationProfilingSettings";
 import { PersonalizationTextFields } from "./PersonalizationTextFields";
 
@@ -136,9 +135,7 @@ export function PersonalizationSettings() {
           setPersonalizationDraft={setPersonalizationDraft}
         />
       </SettingsSection>
-      <AgentImportSection>
-        <PersonalizationProfileMigration />
-      </AgentImportSection>
+      <AgentImportSection />
     </SettingsPage>
   );
 }

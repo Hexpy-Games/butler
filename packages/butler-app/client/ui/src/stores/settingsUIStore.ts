@@ -7,10 +7,8 @@ import {
 import { appCopy } from "../app/copy.ts";
 import {
   notifyError,
-  notifyLoading,
   notifyStatus,
 } from "../app/notifications.ts";
-import { profileMigrationFeedbackFromResult } from "../app/profileMigrationFeedback.ts";
 import { useButlerStore } from "../app/store.ts";
 import { legacyWallpaperSetting } from "../app/wallpaperSetting.ts";
 import type {
@@ -335,39 +333,23 @@ export const useSettingsUIStore = create<SettingsUIStore>((set, get) => ({
   },
 
   importProfileMigration: async (text) => {
-    set({ saving: true, localMessage: null });
-    notifyLoading(appCopy.settings.descriptions.profileMigrationImporting, {
-      id: "profile-migration",
-    });
     try {
       const result = await api<PersonalizationProfileMigrationResultView>(
         "/personalization/profile-import",
-        {
-          method: "POST",
-          body: JSON.stringify({ text }),
-        },
+        { method: "POST", body: JSON.stringify({ text }) },
       );
-      const feedback = profileMigrationFeedbackFromResult(
-        appCopy.settings,
-        result,
-      );
-      set({
+      set((state) => ({
         personalization: result.personalization,
-        personalizationDraft: draftFromPersonalization(result.personalization),
-        localMessage: feedback,
-      });
-      notifyStatus(feedback.label, {
-        id: "profile-migration",
-        tone: feedback.tone,
-      });
+        personalizationDraft: personalizationDraftHasChanges(
+          state.personalization,
+          state.personalizationDraft,
+        )
+          ? state.personalizationDraft
+          : draftFromPersonalization(result.personalization),
+      }));
       return result;
-    } catch (error) {
-      notifyError(error, appCopy.settings.errors.profileMigration, {
-        id: "profile-migration",
-      });
+    } catch {
       return null;
-    } finally {
-      set({ saving: false });
     }
   },
 

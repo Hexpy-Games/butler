@@ -6,7 +6,7 @@ import { listAgentImportSources, startAgentImport, type AgentImportCounts, type 
 export type AgentImportSelection = Omit<AgentImportRequest, "source">;
 
 /** Component-local state: counts and an opaque receipt only. */
-export function useAgentImport(enabled = true, includeSessions = false) {
+export function useAgentImport(enabled = true) {
   const [sources, setSources] = useState<AgentImportSource[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -18,14 +18,14 @@ export function useAgentImport(enabled = true, includeSessions = false) {
   useEffect(() => {
     mounted.current = true;
     if (!enabled) return () => { mounted.current = false; };
-    void listAgentImportSources(includeSessions)
+    void listAgentImportSources()
       .then(view => { if (mounted.current) setSources(view.sources); })
       .catch(e => { if (mounted.current) { setSources([]); setError(apiErrorCode(e) ?? "import_unreadable"); } });
     return () => { mounted.current = false; };
-  }, [enabled, includeSessions]);
+  }, [enabled]);
   async function reload() {
     try {
-      const view = await listAgentImportSources(includeSessions);
+      const view = await listAgentImportSources();
       if (mounted.current) setSources(view.sources);
     } catch {
       // Keep the current sources if the refresh fails.

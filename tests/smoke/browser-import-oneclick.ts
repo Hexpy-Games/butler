@@ -35,6 +35,14 @@ const agentSources = [
   { key: "claude-code", name: "Claude Code", instructions: true, instructions_file: "~/.claude/CLAUDE.md", servers: 2, needs_secret: 1, skipped: 0, unreadable: false },
   { key: "opencode", name: "OpenCode", instructions: false, instructions_file: null, servers: 1, needs_secret: 0, skipped: 0, unreadable: false },
   { key: "hermes", name: "Hermes", instructions: true, instructions_file: "~/.hermes/SOUL.md", servers: 0, needs_secret: 0, skipped: 0, unreadable: false }];
+const agentSettingsSources = agentSources.map(source => ({
+  ...source,
+  conversations: source.key === "claude-code",
+  items: {
+    instructions: source.instructions_file ? [source.instructions_file] : [],
+    servers: Array.from({ length: source.servers }, (_, i) => ({ name: `${source.key}-server-${i + 1}`, needs_secret: i < source.needs_secret })),
+  },
+}));
 const agentRuns: string[] = [];
 let page: import("playwright").Page;
 /** The App's main window; `page` is the window under test. */
@@ -43,17 +51,24 @@ const proxy = createServer((request, response) => {
   void handle(request, response).catch(() => { if (!response.headersSent) response.writeHead(500); response.end(); });
 });
 async function handle(request: import("node:http").IncomingMessage, response: import("node:http").ServerResponse) {
-  const path = new URL(request.url!, "http://localhost").pathname;
+  const url = new URL(request.url!, "http://localhost");
+  const { pathname: path } = url;
   const chunks: Buffer[] = []; for await (const chunk of request) chunks.push(Buffer.from(chunk));
   const raw = Buffer.concat(chunks);
   const reply = (data: unknown) => { response.writeHead(200, { "content-type": "application/json" }); response.end(JSON.stringify({ protocol_version: "butler.app.v1", data })); };
   const error = (code: string) => { response.writeHead(422, { "content-type": "application/json" }); response.end(JSON.stringify({ protocol_version: "butler.app.v1", error: { code } })); };
   if (path === "/security/signins") return reply({ available: true, sites: [] });
   if (path === "/security/browser-import/sources") return reply({ sources: fixtureSources });
-  if (path === "/security/agent-import/sources") return reply({ sources: agentSources });
+  if (path === "/security/agent-import/sources") {
+    return reply({ sources: url.searchParams.has("include_sessions") ? agentSettingsSources : agentSources });
+  }
+  if (path === "/security/agent-import/sessions/run") return reply({ state: "idle" });
+  if (path === "/mcp-servers") return reply({ servers: [] });
   if (path === "/security/agent-import/start") {
-    agentRuns.push(JSON.parse(raw.toString()).source);
-    return reply({ run_id: "00000000-0000-4000-8000-000000000002", instructions: 1, instructions_existing: 0, servers: 3, servers_existing: 0, needs_secret: 1, skipped: 0 });
+    const input = JSON.parse(raw.toString());
+    agentRuns.push(input.source);
+    return reply({ run_id: "00000000-0000-4000-8000-000000000002", instructions: Number(input.instructions ?? true), instructions_existing: 0,
+      servers: input.servers?.length ?? 3, servers_existing: 0, needs_secret: 1, skipped: 0 });
   }
   if (path === "/security/agent-import/undo") return reply({ instructions: 1, servers: 3 });
   if (path === "/security/browser-import/start") {
@@ -140,25 +155,47 @@ async function goSettings(section: string) {
   await main.evaluate((section) => (window as unknown as { butlerSettingsWindow: { open(request: { section: string }): Promise<unknown> } })
     .butlerSettingsWindow.open({ section }), section);
 }
-/** Settings → Personalization: other AI tools as rows, one import, then its result row (no undo) and Import more. */
+/** Settings → Personalization: one Import button and the import wizard. */
 async function agentSettings(copy: AppCopy) {
   await goSettings("personalization");
   const section = page.locator("[data-settings-section-id=\"agent-import\"]");
-  await section.locator("[data-agent-import-source]").nth(3).waitFor();
-  // The memory import is the last row of the same section; no second import heading.
-  await section.locator("[data-setting-id=\"profile-migration\"]").getByText(copy.settings.fields.profileMigrationImport, { exact: true }).waitFor();
+  const text = copy.settings.agentImport.wizard;
+  const openImport = section.getByRole("button", { name: copy.settings.agentImport.run, exact: true });
+  await openImport.waitFor();
+  assert.equal(await section.getByRole("button").count(), 1);
   assert.equal(await page.locator("[data-settings-section-id=\"import\"]").count(), 0);
   await section.scrollIntoViewIfNeeded(); await capture("agent-import");
-  await section.locator("[data-agent-import-source=\"codex\"] button").click();
-  await section.getByText(copy.settings.agentImport.result(1, 3, 1), { exact: true }).waitFor();
-  await section.scrollIntoViewIfNeeded(); await capture("agent-import-result");
-  await page.setViewportSize({ width: 390, height: 1000 }); await section.scrollIntoViewIfNeeded(); await capture("agent-import-result-390");
+  await openImport.click();
+
+  const tools = page.locator("[data-import-wizard-view=\"tools\"]");
+  await tools.locator("[data-agent-import-source]").nth(3).waitFor();
+  for (const key of ["claude-code", "opencode", "hermes"]) await tools.locator(`[data-agent-import-source="${key}"]`).click();
+  await tools.getByRole("button", { name: text.next, exact: true }).click();
+
+  const items = page.locator("[data-import-wizard-view=\"items\"]");
+  const instructions = items.locator("[data-agent-import-item=\"instructions\"]");
+  await items.getByRole("heading", { name: text.itemsTitle("Codex") }).waitFor();
+  await instructions.click();
+  await items.getByRole("button", { name: text.back, exact: true }).click();
+  await tools.waitFor();
+  await tools.getByRole("button", { name: text.next, exact: true }).click();
+  await instructions.waitFor();
+  assert.equal(await instructions.getAttribute("aria-checked"), "false");
+
+  await items.getByRole("button", { name: text.next, exact: true }).click();
+  const review = page.locator("[data-import-wizard-view=\"review\"]");
+  await review.getByRole("heading", { name: text.reviewTitle }).waitFor();
+  await review.getByRole("button", { name: copy.settings.agentImport.run, exact: true }).click();
+  const result = page.locator("[data-import-wizard-view=\"run\"]");
+  await result.getByRole("heading", { name: text.doneTitle }).waitFor();
+  await result.getByText(copy.settings.agentImport.found(false, 3, false), { exact: true }).waitFor();
+  assert.equal(await result.getByText("Codex", { exact: true }).count(), 1);
+  await capture("agent-import-result");
+  await page.setViewportSize({ width: 390, height: 1000 }); await capture("agent-import-result-390");
   await page.setViewportSize({ width: 1440, height: 1000 });
-  assert.equal(await section.locator('[data-test-class="agent-import-result"]').getByText("Codex", { exact: true }).count(), 1, "the result names the tool");
-  assert.equal(await section.getByRole("button", { name: /되돌리기|Undo/u }).count(), 0, "no undo in Settings");
   assert.equal(agentRuns.at(-1), "codex");
-  await section.getByRole("button", { name: copy.settings.agentImport.more, exact: true }).click();
-  await section.locator("[data-agent-import-source]").nth(3).waitFor();
+  await result.getByRole("button", { name: copy.settings.agentImport.sessions.done, exact: true }).click();
+  await result.waitFor({ state: "hidden" });
 }
 // Pin the existing renderer override: baseline captures must never swap shared build assets.
 process.env.BUTLER_APP_RENDERER_DIST = resolve(before ?? "packages/butler-app/client/ui/dist");
