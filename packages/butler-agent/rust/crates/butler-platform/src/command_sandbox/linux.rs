@@ -447,8 +447,8 @@ fn install_policy(
         timing,
     )?;
     data_reads::grant_attachments(&mut rules, files)?;
+    let withheld = masked.as_ref().map(|masking| masking.withheld.as_slice());
     if policy.project.is_some() {
-        let withheld = masked.as_ref().map(|masking| masking.withheld.as_slice());
         complement::project_write(&mut rules, policy, withheld, &policy.mounts)?;
     }
     timing.mark("project_write");
@@ -457,8 +457,8 @@ fn install_policy(
     if status.ruleset != RulesetStatus::FullyEnforced || !status.no_new_privs {
         return Err("Landlock was not fully enforced".into());
     }
-    // A contained command can cause masking to fail, so deny metadata on that fallback.
-    let metadata = if sealed {
+    // Metadata calls require sealed mounts and masks for all protected paths.
+    let metadata = if sealed && withheld.is_some_and(<[PathBuf]>::is_empty) {
         seccomp::Metadata::Open
     } else if policy.project.is_some() && !policy.mountns {
         seccomp::Metadata::Modes

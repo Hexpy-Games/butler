@@ -147,10 +147,20 @@ fn granted_home_protects_missing_stores_and_butler_data() -> Result<(), HarnessE
         mode
     );
 
+    let assert_refused = || {
+        let output = run("echo x > Downloads/another.txt");
+        assert!(!output.status.success(), "{output:?}");
+        assert!(!home.join("Downloads/another.txt").exists());
+    };
+    std::fs::create_dir(home.join("store"))?;
+    std::fs::create_dir(home.join(".local"))?;
+    let share = home.join(".local/share");
+    butler_platform::secure_fs::symlink(Path::new("../store"), &share)?;
+    assert_refused();
+    std::fs::remove_file(share)?;
+
     butler_platform::secure_fs::symlink(Path::new("missing"), &home.join(".aws"))?;
-    let output = run("echo x > Downloads/another.txt");
-    assert!(!output.status.success(), "{output:?}");
-    assert!(!home.join("Downloads/another.txt").exists());
+    assert_refused();
     setup.sandbox.mark_success();
     Ok(())
 }

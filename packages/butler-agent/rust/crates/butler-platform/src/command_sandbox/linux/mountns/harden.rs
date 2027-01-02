@@ -1,7 +1,7 @@
-//! M+: mounts outside writable roots and in held folders become read-only
-//! in the private namespace. Landlock does not mediate chmod, chown, utimes
-//! or xattr calls; on a read-only mount the VFS refuses them (EROFS), so
-//! seccomp may allow them. Success is verified on every selected mount.
+//! M+: every mount outside the writable roots becomes read-only in the
+//! private namespace. Landlock does not mediate chmod, chown, utimes or xattr
+//! calls; on a read-only mount the VFS refuses them (EROFS), so seccomp may
+//! allow them. Success is verified on every reachable mount, never assumed.
 use super::super::{Error, Policy};
 use nix::mount::{MsFlags, mount};
 use std::collections::{BTreeMap, BTreeSet};
@@ -60,34 +60,6 @@ fn outside(roots: &[PathBuf]) -> Result<Sealing, Error> {
 }
 
 impl Sealing {
-    /// Seal held folders while preserving the writable roots inside them.
-    pub(super) fn hold(mut self, held: &[PathBuf], policy: &Policy) -> Result<Self, Error> {
-        let writable = policy
-            .writable
-            .iter()
-            .chain(&policy.project)
-            .chain(&policy.extra);
-        let targets: BTreeSet<_> = held
-            .iter()
-            .chain(writable.clone().filter(|root| {
-                held.iter()
-                    .any(|path| *root != path && root.starts_with(path))
-            }))
-            .cloned()
-            .collect();
-        bind(&targets.into_iter().collect::<Vec<_>>())?;
-
-        let scopes: Vec<_> = held.iter().chain(writable).cloned().collect();
-        for (target, options) in super::views::snapshot()?.options() {
-            if super::innermost_scope(target, &scopes)
-                .is_some_and(|scope| held.iter().any(|path| path == scope))
-            {
-                self.0.insert(target.to_path_buf(), options.to_owned());
-            }
-        }
-        Ok(self)
-    }
-
     /// Any failure leaves M with metadata calls denied (the caller keeps
     /// the full seccomp filter). Masks mounted since inherit their sealed
     /// source's read-only flag; `masks` outside the roots are verified too.
