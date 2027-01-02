@@ -1604,9 +1604,14 @@ const butlerApp = Object.freeze({
   deleteBrowserPasswordExport: (payload) => requestSecurity("deleteBrowserPasswordExport", { payload }),
   cancelBrowserPasswordExport: (payload) => requestSecurity("cancelBrowserPasswordExport", { payload }),
   // Import from other AI tools (host only): instructions and MCP servers, never secrets.
-  listAgentImportSources: () => requestSecurity("listAgentImportSources"),
+  listAgentImportSources: (query) => requestSecurity("listAgentImportSources", query),
   startAgentImport: (payload) => requestSecurity("startAgentImport", { payload }),
   undoAgentImport: (payload) => requestSecurity("undoAgentImport", { payload }),
+  listSessionImports: (query) => requestSecurity("listSessionImports", query),
+  readSessionImportRun: (query) => requestSecurity("readSessionImportRun", query),
+  startSessionImport: (payload) => requestSecurity("startSessionImport", { payload }),
+  stopSessionImport: () => requestSecurity("stopSessionImport"),
+  undoSessionImport: (payload) => requestSecurity("undoSessionImport", { payload }),
   // Payment methods and autofill details (host only). Card and identity numbers
   // go to main, then to the Agent's keychain store; only a card reveal, after
   // the operating system verifies the user, answers a number.

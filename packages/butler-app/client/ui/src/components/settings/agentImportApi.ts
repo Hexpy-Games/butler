@@ -5,6 +5,8 @@ export interface AgentImportSource {
   key: string;
   name: string;
   instructions: boolean;
+  instructions_existing?: boolean;
+  conversations?: boolean;
   instructions_file: string | null;
   instructions_error?: string | null;
   servers: number;
@@ -14,7 +16,7 @@ export interface AgentImportSource {
   /** Selectable items: the importable instruction file label, and every importable server. */
   items?: {
     instructions: string[];
-    servers: { name: string; needs_secret: boolean }[];
+    servers: { name: string; needs_secret: boolean; existing?: boolean }[];
   };
 }
 
@@ -41,6 +43,7 @@ export interface AgentImportCounts {
 const action = <T>(op: string, body: unknown) =>
   api<T>(`/security/agent-import/${op}`, { method: "POST", body: JSON.stringify(body) });
 
-export const listAgentImportSources = () => api<{ sources: AgentImportSource[] }>("/security/agent-import/sources");
+export const listAgentImportSources = (includeSessions = false) =>
+  api<{ sources: AgentImportSource[] }>(`/security/agent-import/sources${includeSessions ? "?include_sessions=true" : ""}`);
 export const startAgentImport = (source: string, selection?: Omit<AgentImportRequest, "source">) =>
   action<AgentImportCounts>("start", { ...selection, source });

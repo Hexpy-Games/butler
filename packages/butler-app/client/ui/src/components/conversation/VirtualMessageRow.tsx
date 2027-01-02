@@ -1,8 +1,8 @@
-import { useAppLocale } from "@/app/copy.ts";
+import { appCopy, useAppLocale } from "@/app/copy.ts";
 import type { ReactNode } from "react";
 import type { VirtualItem, Virtualizer } from "@tanstack/react-virtual";
 import { isGeneralChat } from "@/app/isGeneralChat";
-import { MessageRow, Stack } from "@/butler-ds";
+import { MessageRow, Separator, Stack, Typo } from "@/butler-ds";
 import { MessageContextMenu } from "./MessageContextMenu";
 import type { MessageRecord } from "@/app/types.ts";
 import { isAssistantFailureNoticeMessage } from "@/app/utils.ts";
@@ -20,6 +20,7 @@ interface VirtualMessageRowProps {
   live?: boolean;
   entering?: boolean | "delivered";
   showExternalNotice?: boolean;
+  importedThroughProgram?: string;
   children: ReactNode;
 }
 
@@ -32,6 +33,7 @@ export function VirtualMessageRow({
   live,
   entering = false,
   showExternalNotice = false,
+  importedThroughProgram,
   children,
 }: VirtualMessageRowProps) {
   useAppLocale();
@@ -44,16 +46,16 @@ export function VirtualMessageRow({
         bubble={message.role === "assistant" && isGeneralChat(message.chat_id)}
         tone={messageTone(message)}
         footer={
-          message.role === "user" ? (
-            showExternalNotice ? (
-              <Stack gap="xs" cross="end">
-                <UserMessageFooter message={message} />
-                <ExternalAgentNotice />
-              </Stack>
-            ) : (
+          message.role === "user" || importedThroughProgram ? <Stack gap="sm">
+            {message.role === "user" && <Stack gap="xs" cross="end">
               <UserMessageFooter message={message} />
-            )
-          ) : undefined
+              {showExternalNotice && <ExternalAgentNotice />}
+            </Stack>}
+            {importedThroughProgram && <Stack gap="xs">
+              <Separator />
+              <Typo.Caption>{appCopy.interfaceDetails.importedConversationEnd(importedThroughProgram)}</Typo.Caption>
+            </Stack>}
+          </Stack> : undefined
         }
         compactionEvent={isCompactionEvent}
         entering={entering}

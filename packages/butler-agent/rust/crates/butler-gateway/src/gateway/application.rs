@@ -374,7 +374,7 @@ impl AppApplication {
         self.watch_wallpaper_modules().await;
         authority_recovery::retry(self).await;
         self.purge_worker.start(self.clone_handle());
-        sessions::cleanup::replay(self).await;
+        sessions::cleanup::replay_at_start(self).await;
         setup_events::start(self);
         self.quota_events.start(self.clone_handle());
         subsession_events::start(self);

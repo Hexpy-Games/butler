@@ -13,7 +13,7 @@ use crate::gateway::application::{
 use butler_core::public_text::trim_js_whitespace;
 
 pub(in crate::gateway::application) struct ProjectRow {
-    id: String,
+    pub(super) id: String,
     pub(super) display_name: String,
     pub(super) status: String,
     pub(super) workspace_path: String,
@@ -80,7 +80,10 @@ pub(super) fn archives(
         .collect()
 }
 
-fn active_by_path(db: &Connection, path: &str) -> Result<Option<ProjectRow>, AppStorageError> {
+pub(super) fn active_by_path(
+    db: &Connection,
+    path: &str,
+) -> Result<Option<ProjectRow>, AppStorageError> {
     let row = db
         .query_row(
             &format!("{SELECT} WHERE workspace_path=?1 AND archived=0"),

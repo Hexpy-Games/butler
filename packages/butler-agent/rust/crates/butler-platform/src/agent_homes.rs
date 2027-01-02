@@ -1,8 +1,9 @@
 //! Other AI agents' setup files in the signed-in account, for a one-way import.
 //!
-//! Only named instruction and configuration files are ever opened: never
-//! credential files, sessions, history or memory folders. Folders come from
-//! [`crate::account_dirs`], so a redirected `HOME` does not hide them.
+//! This module opens only named instruction and configuration files.
+//! Conversation files are found by [`crate::agent_sessions`]. Neither module
+//! opens credential files. Folders come from [`crate::account_dirs`], so a
+//! redirected `HOME` does not hide them.
 //! Nothing here writes to, renames or deletes a source file.
 
 use crate::account_dirs::AccountDirs;
@@ -91,13 +92,36 @@ pub struct AgentSetup {
 
 /// Agents installed for the signed-in account.
 pub fn detect() -> Vec<AgentSetup> {
-    #[cfg(feature = "test-support")]
-    if let Some(fixture) = std::env::var_os(HOME_FIXTURE).filter(|v| !v.is_empty()) {
-        return detect_in(&AccountDirs::under(Path::new(&fixture)));
-    }
-    crate::account_dirs::account_dirs()
+    import_account_dirs()
         .map(|dirs| detect_in(&dirs))
         .unwrap_or_default()
+}
+
+/// Settings also offers conversation import for an agent with only a projects folder.
+pub fn detect_with_sessions() -> Vec<AgentSetup> {
+    let Some(dirs) = import_account_dirs() else {
+        return Vec::new();
+    };
+    let mut setups = detect_in(&dirs);
+    if !setups.iter().any(|setup| setup.agent == Agent::ClaudeCode)
+        && dirs.home.join(".claude/projects").is_dir()
+    {
+        setups.push(AgentSetup {
+            agent: Agent::ClaudeCode,
+            instructions: None,
+            configs: Vec::new(),
+        });
+    }
+    setups
+}
+
+/// Account folders used when reading agent imports.
+pub fn import_account_dirs() -> Option<AccountDirs> {
+    #[cfg(feature = "test-support")]
+    if let Some(fixture) = std::env::var_os(HOME_FIXTURE).filter(|v| !v.is_empty()) {
+        return Some(AccountDirs::under(Path::new(&fixture)));
+    }
+    crate::account_dirs::account_dirs()
 }
 
 /// Agents found in the given account folders.

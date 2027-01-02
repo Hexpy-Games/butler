@@ -6,10 +6,25 @@ use super::codec::bump_public_revision;
 use super::types::*;
 use super::{AgentConversationStore, ConversationError, ConversationResult};
 
+macro_rules! outside_sql {
+    () => {
+        "(m.origin_kind='connector' OR EXISTS(\
+         SELECT 1 FROM json_each(m.origin_evidence_json) e \
+         WHERE json_extract(e.value,'$.kind') IN ('connector_taint','outside_step')))"
+    };
+}
 /// [`ConversationMessage::from_outside`] as SQL over the message alias `m`.
-pub(super) const OUTSIDE_SQL: &str = "(m.origin_kind='connector' OR EXISTS(\
-     SELECT 1 FROM json_each(m.origin_evidence_json) e \
-     WHERE json_extract(e.value,'$.kind') IN ('connector_taint','outside_step')))";
+pub(super) const OUTSIDE_SQL: &str = outside_sql!();
+
+/// Whether turn `t` was written by the agent import and holds no other outside message.
+pub(super) const IMPORTED_TURN_SQL: &str = concat!(
+    "(EXISTS(SELECT 1 FROM conversation_messages m WHERE m.turn_id=t.id \
+       AND m.origin_reason='agent_import') \
+      AND NOT EXISTS(SELECT 1 FROM conversation_messages m WHERE m.turn_id=t.id \
+       AND m.origin_reason IS NOT 'agent_import' AND ",
+    outside_sql!(),
+    "))"
+);
 
 fn outside(kind: ConversationOriginKind, evidence: &[ConversationOriginEvidence]) -> bool {
     kind == ConversationOriginKind::Connector
@@ -106,12 +121,38 @@ pub(super) fn in_session(db: &Connection, session: &str) -> ConversationResult<b
 }
 
 impl AgentConversationStore {
+    /// Classifies whole turns even when the caller read only some of their messages.
+    pub async fn read_imported_turns(
+        &self,
+        turn_ids: &[String],
+    ) -> ConversationResult<std::collections::HashSet<String>> {
+        let ids = serde_json::to_string(turn_ids).map_err(ConversationError::json)?;
+        self.execute(move |db| {
+            let mut query = db
+                .prepare(&format!(
+                    "SELECT t.id FROM json_each(?1) j JOIN conversation_turns t ON t.id=j.value \
+                 WHERE {IMPORTED_TURN_SQL}"
+                ))
+                .map_err(ConversationError::sqlite)?;
+            query
+                .query_map([ids], |row| row.get(0))
+                .map_err(ConversationError::sqlite)?
+                .collect::<Result<_, _>>()
+                .map_err(ConversationError::sqlite)
+        })
+        .await
+    }
+
+    /// Whether quoting the turn brings in outside text. A turn the agent import
+    /// wrote does not count: it is the user's own record.
     pub async fn turn_outside(&self, turn: &str) -> ConversationResult<Option<bool>> {
         let turn = turn.to_owned();
         self.execute(move |db| {
             db.query_row(
                 &format!(
-                    "SELECT MAX({OUTSIDE_SQL}) FROM conversation_messages m WHERE m.turn_id=?1"
+                    "SELECT MAX({OUTSIDE_SQL}) AND NOT EXISTS( \
+                       SELECT 1 FROM conversation_turns t WHERE t.id=?1 AND {IMPORTED_TURN_SQL} \
+                     ) FROM conversation_messages m WHERE m.turn_id=?1"
                 ),
                 [turn],
                 |row| row.get(0),

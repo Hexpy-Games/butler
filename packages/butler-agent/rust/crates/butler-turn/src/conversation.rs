@@ -9,6 +9,7 @@ mod error;
 mod historical_origin;
 mod historical_recovery;
 mod history_window;
+mod imported;
 mod messages;
 mod outside;
 mod purge;
@@ -41,6 +42,7 @@ pub use historical_recovery::{
 pub use history_window::{
     ContinuityBatch, ContinuityTurn, HistoryWindow, VisibleHistory, omitted_history_notice,
 };
+pub use imported::OutsideTurn;
 pub use purge::ConversationPurgeKeys;
 pub use source::{
     Archived, CanonicalMemoryReadBinding, ConversationScalar, ConversationSourceReader,

@@ -89,10 +89,10 @@ fn omitted_notice_is_not_a_turn_header_and_only_varies_with_window_start()
 -> Result<(), HarnessError> {
     butler_e2e::gate!();
     assert_eq!(
-        omitted_notice(12),
+        omitted_notice(12, 0),
         "Older turns omitted: 12 earlier turns of this chat are not shown below. Session Continuity summarizes them; read_conversation_context returns their exact text. Look things up there before asking the user about anything they may already have said."
     );
-    assert!(!omitted_notice(12).starts_with("turn "));
+    assert!(!omitted_notice(12, 0).starts_with("turn "));
     Ok(())
 }
 

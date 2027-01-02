@@ -147,6 +147,29 @@ pub(in crate::gateway::application) fn session(
     summary.branch_seed = seed
         .map(|raw| serde_json::from_str(&raw).map_err(json_error))
         .transpose()?;
+    summary.imported = db
+        .query_row_cached(
+            "SELECT i.agent,i.turns,i.summary,m.id
+             FROM app_agent_session_imports i
+             LEFT JOIN messages m ON m.rowid=i.through_rowid AND m.chat_id=i.chat_id
+             WHERE i.chat_id=?1 AND i.state='ready'",
+            [id],
+            |row| {
+                let agent: String = row.get(0)?;
+                let program = butler_platform::agent_homes::Agent::ALL
+                    .into_iter()
+                    .find(|source| source.key() == agent)
+                    .map_or(agent.as_str(), |source| source.name());
+                Ok(AppImportedConversation {
+                    program: program.to_owned(),
+                    turns: row.get(1)?,
+                    summary: row.get(2)?,
+                    through_message_id: row.get(3)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(AppStorageError::sqlite)?;
     Ok(summary)
 }
 
@@ -163,8 +186,8 @@ pub(super) fn chats(
     };
     let sql = format!(
         "SELECT c.id,c.title,c.kind,c.project_id,c.created_at,c.updated_at FROM chats c \
-         WHERE {tail} AND NOT EXISTS(SELECT 1 FROM app_session_branches b \
-         WHERE b.target_session_id=c.id AND b.state='prepared') \
+         WHERE {tail} AND NOT EXISTS(SELECT 1 FROM app_pending_chats p \
+         WHERE p.chat_id=c.id) \
          ORDER BY c.updated_at DESC,c.created_at DESC{tie} LIMIT ?"
     );
     params.push(page.map_or(-1, |page| i64::from(page.limit)).into());
@@ -215,7 +238,7 @@ pub(super) fn sessions_page(
     let tail = list_after(page.as_ref(), true, &mut params);
     let mut sql = format!(
         "{SESSION_SELECT} WHERE {tail} AND NOT EXISTS(\
-      SELECT 1 FROM app_session_branches b WHERE b.target_session_id=c.id AND b.state='prepared')"
+      SELECT 1 FROM app_pending_chats p WHERE p.chat_id=c.id)"
     );
     if let Some(kind) = kind.filter(|value| !value.is_empty()) {
         sql.push_str(" AND c.kind=?");
@@ -248,7 +271,7 @@ pub(super) fn archives(
 ) -> Result<Vec<(String, AppSessionSummary)>, AppStorageError> {
     let sql = format!(
         "{SESSION_SELECT} WHERE c.archived=1 AND NOT EXISTS(\
-         SELECT 1 FROM app_session_branches b WHERE b.target_session_id=c.id AND b.state='prepared')\
+         SELECT 1 FROM app_pending_chats p WHERE p.chat_id=c.id)\
          ORDER BY c.updated_at DESC,c.created_at DESC"
     );
     let mut statement = db.prepare_cached(&sql).map_err(AppStorageError::sqlite)?;
@@ -274,17 +297,7 @@ fn project(row: SessionRow) -> Result<AppSessionSummary, AppStorageError> {
         .map(trim_js_whitespace)
         .filter(|text| !text.is_empty())
         .filter(|_| !hide_label)
-        .filter(|_| {
-            !matches!(
-                row.safe_error.as_deref(),
-                Some(
-                    "internal_recovery_required"
-                        | "goal_completion_incomplete"
-                        | "app_turn_queue_failed"
-                        | "completion_review_incomplete"
-                )
-            )
-        });
+        .filter(|_| !internal_error(row.safe_error.as_deref()));
     let state_key = state_label_key(row.state.as_deref());
     let label_key = label.and_then(|_| state_key.map(str::to_owned).or(row.label_key));
     let stored_label = label.filter(|_| state_key.is_none());
@@ -312,6 +325,7 @@ fn project(row: SessionRow) -> Result<AppSessionSummary, AppStorageError> {
         skills_used: Vec::new(),
         work_progress: None,
         branch_seed: None,
+        imported: None,
         id: row.id.clone(),
         kind: chat_kind(&row.kind)?,
         title: row.title,
@@ -342,6 +356,18 @@ fn project(row: SessionRow) -> Result<AppSessionSummary, AppStorageError> {
         computer_id: row.computer_id,
         computer_name: None,
     })
+}
+
+fn internal_error(code: Option<&str>) -> bool {
+    matches!(
+        code,
+        Some(
+            "internal_recovery_required"
+                | "goal_completion_incomplete"
+                | "app_turn_queue_failed"
+                | "completion_review_incomplete"
+        )
+    )
 }
 
 fn state_label_key(state: Option<&str>) -> Option<&'static str> {

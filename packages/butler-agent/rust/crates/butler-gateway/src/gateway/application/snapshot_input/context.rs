@@ -25,6 +25,9 @@ pub(super) fn rebuilt_context(
     if let Some(seed) = snapshot.branch_seed.clone() {
         context.insert("branchSeed".into(), seed);
     }
+    if let Some(record) = &snapshot.imported_record {
+        context.insert("importedRecord".into(), record.clone());
+    }
     context.insert("projectSources".into(), snapshot.project_sources.clone());
     context.insert("outputStore".into(), snapshot.output_store.clone().into());
     if let Some(parts) = snapshot.content_parts.as_ref() {

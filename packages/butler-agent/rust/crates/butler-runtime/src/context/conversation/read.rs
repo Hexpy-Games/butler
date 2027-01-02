@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use indexmap::IndexMap;
 use unicode_normalization::UnicodeNormalization;
 
@@ -98,12 +100,8 @@ pub(crate) async fn read_conversation_context(
         .iter()
         .map(|v| to_context_message(v, input.include_tools))
         .collect::<Vec<_>>();
-    let (messages, truncated) = apply_char_budget(rendered, max_chars);
-    let outside_field = selected
-        .iter()
-        .take(messages.len())
-        .filter_map(|m| m.message.outside_result_field())
-        .min_by_key(|field| *field == "read_outside");
+    let (mut messages, truncated) = apply_char_budget(rendered, max_chars);
+    let outside_field = mark_imported(store, &selected, &mut messages).await?;
     let requested_anchor = input
         .anchor_message_id
         .as_deref()
@@ -125,6 +123,46 @@ pub(crate) async fn read_conversation_context(
         outside_content: outside_field == Some("outside_content"),
         read_outside: (outside_field == Some("read_outside")).then_some(true),
     })
+}
+
+/// Marks messages of the session's own imported turns, and returns the outside field of the others.
+/// The caller's bound session is the one read.
+async fn mark_imported(
+    store: &AgentConversationStore,
+    selected: &[ConversationMessageWithParts],
+    messages: &mut [ConversationContextMessage],
+) -> ContextResult<Option<&'static str>> {
+    let selected = &selected[..messages.len()];
+    let turns = selected
+        .iter()
+        .filter(|m| m.message.from_outside())
+        .filter_map(|m| m.message.turn_id.clone())
+        .collect::<Vec<_>>();
+    let imported = if turns.is_empty() {
+        HashSet::new()
+    } else {
+        store
+            .read_imported_turns(&turns)
+            .await
+            .map_err(store_error)?
+    };
+    for message in messages {
+        message.imported = message
+            .turn_id
+            .as_ref()
+            .is_some_and(|id| imported.contains(id));
+    }
+    let outside_field = selected
+        .iter()
+        .filter(|m| {
+            m.message
+                .turn_id
+                .as_ref()
+                .is_none_or(|id| !imported.contains(id))
+        })
+        .filter_map(|m| m.message.outside_result_field())
+        .min_by_key(|field| *field == "read_outside");
+    Ok(outside_field)
 }
 
 fn visible(

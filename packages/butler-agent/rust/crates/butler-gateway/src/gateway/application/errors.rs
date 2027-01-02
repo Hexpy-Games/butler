@@ -30,6 +30,7 @@ pub(super) fn app_error(error: AppStorageError) -> GatewayApplicationError {
         | "queued_message_identity_conflict"
         | "project_source_scope_changed"
         | "session_relocating"
+        | "session_import_pending"
         | "authority_queue_immutable"
         | "queued_message_cas_conflict"
         | "turn_not_cancellable"

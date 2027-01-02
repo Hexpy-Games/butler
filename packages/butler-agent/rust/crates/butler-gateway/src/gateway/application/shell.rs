@@ -32,7 +32,7 @@ impl AppApplication {
         let archive_count: i64 = self
             .storage
             .read(|db| {
-                db.query_row("SELECT (SELECT COUNT(*) FROM chats c WHERE archived=1 AND NOT EXISTS(SELECT 1 FROM app_session_branches b WHERE b.target_session_id=c.id AND b.state='prepared'))+(SELECT COUNT(*) FROM projects WHERE archived=1)", [], |row| {
+                db.query_row("SELECT (SELECT COUNT(*) FROM chats c WHERE archived=1 AND NOT EXISTS(SELECT 1 FROM app_pending_chats p WHERE p.chat_id=c.id))+(SELECT COUNT(*) FROM projects WHERE archived=1)", [], |row| {
                     row.get(0)
                 })
                 .map_err(super::AppStorageError::sqlite)

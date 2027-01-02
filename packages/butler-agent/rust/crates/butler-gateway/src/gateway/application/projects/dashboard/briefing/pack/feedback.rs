@@ -1,5 +1,6 @@
 //! App-owned user observations and visible report inputs.
 
+use crate::gateway::application::message_visibility::imported_message;
 use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
 
@@ -36,13 +37,15 @@ pub(super) fn read_reports(
 ) -> Result<Vec<ReportRow>, AppStorageError> {
     let mut statement = db
         .prepare(
-            "SELECT m.id,c.id,c.title,substr(m.text,1,1200),length(m.text),m.updated_at \
+            concat!("SELECT m.id,c.id,c.title,substr(m.text,1,1200),length(m.text),m.updated_at \
              FROM chats c CROSS JOIN app_message_owners mo ON mo.chat_id=c.id \
              CROSS JOIN messages m ON m.chat_id=mo.source_chat_id AND m.rowid BETWEEN mo.first_rowid AND mo.last_rowid WHERE c.project_id=?1 \
-             AND m.role='assistant' AND m.status='delivered' AND NOT \
+             AND NOT ",
+                 imported_message!(),
+                 " AND m.role='assistant' AND m.status='delivered' AND NOT \
              (m.safe_error_code IS NOT NULL AND m.safe_error_code IN \
              ('app_turn_queue_failed','goal_completion_incomplete')) \
-             ORDER BY m.created_at DESC,m.id DESC LIMIT 7",
+             ORDER BY m.created_at DESC,m.id DESC LIMIT 7"),
         )
         .map_err(AppStorageError::sqlite)?;
     statement

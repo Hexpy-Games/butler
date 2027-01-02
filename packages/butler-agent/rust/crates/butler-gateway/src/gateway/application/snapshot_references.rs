@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
+use super::message_visibility::imported_message;
 use super::{AppQuoteSource, AppStorageError, ClaimedNativeSnapshot};
 use crate::gateway::MessageContentPart;
 
@@ -70,7 +71,12 @@ pub(super) fn quote_sources(
         };
         let source = db
             .query_row(
-                "SELECT role,turn_id,created_at FROM app_owned_messages WHERE id=?1 AND chat_id=?2",
+                concat!(
+                    "SELECT CASE WHEN ",
+                    imported_message!(),
+                    " THEN 'imported record' ELSE m.role END, m.turn_id, m.created_at \
+                     FROM app_owned_messages m WHERE m.id=?1 AND m.chat_id=?2"
+                ),
                 params![id, snapshot.chat_id],
                 |row| {
                     Ok(AppQuoteSource {

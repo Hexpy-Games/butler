@@ -110,6 +110,19 @@ pub(super) fn reserve(
             "This client message id was already accepted with different input.",
         ));
     }
+    let pending = connection
+        .query_row_cached(
+            "SELECT EXISTS(SELECT 1 FROM app_pending_chats WHERE chat_id=?1)",
+            [&input.chat_id],
+            |row| row.get::<_, bool>(0),
+        )
+        .map_err(AppStorageError::sqlite)?;
+    if pending {
+        return Err(AppStorageError::new(
+            AppStorageCode::SessionImportPending,
+            "Conversation is pending.",
+        ));
+    }
     connection
         .execute_cached(
             "INSERT INTO session_queued_messages (\

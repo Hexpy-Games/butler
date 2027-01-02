@@ -46,6 +46,8 @@ struct QueryHit {
     speaker: &'static str,
     excerpt: String,
     source: &'static str,
+    #[serde(skip)]
+    outside_field: Option<&'static str>,
 }
 
 /// `read_memory_source` arguments that reopen a hit in the same scope.
@@ -75,6 +77,10 @@ struct QueryResponse<'a> {
     count_status: &'static str,
     next_cursor: Option<&'a str>,
     diagnostics: &'a [&'static str],
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    outside_content: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    read_outside: bool,
 }
 
 /// A tool failure.
@@ -332,6 +338,7 @@ fn hit(
             .take(240)
             .collect(),
         source: "conversation-store",
+        outside_field: row.message.outside_result_field(),
     }
 }
 
@@ -345,6 +352,10 @@ fn response<'a>(
     trimmed: bool,
 ) -> QueryResponse<'a> {
     let partial = trimmed || next.is_some();
+    let outside_field = results
+        .iter()
+        .filter_map(|hit| hit.outside_field)
+        .min_by_key(|field| *field == "read_outside");
     QueryResponse {
         ok: true,
         status: if partial { "partial" } else { "complete" },
@@ -354,6 +365,8 @@ fn response<'a>(
         count_status: if partial { "partial" } else { "complete" },
         next_cursor: next,
         diagnostics,
+        outside_content: outside_field == Some("outside_content"),
+        read_outside: outside_field == Some("read_outside"),
     }
 }
 

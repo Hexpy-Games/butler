@@ -13,7 +13,9 @@ static RENDERED: LazyLock<Mutex<VecDeque<(String, String)>>> =
 const CACHE_TURNS: usize = 256;
 const VERBATIM_TURNS: usize = 4;
 mod trim;
+mod turn_text;
 pub(crate) use trim::HistoryStarts;
+use turn_text::{is_tool_only, render_excerpted_at, render_turn};
 
 pub(super) fn render(
     window: &HistoryWindow,
@@ -75,6 +77,7 @@ pub(super) fn render(
         turns.get(dropped..).unwrap_or_default(),
         &mut rendered,
         results,
+        window,
     );
     text = join(&prefix, &rendered);
     if let Some(turn) = turns.get(dropped) {
@@ -143,23 +146,6 @@ fn cached(version: &str, render: impl FnOnce() -> ContextResult<String>) -> Cont
     Ok(text)
 }
 
-fn render_turn(
-    turn: &crate::context::ConversationSemanticTurnAtom,
-    completed: Option<&str>,
-) -> ContextResult<String> {
-    let mut lines = vec![turn_header(turn, completed)];
-    if let Some(outcome) = &turn.outcome {
-        lines.push(crate::context::conversation::render_outcome(outcome)?);
-    }
-    lines.extend(
-        turn.messages
-            .iter()
-            .filter(|m| !m.text.is_empty())
-            .map(|m| format!("{}: {}", m.speaker, m.text)),
-    );
-    Ok(lines.join("\n"))
-}
-
 fn render_excerpted(
     turn: &crate::context::ConversationSemanticTurnAtom,
     window: &HistoryWindow,
@@ -167,6 +153,7 @@ fn render_excerpted(
     charge: &dyn Fn(&str) -> ContextResult<usize>,
 ) -> ContextResult<String> {
     let completed = completed_at(window, turn);
+    let imported = window.shows_imported_turn(turn.turn_id.as_deref());
     let mut low = 0;
     let mut high = turn
         .messages
@@ -177,92 +164,14 @@ fn render_excerpted(
     let target = cap.saturating_sub(2);
     while low < high {
         let middle = low + (high - low).div_ceil(2);
-        let candidate = render_excerpted_at(turn, completed, middle)?;
+        let candidate = render_excerpted_at(turn, completed, middle, imported)?;
         if charge(&candidate)? <= target {
             low = middle;
         } else {
             high = middle - 1;
         }
     }
-    render_excerpted_at(turn, completed, low)
-}
-
-fn render_excerpted_at(
-    turn: &crate::context::ConversationSemanticTurnAtom,
-    completed: Option<&str>,
-    max_chars: usize,
-) -> ContextResult<String> {
-    let mut lines = vec![turn_header(turn, completed)];
-    if let Some(outcome) = &turn.outcome {
-        lines.push(crate::context::conversation::render_outcome(outcome)?);
-    }
-    if let Some(request) = turn
-        .messages
-        .iter()
-        .find(|message| message.role == butler_turn::conversation::ConversationRole::User)
-    {
-        lines.push(format!(
-            "{}: {}",
-            request.speaker,
-            main_excerpt(request, max_chars)
-        ));
-    }
-    lines.extend(
-        turn.messages
-            .iter()
-            .filter(|message| {
-                message.card_answer
-                    || message.role == butler_turn::conversation::ConversationRole::System
-            })
-            .map(|message| format!("{}: {}", message.speaker, main_excerpt(message, max_chars))),
-    );
-    if let Some(reply) = turn
-        .messages
-        .iter()
-        .rev()
-        .find(|message| message.role == butler_turn::conversation::ConversationRole::Assistant)
-    {
-        lines.push(format!(
-            "{}: {}",
-            reply.speaker,
-            main_excerpt(reply, max_chars)
-        ));
-    }
-    let tool_messages = turn
-        .messages
-        .iter()
-        .filter(|message| is_tool_only(message))
-        .count();
-    if tool_messages > 0 {
-        lines.push(format!("tool: [{tool_messages} recorded tool messages]"));
-    }
-    let hook_messages = turn
-        .messages
-        .iter()
-        .filter(|message| {
-            message.role == butler_turn::conversation::ConversationRole::Developer
-                && !message.card_answer
-        })
-        .count();
-    if hook_messages > 0 {
-        lines.push(format!("developer: [{hook_messages} hook context omitted]"));
-    }
-    Ok(lines.join("\n"))
-}
-
-fn turn_header(
-    turn: &crate::context::ConversationSemanticTurnAtom,
-    completed: Option<&str>,
-) -> String {
-    let mut header = format!(
-        "turn {} status {}",
-        turn.turn_id.as_deref().unwrap_or(&turn.id),
-        turn.status
-    );
-    if let Some(completed) = completed {
-        header.push_str(&format!(" completed {completed}"));
-    }
-    header
+    render_excerpted_at(turn, completed, low, imported)
 }
 
 fn completed_at<'a>(
@@ -276,35 +185,6 @@ fn completed_at<'a>(
         .find(|candidate| Some(&candidate.id) == turn.turn_id.as_ref())
         .filter(|candidate| window.late_turn_ids.contains(&candidate.id))
         .and_then(|candidate| candidate.completed_at.as_deref())
-}
-
-fn is_tool_only(message: &crate::context::ConversationContextMessage) -> bool {
-    !message.parts.is_empty()
-        && message.parts.iter().all(|part| {
-            matches!(
-                part.kind,
-                butler_turn::conversation::ConversationPartKind::ToolCall
-                    | butler_turn::conversation::ConversationPartKind::ToolResult
-            )
-        })
-}
-
-fn main_excerpt(message: &crate::context::ConversationContextMessage, max_chars: usize) -> String {
-    let cost = message.text.encode_utf16().count()
-        + message.created_at.encode_utf16().count()
-        + message.conversation_message_id.encode_utf16().count()
-        + 32;
-    if cost <= max_chars {
-        return message.text.clone();
-    }
-    let units = max_chars.saturating_sub(32);
-    format!(
-        "{}...",
-        butler_core::public_text::trim_js_whitespace_end(crate::context::prefix_utf16(
-            &message.text,
-            units
-        ))
-    )
 }
 
 pub(super) async fn trace(
@@ -328,6 +208,7 @@ pub(super) async fn trace(
 fn render_condensed(
     turn: &crate::context::ConversationSemanticTurnAtom,
     window: &HistoryWindow,
+    imported: bool,
 ) -> ContextResult<String> {
     let mut turn = turn.clone();
     let mut tool_messages = 0;
@@ -337,7 +218,7 @@ fn render_condensed(
         !tool_only
     });
     let completed = completed_at(window, &turn);
-    let mut text = render_turn(&turn, completed)?;
+    let mut text = render_turn(&turn, completed, imported)?;
     if tool_messages > 0 {
         text.push_str(&format!("\ntool: [{tool_messages} recorded tool messages]"));
     }
@@ -356,9 +237,9 @@ pub(super) fn document(history: String) -> ContextResult<butler_turn::btcc::Cont
     })
 }
 
-fn prefix_text(omitted: usize, digest: &str, summaries: &str) -> String {
+fn prefix_text(omitted: usize, imported: usize, digest: &str, summaries: &str) -> String {
     let notice = if omitted > 0 {
-        omitted_notice(omitted)
+        omitted_notice(omitted, imported)
     } else {
         String::new()
     };
@@ -374,7 +255,11 @@ fn extend_digest(
     turn: &crate::context::ConversationSemanticTurnAtom,
     cap: usize,
     charge: &dyn Fn(&str) -> ContextResult<usize>,
+    imported: bool,
 ) -> ContextResult<String> {
+    if imported {
+        return Ok(digest.to_owned());
+    }
     let request = turn
         .messages
         .iter()
@@ -442,18 +327,14 @@ fn render_cached(
 ) -> ContextResult<Vec<String>> {
     let mut rendered = Vec::new();
     for turn in turns {
-        let completed = window
-            .material
-            .turns
-            .iter()
-            .find(|t| Some(&t.id) == turn.turn_id.as_ref())
-            .filter(|t| window.late_turn_ids.contains(&t.id))
-            .and_then(|t| t.completed_at.as_deref());
+        let completed = completed_at(window, turn);
+        let imported = window.shows_imported_turn(turn.turn_id.as_deref());
         let version = format!(
-            "{}:{}:{}:{:?}:{:x}",
+            "{}:{}:{}:{}:{:?}:{:x}",
             turn.id,
             turn.source_hash,
             turn.status,
+            imported,
             completed,
             Sha256::digest(
                 turn.outcome
@@ -463,7 +344,9 @@ fn render_cached(
                     .unwrap_or_default()
             )
         );
-        rendered.push(cached(&version, || render_condensed(turn, window))?);
+        rendered.push(cached(&version, || {
+            render_condensed(turn, window, imported)
+        })?);
     }
     Ok(rendered)
 }
@@ -472,8 +355,12 @@ fn project_results(
     turns: &[&std::sync::Arc<crate::context::ConversationSemanticTurnAtom>],
     rendered: &mut [String],
     results: &mut butler_turn::btcc::ResultProjection,
+    window: &HistoryWindow,
 ) {
     for (turn, text) in turns.iter().zip(rendered) {
+        if window.shows_imported_turn(turn.turn_id.as_deref()) {
+            continue;
+        }
         for message in &turn.messages {
             if butler_turn::btcc::ResultProjection::result_id(&message.text).is_some()
                 && text.contains(&message.text)

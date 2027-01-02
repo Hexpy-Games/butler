@@ -22,6 +22,7 @@ mod schedule_access;
 mod schedule_browser;
 mod schedule_legacy;
 mod security;
+mod session_imports;
 mod session_reads;
 mod signins;
 mod space;
@@ -229,5 +230,6 @@ fn migrate_app_features(
     browsing_agent_auto::migrate(connection)?;
     library::recover(connection, butler_data)?;
     deferred_actions::create(connection)?;
+    session_imports::create(connection)?;
     Ok(())
 }

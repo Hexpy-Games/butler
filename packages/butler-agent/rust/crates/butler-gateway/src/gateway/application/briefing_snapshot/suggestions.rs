@@ -7,7 +7,9 @@ use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 
 use super::AppNewChatBriefingReadError;
-use crate::gateway::application::message_visibility::owner_visible;
+use crate::gateway::application::message_visibility::{
+    imported_message, owner_visible, untouched_import,
+};
 
 const CHATS: usize = 50;
 const PROJECTS: usize = 50;
@@ -125,7 +127,14 @@ fn chats(
     let mut chats = rows(
         db,
         &format!(
-            "SELECT c.id,c.title,p.display_name,c.updated_at,c.runtime_session_hint,EXISTS(SELECT 1 FROM messages m WHERE m.chat_id=c.id) FROM chats c LEFT JOIN projects p ON p.id=c.project_id WHERE c.archived=0 AND c.kind IN ('chat','project') AND c.updated_at>=?1 ORDER BY c.updated_at DESC,c.id LIMIT {CHATS}"
+            concat!(
+                "SELECT c.id,c.title,p.display_name,c.updated_at,c.runtime_session_hint,EXISTS(SELECT 1 FROM messages m WHERE m.chat_id=c.id AND NOT ",
+                imported_message!(),
+                ") FROM chats c LEFT JOIN projects p ON p.id=c.project_id WHERE c.archived=0 AND c.kind IN ('chat','project') AND c.updated_at>=?1 AND NOT ",
+                untouched_import!(),
+                " ORDER BY c.updated_at DESC,c.id LIMIT {}"
+            ),
+            CHATS
         ),
         |r| {
             let id: String = r.get(0)?;
@@ -151,6 +160,8 @@ fn chats(
             concat!(
                 "SELECT m.text,m.turn_id FROM messages m WHERE m.chat_id=?1 AND m.role='user' AND m.turn_id IS NOT NULL AND ",
                 owner_visible!(),
+                " AND NOT ",
+                imported_message!(),
                 " ORDER BY m.created_at,m.rowid"
             ),
             &chat.id,
@@ -159,7 +170,11 @@ fn chats(
         )?;
         chat.last_reply = text(
             db,
-            "SELECT m.text,m.turn_id FROM messages m WHERE m.chat_id=?1 AND m.role='assistant' AND m.text<>'' AND m.turn_id IS NOT NULL ORDER BY m.created_at DESC,m.rowid DESC",
+            concat!(
+                "SELECT m.text,m.turn_id FROM messages m WHERE m.chat_id=?1 AND m.role='assistant' AND m.text<>'' AND m.turn_id IS NOT NULL AND NOT ",
+                imported_message!(),
+                " ORDER BY m.created_at DESC,m.rowid DESC"
+            ),
             &chat.id,
             ConversationRole::Assistant,
             may_read,

@@ -21,6 +21,7 @@ pub(crate) fn to_context_message(
     ConversationContextMessage {
         conversation_message_id: message.message.id.clone(),
         turn_id: message.message.turn_id.clone(),
+        imported: false,
         seq: message.message.seq,
         created_at: message.message.created_at.clone(),
         speaker: match message.message.role {

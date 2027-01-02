@@ -6,6 +6,11 @@ pub(super) struct HistoryStart {
     pub prefix: String,
     pub summaries: String,
 }
+impl HistoryStart {
+    fn starts_at(&self, turn: &crate::context::ConversationSemanticTurnAtom) -> bool {
+        turn.turn_id.as_ref().unwrap_or(&turn.id) == &self.first
+    }
+}
 #[derive(Default)]
 pub(crate) struct HistoryStarts(Mutex<VecDeque<(String, HistoryStart)>>);
 impl HistoryStarts {
@@ -39,21 +44,24 @@ pub(super) fn select(
 ) -> ContextResult<(usize, String)> {
     let previous = previous.filter(|old| old.summaries == summaries);
     let mut dropped = previous
-        .and_then(|old| {
-            turns
-                .iter()
-                .position(|turn| turn.turn_id.as_ref().unwrap_or(&turn.id) == &old.first)
-        })
+        .and_then(|old| turns.iter().position(|turn| old.starts_at(turn)))
         .unwrap_or(0);
-    let mut digest = bounded_digest(&window.digest, (cap / 20).min(1_000), charge)?;
-    let mut prefix = if let Some(old) = previous.filter(|old| {
-        turns
-            .get(dropped)
-            .is_some_and(|turn| turn.turn_id.as_ref().unwrap_or(&turn.id) == &old.first)
-    }) {
+    let is_imported = |turn: &crate::context::ConversationSemanticTurnAtom| {
+        window.shows_imported_turn(turn.turn_id.as_deref())
+    };
+    let mut imported = window.omitted_imported_turns
+        + turns[..dropped]
+            .iter()
+            .filter(|turn| is_imported(turn))
+            .count();
+    let digest_cap = (cap / 20).min(1_000);
+    let mut digest = bounded_digest(&window.digest, digest_cap, charge)?;
+    let mut prefix = if let Some(old) =
+        previous.filter(|old| turns.get(dropped).is_some_and(|turn| old.starts_at(turn)))
+    {
         old.prefix.clone()
     } else {
-        prefix_text(window.omitted_turns, &digest, summaries)
+        prefix_text(window.omitted_turns, imported, &digest, summaries)
     };
     if fits(&join(&prefix, &rendered[dropped..]), cap, charge)? {
         return Ok((dropped, prefix));
@@ -67,20 +75,36 @@ pub(super) fn select(
     let mut used: usize = costs[dropped..].iter().sum();
     loop {
         while used + charge(&prefix)? > cap * 3 / 5 && rendered.len() - dropped > VERBATIM_TURNS {
-            digest = extend_digest(&digest, turns[dropped], (cap / 20).min(1_000), charge)?;
+            let dropped_imported = is_imported(turns[dropped]);
+            digest = extend_digest(
+                &digest,
+                turns[dropped],
+                digest_cap,
+                charge,
+                dropped_imported,
+            )?;
             used = used.saturating_sub(costs[dropped]);
+            imported += usize::from(dropped_imported);
             dropped += 1;
-            prefix = prefix_text(window.omitted_turns + dropped, &digest, summaries);
+            prefix = prefix_text(window.omitted_turns + dropped, imported, &digest, summaries);
         }
         if charge(&join(&prefix, &rendered[dropped..]))? <= cap * 3 / 5
             || rendered.len() - dropped <= VERBATIM_TURNS
         {
             break;
         }
-        digest = extend_digest(&digest, turns[dropped], (cap / 20).min(1_000), charge)?;
+        let dropped_imported = is_imported(turns[dropped]);
+        digest = extend_digest(
+            &digest,
+            turns[dropped],
+            digest_cap,
+            charge,
+            dropped_imported,
+        )?;
         used = used.saturating_sub(costs[dropped]);
+        imported += usize::from(dropped_imported);
         dropped += 1;
-        prefix = prefix_text(window.omitted_turns + dropped, &digest, summaries);
+        prefix = prefix_text(window.omitted_turns + dropped, imported, &digest, summaries);
     }
     Ok((dropped, prefix))
 }

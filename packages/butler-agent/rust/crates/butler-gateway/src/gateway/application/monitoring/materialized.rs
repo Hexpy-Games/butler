@@ -1,7 +1,7 @@
 //! Change-driven monitor projection: reads never hydrate historical messages.
 //! Rebuild compact references and artifact labels only after their sources change.
 use super::super::{
-    message_visibility::owner_visible,
+    message_visibility::{imported_message, owner_visible},
     storage::{AppStorageError, CachedSql},
 };
 use super::{AppWorkStatusConversationFact, conversation::safe_conversation_label};
@@ -9,9 +9,11 @@ use rusqlite::{Connection, OptionalExtension, params};
 use std::{cmp::Reverse, collections::HashSet, sync::LazyLock};
 
 pub(crate) fn refresh(db: &Connection) -> Result<(), AppStorageError> {
+    // Keep pending chats dirty until their summaries can be shown.
     let dirty: bool = db
         .query_row_cached(
-            "SELECT EXISTS(SELECT 1 FROM app_work_monitor_dirty)",
+            "SELECT EXISTS(SELECT 1 FROM app_work_monitor_dirty d \
+             WHERE NOT EXISTS(SELECT 1 FROM app_pending_chats p WHERE p.chat_id=d.chat_id))",
             [],
             |row| row.get(0),
         )
@@ -32,7 +34,10 @@ pub(crate) fn refresh(db: &Connection) -> Result<(), AppStorageError> {
 
 fn refresh_dirty(db: &Connection) -> Result<(), AppStorageError> {
     let chats = db
-        .prepare_cached("SELECT chat_id FROM app_work_monitor_dirty")
+        .prepare_cached(
+            "SELECT chat_id FROM app_work_monitor_dirty d \
+             WHERE NOT EXISTS(SELECT 1 FROM app_pending_chats p WHERE p.chat_id=d.chat_id)",
+        )
         .map_err(AppStorageError::sqlite)?
         .query_map([], |row| row.get::<_, String>(0))
         .map_err(AppStorageError::sqlite)?
@@ -79,7 +84,7 @@ pub(super) fn read(
          WHERE c.id IN (SELECT id FROM chats WHERE id=?1 UNION \
            SELECT chat_id FROM app_work_monitor WHERE runtime_session_id=?1) \
          AND c.archived=0 AND NOT EXISTS(SELECT 1 \
-         FROM app_session_branches b WHERE b.target_session_id=c.id AND b.state='prepared') \
+         FROM app_pending_chats p WHERE p.chat_id=c.id) \
          ORDER BY c.pinned DESC,c.updated_at DESC,c.created_at DESC LIMIT 1",
         [session], |row| Ok((row.get::<_, Option<String>>(0)?,row.get::<_, String>(1)?)))
         .optional().map_err(AppStorageError::sqlite)?;
@@ -115,11 +120,13 @@ fn project(db: &Connection, chat: &str) -> Result<AppWorkStatusConversationFact,
             .collect()
     });
     let report = db.query_row(
-        "SELECT m.text FROM app_message_owners o CROSS JOIN messages m \
+        concat!("SELECT m.text FROM app_message_owners o CROSS JOIN messages m \
          WHERE o.chat_id=?1 AND m.chat_id=o.source_chat_id \
          AND m.rowid BETWEEN o.first_rowid AND o.last_rowid AND m.role='assistant' AND status='delivered' \
          AND NOT(safe_error_code IS NOT NULL AND safe_error_code IN ('app_turn_queue_failed','goal_completion_incomplete')) \
-         AND length(trim(text,?2))>0 ORDER BY m.rowid DESC LIMIT 1", params![chat, WHITESPACE.as_str()], |row| row.get::<_, String>(0))
+         AND NOT ",
+                 imported_message!(),
+                 " AND length(trim(text,?2))>0 ORDER BY m.rowid DESC LIMIT 1"), params![chat, WHITESPACE.as_str()], |row| row.get::<_, String>(0))
         .optional().map_err(AppStorageError::sqlite)?;
     let mut seen = HashSet::new();
     let mut recent_artifacts = std::collections::VecDeque::new();

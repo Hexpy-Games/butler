@@ -1,32 +1,15 @@
-import { useEffect, useState } from "react";
-import { api } from "@/app/api.ts";
-import type { PersonalizationProfileMigrationPromptView } from "@/app/types.ts";
+import { useEffect } from "react";
+import type { AppLocale } from "@/app/copy";
+import { useImportWizardStore } from "@/stores/importWizardStore";
 
-export function useProfileMigrationPrompt(
-  expanded: boolean,
-  language: string,
-): string {
-  const [prompt, setPrompt] = useState("");
-
-  useEffect(() => {
-    if (!expanded) return;
-    let cancelled = false;
-    const query = new URLSearchParams({
-      locale: language === "ko" ? "ko" : "en",
-    });
-    void api<PersonalizationProfileMigrationPromptView>(
-      `/personalization/profile-import-prompt?${query.toString()}`,
-    )
-      .then((result) => {
-        if (!cancelled) setPrompt(result.prompt);
-      })
-      .catch(() => {
-        if (!cancelled) setPrompt("");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [expanded, language]);
-
-  return prompt;
+export function useProfileMigrationPrompt(language: AppLocale) {
+  const locale = language === "ko-KR" ? "ko" : "en";
+  const prompt = useImportWizardStore(state => state.prompt);
+  const load = useImportWizardStore(state => state.loadPrompt);
+  useEffect(() => { void load(locale); }, [load, locale]);
+  return {
+    prompt: prompt?.locale === locale ? prompt.text : "",
+    state: prompt?.locale === locale ? prompt.state : "loading",
+    retry: () => void load(locale),
+  };
 }

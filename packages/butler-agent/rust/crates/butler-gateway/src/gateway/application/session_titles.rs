@@ -127,6 +127,7 @@ fn eligible_title(
         .query_row(
             "SELECT title FROM chats c WHERE id=?1 AND kind IN ('chat','project') AND archived=0 \
          AND NOT EXISTS(SELECT 1 FROM app_session_branches WHERE target_session_id=c.id) \
+             AND NOT EXISTS(SELECT 1 FROM app_agent_session_imports WHERE chat_id=c.id) \
          AND NOT EXISTS(SELECT 1 FROM app_automations WHERE target_session_id=c.id)",
             [id],
             |row| row.get::<_, String>(0),

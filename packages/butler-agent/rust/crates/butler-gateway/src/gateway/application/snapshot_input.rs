@@ -163,7 +163,23 @@ pub(super) fn claimed_input(
     queued_id: &str,
     claim_id: &str,
 ) -> Result<(ClaimedNativeSnapshot, AccessMode, String, Vec<String>), AppStorageError> {
-    let snapshot = claimed_snapshot(db, queued_id, claim_id)?;
+    let mut snapshot = claimed_snapshot(db, queued_id, claim_id)?;
+    snapshot.imported_record = db
+        .query_row(
+            "SELECT agent,turns,summary FROM app_agent_session_imports WHERE chat_id=?1 AND state='ready'",
+            [&snapshot.chat_id],
+            |row| {
+                let agent: String = row.get(0)?;
+                let program = butler_platform::agent_homes::Agent::ALL
+                    .into_iter()
+                    .find(|source| source.key() == agent)
+                    .map_or(agent.as_str(), |source| source.name());
+                Ok(json!({"program":program,"turns":row.get::<_, i64>(1)?,
+                    "summary":row.get::<_, Option<String>>(2)?}))
+            },
+        )
+        .optional()
+        .map_err(AppStorageError::sqlite)?;
     let access = settings::conversation_access_mode(db, &snapshot.chat_id)?;
     let folder = projects::effective_root(db)?.to_string_lossy().into_owned();
     let edits = super::documents::context::for_turn(db, &snapshot.chat_id, queued_id)?;
@@ -223,6 +239,7 @@ fn claimed_snapshot(
                         .get::<_, Option<String>>(14)?
                         .map(|value| parse_value(&value, 14))
                         .transpose()?,
+                    imported_record: None,
                     project_sources: parse_value(&sources_json, 7)?,
                     content_parts: content_json
                         .map(|value| parse_json(&value, 8))
@@ -239,16 +256,18 @@ fn claimed_snapshot(
         )
         .optional()
         .map_err(AppStorageError::sqlite)?
-        .ok_or_else(|| {
-            AppStorageError::new(
-                AppStorageCode::QueuedMessageClaimLost,
-                "Queued message claim was lost.",
-            )
-        })?;
+        .ok_or_else(claim_lost)?;
     snapshot.output_store = super::outputs::output_store(db, &snapshot.chat_id)?;
     snapshot.accepted_proposal = super::plan_proposals::accepted_proposal(db, queued_id)?;
     populate_snapshot_assets(db, &mut snapshot)?;
     Ok(snapshot)
+}
+
+fn claim_lost() -> AppStorageError {
+    AppStorageError::new(
+        AppStorageCode::QueuedMessageClaimLost,
+        "Queued message claim was lost.",
+    )
 }
 
 /// The App turn of a claimed snapshot. Its context names the conversation's

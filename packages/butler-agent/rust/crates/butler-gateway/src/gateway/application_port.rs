@@ -14,6 +14,12 @@ pub trait GatewayAllowedFolders {
     }
 }
 
+pub trait GatewaySessionImports {
+    fn session_import_application(&self) -> Option<AppApplication> {
+        None
+    }
+}
+
 /// What a place lookup is given.
 pub enum PlaceLookup {
     Name(String),
@@ -21,7 +27,8 @@ pub enum PlaceLookup {
 }
 
 pub trait GatewayApplication:
-    GatewayMutationCommands
+    GatewaySessionImports
+    + GatewayMutationCommands
     + project_folder::GatewayProjectFolders
     + GatewayAllowedFolders
     + GatewayPendingAsks

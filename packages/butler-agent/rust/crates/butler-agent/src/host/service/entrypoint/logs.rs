@@ -29,11 +29,11 @@ impl ServiceLogMode {
 
     /// Writes even in quiet mode: a problem the operator must see.
     pub(super) fn problem(self, message: &str) {
-        let message = butler_core::diagnostics::timestamped(message);
+        let message = butler_core::diagnostics::line(message);
         if self.stderr {
-            eprintln!("{message}");
+            eprint!("{message}");
         } else {
-            println!("{message}");
+            print!("{message}");
         }
     }
 

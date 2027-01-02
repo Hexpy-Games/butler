@@ -646,6 +646,7 @@ function summaryFromSessionView(view: SessionView): SessionSummaryView {
   return {
     session_id: view.session_id,
     branch_seed: view.branch_seed,
+    imported: view.imported,
     turn_state: view.latest_turn?.state ?? "idle",
     latest_progress: latestProgress,
     latest_turn_cancellable: view.latest_turn?.cancellable,

@@ -1,5 +1,6 @@
 //! App SQLite conversation, attachment and execution observations.
 
+use crate::gateway::application::message_visibility::imported_message;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
@@ -35,14 +36,16 @@ fn read_conversations(
 ) -> Result<(), AppStorageError> {
     let mut statement = db
         .prepare(
-            "SELECT c.id,c.title,max(m.created_at) FROM chats c \
+            concat!("SELECT c.id,c.title,max(m.created_at) FROM chats c \
              CROSS JOIN app_message_owners mo ON mo.chat_id=c.id \
              CROSS JOIN messages m ON m.chat_id=mo.source_chat_id AND m.rowid BETWEEN mo.first_rowid AND mo.last_rowid WHERE c.project_id=?1 \
-             AND m.created_at>=?2 AND m.created_at<?3 AND m.role IN ('user','assistant') \
+             AND NOT ",
+                 imported_message!(),
+                 " AND m.created_at>=?2 AND m.created_at<?3 AND m.role IN ('user','assistant') \
              AND m.status IN ('sent','delivered') AND NOT \
              (m.role='assistant' AND m.safe_error_code IS NOT NULL AND m.safe_error_code IN \
              ('app_turn_queue_failed','goal_completion_incomplete')) \
-             GROUP BY c.id ORDER BY c.id LIMIT ?4",
+             GROUP BY c.id ORDER BY c.id LIMIT ?4"),
         )
         .map_err(AppStorageError::sqlite)?;
     for (index, day) in calendar.days.iter().enumerate() {

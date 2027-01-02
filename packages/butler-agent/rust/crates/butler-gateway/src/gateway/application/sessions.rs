@@ -5,6 +5,7 @@ pub(super) mod cleanup;
 mod clear;
 mod contracts;
 pub(super) mod identity;
+pub(in crate::gateway) mod imports;
 pub(super) mod mutations;
 pub(super) mod purge;
 pub(super) use mutations::{compare_and_set_title, erasing};

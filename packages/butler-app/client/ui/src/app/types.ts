@@ -1298,6 +1298,7 @@ export interface SessionView {
   question_answers?: AnsweredUserQuestions[];
   canon_proposals?: import("../../../../../butler-protocol/src/canon-proposal-contracts.ts").CanonProposalAnchor[];
   branch_seed?: import("../../../../../butler-protocol/src/app-contracts.ts").SessionBranchSeed;
+  imported?: import("../../../../../butler-protocol/src/app-contracts.ts").ImportedConversation;
   protocol_version?: string;
   session_id: string;
   kind: ChatKind;
@@ -1783,6 +1784,7 @@ export interface WorkStreamSummary {
 export interface SessionSummaryView {
   epic_ids?: string[];
   branch_seed?: import("../../../../../butler-protocol/src/app-contracts.ts").SessionBranchSeed;
+  imported?: import("../../../../../butler-protocol/src/app-contracts.ts").ImportedConversation;
   session_id?: string;
   turn_state?: string;
   latest_progress?: TurnProgressSnapshot;

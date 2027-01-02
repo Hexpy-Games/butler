@@ -20,4 +20,5 @@ export interface MessageItemProps {
   rowVirtualizer: Virtualizer<HTMLDivElement, Element>;
   stewardProgress?: AnchoredStewardProgress;
   showExternalNotice?: boolean;
+  importedThroughProgram?: string;
 }

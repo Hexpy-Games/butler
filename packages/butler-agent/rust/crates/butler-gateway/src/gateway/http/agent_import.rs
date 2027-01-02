@@ -2,13 +2,16 @@
 //! file becomes one Butler instruction under a source heading; MCP servers
 //! become Butler servers with secret names as empty slots, never values.
 //! Answers carry counts, home-relative file labels and server names/flags only.
+pub(super) mod sessions;
+
 use super::{HttpError, HttpState, json, read_body_with_limit};
 use crate::gateway::AppMemoryCommand;
 use crate::gateway::protocol::{APP_PROTOCOL_VERSION, ApiEnvelope};
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
 use axum::response::Response;
-use butler_platform::agent_homes::{self, AgentSetup};
+use butler_platform::agent_homes::{self, Agent, AgentSetup};
+use butler_platform::agent_sessions;
 use butler_runtime::agent_import::{self as import, McpServer, McpServers};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -16,6 +19,7 @@ use std::sync::Arc;
 /// What recent imports added, by run, so undo removes exactly that.
 #[derive(Default)]
 pub(super) struct AgentImports {
+    session_runs: sessions::Runs,
     runs: tokio::sync::Mutex<Vec<(String, Added)>>,
 }
 
@@ -44,6 +48,16 @@ pub(super) async fn route(
 ) -> Result<Response, HttpError> {
     let method = request.method().clone();
     let path = request.uri().path().to_owned();
+    if path == "/security/agent-import/sessions"
+        || path.starts_with("/security/agent-import/sessions/")
+    {
+        return sessions::route(state, request).await;
+    }
+    let include_sessions = method == Method::GET
+        && path == "/security/agent-import/sources"
+        && super::query(request.uri())
+            .get("include_sessions")
+            .is_some_and(|value| value == "true");
     let body = if method == Method::POST {
         let bytes = read_body_with_limit(request.into_body(), MAX_BODY_BYTES).await?;
         serde_json::from_slice::<Value>(&bytes).map_err(|_| HttpError::invalid_json())?
@@ -51,7 +65,9 @@ pub(super) async fn route(
         Value::Null
     };
     let data = match (&method, path.as_str()) {
-        (&Method::GET, "/security/agent-import/sources") => sources().await?,
+        (&Method::GET, "/security/agent-import/sources") => {
+            sources(&state, include_sessions).await?
+        }
         (&Method::POST, "/security/agent-import/start") => start(&state, &body).await?,
         (&Method::POST, "/security/agent-import/undo") => undo(&state, &body).await?,
         _ => return Err(HttpError::public(404, "not_found", "Route not found.")),
@@ -109,41 +125,77 @@ fn read(setup: AgentSetup) -> Found {
     }
 }
 
-async fn sources() -> Result<Value, HttpError> {
-    let found = blocking(|| {
-        agent_homes::detect()
+async fn sources(state: &Arc<HttpState>, include_sessions: bool) -> Result<Value, HttpError> {
+    let found = blocking(move || {
+        let setups = if include_sessions {
+            agent_homes::detect_with_sessions()
+        } else {
+            agent_homes::detect()
+        };
+        setups
             .into_iter()
-            .map(read)
+            .map(|setup| {
+                let conversations =
+                    include_sessions && setup.agent == Agent::ClaudeCode && agent_sessions::any();
+                (read(setup), conversations)
+            })
             .collect::<Vec<_>>()
     })
     .await?;
+    let existing = if include_sessions {
+        Some((
+            memory(state, AppMemoryCommand::Instructions).await?,
+            state.application.list_mcp_servers().await?,
+        ))
+    } else {
+        None
+    };
+    let existing = existing.as_ref().map(|(instructions, servers)| {
+        (
+            instructions,
+            servers["servers"].as_array().map_or(&[][..], Vec::as_slice),
+        )
+    });
     let rows: Vec<Value> = found
         .iter()
-        .map(|found| {
-            let servers = &found.servers.servers;
-            json!({
-                "key": found.setup.agent.key(),
-                "name": found.setup.agent.name(),
-                "instructions": matches!(found.instructions, Ok(Some(_))),
-                "instructions_file": found.setup.instructions.as_ref().map(|file| &file.label),
-                "instructions_error": found.instructions.as_ref().err(),
-                "servers": servers.len(),
-                "needs_secret": servers.iter().filter(|server| server.needs_secret()).count(),
-                "skipped": found.servers.skipped,
-                "unreadable": found.unreadable,
-                // What a start request can select: only an importable file.
-                "items": {
-                    "instructions": found.setup.instructions.iter()
-                        .filter(|_| matches!(found.instructions, Ok(Some(_))))
-                        .map(|file| &file.label).collect::<Vec<_>>(),
-                    "servers": servers.iter().map(|server| json!({
-                        "name": server.name, "needs_secret": server.needs_secret(),
-                    })).collect::<Vec<_>>(),
-                },
-            })
-        })
+        .map(|(found, conversations)| source_row(found, *conversations, existing))
         .collect();
     Ok(json!({"sources": rows}))
+}
+
+fn source_row(found: &Found, conversations: bool, existing: Option<(&Value, &[Value])>) -> Value {
+    let servers = &found.servers.servers;
+    let mut row = json!({
+        "key": found.setup.agent.key(),
+        "name": found.setup.agent.name(),
+        "instructions": matches!(found.instructions, Ok(Some(_))),
+        "conversations": conversations,
+        "instructions_file": found.setup.instructions.as_ref().map(|file| &file.label),
+        "instructions_error": found.instructions.as_ref().err(),
+        "servers": servers.len(),
+        "needs_secret": servers.iter().filter(|server| server.needs_secret()).count(),
+        "skipped": found.servers.skipped,
+        "unreadable": found.unreadable,
+        // What a start request can select: only an importable file.
+        "items": {
+            "instructions": found.setup.instructions.iter()
+                .filter(|_| matches!(found.instructions, Ok(Some(_))))
+                .map(|file| &file.label).collect::<Vec<_>>(),
+            "servers": servers.iter().map(|server| {
+                let mut item = json!({"name": server.name, "needs_secret": server.needs_secret()});
+                if let Some((_, listed)) = existing {
+                    item["existing"] = json!(listed.iter().any(|row| server.same_target(row)));
+                }
+                item
+            }).collect::<Vec<_>>(),
+        },
+    });
+    if let Some((listed, _)) = existing {
+        row["instructions_existing"] = json!(
+            matches!(&found.instructions, Ok(Some(text)) if instruction_exists(listed, text))
+        );
+    }
+    row
 }
 
 async fn memory(state: &Arc<HttpState>, command: AppMemoryCommand) -> Result<Value, HttpError> {
@@ -222,6 +274,17 @@ async fn write(
     .await
 }
 
+/// Checks whether a listed instruction has the same body.
+fn instruction_exists(listed: &Value, text: &str) -> bool {
+    let body = import::instruction_body(text);
+    listed["instructions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|row| row["text"].as_str())
+        .any(|known| import::instruction_body(known) == body)
+}
+
 /// Skipped when any instruction already holds the same body, whatever its
 /// heading (Codex and Claude Code often share one file).
 async fn add_instruction(
@@ -230,14 +293,7 @@ async fn add_instruction(
     added: &mut Added,
 ) -> Result<bool, HttpError> {
     let listed = memory(state, AppMemoryCommand::Instructions).await?;
-    let body = import::instruction_body(text);
-    let exists = listed["instructions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|row| row["text"].as_str())
-        .any(|known| import::instruction_body(known) == body);
-    if exists {
+    if instruction_exists(&listed, text) {
         return Ok(false);
     }
     let receipt = memory(

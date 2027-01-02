@@ -81,6 +81,15 @@ async fn agent_import_selects_items_and_undoes_only_selected_items() -> Result<(
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["id"], "github");
     assert_no_secrets(&s).await?;
+    let sources = call(&admin, "sources?include_sessions=true", None).await?;
+    let rows = sources["sources"].as_array().unwrap();
+    let codex = rows.iter().find(|row| row["key"] == "codex").unwrap();
+    assert_eq!(codex["instructions_existing"], true);
+    let items = codex["items"]["servers"].as_array().unwrap();
+    for (name, existing) in [("github", true), ("files", false)] {
+        let item = items.iter().find(|item| item["name"] == name).unwrap();
+        assert_eq!(item["existing"], existing);
+    }
     let undone = call(&admin, "undo", Some(json!({"run_id":selected["run_id"]}))).await?;
     assert_eq!(undone, json!({"instructions":0, "servers":1}));
     assert_eq!(instructions(&s).await?.len(), 1);

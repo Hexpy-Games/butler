@@ -157,7 +157,7 @@ impl AppApplication {
     }
 
     /// The deletion and what follows its commit.
-    async fn commit_deletion(
+    pub(in crate::gateway::application) async fn commit_deletion(
         self,
         session_id: String,
         cleanup_guard: KeyedGuard,

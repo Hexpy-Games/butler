@@ -1,4 +1,5 @@
 import { MessageRow } from "@/butler-ds";
+import type { SessionSummaryView } from "@/app/types";
 import { isGeneralChat } from "@/app/isGeneralChat";
 import { MessageItem } from "./MessageItem";
 import { TurnActivityMessage } from "./TurnActivityMessage";
@@ -19,10 +20,11 @@ interface TranscriptRowsProps {
   liveActivity: LiveTurnActivity;
   activeChatId: string;
   requestIndex: number;
+  imported?: SessionSummaryView["imported"];
 }
 
 /** Presentation rows share the transcript's virtual layout, without entering message history. */
-export function TranscriptRows({ list, layout, queue, request, anchored, enteringIds, liveActivity, activeChatId, requestIndex }: TranscriptRowsProps) {
+export function TranscriptRows({ list, layout, queue, request, anchored, enteringIds, liveActivity, activeChatId, requestIndex, imported }: TranscriptRowsProps) {
   const { visibleMessages, firstExternalUserMessageId, progressRows, turnState, turnStartedAt, turnId, liveMessageId, showTurnActivity, delegatedProgress,
     itemCount: messageItemCount, copiedMessageId, copyAssistantMessage, copyMessage, assistantFooterMetaById, anchoredStewardProgress } = list;
   const { rowVirtualizer, topOffset } = layout;
@@ -68,6 +70,7 @@ export function TranscriptRows({ list, layout, queue, request, anchored, enterin
         liveActivity={message.id === liveMessageId ? liveActivity : undefined}
         turnLiveBelow={showTurnActivity && !delegatedProgress && Boolean(turnId) && message.turn_id === turnId}
         showExternalNotice={message.id === firstExternalUserMessageId}
+        importedThroughProgram={message.id === imported?.through_message_id ? imported.program : undefined}
       />
     );
   });

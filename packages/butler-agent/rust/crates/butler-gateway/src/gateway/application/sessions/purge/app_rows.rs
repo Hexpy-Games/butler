@@ -1,6 +1,6 @@
 //! What the App database and its files still hold after the chat's rows went.
 //! Every transaction removes at most 256 rows.
-use std::{collections::BTreeSet, path::PathBuf};
+use std::{collections::BTreeSet, path::PathBuf, sync::Arc};
 
 use butler_platform::sqlite::{
     FtsErase, fts_erase_step, retry_truncate_wal, secure_delete, truncate_wal,
@@ -41,22 +41,27 @@ const POSTED_MESSAGES: &str = "DELETE FROM app_initiated_messages \
 /// Events that name their chat somewhere else than `$.session_id`, or one of
 /// its turn-less messages. A notice posted again under a derived id is another
 /// chat's message and stays.
-const NAMING_EVENTS: &str = "DELETE FROM events WHERE id>?1 AND id<=?2 \
-    AND type<>'session.permanently_deleted' AND (?3 IN (\
-    json_extract(payload_json,'$.chat_id'),\
-    json_extract(payload_json,'$.session.id'),\
-    json_extract(payload_json,'$.archived_session.id'),\
-    json_extract(payload_json,'$.message.chat_id'),\
-    json_extract(payload_json,'$.turn.chat_id'),\
-    json_extract(payload_json,'$.automation.target_session_id'),\
-    json_extract(payload_json,'$.target_session_id')) \
-    OR (json_extract(payload_json,'$.message.id') IN (SELECT value FROM json_each(?4)) \
-      AND json_extract(payload_json,'$.message.id') NOT IN (SELECT id FROM messages)))";
+const NAMING_EVENTS: &str = "WITH targets AS MATERIALIZED (
+    SELECT value AS id, key FROM json_each(?3) WHERE value NOT IN (SELECT id FROM chats)
+) DELETE FROM events WHERE id>?1 AND id<=?2
+    AND type<>'session.permanently_deleted' AND (
+    json_extract(payload_json,'$.chat_id') IN (SELECT id FROM targets) OR
+    json_extract(payload_json,'$.session.id') IN (SELECT id FROM targets) OR
+    json_extract(payload_json,'$.archived_session.id') IN (SELECT id FROM targets) OR
+    json_extract(payload_json,'$.message.chat_id') IN (SELECT id FROM targets) OR
+    json_extract(payload_json,'$.turn.chat_id') IN (SELECT id FROM targets) OR
+    json_extract(payload_json,'$.automation.target_session_id') IN (SELECT id FROM targets) OR
+    json_extract(payload_json,'$.target_session_id') IN (SELECT id FROM targets) OR
+    (json_extract(payload_json,'$.message.id') IN (
+        SELECT m.value FROM json_each(?4) j JOIN targets t ON t.key=j.key, json_each(j.value) m
+    ) AND json_extract(payload_json,'$.message.id') NOT IN (SELECT id FROM messages)))";
 /// The deletion notice stays, without what older builds put in it.
-const DELETION_NOTICES: &str = "UPDATE events \
-    SET payload_json=json_object('session',json_object('id',?3)) WHERE id>?1 AND id<=?2 \
-    AND type='session.permanently_deleted' AND json_extract(payload_json,'$.session.id')=?3 \
-    AND payload_json<>json_object('session',json_object('id',?3))";
+const DELETION_NOTICES: &str = "UPDATE events
+    SET payload_json=json_object('session',json_object('id',json_extract(payload_json,'$.session.id')))
+    WHERE id>?1 AND id<=?2 AND type='session.permanently_deleted'
+    AND json_extract(payload_json,'$.session.id') IN (
+        SELECT value FROM json_each(?3) WHERE value NOT IN (SELECT id FROM chats)
+    ) AND payload_json<>json_object('session',json_object('id',json_extract(payload_json,'$.session.id')))";
 
 pub(super) async fn purge(
     app: &AppApplication,
@@ -72,7 +77,6 @@ pub(super) async fn purge(
         delete_all(app, PROGRESS_IDENTITIES, vec![ids]).await?;
     }
     indexed_events(app, chat, sessions).await?;
-    other_events(app, chat, messages).await?;
     delete_all(app, POSTED_MESSAGES, vec![messages.to_owned()]).await?;
     for sql in CHAT_ROWS {
         delete_all(app, sql, vec![chat.to_owned()]).await?;
@@ -185,22 +189,26 @@ async fn indexed_events(
     }
 }
 
-async fn other_events(
+pub(super) async fn other_events(
     app: &AppApplication,
-    chat: &str,
-    messages: &str,
+    targets: Vec<(String, String)>,
 ) -> Result<(), GatewayApplicationError> {
+    let (chats, messages): (Vec<_>, Vec<_>) = targets.into_iter().unzip();
+    let chats = serde_json::to_string(&chats).map_err(GatewayApplicationError::internal_from)?;
+    let messages =
+        serde_json::to_string(&messages).map_err(GatewayApplicationError::internal_from)?;
+    let targets = Arc::new((chats, messages));
     let mut after = 0_i64;
     loop {
-        let (chat, messages) = (chat.to_owned(), messages.to_owned());
+        let targets = targets.clone();
         let end = erasing(app, move |db| {
             let end: Option<i64> = db
                 .query_row(PAGE_END, [after], |row| row.get(0))
                 .map_err(AppStorageError::sqlite)?;
             if let Some(end) = end {
-                db.execute(NAMING_EVENTS, params![after, end, chat, messages])
+                db.execute(NAMING_EVENTS, params![after, end, targets.0, targets.1])
                     .map_err(AppStorageError::sqlite)?;
-                db.execute(DELETION_NOTICES, params![after, end, chat])
+                db.execute(DELETION_NOTICES, params![after, end, targets.0])
                     .map_err(AppStorageError::sqlite)?;
             }
             Ok(end)

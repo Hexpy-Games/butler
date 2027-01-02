@@ -138,6 +138,28 @@ impl AppApplication {
         self.storage.read(rows::archives).await.map_err(app_error)
     }
 
+    pub(in crate::gateway) async fn session_import_project(
+        &self,
+        folder: String,
+    ) -> Result<Option<(String, Option<String>)>, GatewayApplicationError> {
+        let workspace = tokio::task::spawn_blocking(move || {
+            folder::validate_existing(std::path::Path::new(&folder)).ok()
+        })
+        .await
+        .map_err(GatewayApplicationError::internal_from)?;
+        let Some(workspace) = workspace else {
+            return Ok(None);
+        };
+        let path = workspace.to_string_lossy().into_owned();
+        self.storage
+            .read(move |db| {
+                let id = rows::active_by_path(db, &path)?.map(|row| row.id);
+                Ok(Some((path, id)))
+            })
+            .await
+            .map_err(app_error)
+    }
+
     pub(crate) async fn create_project_owned(
         &self,
         request: AppCreateProjectRequest,
