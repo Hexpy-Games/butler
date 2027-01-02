@@ -140,8 +140,8 @@ impl AppApplication {
                 None => settings::schedule_access_mode(db)?,
             };
             db.execute(
-                "INSERT INTO app_automations(id,title,prompt_body,target_kind,target_session_id,interval_seconds,schedule_type,run_at,start_at,access_mode,schedule_json,state,next_run_at,last_run_at,last_run_state,last_safe_error_code,run_count,consecutive_failure_count,created_at,updated_at,model,browser_signin,browser_payment) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?13,'enabled',?11,NULL,'never_run',NULL,0,0,?12,?12,?14,?15,?16)",
-                params![id,title,prompt,kind,target,input.interval_seconds,schedule_type,input.run_at,input.start_at,settings::access_mode_name(&access),next,now,input.schedule.as_ref().map(serde_json::to_string).transpose().map_err(json_error)?,model,input.browser_signin.unwrap_or(false),input.browser_payment.unwrap_or(false)],
+                "INSERT INTO app_automations(id,title,prompt_body,target_kind,target_session_id,interval_seconds,schedule_type,run_at,start_at,access_mode,schedule_json,state,next_run_at,last_run_at,last_run_state,last_safe_error_code,run_count,consecutive_failure_count,created_at,updated_at,model,browser_signin,browser_payment,butler_started) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?13,'enabled',?11,NULL,'never_run',NULL,0,0,?12,?12,?14,?15,?16,?17)",
+                params![id,title,prompt,kind,target,input.interval_seconds,schedule_type,input.run_at,input.start_at,settings::access_mode_name(&access),next,now,input.schedule.as_ref().map(serde_json::to_string).transpose().map_err(json_error)?,model,input.browser_signin.unwrap_or(false),input.browser_payment.unwrap_or(false),input.butler_started.unwrap_or(false)],
             ).map_err(AppStorageError::sqlite)?;
             // A schedule for another conversation runs on its creator's live site grants.
             if let Some(source) = input.source_session_id.as_deref().map(str::trim).filter(|s| !s.is_empty() && *s != target) {
@@ -188,7 +188,13 @@ impl AppApplication {
             let old = records::active(db, &id)?;
             let timing_changed = input.schedule.is_some() || input.interval_seconds.is_some() || input.schedule_type.is_some() || input.run_at.is_some() || input.start_at.is_some();
             let title = nonempty(input.title).unwrap_or(old.title);
-            let prompt = nonempty(input.prompt_body).unwrap_or(old.prompt);
+            let prompt = nonempty(input.prompt_body);
+            let prompt = prompt.as_deref().unwrap_or(&old.prompt);
+            let butler_started = if prompt == old.prompt {
+                old.butler_started
+            } else {
+                input.butler_started.unwrap_or(false)
+            };
             let target_id = nonempty(input.target_session_id).unwrap_or(old.target_id);
             let (kind, _) = records::target(db, &target_id)?;
             let seconds = input.interval_seconds.unwrap_or(old.interval);
@@ -207,8 +213,8 @@ impl AppApplication {
             let changed = timing_changed || old.state != state;
             let next = if state == "enabled" && changed { Some(calendar_next.unwrap_or_else(|| next_time(&schedule_type, run_at.as_deref(), start_at.as_deref(), seconds, &now, &clock))) } else { old.next };
             db.execute(
-                "UPDATE app_automations SET title=?1,prompt_body=?2,target_kind=?3,target_session_id=?4,interval_seconds=?5,state=?6,next_run_at=?7,updated_at=?8,access_mode=?9,schedule_type=?10,run_at=?11,start_at=?12,schedule_json=?14,model=?15,browser_signin=?16,browser_payment=?17 WHERE id=?13",
-                params![title,prompt,kind,target_id,seconds,state,next,now,settings::access_mode_name(&access),schedule_type,run_at,start_at,id,schedule.as_ref().map(serde_json::to_string).transpose().map_err(json_error)?,model,input.browser_signin.unwrap_or(old.browser_signin),input.browser_payment.unwrap_or(old.browser_payment)],
+                "UPDATE app_automations SET title=?1,prompt_body=?2,target_kind=?3,target_session_id=?4,interval_seconds=?5,state=?6,next_run_at=?7,updated_at=?8,access_mode=?9,schedule_type=?10,run_at=?11,start_at=?12,schedule_json=?14,model=?15,browser_signin=?16,browser_payment=?17,butler_started=?18 WHERE id=?13",
+                params![title,prompt,kind,target_id,seconds,state,next,now,settings::access_mode_name(&access),schedule_type,run_at,start_at,id,schedule.as_ref().map(serde_json::to_string).transpose().map_err(json_error)?,model,input.browser_signin.unwrap_or(old.browser_signin),input.browser_payment.unwrap_or(old.browser_payment),butler_started],
             ).map_err(AppStorageError::sqlite)?;
             let automation = detail(records::active(db, &id)?);
             publish(db, &subscribers, "automation.updated", &json!({"automation":automation.summary}), &now)?;

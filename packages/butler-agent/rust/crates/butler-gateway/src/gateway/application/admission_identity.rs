@@ -205,5 +205,8 @@ pub(super) fn resolve_message(
             resolution.persisted["message_origin"] = "command_event".into();
         }
     }
+    if let (Some(_), Some(started_by)) = (&request.schedule_run, &request.started_by) {
+        resolution.persisted["started_by"] = json!((!started_by.is_empty()).then_some(started_by));
+    }
     Ok(resolution)
 }

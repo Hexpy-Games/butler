@@ -251,6 +251,7 @@ const CORE_SCHEMA: &str = r"
       access_mode TEXT,
       browser_signin INTEGER NOT NULL DEFAULT 0,
       browser_payment INTEGER NOT NULL DEFAULT 0,
+      butler_started INTEGER NOT NULL DEFAULT 0,
       state TEXT NOT NULL,
       next_run_at TEXT,
       last_run_at TEXT,
