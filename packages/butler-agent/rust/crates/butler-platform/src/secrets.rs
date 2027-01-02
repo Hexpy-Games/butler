@@ -154,6 +154,10 @@ pub fn developer_id_signed() -> bool {
 
 /// Whether a quiet system store can give a definitive missing-key verdict.
 pub fn system_store_can_judge_missing_key() -> bool {
+    #[cfg(all(feature = "test-support", not(target_os = "macos")))]
+    if std::env::var_os("BUTLER_TEST_SECRET_STORE").is_some() {
+        return true;
+    }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         secret_service::gnome_owns_collection()

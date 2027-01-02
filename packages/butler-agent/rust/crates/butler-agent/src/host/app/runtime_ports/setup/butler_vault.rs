@@ -9,7 +9,7 @@ use butler_models::models::{
 use butler_platform::secrets::{
     SYSTEM_STORE_CHECKS_SIGNATURE, SecretStore, SecretText, sealed_available,
 };
-use butler_vault::vault::{ItemKind, VaultError, shared};
+use butler_vault::vault::{ItemKind, MIGRATION_MARKER, VaultError, shared};
 use std::{path::PathBuf, sync::Arc};
 
 pub(super) fn view(root: PathBuf) -> ApplicationFuture<ButlerVaultView> {
@@ -98,18 +98,29 @@ pub(super) fn renew(root: PathBuf, plugins: Arc<Plugins>) -> ApplicationFuture<B
     Box::pin(async move {
         let data_root = root.clone();
         tokio::task::spawn_blocking(move || {
-            shared(&data_root).set_aside().map_err(|failure| {
-                if matches!(failure, VaultError::Locked) {
-                    GatewayApplicationError::Public {
-                        status: 409,
-                        code: "vault_key_not_missing".into(),
-                        message: "The vault key is not missing.".into(),
-                        source: None,
+            let vault = shared(&data_root);
+            let recovering = data_root
+                .join("auth/vault-aside/pending/vault-migration.json")
+                .is_file();
+            drop(
+                vault
+                    .finish_set_aside()
+                    .map_err(|failure| password_error(&failure))?,
+            );
+            if !recovering || data_root.join(MIGRATION_MARKER).is_file() {
+                vault.set_aside().map_err(|failure| {
+                    if matches!(failure, VaultError::Locked) {
+                        GatewayApplicationError::Public {
+                            status: 409,
+                            code: "vault_key_not_missing".into(),
+                            message: "The vault key is not missing.".into(),
+                            source: None,
+                        }
+                    } else {
+                        password_error(&failure)
                     }
-                } else {
-                    password_error(&failure)
-                }
-            })?;
+                })?;
+            }
             vault_switch::enable(&data_root, &plugins, None)
                 .map_err(|failure| password_error(&failure))
         })

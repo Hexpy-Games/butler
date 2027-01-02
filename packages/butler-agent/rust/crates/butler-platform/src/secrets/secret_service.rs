@@ -36,10 +36,9 @@ pub(super) fn gnome_owns_collection() -> bool {
         Ok(bus.get_connection_unix_process_id(name.into())?)
     };
     owner().is_ok_and(|pid| {
-        std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|path| {
-            path.file_name()
-                .is_some_and(|name| name == "gnome-keyring-daemon")
-        })
+        // Unlike exe, comm is readable for non-dumpable daemons and keeps 15 characters.
+        std::fs::read_to_string(format!("/proc/{pid}/comm"))
+            .is_ok_and(|name| name.trim() == "gnome-keyring-d")
     })
 }
 
