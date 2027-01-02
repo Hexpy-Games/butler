@@ -149,10 +149,14 @@ export async function toneLine(page: Page) {
   const copies = getAppCopy("ko-KR");
   const speech = copies.settings.personaPresetSpeech["neko-servant"]!;
   const title = question(page).locator("h1");
-  const cards = () => question(page).locator("[data-tone]").evaluateAll((nodes) => nodes.map((node) => {
-    const box = node.getBoundingClientRect();
-    return [box.x, box.y, box.width, box.height];
-  }));
+  const cards = async () => {
+    await page.mouse.move(0, 0);
+    await settleFirstRun(page);
+    return question(page).locator("[data-tone]").evaluateAll((nodes) => nodes.map((node) => {
+      const box = node.getBoundingClientRect();
+      return [box.x, box.y, box.width, box.height];
+    }));
+  };
   const before = { title: await title.innerText(), cards: await cards() };
   await question(page).getByRole("textbox", { name: copies.firstRun.botLabel, exact: true }).fill("모카");
   await question(page).locator('[data-tone="neko-servant"]').click();
