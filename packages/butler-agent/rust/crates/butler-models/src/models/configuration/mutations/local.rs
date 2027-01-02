@@ -73,14 +73,17 @@ impl ModelConfiguration {
         let previous_ref = previous
             .map(|model| model.model_ref.clone())
             .unwrap_or_default();
-        let mut next = current
-            .into_iter()
-            .filter(|model| {
-                model.model_ref != previous_ref && model.model_ref != candidate.model_ref
-            })
-            .collect::<Vec<_>>();
+        let mut next = current;
+        if let Some(index) = next
+            .iter()
+            .position(|model| model.model_ref == previous_ref)
+        {
+            next[index] = candidate.clone();
+        } else {
+            next.retain(|model| model.model_ref != candidate.model_ref);
+            next.push(candidate.clone());
+        }
         credentials.remove(&previous_ref);
-        next.push(candidate.clone());
         credentials =
             credentials_for_models(&next, &credentials, &candidate.model_ref, secret.as_ref());
         super::set_models_array(
