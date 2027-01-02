@@ -25,7 +25,10 @@ impl ProjectWorkRepository {
             let current = self
                 .require_bound_relation(&scope, relation.head.as_ref(), &binding)
                 .await?;
-            if expected.as_deref().is_some_and(|id| id != current.view.work_id) {
+            if expected
+                .as_deref()
+                .is_some_and(|id| id != current.view.work_id)
+            {
                 return Err(invalid("project_work_binding_identity_mismatch"));
             }
             let caller =
@@ -57,7 +60,9 @@ impl ProjectWorkRepository {
         let Some(current) = relation.current else {
             return Ok(None);
         };
-        if expected.as_deref().is_some_and(|id| id != current.view.work_id)
+        if expected
+            .as_deref()
+            .is_some_and(|id| id != current.view.work_id)
             || !is_open(&current.view)
             || current.view.session_id != scope.session_id
         {
@@ -80,14 +85,9 @@ impl ProjectWorkRepository {
                             && current.view.session_id == scope.session_id
                     })
                     .ok_or_else(|| invalid("project_work_continuation_target_invalid"))?;
-                repo.binding_updates(
-                    &current,
-                    relation.head.as_ref(),
-                    &scope,
-                    &prepare_identity,
-                )
-                .await
-                .map(Some)
+                repo.binding_updates(&current, relation.head.as_ref(), &scope, &prepare_identity)
+                    .await
+                    .map(Some)
             },
             Projection::Recover,
         )
