@@ -186,10 +186,10 @@ const butlerVault: AppCopy["butlerVault"] = {
   renewTitle: "Create a new vault?",
   renewMessage: "To reopen this vault, restore the data folder or password store. If you can't, create a new one.",
   renewDetails: [
-    "Re-enter passwords, cards, personal details and API keys",
+    "Re-enter everything the vault held: passwords, cards, personal details, connector passwords, API/MCP keys",
     "What Butler learned is lost. It relearns from new chats",
     "Profile and project memory are rebuilt from past chats, which can take days",
-    "SSH computers may need to be connected again",
+    "You may need to reconnect SSH",
   ],
   renewNote: "Chats and AI sign-ins stay. The old vault is kept.",
   renewed: "New vault created",
