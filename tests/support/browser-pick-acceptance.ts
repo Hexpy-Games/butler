@@ -9,6 +9,15 @@ export async function showPickSidebar(app: App) {
   }
   await waitBrowser(() => app.page.expression(visible), "sidebar open or peeked for drop");
 }
+
+/** A list opened by its button floats over the conversation until it is closed. */
+export async function hidePickSidebar(app: App) {
+  const peeked = "document.querySelector('[data-test-class=mac-window]').dataset.leftPeek === 'true'";
+  if (await app.page.expression<boolean>(peeked)) {
+    await app.page.clickSelector('[data-test-class="chrome-floating-toggle-layer"] button');
+    await waitBrowser(async () => !await app.page.expression<boolean>(peeked), "floating list closed");
+  }
+}
 export const overlayRead = <T>(app: App, expression: string) => app.main<T>(
   `globalThis.browserAgentSubject.pointer.view.webContents.executeJavaScript(${JSON.stringify(expression)})`,
 );
