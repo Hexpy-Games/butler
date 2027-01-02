@@ -35,7 +35,7 @@ const agentSources = [
   { key: "opencode", name: "OpenCode", instructions: false, instructions_file: null, servers: 1, needs_secret: 0, skipped: 0, unreadable: false },
   { key: "hermes", name: "Hermes", instructions: true, instructions_file: "~/.hermes/SOUL.md", servers: 0, needs_secret: 0, skipped: 0, unreadable: false }];
 const agentRuns: string[] = [];
-let page: import("playwright").Page;
+let page!: import("playwright").Page;
 const proxy = createServer((request, response) => {
   void handle(request, response).catch(() => { if (!response.headersSent) response.writeHead(500); response.end(); });
 });
@@ -139,7 +139,7 @@ async function wizardFlow(copy: AppCopy) {
 }
 /** Settings → Personalization: other AI tools as rows, one import, then its result row (no undo) and Import more. */
 async function agentSettings(copy: AppCopy) {
-  await page.goto("app://butler/?settings=personalization");
+  await app!.page.goto("app://butler/?settings=personalization");
   const section = page.locator("[data-settings-section-id=\"agent-import\"]");
   await section.locator("[data-agent-import-source]").nth(3).waitFor();
   // The memory import is the last row of the same section; no second import heading.
@@ -176,7 +176,7 @@ try {
     const copy = getAppCopy(locale === "ko" ? "ko-KR" : "en-US");
     await server.api("/settings", { method: "PATCH", body: JSON.stringify({ language: locale, appearance_theme: theme,
       onboarding: { consent_version: null, accepted_at: null, completed_at: null }, wallpaper: { source: { kind: "none" }, motion: "paused", pauseOnBattery: false } }) });
-    await page.setViewportSize({ width: 1440, height: 1000 }); await page.reload();
+    await page.setViewportSize({ width: 1440, height: 1000 }); await page.goto("app://butler/");
     await page.locator("#first-run-language").selectOption(locale);
     await capture("welcome");
     await page.getByRole("button", { name: copy.firstRun.start, exact: true }).click();
@@ -201,11 +201,14 @@ try {
     await emptyBookmarks.getByText(copy.library.noItems, { exact: true }).waitFor();
     await capture("drawer-empty");
     if (!before) {
+      // Settings open in their own window.
+      const opened = page.context().waitForEvent("page");
       await emptyBookmarks.getByRole("button", { name: copy.settings.pageSections.browserImport, exact: true }).click();
+      page = await opened;
       await page.locator('[data-settings-section-id="browser-import"]').waitFor();
     }
     if (!before) await agentSettings(copy);
-    await page.goto("app://butler/?settings=browser");
+    await app.page.goto("app://butler/?settings=browser");
     const section = page.locator('[data-settings-section-id="browser-import"]');
     await section.waitFor();
     if (before) await section.locator("[data-import-source]").nth(3).waitFor();
@@ -302,15 +305,16 @@ try {
     await choose("chrome:work"); await runImport();
     await dialog.getByText(bi.result(120, 34, 5, 240, 2), { exact: true }).waitFor();
     for (const width of captureCells([320, 390, 430])) { await page.setViewportSize({ width, height: 1000 }); await capture(`result-${width}`); }
+    await page.close(); page = app.page;
   }
   if (!before) assert.ok(runs.every(run => run.history === true), "history is selected by default");
   assert.equal(server.stubModelCalls.length, 0);
   writeFileSync(join(output, stage, "functional-results.json"), JSON.stringify({ stage, captures, runs, modelCalls: 0 }, null, 2));
   console.log(JSON.stringify({ ok: true, stage, screenshots: captures.length, modelCalls: 0 }));
 } catch (error) {
-  if (app) {
-    await app.page.screenshot({ path: join(output, stage, `${cell}-failure.png`) }).catch(() => {});
-    const screen = await app.page.evaluate(() => ({ url: location.href, language: document.documentElement.lang,
+  if (page) {
+    await page.screenshot({ path: join(output, stage, `${cell}-failure.png`) }).catch(() => {});
+    const screen = await page.evaluate(() => ({ url: location.href, language: document.documentElement.lang,
       wizard: document.querySelector("[data-first-run-screen]")?.getAttribute("data-first-run-screen"),
       buttons: [...document.querySelectorAll("button")].map(button => button.getAttribute("aria-label") ?? button.textContent) }));
     const settings = await server.api<{ language: string; onboarding: unknown }>("/settings");

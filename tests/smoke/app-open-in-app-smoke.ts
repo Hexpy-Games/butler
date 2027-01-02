@@ -68,19 +68,24 @@ const app = await browserAgentApp(evidence, (request) => {
   return null;
 }, process.env.BUTLER_SMOKE_UI_ROOT);
 
+async function settled(label: string) {
+  // Scroll-driven and endless animations never finish; wait only for timed ones.
+  await waitBrowser(() => app.page.expression(`document.getAnimations().every((animation) => animation.playState !== "running"
+    || animation.timeline !== document.timeline || animation.effect?.getTiming().iterations === Infinity)`), label);
+}
+
 async function capture(name: string, keepPointer = false) {
   if (!smokeCapture || !shots) return;
   if (!keepPointer) await app.page.movePointer(5, 890);
   // Panels slide in; capture what the user sees once they settle.
-  // Scroll-driven and endless animations never finish; wait only for timed ones.
-  await waitBrowser(() => app.page.expression(`document.getAnimations().every((animation) => animation.playState !== "running"
-    || animation.timeline !== document.timeline || animation.effect?.getTiming().iterations === Infinity)`), `${name} settled`);
+  await settled(`${name} settled`);
   await app.page.evaluate(() => document.fonts.ready.then(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))));
   writeFileSync(join(shots, `${phase}-${name}.png`), await app.page.screenshot());
 }
 
 /** Clicks once the target is hit-testable (a drawer may still be sliding in). */
 async function click(selector: string) {
+  await settled(`motion before ${selector}`);
   await waitBrowser(() => app.page.clickSelector(selector).then(() => true, () => false), `click ${selector}`);
 }
 
@@ -106,13 +111,21 @@ async function openDrawerItem(name: string) {
   await capture(`drawer-item-${name}`);
 }
 
-async function openAttachment(name: string, file: string) {
+async function openConversation() {
   await showSidebar();
   await openListRow(app.page, session);
+}
+
+async function openFile(file: string) {
   const tile = `[data-test-class="message-attachment-list"] [data-slot="attachment-tile"] button[aria-label="${file}"]`;
   await waitBrowser(() => app.page.expression(`Boolean(document.querySelector('${tile}'))`), "sent attachments");
   await click(tile);
   await waitBrowser(() => app.page.expression(`(() => { const node = document.querySelector('${viewer}'); return Boolean(node?.closest('[data-test-class]')) && node.textContent.length > 0; })()`), `${file} in the inspector`);
+}
+
+async function openAttachment(name: string, file: string) {
+  await openConversation();
+  await openFile(file);
   if (name) { await assertUnsupported("attachment"); await capture(`attachment-${name}`); }
 }
 
@@ -151,7 +164,7 @@ async function assertOpensMarkedCopy() {
 }
 
 async function assertBlockedType() {
-  await openAttachment("", "notes.zip");
+  await openFile("notes.zip");
   const button = `${viewer} button[aria-label^="${copy.artifacts.openInApp}."]`;
   assert.equal(await app.page.expression(`document.querySelector('${button}')?.disabled`), true, "a zip cannot open in another app");
   const box = await app.page.expression<{ x: number; y: number }>(`(() => { const b = document.querySelector('${button}').getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
