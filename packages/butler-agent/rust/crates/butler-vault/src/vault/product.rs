@@ -1,13 +1,13 @@
 //! The product's vault after a verified copy from its legacy stores.
 use super::{ItemKind, KeychainSlot, NewItem, Vault, VaultError, VaultPaths, VaultState};
-use butler_platform::secrets::{SecretKey, SecretStore, SecretText};
+use butler_platform::secrets::{SecretKey, SecretStore, SecretText, quietly};
 use butler_platform::secure_fs;
 use std::collections::HashMap;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const DECLINED_MARKER: &str = "auth/vault-declined.json";
 
@@ -38,7 +38,8 @@ pub struct ProductVault {
     data_root: PathBuf,
     vault: Vault,
     unlocking: Mutex<()>,
-    unlock_failed: AtomicBool,
+    unlock_failed: Mutex<Option<Instant>>,
+    asking: AtomicBool,
 }
 
 /// The process's one ProductVault for `data_root` (key: secure_fs::canonicalize,
@@ -57,23 +58,25 @@ pub fn shared(data_root: &Path) -> Arc<ProductVault> {
                 vault: Vault::new(VaultPaths::in_data_root(&root)),
                 data_root: root,
                 unlocking: Mutex::new(()),
-                unlock_failed: AtomicBool::new(false),
+                unlock_failed: Mutex::new(None),
+                asking: AtomicBool::new(false),
             })
         })
         .clone()
 }
 
 impl ProductVault {
-    /// Whether this data folder's secrets live in the vault (the migration
-    /// marker exists). A locked vault is unlocked once with the keychain key;
-    /// a failed unlock is not retried in this process, so a refused keychain
-    /// never asks once per secret.
+    /// Whether this data folder's secrets live in the vault. A locked vault
+    /// retries opening without interaction at most once every ten seconds.
     pub fn active(&self) -> Result<bool, VaultError> {
         if !self.data_root.join(MIGRATION_MARKER).is_file() {
             return Ok(false);
         }
         if self.vault.state()? == VaultState::Unlocked {
             return Ok(true);
+        }
+        if self.defer_unlock() || self.unlock_kind() == Some("password") {
+            return Err(VaultError::Locked);
         }
         let _unlocking = self
             .unlocking
@@ -84,25 +87,75 @@ impl ProductVault {
             VaultState::Absent => return Err(VaultError::Absent),
             VaultState::Locked => (),
         }
-        if self.unlock_failed.load(Ordering::Relaxed) {
+        if self.defer_unlock() {
             return Err(VaultError::Locked);
         }
-        let slot = match self.unlock_kind() {
+        let result = match self.unlock_kind() {
             Some("password") => return Err(VaultError::Locked),
-            Some("sealed") => KeychainSlot::sealed(&self.data_root),
-            _ => SecretStore::system()
-                .map_err(VaultError::Store)
-                .and_then(|store| KeychainSlot::new(store, &self.data_root)),
+            Some("sealed") => KeychainSlot::sealed(&self.data_root)
+                .and_then(|slot| self.vault.unlock_with_keychain(&slot)),
+            _ => quietly(|| self.unlock_keychain()).unwrap_or(Err(VaultError::Locked)),
         };
-        let unlocked = slot.and_then(|slot| self.vault.unlock_with_keychain(&slot));
-        if unlocked.is_err() {
-            self.unlock_failed.store(true, Ordering::Relaxed);
+        if result.is_err() {
+            *self
+                .unlock_failed
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
         }
-        unlocked.map(|()| true)
+        result.map(|()| true)
     }
 
-    /// Creates or unlocks the vault with the keychain key, then, once, copies
-    /// every legacy secret, reads each back and writes the marker. Any error
+    fn defer_unlock(&self) -> bool {
+        self.asking.load(Ordering::Acquire)
+            || self
+                .unlock_failed
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .is_some_and(|failed| failed.elapsed() < Duration::from_secs(10))
+    }
+
+    fn unlock_keychain(&self) -> Result<(), VaultError> {
+        let store = SecretStore::system().map_err(VaultError::Store)?;
+        let slot = KeychainSlot::new(store, &self.data_root)?;
+        self.vault.unlock_with_keychain(&slot)
+    }
+
+    /// Gives the system keychain one chance per process to ask for access.
+    pub fn start_asking(self: &Arc<Self>, on_error: impl FnOnce(VaultError) + Send + 'static) {
+        static ASKED: AtomicBool = AtomicBool::new(false);
+
+        if self.unlock_kind() != Some("keychain")
+            || !matches!(self.vault.state(), Ok(VaultState::Locked))
+            || ASKED.swap(true, Ordering::Relaxed)
+        {
+            return;
+        }
+
+        struct Asking(Arc<ProductVault>);
+        impl Drop for Asking {
+            fn drop(&mut self) {
+                self.0.asking.store(false, Ordering::Release);
+            }
+        }
+        self.asking.store(true, Ordering::Release);
+        let asking = Asking(self.clone());
+        std::thread::spawn(move || {
+            match asking.0.unlock_keychain() {
+                Ok(()) => {
+                    *asking
+                        .0
+                        .unlock_failed
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner) = None;
+                }
+                Err(error) => on_error(error),
+            }
+            drop(asking);
+        });
+    }
+
+    /// Reads every legacy secret before opening the vault, then writes them,
+    /// reads each back and writes the marker. Any error
     /// leaves the marker absent, so the legacy stores keep serving and the
     /// next start copies again.
     pub fn switch(
@@ -110,14 +163,16 @@ impl ProductVault {
         slot: &KeychainSlot,
         unlock: &'static str,
         store: Option<&SecretStore>,
+        strict: bool,
         items: impl FnOnce() -> io::Result<Vec<LegacyItem>>,
     ) -> Result<SwitchReport, VaultError> {
-        match self.vault.state()? {
-            VaultState::Absent => self.vault.create_with_keychain(slot)?,
-            VaultState::Locked => self.vault.unlock_with_keychain(slot)?,
-            VaultState::Unlocked => (),
-        }
-        self.copy_legacy(unlock, store, items)
+        self.copy_legacy(unlock, store, strict, items, || {
+            match self.vault.state()? {
+                VaultState::Absent => self.vault.create_with_keychain(slot),
+                VaultState::Locked => self.vault.unlock_with_keychain(slot),
+                VaultState::Unlocked => Ok(()),
+            }
+        })
     }
 
     pub fn switch_with_password(
@@ -126,18 +181,21 @@ impl ProductVault {
         store: Option<&SecretStore>,
         items: impl FnOnce() -> io::Result<Vec<LegacyItem>>,
     ) -> Result<SwitchReport, VaultError> {
-        match self.vault.state()? {
-            VaultState::Absent => self.vault.create_with_password(password)?,
-            VaultState::Locked | VaultState::Unlocked => return Err(VaultError::AlreadyExists),
-        }
-        self.copy_legacy("password", store, items)
+        self.copy_legacy("password", store, false, items, || {
+            match self.vault.state()? {
+                VaultState::Absent => self.vault.create_with_password(password),
+                VaultState::Locked | VaultState::Unlocked => Err(VaultError::AlreadyExists),
+            }
+        })
     }
 
     fn copy_legacy(
         &self,
         unlock: &'static str,
         store: Option<&SecretStore>,
+        strict: bool,
         items: impl FnOnce() -> io::Result<Vec<LegacyItem>>,
+        open: impl FnOnce() -> Result<(), VaultError>,
     ) -> Result<SwitchReport, VaultError> {
         if self.data_root.join(MIGRATION_MARKER).is_file() {
             return Ok(SwitchReport {
@@ -149,6 +207,12 @@ impl ProductVault {
         let mut kept = Vec::new();
         let mut missing = 0;
         for item in items().map_err(VaultError::Io)? {
+            let missing_store = strict
+                && store.is_none()
+                && item
+                    .sources
+                    .iter()
+                    .any(|source| matches!(source, LegacySource::System(_)));
             let mut value = None;
             for source in item.sources {
                 value = match source {
@@ -170,10 +234,13 @@ impl ProductVault {
                     kind: item.kind,
                     value,
                 });
+            } else if missing_store {
+                return Err(VaultError::NotSystemStore);
             } else {
                 missing += 1;
             }
         }
+        open()?;
         let copied = found.len();
         if !found.is_empty() {
             self.vault.put_many(found)?;
@@ -233,7 +300,10 @@ impl ProductVault {
 
     pub fn unlock_with_password(&self, password: &SecretText) -> Result<(), VaultError> {
         self.vault.unlock_with_password(password)?;
-        self.unlock_failed.store(false, Ordering::Relaxed);
+        *self
+            .unlock_failed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
         Ok(())
     }
 

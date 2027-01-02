@@ -349,6 +349,7 @@ pub trait AppSetupPort: Send + Sync + 'static {
         &self,
         id: String,
     ) -> ApplicationFuture<butler_models::models::chatgpt::credentials::RemovedOauthCredential>;
+    fn turn_on_butler_vault_after_consent(&self) -> ApplicationFuture<()>;
     fn butler_vault(&self) -> ApplicationFuture<ButlerVaultView>;
     fn enable_butler_vault(
         &self,

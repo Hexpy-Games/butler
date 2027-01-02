@@ -137,3 +137,44 @@ pub(super) fn project(projection: &mut Value, patch: &Value) {
         projection.insert(KEY.into(), value.clone());
     }
 }
+
+/// Whether the stored settings record onboarding acceptance or completion.
+pub fn onboarding_recorded(db: &rusqlite::Connection) -> std::io::Result<bool> {
+    let settings = super::persistence::read_json(db, super::SETTINGS_KEY)
+        .map_err(std::io::Error::other)?
+        .unwrap_or(Value::Null);
+    Ok(!settings[KEY]["accepted_at"].is_null() || !settings[KEY]["completed_at"].is_null())
+}
+
+pub(super) fn may_accept(input: &Value, current: &Value) -> bool {
+    input.get(KEY).is_some() && current[KEY]["accepted_at"].is_null()
+}
+
+impl super::super::AppApplication {
+    pub(in crate::gateway::application) async fn update_settings_owned(
+        &self,
+        input: Value,
+    ) -> Result<Value, crate::gateway::GatewayApplicationError> {
+        let (_, (projection, may_accept)) = self
+            .update_settings_from(input, super::WallpaperOrigin::User)
+            .await?;
+        self.turn_on_vault_after_consent(may_accept, &projection)
+            .await?;
+        super::logging::apply(&projection).await?;
+        Ok(projection)
+    }
+
+    async fn turn_on_vault_after_consent(
+        &self,
+        may_accept: bool,
+        projection: &Value,
+    ) -> Result<(), crate::gateway::GatewayApplicationError> {
+        if may_accept && !projection[KEY]["accepted_at"].is_null() {
+            self.dependencies
+                .setup
+                .turn_on_butler_vault_after_consent()
+                .await?;
+        }
+        Ok(())
+    }
+}

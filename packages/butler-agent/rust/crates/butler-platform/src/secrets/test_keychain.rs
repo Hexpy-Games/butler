@@ -204,6 +204,25 @@ pub fn make_system_keychain_unavailable_for_test(home: &Path) -> std::io::Result
     std::fs::write(directory, "unavailable")
 }
 
+/// Restores the disposable credential store made unreachable by the test.
+pub fn restore_system_keychain_for_test(home: &Path) -> std::io::Result<()> {
+    let home = home.canonical()?;
+    let temporary = std::env::temp_dir().canonical()?;
+    if same_path(&home, &temporary) || !is_within(&home, &temporary) {
+        return Err(std::io::Error::other("a temporary test home is required"));
+    }
+    let directory = home
+        .parent()
+        .ok_or_else(|| std::io::Error::other("test home parent missing"))?
+        .join("tmp/test-secrets");
+    std::fs::remove_file(&directory)?;
+    let retained = directory.with_extension("unavailable");
+    if retained.exists() {
+        std::fs::rename(retained, directory)?;
+    }
+    Ok(())
+}
+
 /// Validate the configured fixture-store location even on native-keychain hosts.
 #[cfg(target_os = "macos")]
 pub(super) fn validate_store_path(path: &Path) -> Result<(), super::SecretError> {

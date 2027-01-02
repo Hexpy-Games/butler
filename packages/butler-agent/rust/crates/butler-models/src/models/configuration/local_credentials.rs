@@ -126,7 +126,9 @@ pub(super) fn write(
     for (source, secret) in credentials {
         butler_log::register_secret_for(&format!("local:{source}"), secret);
     }
-    if let Some(vault) = vault(root).map_err(write_failed)? {
+    let path = &root.join(FILE);
+    let mut legacy;
+    let (credentials, omit_empty) = if let Some(vault) = vault(root).map_err(write_failed)? {
         let current = vault
             .items_with_prefix(VAULT_PREFIX)
             .map_err(write_failed)?;
@@ -150,25 +152,30 @@ pub(super) fn write(
                 vault.delete(&id).map_err(write_failed)?;
             }
         }
-        return Ok(());
-    }
-    let path = &root.join(FILE);
-    let parent = path.parent().ok_or_else(write_error)?;
-    if secure_fs::OWNER_ONLY {
-        fs::create_dir_all(parent).map_err(write_failed)?;
-    } else {
-        secure_fs::create_private_dir_all(parent).map_err(write_failed)?;
-        secure_fs::protect_folder(parent)
-            .transpose()
-            .map_err(write_failed)?;
-    }
-
-    let mut object = Map::new();
-    for (model_ref, secret) in credentials {
-        if !secret.is_empty() {
-            object.insert(model_ref.clone(), Value::String(secret.clone()));
+        legacy = read_file(root)?;
+        let count = legacy.len();
+        legacy.retain(|model_ref, secret| credentials.get(model_ref) == Some(secret));
+        if legacy.len() == count {
+            return Ok(());
         }
-    }
+        (&legacy, false)
+    } else {
+        let parent = path.parent().ok_or_else(write_error)?;
+        if secure_fs::OWNER_ONLY {
+            fs::create_dir_all(parent).map_err(write_failed)?;
+        } else {
+            secure_fs::create_private_dir_all(parent).map_err(write_failed)?;
+            secure_fs::protect_folder(parent)
+                .transpose()
+                .map_err(write_failed)?;
+        }
+        (credentials, true)
+    };
+    let object = credentials
+        .iter()
+        .filter(|(_, secret)| !omit_empty || !secret.is_empty())
+        .map(|(model_ref, secret)| (model_ref.clone(), Value::String(secret.clone())))
+        .collect::<Map<_, _>>();
     let mut bytes = serde_json::to_vec(&Value::Object(object)).map_err(write_failed)?;
     bytes.push(b'\n');
 

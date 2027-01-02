@@ -79,33 +79,88 @@ async fn keychain_secrets_move_into_the_vault_when_turned_on_and_open_with_one_k
     let entry = added.data()["id"].as_str().unwrap().to_owned();
     let mut cleanup = fill::Cleanup::new(&client);
     cleanup.track(&entry);
-    s.restart().await?;
-    assert!(!data.join("auth/vault.age").exists());
-    let view = s.gw.get("/setup/butler-vault").await?;
-    assert_eq!(view.status, 200, "{}", view.text);
-    assert_eq!(view.data()["state"], "off");
-    assert_eq!(view.data()["available"], true);
-    assert_eq!(view.data()["declined"], false);
-    let declined = s.gw.post("/setup/butler-vault/decline", json!({})).await?;
-    assert_eq!(declined.status, 200, "{}", declined.text);
-    assert_eq!(declined.data()["declined"], true);
-    assert_eq!(declined.data()["state"], "off");
-    s.restart().await?;
-    assert!(!data.join("auth/vault.age").exists());
-    let enabled = s.gw.post("/setup/butler-vault/enable", json!({})).await?;
-    assert_eq!(enabled.status, 200, "{}", enabled.text);
-    assert_eq!(enabled.data()["state"], "protected");
-    assert_eq!(enabled.data()["declined"], false);
-    assert_eq!(enabled.data()["counts"]["api_key"], 1);
-    assert_eq!(enabled.data()["counts"]["signin"], 1);
-    assert!(data.join("auth/vault.age").is_file());
+    let second = client
+        .send(
+            Method::POST,
+            "/security/signins",
+            Some(json!({
+                "origin": "https://login.fixture-shop.test", "username": "second@fixture.test",
+                "password": fill::CANARY
+            })),
+            &[],
+        )
+        .await?;
+    assert_eq!(second.status, 200);
+    let second = second.data()["id"].as_str().unwrap().to_owned();
+    cleanup.track(&second);
+    assert_eq!(
+        s.gw.patch(
+            "/settings",
+            json!({"onboarding": {
+                "completed_at": fixtures::FIXTURE_TIME
+            }})
+        )
+        .await?
+        .status,
+        200
+    );
+    let declined_path = data.join("auth/vault-declined.json");
+    let vault_path = data.join("auth/vault.age");
     let marker_path = data.join("auth/vault-migration.json");
-    assert!(marker_path.is_file());
+    std::fs::write(&declined_path, b"{}")?;
+    std::fs::write(&vault_path, b"not a vault")?;
+    s.restart().await?;
+    let view = s.gw.get("/setup/butler-vault").await?;
+    assert_eq!(view.status, 200);
+    assert_eq!(view.data()["state"], "off");
+    assert!(!marker_path.exists());
+    assert!(matches!(
+        turn_authorization(&s, &chat).await?.as_str(),
+        "Bearer sk-e2e-vault-kimi-0001"
+    ));
+
+    std::fs::remove_file(&vault_path)?;
+    s.restart().await?;
+    let view = s.gw.get("/setup/butler-vault").await?;
+    assert_eq!(view.status, 200);
+    assert_eq!(view.data()["state"], "protected");
+    assert_eq!(view.data()["counts"]["api_key"], 1);
+    assert_eq!(view.data()["counts"]["signin"], 2);
+    assert!(!declined_path.exists());
+    let declined = s.gw.post("/setup/butler-vault/decline", json!({})).await?;
+    assert_eq!(declined.status, 200);
+    assert_eq!(declined.data()["state"], "protected");
+    assert_eq!(declined.data()["declined"], false);
+    assert!(!declined_path.exists());
+
+    assert!(vault_path.is_file());
     let marker = std::fs::read(&marker_path)?;
-    assert_eq!(serde_json::from_slice::<Value>(&marker)?["items"], 2);
-    // The product hashes the std spelling (Windows keeps the \\?\ prefix).
+    assert_eq!(serde_json::from_slice::<Value>(&marker)?["items"], 3);
+    // The product hashes the std spelling (Windows keeps the \?\ prefix).
     let root = std::fs::canonicalize(&data)?;
     let hash = format!("{:x}", Sha256::digest(root.to_string_lossy().as_bytes()));
+    let second_key =
+        SecretKey::new(&format!("com.hexpy.butler.signin.{}", &hash[..12]), &second).unwrap();
+    assert!(isolated_system_secret_present_for_test(
+        &s.sandbox.home,
+        &second_key
+    )?);
+    let deleted = admin(&s)
+        .send(
+            Method::DELETE,
+            &format!("/security/signins/{second}"),
+            None,
+            &[],
+        )
+        .await?;
+    assert_eq!(deleted.status, 200);
+    assert!(!isolated_system_secret_present_for_test(
+        &s.sandbox.home,
+        &second_key
+    )?);
+    let view = s.gw.get("/setup/butler-vault").await?;
+    assert_eq!(view.data()["counts"]["api_key"], 1);
+    assert_eq!(view.data()["counts"]["signin"], 1);
     for (service, account) in [
         (
             format!("com.hexpy.butler.signin.{}", &hash[..12]),

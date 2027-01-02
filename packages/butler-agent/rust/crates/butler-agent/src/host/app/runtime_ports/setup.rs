@@ -394,6 +394,9 @@ impl AppSetupPort for AppSetup {
     {
         chatgpt_account::remove_credential(self.0.configuration.clone(), id)
     }
+    fn turn_on_butler_vault_after_consent(&self) -> ApplicationFuture<()> {
+        butler_vault::turn_on_after_consent(self.0.data_root.clone(), self.0.plugins.clone())
+    }
     fn butler_vault(&self) -> ApplicationFuture<butler_gateway::gateway::ButlerVaultView> {
         butler_vault::view(self.0.data_root.clone())
     }

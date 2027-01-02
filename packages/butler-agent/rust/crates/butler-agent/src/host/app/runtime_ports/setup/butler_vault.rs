@@ -16,7 +16,6 @@ pub(super) fn view(root: PathBuf) -> ApplicationFuture<ButlerVaultView> {
     Box::pin(async move {
         tokio::task::spawn_blocking(move || {
             let vault = shared(&root);
-            let declined = vault.declined();
             let (state, counts) = match vault.active() {
                 Ok(true) => match vault.item_kinds() {
                     Ok(kinds) => {
@@ -55,7 +54,7 @@ pub(super) fn view(root: PathBuf) -> ApplicationFuture<ButlerVaultView> {
                 state,
                 available,
                 password_reason,
-                declined,
+                declined: vault.declined() && !available,
                 counts,
                 unlock: vault.unlock_kind(),
                 has_password: vault.has_password(),
@@ -91,6 +90,21 @@ pub(super) fn enable(
             })?
             .map_err(|failure| password_error(&failure))?;
         view(root).await
+    })
+}
+
+pub(super) fn turn_on_after_consent(root: PathBuf, plugins: Arc<Plugins>) -> ApplicationFuture<()> {
+    Box::pin(async move {
+        match tokio::task::spawn_blocking(move || {
+            vault_switch::turn_on_quietly(&root, &plugins, false)
+        })
+        .await
+        {
+            Ok(Ok(_)) => {}
+            Ok(Err(error)) => butler_core::diagnostic!("[vault] turn-on failed: {error}"),
+            Err(error) => butler_core::diagnostic!("[vault] turn-on failed: {error}"),
+        }
+        Ok(())
     })
 }
 
@@ -142,20 +156,26 @@ fn password_error(failure: &VaultError) -> GatewayApplicationError {
 pub(super) fn decline(root: PathBuf) -> ApplicationFuture<ButlerVaultView> {
     Box::pin(async move {
         let data_root = root.clone();
-        tokio::task::spawn_blocking(move || shared(&data_root).decline())
-            .await
-            .map_err(|_| {
-                error(
-                    "vault_decline_failed",
-                    "Butler Vault choice could not be saved.",
-                )
-            })?
-            .map_err(|_| {
-                error(
-                    "vault_decline_failed",
-                    "Butler Vault choice could not be saved.",
-                )
-            })?;
+        tokio::task::spawn_blocking(move || {
+            let vault = shared(&data_root);
+            if opens_unattended(&data_root) || matches!(vault.active(), Ok(true)) {
+                return Ok(());
+            }
+            vault.decline()
+        })
+        .await
+        .map_err(|_| {
+            error(
+                "vault_decline_failed",
+                "Butler Vault choice could not be saved.",
+            )
+        })?
+        .map_err(|_| {
+            error(
+                "vault_decline_failed",
+                "Butler Vault choice could not be saved.",
+            )
+        })?;
         view(root).await
     })
 }

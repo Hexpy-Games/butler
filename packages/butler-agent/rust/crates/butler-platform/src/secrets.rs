@@ -24,6 +24,8 @@ use zeroize::Zeroizing;
 use crate::secure_fs;
 
 mod file;
+mod quiet;
+pub use quiet::quietly;
 mod sealed;
 pub use sealed::{seal_secret, sealed_available, unseal_secret};
 #[cfg(all(not(target_os = "macos"), feature = "test-support"))]
@@ -34,7 +36,7 @@ mod test_keychain;
 pub use test_keychain::{
     delete_system_secret_for_test, isolated_system_secret_present_for_test,
     make_system_keychain_unavailable_for_test, prepare_system_keychain_for_test,
-    system_secret_present_for_test,
+    restore_system_keychain_for_test, system_secret_present_for_test,
 };
 #[cfg(feature = "test-support")]
 mod test_seed;
