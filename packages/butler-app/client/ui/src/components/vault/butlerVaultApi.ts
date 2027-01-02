@@ -11,6 +11,10 @@ export async function enableButlerVault(password?: string): Promise<ButlerVaultV
   });
 }
 
+export async function renewButlerVault(): Promise<ButlerVaultView> {
+  return await api<ButlerVaultView>("/setup/butler-vault/renew", { method: "POST" });
+}
+
 export async function declineButlerVault(): Promise<ButlerVaultView> {
   return await api<ButlerVaultView>("/setup/butler-vault/decline", { method: "POST" });
 }

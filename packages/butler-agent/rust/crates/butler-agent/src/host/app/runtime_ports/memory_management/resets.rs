@@ -205,11 +205,19 @@ impl AppMemoryManagement {
                 .reset_conversations(operation_id.clone(), token)
                 .await
         };
-        if result.is_ok() && wipe_lessons {
+        if result.is_ok() {
             let data_root = self.daily.data_root().to_owned();
             let paths = self.daily.paths.clone();
             let wiped = tokio::task::spawn_blocking(move || {
-                butler_memory::cognition::wipe_feedback(&data_root, &paths, project_id.as_deref())
+                if wipe_lessons {
+                    butler_memory::cognition::wipe_feedback(
+                        &data_root,
+                        &paths,
+                        project_id.as_deref(),
+                    )
+                } else {
+                    butler_memory::cognition::wipe_set_aside(&data_root, &paths)
+                }
             })
             .await;
             let code = match wiped {

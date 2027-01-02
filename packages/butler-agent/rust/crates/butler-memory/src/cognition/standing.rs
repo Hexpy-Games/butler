@@ -347,7 +347,7 @@ pub(super) fn discard_unbacked(
     page: &Page,
 ) -> CognitionResult<bool> {
     for path in [page.path(root), page.build_path(root)] {
-        let (sheet, version) = read(data_root, &path).map_err(failure)?;
+        let (sheet, version) = read(data_root, root, &path).map_err(failure)?;
         if version != 0 && !intact(graph, page, &sheet)? {
             discard(root, page).map_err(failure)?;
             return Ok(true);
@@ -375,7 +375,7 @@ pub(super) fn current(
     root: &Path,
     page: &Page,
 ) -> CognitionResult<Option<String>> {
-    let (sheet, _) = read(data_root, &page.path(root)).map_err(failure)?;
+    let (sheet, _) = read(data_root, root, &page.path(root)).map_err(failure)?;
     let text = sheet.text.trim();
     if text.is_empty() || !intact(graph, page, &sheet)? || says_deleted(data_root, graph, page)? {
         return Ok(None);
@@ -415,7 +415,7 @@ fn resume(
     root: &Path,
     page: &Page,
 ) -> CognitionResult<Start> {
-    let (shown, version) = read(data_root, &page.path(root)).map_err(failure)?;
+    let (shown, version) = read(data_root, root, &page.path(root)).map_err(failure)?;
     let mut lost = false;
     if version != 0 {
         if !intact(graph, page, &shown)? {
@@ -433,7 +433,7 @@ fn resume(
         }
     }
     // Nothing complete in this format is shown yet: continue or begin a build.
-    let (build, build_version) = read(data_root, &page.build_path(root)).map_err(failure)?;
+    let (build, build_version) = read(data_root, root, &page.build_path(root)).map_err(failure)?;
     let sheet = if build_version == VERSION && intact(graph, page, &build)? {
         build
     } else {

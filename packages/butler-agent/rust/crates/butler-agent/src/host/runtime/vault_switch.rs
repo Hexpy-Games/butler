@@ -3,12 +3,14 @@ use crate::host::plugins::Plugins;
 use butler_models::models::{self, FileOverride, SecretStoreFacts, vault_uses_system_store};
 use butler_platform::{
     data_paths,
-    secrets::{SecretStore, SecretText, sealed_available},
+    secrets::{SecretStore, SecretText, quietly, sealed_available},
     sqlite,
 };
-use butler_vault::vault::{DECLINED_MARKER, KeychainSlot, SwitchReport, VaultError, shared};
+use butler_vault::vault::{
+    DECLINED_MARKER, KeychainSlot, LegacyItem, MIGRATION_MARKER, SwitchReport, VaultError, shared,
+};
 use rusqlite::OpenFlags;
-use std::{io, path::Path};
+use std::{io, path::Path, sync::Arc};
 
 /// Turns Butler Vault on for `data_root`: creates or unlocks it with the
 /// keychain key, copies every legacy secret once and writes the marker,
@@ -18,27 +20,105 @@ pub(crate) fn enable(
     plugins: &Plugins,
     password: Option<SecretText>,
 ) -> Result<SwitchReport, VaultError> {
+    let vault = shared(data_root);
+    let _ready = vault.finish_set_aside()?;
     let store = product_store(data_root);
     let slot = select_slot(data_root, store.as_ref())?;
     if slot.is_none() && password.is_none() {
         return Err(VaultError::NotSystemStore);
     }
-    let db = sqlite::open_with_flags(
+    let db = open_database(data_root)?;
+    switch(
+        data_root,
+        &db,
+        slot,
+        store.as_ref(),
+        password,
+        false,
+        || legacy_items(data_root, plugins, &db),
+    )
+}
+
+pub(crate) fn turn_on_quietly(
+    data_root: &Path,
+    plugins: &Plugins,
+    at_start: bool,
+) -> Result<bool, VaultError> {
+    let vault = shared(data_root);
+    let _ready = vault.finish_set_aside()?;
+    if data_root.join(MIGRATION_MARKER).is_file()
+        || models::sealed::is_enabled()
+        || !data_root
+            .join(data_paths::APP_DB)
+            .try_exists()
+            .map_err(VaultError::Io)?
+    {
+        return Ok(false);
+    }
+    let db = open_database(data_root)?;
+    if !butler_gateway::gateway::onboarding_recorded(&db).map_err(VaultError::Io)? {
+        return Ok(false);
+    }
+    if !at_start
+        && !legacy_items(data_root, plugins, &db)
+            .map_err(VaultError::Io)?
+            .is_empty()
+    {
+        return Ok(false);
+    }
+    quietly(|| {
+        let store = product_store(data_root);
+        let Some(slot) = select_slot(data_root, store.as_ref())? else {
+            return Ok(false);
+        };
+        switch(
+            data_root,
+            &db,
+            Some(slot),
+            store.as_ref(),
+            None,
+            true,
+            || legacy_items(data_root, plugins, &db),
+        )?;
+        Ok(true)
+    })
+    .unwrap_or(Ok(false))
+}
+
+fn open_database(data_root: &Path) -> Result<sqlite::Connection, VaultError> {
+    sqlite::open_with_flags(
         data_root.join(data_paths::APP_DB),
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     )
-    .map_err(|error| VaultError::Io(io::Error::other(error)))?;
+    .map_err(|error| VaultError::Io(io::Error::other(error)))
+}
+
+fn legacy_items(
+    data_root: &Path,
+    plugins: &Plugins,
+    db: &sqlite::Connection,
+) -> io::Result<Vec<LegacyItem>> {
+    let mut items = models::vault_legacy_items(data_root)?;
+    items.extend(butler_gateway::gateway::vault_legacy_items(data_root, db)?);
+    items.extend(plugins.vault_legacy_items());
+    Ok(items)
+}
+
+fn switch(
+    data_root: &Path,
+    db: &sqlite::Connection,
+    slot: Option<(KeychainSlot, &'static str)>,
+    store: Option<&SecretStore>,
+    password: Option<SecretText>,
+    strict: bool,
+    items: impl FnOnce() -> io::Result<Vec<LegacyItem>>,
+) -> Result<SwitchReport, VaultError> {
     let vault = shared(data_root);
     let report = if let Some((slot, unlock)) = slot {
-        vault.switch(&slot, unlock, store.as_ref(), || {
-            let mut items = models::vault_legacy_items(data_root)?;
-            items.extend(butler_gateway::gateway::vault_legacy_items(data_root, &db)?);
-            items.extend(plugins.vault_legacy_items());
-            Ok(items)
-        })?
+        vault.switch(&slot, unlock, store, strict, items)?
     } else if let Some(password) = password {
-        vault.switch_with_password(&password, store.as_ref(), || {
-            butler_gateway::gateway::vault_legacy_items(data_root, &db)
+        vault.switch_with_password(&password, store, || {
+            butler_gateway::gateway::vault_legacy_items(data_root, db)
         })?
     } else {
         return Err(VaultError::NotSystemStore);
@@ -103,12 +183,30 @@ pub(crate) fn restore_vault(
     shared(data_root).write_marker(unlock, 0)
 }
 
-/// Opens a vault that is in use once at start, so its keychain key is read
-/// here and never in the middle of a request. A failure is logged; secrets
-/// then answer "vault locked" until the next start.
-pub(crate) async fn open_at_start(data_root: &Path) {
+/// Turns on an eligible vault, then opens it without holding up startup for a prompt.
+pub(crate) async fn open_at_start(data_root: &Path, plugins: Arc<Plugins>) {
+    let root = data_root.to_owned();
+    match tokio::task::spawn_blocking(move || {
+        drop(shared(&root).finish_set_aside()?);
+        turn_on_quietly(&root, &plugins, true)
+    })
+    .await
+    {
+        Ok(Ok(_)) => {}
+        Ok(Err(error)) => butler_core::diagnostic!("[vault] turn-on failed: {error}"),
+        Err(error) => butler_core::diagnostic!("[vault] turn-on failed: {error}"),
+    }
     let vault = shared(data_root);
-    match tokio::task::spawn_blocking(move || vault.active()).await {
+    let opening = vault.clone();
+    match tokio::task::spawn_blocking(move || {
+        let result = opening.active();
+        if result.is_err() && opening.unlock_kind() == Some("keychain") {
+            opening.start_asking(|error| butler_core::diagnostic!("[vault] open failed: {error}"));
+        }
+        result
+    })
+    .await
+    {
         Ok(Ok(_)) => {}
         Ok(Err(error)) => butler_core::diagnostic!("[vault] open failed: {error}"),
         Err(error) => butler_core::diagnostic!("[vault] open failed: {error}"),

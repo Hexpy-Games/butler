@@ -19,8 +19,12 @@ struct Marker {
 
 /// The page in `path` and its marker version; an absent or older-than-served
 /// file reads as an empty page of version 0.
-pub(super) fn read(data_root: &Path, path: &Path) -> io::Result<(Sheet, u8)> {
-    let content = match read_sealed_text(data_root, path)? {
+pub(super) fn read(data_root: &Path, generation: &Path, path: &Path) -> io::Result<(Sheet, u8)> {
+    let memory_root = generation
+        .parent()
+        .and_then(Path::parent)
+        .ok_or_else(|| io::Error::other("Missing memory root"))?;
+    let content = match read_sealed_text(data_root, memory_root, path)? {
         SealedText::Missing => return Ok((Sheet::default(), 0)),
         SealedText::Text(content) => content,
         SealedText::Locked => return Err(io::Error::other("standing page locked")),

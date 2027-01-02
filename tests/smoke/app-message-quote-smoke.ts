@@ -77,6 +77,11 @@ try {
   const draft = page.locator('[data-slot="composer-expanded-body"]');
   const draftQuotes = draft.locator('[data-slot="quoted-passage"]');
   await draftQuotes.getByText(paragraph, { exact: true }).waitFor();
+  // Quoting focuses the composer on the next frame, which replaces the page's selection.
+  await page.waitForFunction(() => {
+    const editor = document.querySelector('[data-slot="composer-expanded-body"] [contenteditable="true"]');
+    return editor !== null && editor === document.activeElement && editor.contains(window.getSelection()!.anchorNode);
+  });
 
   const loam = answer.getByRole("cell", { name: "Loam" });
   await loam.evaluate(cell => {

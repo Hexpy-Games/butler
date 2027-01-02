@@ -26,8 +26,8 @@ impl ProjectWorkRepository {
                 .require_bound_relation(&scope, relation.head.as_ref(), &binding)
                 .await?;
             if expected
-                .as_ref()
-                .is_some_and(|id| id != &current.view.work_id)
+                .as_deref()
+                .is_some_and(|id| id != current.view.work_id)
             {
                 return Err(invalid("project_work_binding_identity_mismatch"));
             }
@@ -57,12 +57,12 @@ impl ProjectWorkRepository {
             }
             return Ok(is_open(&current.view).then_some(current.view));
         }
-        let Some(current) = relation.head else {
+        let Some(current) = relation.current else {
             return Ok(None);
         };
         if expected
-            .as_ref()
-            .is_some_and(|id| id != &current.view.work_id)
+            .as_deref()
+            .is_some_and(|id| id != current.view.work_id)
             || !is_open(&current.view)
             || current.view.session_id != scope.session_id
         {
@@ -70,15 +70,24 @@ impl ProjectWorkRepository {
         }
         let identity = self.binding_identity(&scope, expected.as_deref(), &current.view.work_id)?;
         let repo = self.clone();
-        let id = current.view.work_id.clone();
+        let id = current.view.work_id;
+        let requested_id = id.clone();
         let prepare_identity = identity.clone();
         self.publish(
             identity,
             move || async move {
-                Ok(Some(
-                    repo.binding_updates(&current, &scope, &prepare_identity)
-                        .await?,
-                ))
+                let relation = repo.relation(&scope).await?;
+                let current = relation
+                    .current
+                    .filter(|current| {
+                        current.view.work_id == requested_id
+                            && is_open(&current.view)
+                            && current.view.session_id == scope.session_id
+                    })
+                    .ok_or_else(|| invalid("project_work_continuation_target_invalid"))?;
+                repo.binding_updates(&current, relation.head.as_ref(), &scope, &prepare_identity)
+                    .await
+                    .map(Some)
             },
             Projection::Recover,
         )
@@ -111,7 +120,7 @@ impl ProjectWorkRepository {
     }
 
     /// Continuing Work already bound to the turn is a heartbeat; otherwise
-    /// the session's open head Work is bound to it.
+    /// the turn's current open Work is bound to it.
     async fn continue_updates(
         &self,
         command: &ContinueWorkCommand,
@@ -130,9 +139,9 @@ impl ProjectWorkRepository {
             return Ok(vec![self.heartbeat_update(&fresh, identity).await?]);
         }
         if relation
-            .head
+            .current
             .as_ref()
-            .is_none_or(|head| head.view.work_id != requested_id)
+            .is_none_or(|current| current.view.work_id != requested_id)
         {
             return Err(invalid("project_work_continuation_target_invalid"));
         }
@@ -140,12 +149,14 @@ impl ProjectWorkRepository {
         if !is_open(&current.view) || current.view.session_id != scope.session_id {
             return Err(invalid("project_work_continuation_target_invalid"));
         }
-        self.binding_updates(&current, scope, identity).await
+        self.binding_updates(&current, relation.head.as_ref(), scope, identity)
+            .await
     }
 
     async fn binding_updates(
         &self,
         current: &Snapshot,
+        head: Option<&Snapshot>,
         scope: &WorkTurnScope,
         identity: &ProjectWorkOperationIdentity,
     ) -> Result<Vec<ProjectLedgerRecordUpdate>, BtccError> {
@@ -153,6 +164,31 @@ impl ProjectWorkRepository {
             return Ok(vec![self.heartbeat_update(current, identity).await?]);
         }
         let at = self.recorded_at(identity.clone()).await?;
+        let mut updates = Vec::new();
+        if let Some(head) = head
+            && head.view.work_id != current.view.work_id
+        {
+            let mut view = head.view.clone();
+            view.updated_at.clone_from(&at);
+            let binding_refs = head
+                .manifest
+                .get("bindingRefs")
+                .and_then(Value::as_array)
+                .cloned()
+                .ok_or_else(|| invalid("project_work_managed_record_invalid"))?;
+            updates.push(
+                self.manifest_update(super::write::ManifestPublicationInput {
+                    prior: Some(head),
+                    view: &view,
+                    identity,
+                    binding_refs: Value::Array(binding_refs),
+                    session_head: false,
+                    revisions: &codec::revisions(&head.manifest),
+                    operation: ProjectLedgerRecordOperation::Update,
+                })
+                .await?,
+            );
+        }
         let (id, child) = binding_child(
             &scope.turn_id,
             &scope.session_id,
@@ -170,7 +206,7 @@ impl ProjectWorkRepository {
             .ok_or_else(|| invalid("project_work_managed_record_invalid"))?
             .clone();
         refs.push(json!({"bindingRevisionId":id,"turnId":scope.turn_id,"revision":1}));
-        let mut updates = vec![
+        updates.push(
             self.manifest_update(super::write::ManifestPublicationInput {
                 prior: Some(current),
                 view: &view,
@@ -181,7 +217,7 @@ impl ProjectWorkRepository {
                 operation: ProjectLedgerRecordOperation::Update,
             })
             .await?,
-        ];
+        );
         if let Some(update) = self
             .child_update(
                 &view.work_id,

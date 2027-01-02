@@ -57,6 +57,7 @@ pub(super) async fn cancel(
             safe_title: None,
             child_role,
             by_user: true,
+            by_tool: false,
         })
         .await
         .map_err(|error| map_error(&error))

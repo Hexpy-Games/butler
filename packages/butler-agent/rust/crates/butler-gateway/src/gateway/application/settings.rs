@@ -20,6 +20,7 @@ mod conversation_background;
 mod default_model;
 mod model;
 mod onboarding;
+pub use onboarding::onboarding_recorded;
 pub(super) mod persistence;
 mod proactive;
 mod readonly;
@@ -307,25 +308,13 @@ impl super::AppApplication {
         self.resolve_settings_projection(view).await
     }
 
-    pub(super) async fn update_settings_owned(
-        &self,
-        input: Value,
-    ) -> Result<Value, crate::gateway::GatewayApplicationError> {
-        let (_, projection) = self
-            .update_settings_from(input, WallpaperOrigin::User)
-            .await?;
-        logging::apply(&projection).await?;
-        Ok(projection)
-    }
-
-    /// Applies a settings PATCH from `origin`. Returns the effective
-    /// `wallpaper.source` before the write and the new projection; a changed
-    /// source also appends `wallpaper.changed`.
+    /// Applies a settings PATCH from `origin`. Returns the previous effective
+    /// `wallpaper.source`, the new projection, and whether consent could be newly recorded.
     pub(super) async fn update_settings_from(
         &self,
         input: Value,
         origin: WallpaperOrigin,
-    ) -> Result<(Value, Value), crate::gateway::GatewayApplicationError> {
+    ) -> Result<(Value, Value, bool), crate::gateway::GatewayApplicationError> {
         let guard = self.settings_update_lock.lock().await;
         self.update_settings_holding(guard, input, origin).await
     }
@@ -335,7 +324,7 @@ impl super::AppApplication {
         update_guard: tokio::sync::MutexGuard<'_, ()>,
         input: Value,
         origin: WallpaperOrigin,
-    ) -> Result<(Value, Value), crate::gateway::GatewayApplicationError> {
+    ) -> Result<(Value, Value, bool), crate::gateway::GatewayApplicationError> {
         let timing = crate::gateway::command_timing::CommandTiming::new("settings_patch");
         timing.mark("lock_acquired");
         self.dependencies.settings_facts.refresh().await?;
@@ -351,7 +340,7 @@ impl super::AppApplication {
             .read(move |db| view::read(db, &subscribers, &view_facts, &now, &view_root))
             .await
             .map_err(super::app_error)?;
-
+        let new_consent = onboarding::may_accept(&input, &current);
         let selected = self.resolve_folder_selection(&input).await?;
         let prepared = update::prepare(&input, &current, &facts, &current_root, selected).await?;
         self.validate_wallpaper_patch(&prepared.patch).await?;
@@ -359,10 +348,9 @@ impl super::AppApplication {
         if prepared.workspace_root.is_none()
             && update::unchanged_preferences(&prepared.patch, &current)
         {
-            return Ok((
-                wallpaper::source(&current),
-                self.resolve_settings_projection(current).await?,
-            ));
+            let previous = wallpaper::source(&current);
+            let projection = self.resolve_settings_projection(current).await?;
+            return Ok((previous, projection, false));
         }
         self.dependencies
             .settings_mutations
@@ -408,7 +396,7 @@ impl super::AppApplication {
         {
             butler_core::diagnostic!("[gateway] Worker settings admission deferred: {error}");
         }
-        Ok((previous, projection))
+        Ok((previous, projection, new_consent))
     }
 
     async fn resolve_folder_selection(

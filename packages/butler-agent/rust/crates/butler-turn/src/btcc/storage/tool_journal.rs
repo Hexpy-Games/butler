@@ -86,6 +86,12 @@ impl ToolJournalRepository {
             .read(move |db| requested::requested_by_user(db, &turn))
             .await
     }
+
+    pub async fn started_by_user(&self, turn: String) -> StorageResult<bool> {
+        self.storage
+            .read(move |db| requested::started_by_user(db, &turn))
+            .await
+    }
 }
 
 impl BtccStorage {

@@ -155,11 +155,16 @@ async fn backup_restore_02_vault_item_survives_restore() -> Result<(), HarnessEr
     sign_in(&b).await?;
     restore(&mut b, &recovery).await?;
     let signins = admin(&b)
-        .send(Method::GET, "/security/signins", None, &[])
+        .send(
+            Method::POST,
+            "/security/signins/accounts",
+            Some(json!({"origin": "https://example.com"})),
+            &[],
+        )
         .await?;
     assert_eq!(signins.status, 200);
     assert!(
-        signins.data()["entries"]
+        signins.data()["accounts"]
             .as_array()
             .unwrap()
             .iter()

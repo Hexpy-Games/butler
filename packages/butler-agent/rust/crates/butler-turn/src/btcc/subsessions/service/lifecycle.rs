@@ -320,6 +320,17 @@ impl SubsessionService {
         Ok(())
     }
 
+    pub async fn users_work_held_below(
+        &self,
+        turn: String,
+        roots: Vec<String>,
+    ) -> Result<bool, BtccError> {
+        self.repository
+            .users_work_held_below(turn, roots)
+            .await
+            .map_err(BtccError::from)
+    }
+
     /// Nothing can read what a stopped or closed child's own delegations report, so they
     /// stop with it. Its result is committed first, so none of them can wake it again.
     async fn cancel_open_children(&self, session: &str) {

@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Row};
 use super::contracts::{AutomationRunSummary, AutomationSummary};
 use crate::gateway::application::storage::{AppStorageCode, AppStorageError};
 
-const COLUMNS: &str = "a.id,a.title,a.prompt_body,a.target_kind,a.target_session_id,a.interval_seconds,a.state,a.next_run_at,a.last_run_at,a.last_run_state,a.last_safe_error_code,a.run_count,a.consecutive_failure_count,a.created_at,a.updated_at,c.title,a.access_mode,a.schedule_type,a.run_at,a.start_at,a.schedule_json,a.model,a.browser_signin,a.browser_payment";
+const COLUMNS: &str = "a.id,a.title,a.prompt_body,a.target_kind,a.target_session_id,a.interval_seconds,a.state,a.next_run_at,a.last_run_at,a.last_run_state,a.last_safe_error_code,a.run_count,a.consecutive_failure_count,a.created_at,a.updated_at,c.title,a.access_mode,a.schedule_type,a.run_at,a.start_at,a.schedule_json,a.model,a.browser_signin,a.browser_payment,a.butler_started";
 
 #[derive(Clone)]
 pub(in crate::gateway::application) struct AutomationRow {
@@ -32,6 +32,7 @@ pub(in crate::gateway::application) struct AutomationRow {
     pub model: Option<String>,
     pub browser_signin: bool,
     pub browser_payment: bool,
+    pub butler_started: bool,
 }
 
 pub(in crate::gateway::application) struct QueuedRunRow {
@@ -257,6 +258,7 @@ fn row_at(item: &Row<'_>, at: usize) -> rusqlite::Result<AutomationRow> {
         model: item.get(at + 21)?,
         browser_signin: item.get(at + 22)?,
         browser_payment: item.get(at + 23)?,
+        butler_started: item.get(at + 24)?,
         state: item.get(at + 6)?,
         next: item.get(at + 7)?,
         last: item.get(at + 8)?,

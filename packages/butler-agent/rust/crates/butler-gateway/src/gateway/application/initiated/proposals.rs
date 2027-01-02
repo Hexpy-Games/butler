@@ -167,7 +167,8 @@ impl AppApplication {
         let action = &candidate["action"];
         let weekdays = action["schedule"]["type"] == "weekdays";
         let gate = self.initiated_gate().await?;
-        let input = serde_json::from_value(json!({"title":action["title"], "prompt_body":action["prompt"],
+        // The suggestion card does not show the instruction.
+        let input = serde_json::from_value(json!({"title":action["title"], "prompt_body":action["prompt"], "butler_started":true,
             "target_session_id":"general", "schedule":{"kind":if weekdays {"weekly"} else {"daily"},
             "time":action["schedule"]["time"], "weekdays":if weekdays {vec![1,2,3,4,5]} else {vec![]}, "tz":gate.tz}}))
             .map_err(GatewayApplicationError::internal_from)?;

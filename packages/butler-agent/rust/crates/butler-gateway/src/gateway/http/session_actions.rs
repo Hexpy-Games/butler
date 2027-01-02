@@ -33,6 +33,9 @@ struct Apply {
     request_id: String,
     current_session_id: String,
     action: Action,
+    /// The call ran without an approval card.
+    #[serde(default)]
+    unasked: bool,
     session_ids: Vec<String>,
     title: Option<String>,
     project_id: Option<String>,
@@ -145,6 +148,7 @@ async fn run(state: &HttpState, request: &Apply, id: &str) -> Result<Outcome, Ht
             id.clone(),
             request.current_session_id.clone(),
             request.action.name().to_owned(),
+            request.unasked,
         )
         .await?;
     if deferred {

@@ -15,4 +15,4 @@ pub use types::{
     CountsFile, Evidence, Experiment, FixEntry, FixList, Lesson, LessonEvent, LessonFile,
     NightCount, WorkCounts, WorkFailure, WorkRecord,
 };
-pub use wipe::wipe_feedback;
+pub use wipe::{wipe_feedback, wipe_set_aside};

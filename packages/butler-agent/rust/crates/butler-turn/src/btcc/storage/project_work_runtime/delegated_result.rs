@@ -1,5 +1,5 @@
 //! Validate runtime settlement against committed delegation/result authority.
-use super::super::{StorageError, StorageResult};
+use super::super::{StorageError, StorageResult, subsessions, work};
 use crate::btcc::{
     DispositionCommand, DispositionStatus, ProjectWorkDispositionPreparation, StorageCode, WorkView,
 };
@@ -24,7 +24,7 @@ pub(super) fn prepare(
     result: &str,
 ) -> StorageResult<ProjectWorkDispositionPreparation> {
     let row: Option<(String, String, String, String)> = db.query_row(
-        "SELECT x.status,x.summary,x.acceptance_evidence_json,json_extract(d.packet_json,'$.parent_work_ref.plan_revision_id') FROM btcc_steward_results x JOIN btcc_subsession_delegations d USING(relation_id) JOIN btcc_session_relations r USING(relation_id) WHERE x.result_id=?1 AND r.parent_session_id=?2 AND x.child_turn_id=?3 AND json_extract(d.packet_json,'$.child_role')='steward' AND json_extract(d.packet_json,'$.parent_work_ref.work_id')=?4",
+        "SELECT x.status,x.summary,x.acceptance_evidence_json,x.relation_id FROM btcc_steward_results x JOIN btcc_subsession_delegations d USING(relation_id) JOIN btcc_session_relations r USING(relation_id) WHERE x.result_id=?1 AND r.parent_session_id=?2 AND x.child_turn_id=?3 AND json_extract(d.packet_json,'$.child_role')='steward' AND json_extract(d.packet_json,'$.parent_work_ref.work_id')=?4",
         params![result, command.input.scope.session_id, command.input.scope.turn_id, current.work_id],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
     ).optional().map_err(StorageError::sqlite)?;
@@ -34,11 +34,17 @@ pub(super) fn prepare(
             "Delegated result does not authorize this disposition",
         )
     };
-    let Some((status, summary, evidence, plan)) = row else {
+    let Some((status, summary, evidence, relation)) = row else {
         return Err(invalid());
     };
+    let relation = subsessions::read(db, "r.relation_id=?1", &relation)?.ok_or_else(invalid)?;
+    let parent = relation
+        .packet
+        .parent_work_ref
+        .as_ref()
+        .ok_or_else(invalid)?;
     let summary = ledger_summary(&summary).to_owned();
-    let expected = match status.as_str() {
+    let expected = match work::settled_status(db, &relation, &status)? {
         "success" | "completed" => DispositionStatus::Completed,
         "cancelled" | "abandoned" => DispositionStatus::Open,
         _ => DispositionStatus::Blocked,
@@ -51,7 +57,7 @@ pub(super) fn prepare(
         || current
             .current_plan
             .as_ref()
-            .is_none_or(|p| p.plan_revision_id != plan)
+            .is_none_or(|p| p.plan_revision_id != parent.plan_revision_id)
     {
         return Err(invalid());
     }

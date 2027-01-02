@@ -69,6 +69,11 @@ const COLUMNS: &[(&str, &str, &str)] = &[
         "browser_payment",
         "INTEGER NOT NULL DEFAULT 0",
     ),
+    (
+        "app_automations",
+        "butler_started",
+        "INTEGER NOT NULL DEFAULT 0",
+    ),
     ("app_automation_runs", "scheduled_at", "TEXT"),
     ("app_automation_runs", "late", "INTEGER NOT NULL DEFAULT 0"),
     (

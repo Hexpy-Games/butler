@@ -12,7 +12,7 @@ use crate::btcc::storage::tool_journal::{AskedBy, asked_by};
 use crate::btcc::work::{WorkContext, WorkTurnScope, WorkView};
 
 use super::super::operation_results::steps;
-use super::{StorageError, StorageResult, common};
+use super::{StorageError, StorageResult, common, ownership};
 use crate::btcc::StorageCode;
 
 pub(in crate::btcc::storage) fn view(db: &Connection, work_id: &str) -> StorageResult<WorkView> {
@@ -39,7 +39,7 @@ pub(super) fn load_context(
     let work = match common::bound(db, &scope.turn_id)? {
         Some(bound) if common::matches_scope(&bound, scope) => Some(bound),
         Some(_) => None,
-        None => common::head(db, &scope.session_id)?
+        None => ownership::current(db, scope)?
             .filter(|row| common::matches_scope(row, scope) && row.is_open()),
     };
     work.map(|row| context::hydrate(db, &row)).transpose()

@@ -182,6 +182,10 @@ pub struct ChatGptSignOutView {
 pub struct ButlerVaultView {
     /// `protected` (in use and open), `off` (not turned on, or declined), `locked` (in use, the keychain key did not open).
     pub state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key_missing: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_renew: Option<bool>,
     /// The vault opens unattended on this host (keychain or sealed); when false
     /// only the master password can open it.
     pub available: bool,
@@ -349,11 +353,13 @@ pub trait AppSetupPort: Send + Sync + 'static {
         &self,
         id: String,
     ) -> ApplicationFuture<butler_models::models::chatgpt::credentials::RemovedOauthCredential>;
+    fn turn_on_butler_vault_after_consent(&self) -> ApplicationFuture<()>;
     fn butler_vault(&self) -> ApplicationFuture<ButlerVaultView>;
     fn enable_butler_vault(
         &self,
         password: Option<SecretText>,
     ) -> ApplicationFuture<ButlerVaultView>;
+    fn renew_butler_vault(&self) -> ApplicationFuture<ButlerVaultView>;
     fn unlock_butler_vault(&self, password: SecretText) -> ApplicationFuture<ButlerVaultView>;
     fn change_butler_vault_password(
         &self,
