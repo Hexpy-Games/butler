@@ -4,7 +4,7 @@ use butler_e2e::e2e::{
     HarnessError,
     fake_servers::{ChatBehavior, FakeServer, LOCAL_MODEL},
     fixtures,
-    gateway::turn_state,
+    gateway::{Reply, turn_state},
     scenario::{Fixture, Scenario, Setup},
 };
 use butler_e2e::e2e::{
@@ -12,7 +12,10 @@ use butler_e2e::e2e::{
     sshd::{TestSshd, user_ssh_config},
 };
 use butler_platform::{
-    secrets::{SecretText, put_system_secret_for_test, take_system_secret_for_test},
+    secrets::{
+        SecretText, delete_system_secret_for_test, put_system_secret_for_test,
+        take_system_secret_for_test,
+    },
     sqlite,
 };
 use butler_vault::vault::keychain_key;
@@ -57,6 +60,13 @@ async fn enabled_vault(setup: Setup, chat: &FakeServer) -> Result<Scenario, Harn
     Ok(s)
 }
 
+async fn assert_vault_key_missing(s: &Scenario) -> Result<Reply, HarnessError> {
+    let locked = s.gw.get("/setup/butler-vault").await?;
+    assert_eq!(locked.data()["state"], "locked");
+    assert_eq!(locked.data()["key_missing"], true);
+    Ok(locked)
+}
+
 #[tokio::test]
 async fn a_lost_vault_key_can_be_renewed_even_after_the_old_key_returns() -> Result<(), HarnessError>
 {
@@ -71,26 +81,53 @@ async fn a_lost_vault_key_can_be_renewed_even_after_the_old_key_returns() -> Res
     let original = files.map(|name| fs::read(data.join("auth").join(name)));
     let old_key = take_system_secret_for_test(&home, &slot)?;
     s.restart().await?;
-    let locked = s.gw.get("/setup/butler-vault").await?;
-    assert_eq!(locked.data()["state"], "locked");
-    assert_eq!(locked.data()["key_missing"], true);
+    let locked = assert_vault_key_missing(&s).await?;
     assert_eq!(locked.data()["can_renew"], true);
     let denied = s.gw.post("/setup/butler-vault/renew", json!({})).await?;
     assert_eq!(denied.status, 403);
 
+    let runner = std::env::current_exe()?;
+    put_system_secret_for_test(&home, &slot, &old_key, &[&runner, &s.agent.launch.binary])?;
+    s.restart().await?;
+    let reopened = s.gw.get("/setup/butler-vault").await?;
+    assert_eq!(reopened.data()["state"], "protected");
+    let requests_before_turn = chat.seen().len();
+    let (_, turn) = s.turn("general", "Which key do you use?").await?;
+    assert_eq!(turn_state(&turn), "delivered");
+    assert!(
+        chat.seen()
+            .iter()
+            .skip(requests_before_turn)
+            .any(|request| {
+                request.path.ends_with("/chat/completions")
+                    && request
+                        .headers
+                        .get("authorization")
+                        .is_some_and(|header| header == "Bearer sk-e2e-vault-legacy")
+            })
+    );
+    take_system_secret_for_test(&home, &slot)?;
+    s.restart().await?;
+    assert_vault_key_missing(&s).await?;
     let renewed = admin(&s)
         .send(Method::POST, "/setup/butler-vault/renew", None, &[])
         .await?;
     assert_eq!(renewed.data()["state"], "protected");
+    let requests_before_turn = chat.seen().len();
     let (_, turn) = s.turn("general", "Which key do you use?").await?;
     assert_eq!(turn_state(&turn), "delivered");
-    assert!(chat.seen().iter().any(|request| {
-        request.path.ends_with("/chat/completions")
-            && request
-                .headers
-                .get("authorization")
-                .is_some_and(|header| header == "Bearer sk-e2e-vault-legacy")
-    }));
+    assert!(
+        chat.seen()
+            .iter()
+            .skip(requests_before_turn)
+            .any(|request| {
+                request.path.ends_with("/chat/completions")
+                    && request
+                        .headers
+                        .get("authorization")
+                        .is_some_and(|header| header == "Bearer sk-e2e-vault-legacy")
+            })
+    );
     let aside = fs::read_dir(data.join("auth/vault-aside"))?
         .next()
         .unwrap()?
@@ -101,11 +138,10 @@ async fn a_lost_vault_key_can_be_renewed_even_after_the_old_key_returns() -> Res
             "set-aside file changed: {name}"
         );
     }
+    delete_system_secret_for_test(&home, &slot)?;
     put_system_secret_for_test(&home, &slot, &old_key, &[&s.agent.launch.binary])?;
     s.restart().await?;
-    let locked = s.gw.get("/setup/butler-vault").await?;
-    assert_eq!(locked.data()["state"], "locked");
-    assert_eq!(locked.data()["key_missing"], true);
+    assert_vault_key_missing(&s).await?;
     let renewed = admin(&s)
         .send(Method::POST, "/setup/butler-vault/renew", None, &[])
         .await?;
