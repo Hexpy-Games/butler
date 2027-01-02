@@ -2,7 +2,7 @@ import { useState } from "react";
 import { confirmAction } from "@/app/confirmation.ts";
 import { appCopy } from "@/app/copy.ts";
 import { notifyError, notifyStatus } from "@/app/notifications.ts";
-import { Button, ButtonContainer, Input, SettingsField, SettingsSection, Typo } from "@/butler-ds";
+import { Button, ButtonContainer, Input, SettingsField, SettingsSection, Tooltip, Typo } from "@/butler-ds";
 import { passwordIntro, useButlerVault } from "../vault/useButlerVault";
 import { VaultPasswordFields } from "../vault/VaultPasswordFields";
 
@@ -26,17 +26,20 @@ export function butlerVaultSection(state: ReturnType<typeof useButlerVaultSectio
   if (view.state === "locked" && view.unlock !== "password" && view.key_missing) {
     return <SettingsSection id="butler-vault" kind="form" title={copy.name} description={copy.lockedPassword}>
       <SettingsField id="butler-vault-renew" label={copy.renewLabel} description={copy.renewHint}
-        control={<Button disabled={vault.busy} aria-busy={vault.busy} onClick={async () => {
-          if (!await confirmAction(copy.renewMessage, {
-            title: copy.renewTitle, confirmLabel: copy.renew, destructive: true,
-            details: copy.renewDetails.map((text) => ({ text })), note: copy.renewNote,
-          })) return;
-          if ((await vault.renew()).ok) notifyStatus(copy.renewed);
-          else {
-            notifyError(undefined, copy.failed);
-            vault.reload();
-          }
-        }}>{copy.renew}</Button>} />
+        control={<Tooltip label={view.can_renew ? undefined : appCopy.settings.security.hostOnly}>
+          <Button variant="secondary" disabled={!view.can_renew || vault.busy} aria-busy={vault.busy} onClick={async () => {
+            if (!await confirmAction(copy.renewMessage, {
+              title: copy.renewTitle, confirmLabel: copy.renew, destructive: true,
+              details: copy.renewDetails.map((text) => ({ text })), note: copy.renewNote,
+            })) return;
+            const result = await vault.renew();
+            if (result.ok) notifyStatus(copy.renewed);
+            else {
+              notifyError(undefined, result.code === "admin_credential_required" ? appCopy.settings.security.adminRequired : copy.failed);
+              vault.reload();
+            }
+          }}>{copy.renew}</Button>
+        </Tooltip>} />
     </SettingsSection>;
   }
   if (view.state === "locked" && view.unlock !== "password") {

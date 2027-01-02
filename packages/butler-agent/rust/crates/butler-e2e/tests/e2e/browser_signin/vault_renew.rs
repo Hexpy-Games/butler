@@ -7,7 +7,6 @@ use butler_e2e::e2e::{
     gateway::turn_state,
     scenario::{Fixture, Scenario, Setup},
 };
-#[cfg(unix)]
 use butler_e2e::e2e::{
     ssh_shim,
     sshd::{TestSshd, user_ssh_config},
@@ -20,9 +19,7 @@ use butler_vault::vault::keychain_key;
 use reqwest::Method;
 use rusqlite::OpenFlags;
 use serde_json::{Value, json};
-#[cfg(unix)]
-use std::process::Command;
-use std::{fs, io::Write, time::Duration};
+use std::{fs, io::Write, path::Path, process::Command, time::Duration};
 
 async fn enabled_vault(setup: Setup, chat: &FakeServer) -> Result<Scenario, HarnessError> {
     let setup = setup
@@ -77,6 +74,7 @@ async fn a_lost_vault_key_can_be_renewed_even_after_the_old_key_returns() -> Res
     let locked = s.gw.get("/setup/butler-vault").await?;
     assert_eq!(locked.data()["state"], "locked");
     assert_eq!(locked.data()["key_missing"], true);
+    assert_eq!(locked.data()["can_renew"], true);
     let denied = s.gw.post("/setup/butler-vault/renew", json!({})).await?;
     assert_eq!(denied.status, 403);
 
@@ -115,10 +113,13 @@ async fn a_lost_vault_key_can_be_renewed_even_after_the_old_key_returns() -> Res
     s.finish().await
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn renewing_the_vault_regenerates_the_device_ssh_key() -> Result<(), HarnessError> {
     butler_e2e::gate!();
+    butler_e2e::skip_unless!(
+        Path::new("/usr/sbin/sshd").exists(),
+        "Requires a local sshd"
+    );
     butler_e2e::skip_unless!(fill::keychain_opt_in(), "system keychain opt-in required");
     let chat = FakeServer::local_models(ChatBehavior::default()).await?;
     let setup = Setup::new("VA-T7-SSH")?;
@@ -244,24 +245,30 @@ async fn nightly_work_rebuilds_the_profile_after_vault_renewal() -> Result<(), H
     let (turn_id, _) = s.turn("general", FACT).await?;
 
     let memory = data.join("cognition/memory");
-    let active: Value = serde_json::from_slice(&fs::read(memory.join("active-generation.json"))?)?;
+    let descriptor = memory.join("active-generation.json");
+    let mut active: Option<Value> = None;
+    wait_until(|| {
+        active = fs::read(&descriptor)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        active.is_some()
+    })
+    .await
+    .expect("the active memory generation is recorded");
     let generation = memory
         .join("generations")
-        .join(active["generation_id"].as_str().unwrap());
+        .join(active.unwrap()["generation_id"].as_str().unwrap());
     let graph = generation.join("graph.sqlite");
     let source = format!("conversation_turn:{turn_id}");
-    tokio::time::timeout(Duration::from_secs(90), async {
-        let db = sqlite::open_with_flags(&graph, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
-        while !db
-            .query_row(
+    wait_until(|| {
+        sqlite::open_with_flags(&graph, OpenFlags::SQLITE_OPEN_READ_ONLY).is_ok_and(|db| {
+            db.query_row(
                 "SELECT EXISTS(SELECT 1 FROM memory_chunks WHERE source_key=?1 AND summary_status='complete' AND instr(summary, ?2)>0)",
                 [source.as_str(), FACT],
                 |row| row.get::<_, bool>(0),
             )
-            .unwrap()
-        {
-            tokio::task::yield_now().await;
-        }
+            .unwrap_or(false)
+        })
     })
     .await
     .expect("the remembered fact reached the active memory graph");
@@ -309,17 +316,11 @@ async fn nightly_work_rebuilds_the_profile_after_vault_renewal() -> Result<(), H
     s.restart().await?;
 
     let marker = data.join("state/scheduler/consolidation-cycle.json");
-    tokio::time::timeout(Duration::from_secs(90), async {
-        loop {
-            if fs::read(&marker)
-                .ok()
-                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-                .is_some_and(|state| state["lastRunDate"] == "2026-10-03")
-            {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        }
+    wait_until(|| {
+        fs::read(&marker)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .is_some_and(|state| state["lastRunDate"] == "2026-10-03")
     })
     .await
     .expect("the nightly job finished");
@@ -338,4 +339,13 @@ async fn nightly_work_rebuilds_the_profile_after_vault_renewal() -> Result<(), H
         assert!(fs::read(aside)? == bytes, "set-aside file changed");
     }
     s.finish().await
+}
+
+async fn wait_until(mut ready: impl FnMut() -> bool) -> Result<(), tokio::time::error::Elapsed> {
+    tokio::time::timeout(Duration::from_secs(90), async {
+        while !ready() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
 }

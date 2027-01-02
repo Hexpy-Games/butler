@@ -149,7 +149,9 @@ async fn vault_route(
     request: Request<Body>,
     path: &str,
 ) -> Result<Response, HttpError> {
-    let view = match (request.method(), path) {
+    let client = request.extensions().get::<super::Client>();
+    let local = client.is_some_and(|client| client.local);
+    let mut view = match (request.method(), path) {
         (&Method::GET, "/setup/butler-vault") => setup.butler_vault().await?,
         (&Method::POST, "/setup/butler-vault/enable") => {
             let input: VaultPassword = optional_body(request).await?;
@@ -158,7 +160,7 @@ async fn vault_route(
                 .await?
         }
         (&Method::POST, "/setup/butler-vault/renew") => {
-            super::security_settings::local_client(request.extensions().get::<super::Client>())?;
+            super::security_settings::local_client(client)?;
             setup.renew_butler_vault().await?
         }
         (&Method::POST, "/setup/butler-vault/unlock") => {
@@ -177,6 +179,7 @@ async fn vault_route(
         (&Method::POST, "/setup/butler-vault/decline") => setup.decline_butler_vault().await?,
         _ => return Err(not_found()),
     };
+    view.can_renew = view.key_missing.map(|_| local);
     envelope(StatusCode::OK, view)
 }
 

@@ -158,6 +158,7 @@ export type CredentialStorage =
 
 export interface ButlerVaultView {
   key_missing?: boolean;
+  can_renew?: boolean;
   unlock?: "keychain" | "sealed" | "password";
   has_password: boolean;
   state: "protected" | "off" | "locked";

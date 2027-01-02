@@ -3,9 +3,11 @@
 //! Without a session bus or a Secret Service the store does not open
 //! ([`SecretError::Unavailable`]).
 
-use std::sync::Arc;
+use std::{cell::Cell, collections::HashMap, sync::Arc, time::Duration};
 
-use super::{SecretBackend, SecretError};
+use zbus::{blocking::connection::Builder, zvariant::OwnedObjectPath};
+
+use super::{SecretBackend, SecretError, SecretKey};
 
 pub(super) const CHECKS_SIGNATURE: bool = false;
 
@@ -42,9 +44,62 @@ pub(super) fn gnome_owns_collection() -> bool {
     })
 }
 
+thread_local! {
+    static QUIET: Cell<bool> = const { Cell::new(false) };
+}
+
+struct QuietGuard;
+
+impl Drop for QuietGuard {
+    fn drop(&mut self) {
+        QUIET.set(false);
+    }
+}
+
+pub(super) fn check_quiet_item(key: &SecretKey) -> Result<(), SecretError> {
+    if !QUIET.get() {
+        return Ok(());
+    }
+    // The keyring crate tries to unlock matching items before using them.
+    let search = || -> zbus::Result<bool> {
+        let connection = Builder::session()?
+            .method_timeout(Duration::from_secs(3))
+            .build()?;
+        let attributes = HashMap::from([
+            ("service", key.service.as_str()),
+            ("username", key.account.as_str()),
+        ]);
+        let reply = connection.call_method(
+            Some(SERVICE),
+            "/org/freedesktop/secrets",
+            Some("org.freedesktop.Secret.Service"),
+            "SearchItems",
+            &(attributes,),
+        )?;
+        let (_, locked): (Vec<OwnedObjectPath>, Vec<OwnedObjectPath>) =
+            reply.body().deserialize()?;
+        Ok(locked.is_empty())
+    };
+    if !search().unwrap_or(false) {
+        return Err(SecretError::AccessDenied(
+            keyring_core::Error::NoStorageAccess(Box::new(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "Secret Service could not confirm the item is unlocked",
+            ))),
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn quietly<T>(f: impl FnOnce() -> T) -> Option<T> {
-    use std::{io::ErrorKind, time::Duration};
-    use zbus::{Error, blocking::connection::Builder, zvariant::OwnedObjectPath};
+    use std::io::ErrorKind;
+    use zbus::Error;
+
+    let f = || {
+        QUIET.set(true);
+        let _guard = QuietGuard;
+        f()
+    };
 
     let connection = match Builder::session()
         .and_then(|builder| builder.method_timeout(Duration::from_secs(3)).build())

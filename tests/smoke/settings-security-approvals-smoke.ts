@@ -147,11 +147,12 @@ async function runLocale(locale: "ko" | "en") {
         await screenshot(page, key, "saved-keys");
         if (before) await screenshot(page, key, "permissions");
         let renewCalls = 0;
+        let canRenew = false;
         if (!before) {
           const vault = { unlock: "keychain", has_password: false, available: true, declined: false };
           await page.route(`${server.url}setup/butler-vault`, async route => {
             if (route.request().method() !== "GET") return await route.fallback();
-            await route.fulfill({ json: { data: { ...vault, state: "locked", key_missing: true } } });
+            await route.fulfill({ json: { data: { ...vault, state: "locked", key_missing: true, can_renew: canRenew } } });
           });
           await page.route(`${server.url}setup/butler-vault/renew`, async route => {
             if (route.request().method() !== "POST") return await route.fallback();
@@ -173,11 +174,25 @@ async function runLocale(locale: "ko" | "en") {
           const renew = renewRow.getByRole("button", { name: appCopy.butlerVault.renew, exact: true });
           const dialog = page.getByRole("alertdialog");
           await renew.waitFor();
+          assert(await renew.isDisabled());
+          await renew.evaluate((button: HTMLButtonElement) => button.click());
+          assert.equal(await dialog.count(), 0);
+          assert.equal(renewCalls, 0);
+          await screenshot(page, `${key}-disabled`, "butler-vault");
+          canRenew = true;
+          await page.goto(new URL("?settings=security", server.url).href, { waitUntil: "domcontentloaded" });
+          await renew.waitFor();
+          assert(await renew.isEnabled());
           await screenshot(page, key, "butler-vault");
           await renew.click();
           await dialog.getByRole("button", { name: appCopy.common.cancel, exact: true }).click();
           assert.equal(renewCalls, 0);
           await renew.click();
+          await dialog.getByText(appCopy.butlerVault.renewMessage, { exact: true }).waitFor();
+          for (const detail of appCopy.butlerVault.renewDetails) {
+            await dialog.getByText(detail, { exact: true }).waitFor();
+          }
+          await dialog.getByText(appCopy.butlerVault.renewNote, { exact: true }).waitFor();
           await screenshot(page, `${key}-renew`, "butler-vault");
           await dialog.getByRole("button", { name: appCopy.butlerVault.renew, exact: true }).click();
           await page.getByText(appCopy.butlerVault.renewed, { exact: true }).waitFor();

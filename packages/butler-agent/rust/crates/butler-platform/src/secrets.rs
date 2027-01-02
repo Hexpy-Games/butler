@@ -385,6 +385,8 @@ fn entry(
     store: &keyring_core::CredentialStore,
     key: &SecretKey,
 ) -> Result<keyring_core::Entry, SecretError> {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    sys::check_quiet_item(key)?;
     store
         .build(&key.service, &key.account, None)
         .map_err(store_error)

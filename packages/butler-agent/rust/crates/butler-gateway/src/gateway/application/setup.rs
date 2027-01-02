@@ -184,6 +184,8 @@ pub struct ButlerVaultView {
     pub state: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key_missing: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_renew: Option<bool>,
     /// The vault opens unattended on this host (keychain or sealed); when false
     /// only the master password can open it.
     pub available: bool,

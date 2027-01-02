@@ -53,6 +53,7 @@ pub(super) fn view(root: PathBuf) -> ApplicationFuture<ButlerVaultView> {
             ButlerVaultView {
                 state,
                 key_missing: (state == "locked").then(|| vault.key_missing()),
+                can_renew: None,
                 available,
                 password_reason,
                 declined: vault.declined() && !available,
