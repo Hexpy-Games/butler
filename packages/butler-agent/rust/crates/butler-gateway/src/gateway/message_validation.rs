@@ -108,15 +108,38 @@ pub(super) fn valid_quotes(content: &Map<String, Value>) -> bool {
                             .and_then(Value::as_str)
                             .is_some_and(|text| !text.trim().is_empty())
                         && quote.get("code").is_none_or(Value::is_boolean)
-                        && source.len() == 2
-                        && source.get("kind").and_then(Value::as_str) == Some("message")
-                        && source
-                            .get("message_id")
-                            .and_then(Value::as_str)
-                            .is_some_and(|id| !id.trim().is_empty() && utf16_len(id) <= 256)
+                        && valid_quote_source(source)
                 })
         })
     })
+}
+
+fn valid_quote_source(source: &Map<String, Value>) -> bool {
+    match source.get("kind").and_then(Value::as_str) {
+        Some("message") => {
+            source.len() == 2
+                && source
+                    .get("message_id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|id| !id.trim().is_empty() && utf16_len(id) <= 256)
+        }
+        Some("page") => {
+            source.len() == 3
+                && source
+                    .get("url")
+                    .and_then(Value::as_str)
+                    .is_some_and(|url| {
+                        utf16_len(url) <= 8192
+                            && url::Url::parse(url)
+                                .is_ok_and(|parsed| matches!(parsed.scheme(), "http" | "https"))
+                    })
+                && source
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .is_some_and(|title| utf16_len(title) <= 300)
+        }
+        _ => false,
+    }
 }
 
 fn valid_content_part(value: &Value) -> bool {

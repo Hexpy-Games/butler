@@ -59,5 +59,9 @@ async fn settled_disposition(
     else {
         return Ok(None);
     };
-    GuidedWorkTools::settled_disposition(&work).map_err(ToolExecutionError::Integrity)
+    GuidedWorkTools::settled_disposition(
+        &work,
+        call.arguments.get("disposition").and_then(Value::as_str),
+    )
+    .map_err(ToolExecutionError::Integrity)
 }

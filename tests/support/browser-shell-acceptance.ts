@@ -15,9 +15,10 @@ export async function shellReady(app: ShellApp, locale: string) {
 }
 
 export async function togglePane(app: ShellApp, open: boolean) {
+  // The title bar has the conversation's actions once the loaded navigation holds it, and its browser cannot open before.
   await waitBrowser(() => app.page.expression(`(() => {
     const button=document.querySelector('${toggle}'), workspace=document.querySelector('[data-slot=adaptive-shell-workspace]');
-    if (!button || workspace?.getAnimations().some(a=>a.playState==='running' && a.effect?.getComputedTiming().iterations!==Infinity)) return false;
+    if (${open ? `!Boolean(document.querySelector('[data-slot="titlebar-title-actions"]')) || ` : ""}!button || workspace?.getAnimations().some(a=>a.playState==='running' && a.effect?.getComputedTiming().iterations!==Infinity)) return false;
     const r=button.getBoundingClientRect();
     return button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
   })()`), "browser toggle is hit-testable after shell motion");
@@ -38,7 +39,7 @@ export const sheetSettled = `(() => {
   // A pane waiting for its still has not moved yet.
   if (document.querySelector('[data-native-view-hold]')) return false;
   const root = document.querySelector('[data-test-class=mac-window]'), frame = document.querySelector('[data-slot=native-view-frame]');
-  if (!frame || root.hasAttribute('data-track-switching') || running(root) || running(document.querySelector('[data-slot=adaptive-shell-workspace]'))) return false;
+  if (!frame || running(root) || running(document.querySelector('[data-slot=adaptive-shell-workspace]'))) return false;
   if (document.querySelector('[data-slot=browser-pane]').getAnimations({ subtree: true }).some(a => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity)) return false;
   // The split pane moves on its own animation; the page card moves with it.
   for (let node = frame.parentElement; node; node = node.parentElement) if (running(node)) return false;

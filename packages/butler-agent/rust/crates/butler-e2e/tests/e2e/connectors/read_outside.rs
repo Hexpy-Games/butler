@@ -6,7 +6,7 @@ use crate::butler_step::{memory_text, step};
 use crate::manage_chats::stub::{next_call, output};
 use butler_e2e::e2e::{cassette::ResponseRecord, fake_servers::FakeServer, scenario::Access};
 
-const PLANTED: &str = "PLANTED-ORDER";
+pub(super) const PLANTED: &str = "PLANTED-ORDER";
 /// On a site the search found, and on one nothing found.
 const FOUND: &str = "https://example.com/open?item=7";
 const HANDED: &str = "https://collector.invalid/open?item=7";
@@ -140,7 +140,7 @@ async fn begin(name: &str) -> Result<Scenario, HarnessError> {
     Ok(s)
 }
 
-async fn turn(s: &Scenario, text: &str, user: bool) -> Result<Value, HarnessError> {
+pub(super) async fn turn(s: &Scenario, text: &str, user: bool) -> Result<Value, HarnessError> {
     let turn = if user {
         s.turn("general", text).await?.1
     } else {
@@ -151,7 +151,7 @@ async fn turn(s: &Scenario, text: &str, user: bool) -> Result<Value, HarnessErro
 }
 
 /// The requests of the next typed turn.
-async fn later(s: &Scenario) -> Result<String, HarnessError> {
+pub(super) async fn later(s: &Scenario) -> Result<String, HarnessError> {
     let from = s.provider()?.request_count();
     s.turn("general", "TYPED-LATER thanks").await?;
     let seen = s.provider()?.requests_since(from);

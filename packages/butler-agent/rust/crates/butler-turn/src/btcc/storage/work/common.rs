@@ -124,6 +124,24 @@ pub(super) fn work(db: &Connection, id: &str) -> StorageResult<Option<WorkRow>> 
     .map_err(StorageError::sqlite)
 }
 
+pub(super) fn delegated_work(
+    db: &Connection,
+    scope: &WorkTurnScope,
+) -> StorageResult<Option<WorkRow>> {
+    db.query_row(
+        "SELECT work.* FROM btcc_turns turn
+         JOIN btcc_subsession_delegations delegation
+           ON delegation.relation_id = json_extract(turn.context_json, '$.subsessionResult.relation_id')
+         JOIN btcc_guided_works work
+           ON work.work_id = json_extract(delegation.packet_json, '$.parent_work_ref.work_id')
+         WHERE turn.turn_id = ?1 AND work.session_id = ?2",
+        [&scope.turn_id, &scope.session_id],
+        work_row,
+    )
+    .optional()
+    .map_err(StorageError::sqlite)
+}
+
 pub(super) fn bound(db: &Connection, turn_id: &str) -> StorageResult<Option<WorkRow>> {
     db.query_row("SELECT work.* FROM btcc_guided_turn_work_bindings binding JOIN btcc_guided_works work ON work.work_id = binding.work_id WHERE binding.turn_id = ?1 AND binding.is_current = 1", [turn_id], work_row)
         .optional().map_err(StorageError::sqlite)

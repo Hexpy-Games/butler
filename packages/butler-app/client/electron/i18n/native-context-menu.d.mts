@@ -4,6 +4,7 @@ export interface NativeContextMenuCopy {
   openInBrowser: (name: string) => string;
   copyLink: string;
   copy: string;
+  quoteInChat: string;
   selectAll: string;
   paste: string;
   downloadLink: string;

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { electronViewInput } from "../support/electron-view-input";
 import { redesignApp } from "../support/browser-redesign-app";
 import { waitBrowser } from "../support/browser-agent-app";
-import { nativeAligned, shellReady } from "../support/browser-shell-acceptance";
+import { nativeAligned, shellReady, togglePane } from "../support/browser-shell-acceptance";
 import { overlayRead, showPickSidebar } from "../support/browser-pick-acceptance";
 import { pages } from "../support/browser-scrap-fixtures.mjs";
 
@@ -75,7 +75,7 @@ try {
   await app.call("open");
   tab = await app.call<string>("create", { owner: "conversation:general", profile: "signed_out", url: `${server.url.href}card-font` });
   await app.main(`${app.win}.setContentSize(1024,684)`);
-  await app.click("Show browser"); await app.call("activate", { id: tab }); await nativeAligned(app);
+  await togglePane(app, true); await app.call("activate", { id: tab }); await nativeAligned(app);
   await waitBrowser(() => app.main(`${subject()}.view.webContents.getTitle()==='Webfont card' && ${subject()}.status==='idle'`), "webfont card loaded");
   // A scrap saved before this change: image only, no HTML copy.
   const crop = await app.main<string>(`${subject()}.view.webContents.capturePage({x:24,y:24,width:320,height:120}).then(i=>'data:image/jpeg;base64,'+i.toJPEG(85).toString('base64'))`);

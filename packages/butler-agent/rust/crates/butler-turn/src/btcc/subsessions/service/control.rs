@@ -41,6 +41,8 @@ pub struct SubsessionCancelRequest {
     /// The user stopped it (the App's stop, or removing its conversation); the
     /// work ends there.
     pub by_user: bool,
+    /// The parent's model asked through `cancel_steward`; it may not end Work its turn may not close.
+    pub by_tool: bool,
 }
 
 /// A parent's request to resume a subsession.
@@ -215,6 +217,22 @@ impl SubsessionService {
                 purpose: RelationPurpose::Cancel,
             })
             .await?;
+        if request.by_tool
+            && self
+                .repository
+                .users_work_held_by_delegation(
+                    request.parent_turn_id.clone(),
+                    relation.relation_id.clone(),
+                    relation.child_session_id.clone(),
+                )
+                .await
+                .map_err(BtccError::from)?
+        {
+            return Ok(json!({"ok":false,"error":{
+                "code":"steward_holds_users_work",
+                "message":"This Steward works on the user's Work, so this turn cannot stop it. Nothing was changed."
+            }}));
+        }
         let turn_id = self.cancel_turn(&relation).await?;
         if request.by_user {
             self.repository

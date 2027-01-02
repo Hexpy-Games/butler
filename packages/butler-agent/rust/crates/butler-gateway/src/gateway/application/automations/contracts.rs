@@ -8,6 +8,9 @@ pub struct CreateAutomationRequest {
     pub id: Option<String>,
     pub title: String,
     pub prompt_body: String,
+    /// Butler wrote the instruction unasked, and nobody approved it on a card that showed it.
+    #[serde(default)]
+    pub butler_started: Option<bool>,
     pub target_session_id: String,
     #[serde(default)]
     pub interval_seconds: i64,
@@ -31,6 +34,9 @@ pub struct CreateAutomationRequest {
 pub struct UpdateAutomationRequest {
     pub title: Option<String>,
     pub prompt_body: Option<String>,
+    /// Butler wrote the instruction unasked, and nobody approved it on a card that showed it.
+    #[serde(default)]
+    pub butler_started: Option<bool>,
     pub target_session_id: Option<String>,
     pub interval_seconds: Option<i64>,
     pub schedule: Option<CalendarSchedule>,

@@ -1292,6 +1292,8 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
       quote: "인용",
       selectedText: "선택한 글",
       openSource: "원래 메시지로 이동",
+      openPage: "페이지 열기",
+      tooLong: "선택한 글이 너무 깁니다.",
       remove: "인용 빼기",
       sourceUnavailable: "원래 메시지를 찾지 못했습니다.",
     },

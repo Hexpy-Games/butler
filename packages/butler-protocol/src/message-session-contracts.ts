@@ -87,7 +87,7 @@ export interface ProjectReferenceContentPart {
 }
 
 export interface MessageQuote {
-  source: { kind: "message"; message_id: string };
+  source: { kind: "message"; message_id: string } | { kind: "page"; url: string; title: string };
   text: string;
   code?: boolean;
 }

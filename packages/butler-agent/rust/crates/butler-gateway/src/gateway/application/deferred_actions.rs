@@ -15,6 +15,7 @@ struct Deferred {
     chat_id: String,
     turn_id: String,
     action: String,
+    unasked: bool,
     /// `None` when the turn is gone.
     state: Option<String>,
 }
@@ -40,6 +41,7 @@ impl AppApplication {
         chat: String,
         current_session_id: String,
         action: String,
+        unasked: bool,
     ) -> Result<bool, GatewayApplicationError> {
         let current = match self.resolve_source_session_id(current_session_id).await {
             Ok(current) => current,
@@ -53,7 +55,7 @@ impl AppApplication {
             return Ok(false);
         }
         self.storage
-            .execute(move |db| record(db, &chat, &action))
+            .execute(move |db| record(db, &chat, &action, unasked))
             .await
             .map_err(app_error)
     }
@@ -93,6 +95,21 @@ impl AppApplication {
 
     async fn run_deferred(&self, row: &Deferred) -> Result<(), GatewayApplicationError> {
         let chat = row.chat_id.clone();
+        if row.unasked
+            && matches!(row.action.as_str(), "stop" | "archive")
+            && self
+                .dependencies
+                .subsessions
+                .users_work_held_below(row.turn_id.clone(), vec![self.runtime_hint(&chat).await?])
+                .await?
+        {
+            return Err(GatewayApplicationError::Public {
+                status: 409,
+                code: "steward_holds_users_work".into(),
+                message: "This Steward works on the user's Work, so this turn cannot stop it. Nothing was changed.".into(),
+                source: None,
+            });
+        }
         let result = match row.action.as_str() {
             "archive" => self.archive_session_owned(chat, None).await.map(drop),
             "delete" => self.delete_session_owned(chat, true).await.map(drop),
@@ -153,7 +170,12 @@ fn forget(
 }
 
 /// Holds `action` behind the chat's active turn, if it has one.
-fn record(db: &mut Connection, chat: &str, action: &str) -> Result<bool, AppStorageError> {
+fn record(
+    db: &mut Connection,
+    chat: &str,
+    action: &str,
+    unasked: bool,
+) -> Result<bool, AppStorageError> {
     let tx = db.savepoint().map_err(AppStorageError::sqlite)?;
     let deferred = if action == "unarchive" {
         tx.execute(
@@ -164,9 +186,10 @@ fn record(db: &mut Connection, chat: &str, action: &str) -> Result<bool, AppStor
         false
     } else if let Some(turn) = queue_dispatcher::active_turn(&tx, chat)? {
         tx.execute(
-            "INSERT OR IGNORE INTO app_session_deferred_actions(chat_id,turn_id,action) \
-             VALUES(?1,?2,?3)",
-            params![chat, turn, action],
+            "INSERT INTO app_session_deferred_actions(chat_id,turn_id,action,unasked) \
+             VALUES(?1,?2,?3,?4) ON CONFLICT(chat_id,turn_id,action) DO UPDATE \
+             SET unasked=MIN(unasked,excluded.unasked)",
+            params![chat, turn, action, unasked],
         )
         .map_err(AppStorageError::sqlite)?;
         true
@@ -180,7 +203,7 @@ fn record(db: &mut Connection, chat: &str, action: &str) -> Result<bool, AppStor
 fn deferred(db: &Connection) -> Result<Vec<Deferred>, AppStorageError> {
     let mut statement = db
         .prepare_cached(
-            "SELECT d.chat_id,d.turn_id,d.action,t.state FROM app_session_deferred_actions d \
+            "SELECT d.chat_id,d.turn_id,d.action,t.state,d.unasked FROM app_session_deferred_actions d \
              LEFT JOIN turns t ON t.id=d.turn_id ORDER BY d.rowid",
         )
         .map_err(AppStorageError::sqlite)?;
@@ -191,6 +214,7 @@ fn deferred(db: &Connection) -> Result<Vec<Deferred>, AppStorageError> {
                 turn_id: row.get(1)?,
                 action: row.get(2)?,
                 state: row.get(3)?,
+                unasked: row.get(4)?,
             })
         })
         .map_err(AppStorageError::sqlite)?
