@@ -21,3 +21,7 @@ pub(super) fn open() -> Result<Arc<keyring_core::CredentialStore>, SecretError> 
 pub(super) fn developer_id_signed() -> bool {
     false
 }
+
+pub(super) fn quietly<T>(f: impl FnOnce() -> T) -> Option<T> {
+    Some(f())
+}

@@ -150,8 +150,27 @@ pub(super) fn write(
                 vault.delete(&id).map_err(write_failed)?;
             }
         }
+        let cleanup = (|| {
+            if !root.join(FILE).try_exists().map_err(read_failed)? {
+                return Ok(());
+            }
+            let mut legacy = read_file(root)?;
+            let count = legacy.len();
+            legacy.retain(|model_ref, secret| credentials.get(model_ref) == Some(secret));
+            if legacy.len() != count {
+                write_file(root, &legacy)?;
+            }
+            Ok::<(), ModelCatalogError>(())
+        })();
+        if let Err(error) = cleanup {
+            tracing::debug!(%error, "Legacy local model credential cleanup failed");
+        }
         return Ok(());
     }
+    write_file(root, credentials)
+}
+
+fn write_file(root: &Path, credentials: &HashMap<String, String>) -> Result<(), ModelCatalogError> {
     let path = &root.join(FILE);
     let parent = path.parent().ok_or_else(write_error)?;
     if secure_fs::OWNER_ONLY {

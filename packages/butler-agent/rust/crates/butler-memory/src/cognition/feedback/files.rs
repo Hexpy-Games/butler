@@ -6,8 +6,9 @@ use std::{
     sync::Arc,
 };
 
+use crate::cognition::sealed::set_aside_refused;
 use butler_platform::secure_fs;
-use butler_vault::vault::{self, ProductVault};
+use butler_vault::vault::{self, ProductVault, VaultError};
 use serde::{Serialize, de::DeserializeOwned};
 
 use crate::cognition::{
@@ -118,7 +119,7 @@ impl FeedbackStore {
     fn read_bytes(&self, rel: &str) -> CognitionResult<Option<Vec<u8>>> {
         let path = self.root.join(rel);
         ensure_data_authority(&self.data_root, &[&path])?;
-        let bytes = match fs::read(path) {
+        let bytes = match fs::read(&path) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(failed(error)),
@@ -127,7 +128,23 @@ impl FeedbackStore {
             return Ok(Some(bytes));
         }
         match &self.sealing {
-            Sealing::Vault(vault) => vault.open_blob(&bytes).map(Some).map_err(locked),
+            Sealing::Vault(vault) => match vault.open_blob(&bytes) {
+                Ok(plain) => Ok(Some(plain)),
+                Err(VaultError::Refused)
+                    if set_aside_refused(
+                        &self.data_root,
+                        &self.root,
+                        &path,
+                        vault,
+                        &bytes,
+                        "feedback",
+                    )
+                    .map_err(locked)? =>
+                {
+                    Ok(None)
+                }
+                Err(error) => Err(locked(error)),
+            },
             Sealing::Plain => Err(locked(io::Error::other("Feedback file is sealed"))),
         }
     }
@@ -139,12 +156,10 @@ impl FeedbackStore {
             .ok_or_else(|| failed(io::Error::other("Feedback path has no parent")))?;
         ensure_data_authority(&self.data_root, &[parent, &path])?;
         secure_fs::create_private_dir_all(parent).map_err(failed)?;
+        let _ = self.read_bytes(rel)?;
         let bytes = match &self.sealing {
             Sealing::Vault(vault) => vault.seal_blob(&plain).map_err(locked)?,
-            Sealing::Plain => {
-                let _ = self.read_bytes(rel)?;
-                plain
-            }
+            Sealing::Plain => plain,
         };
         secure_fs::replace_private(&path, |file| file.write_all(&bytes).map_err(failed), failed)
     }
