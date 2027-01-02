@@ -114,10 +114,10 @@ async fn keychain_secrets_move_into_the_vault_when_turned_on_and_open_with_one_k
     assert_eq!(view.status, 200);
     assert_eq!(view.data()["state"], "off");
     assert!(!marker_path.exists());
-    assert!(matches!(
-        turn_authorization(&s, &chat).await?.as_str(),
+    assert_eq!(
+        turn_authorization(&s, &chat).await?,
         "Bearer sk-e2e-vault-kimi-0001"
-    ));
+    );
 
     std::fs::remove_file(&vault_path)?;
     s.restart().await?;
@@ -136,7 +136,7 @@ async fn keychain_secrets_move_into_the_vault_when_turned_on_and_open_with_one_k
     assert!(vault_path.is_file());
     let marker = std::fs::read(&marker_path)?;
     assert_eq!(serde_json::from_slice::<Value>(&marker)?["items"], 3);
-    // The product hashes the std spelling (Windows keeps the \?\ prefix).
+    // The product hashes the std spelling (Windows keeps the \\?\ prefix).
     let root = std::fs::canonicalize(&data)?;
     let hash = format!("{:x}", Sha256::digest(root.to_string_lossy().as_bytes()));
     let second_key =

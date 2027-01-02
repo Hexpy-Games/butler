@@ -155,7 +155,7 @@ impl super::super::AppApplication {
         &self,
         input: Value,
     ) -> Result<Value, crate::gateway::GatewayApplicationError> {
-        let (_, (projection, may_accept)) = self
+        let (_, projection, may_accept) = self
             .update_settings_from(input, super::WallpaperOrigin::User)
             .await?;
         self.turn_on_vault_after_consent(may_accept, &projection)

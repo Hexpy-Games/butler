@@ -126,9 +126,7 @@ pub(super) fn write(
     for (source, secret) in credentials {
         butler_log::register_secret_for(&format!("local:{source}"), secret);
     }
-    let path = &root.join(FILE);
-    let mut legacy;
-    let (credentials, omit_empty) = if let Some(vault) = vault(root).map_err(write_failed)? {
+    if let Some(vault) = vault(root).map_err(write_failed)? {
         let current = vault
             .items_with_prefix(VAULT_PREFIX)
             .map_err(write_failed)?;
@@ -152,30 +150,44 @@ pub(super) fn write(
                 vault.delete(&id).map_err(write_failed)?;
             }
         }
-        legacy = read_file(root)?;
-        let count = legacy.len();
-        legacy.retain(|model_ref, secret| credentials.get(model_ref) == Some(secret));
-        if legacy.len() == count {
-            return Ok(());
+        let cleanup = (|| {
+            if !root.join(FILE).try_exists().map_err(read_failed)? {
+                return Ok(());
+            }
+            let mut legacy = read_file(root)?;
+            let count = legacy.len();
+            legacy.retain(|model_ref, secret| credentials.get(model_ref) == Some(secret));
+            if legacy.len() != count {
+                write_file(root, &legacy)?;
+            }
+            Ok::<(), ModelCatalogError>(())
+        })();
+        if let Err(error) = cleanup {
+            tracing::debug!(%error, "Legacy local model credential cleanup failed");
         }
-        (&legacy, false)
+        return Ok(());
+    }
+    write_file(root, credentials)
+}
+
+fn write_file(root: &Path, credentials: &HashMap<String, String>) -> Result<(), ModelCatalogError> {
+    let path = &root.join(FILE);
+    let parent = path.parent().ok_or_else(write_error)?;
+    if secure_fs::OWNER_ONLY {
+        fs::create_dir_all(parent).map_err(write_failed)?;
     } else {
-        let parent = path.parent().ok_or_else(write_error)?;
-        if secure_fs::OWNER_ONLY {
-            fs::create_dir_all(parent).map_err(write_failed)?;
-        } else {
-            secure_fs::create_private_dir_all(parent).map_err(write_failed)?;
-            secure_fs::protect_folder(parent)
-                .transpose()
-                .map_err(write_failed)?;
+        secure_fs::create_private_dir_all(parent).map_err(write_failed)?;
+        secure_fs::protect_folder(parent)
+            .transpose()
+            .map_err(write_failed)?;
+    }
+
+    let mut object = Map::new();
+    for (model_ref, secret) in credentials {
+        if !secret.is_empty() {
+            object.insert(model_ref.clone(), Value::String(secret.clone()));
         }
-        (credentials, true)
-    };
-    let object = credentials
-        .iter()
-        .filter(|(_, secret)| !omit_empty || !secret.is_empty())
-        .map(|(model_ref, secret)| (model_ref.clone(), Value::String(secret.clone())))
-        .collect::<Map<_, _>>();
+    }
     let mut bytes = serde_json::to_vec(&Value::Object(object)).map_err(write_failed)?;
     bytes.push(b'\n');
 

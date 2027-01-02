@@ -74,13 +74,7 @@ pub(crate) fn turn_on_quietly(
             store.as_ref(),
             None,
             true,
-            || {
-                if at_start {
-                    legacy_items(data_root, plugins, &db)
-                } else {
-                    Ok(Vec::new())
-                }
-            },
+            || legacy_items(data_root, plugins, &db),
         )?;
         Ok(true)
     })

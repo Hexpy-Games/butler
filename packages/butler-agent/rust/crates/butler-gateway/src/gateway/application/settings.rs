@@ -308,13 +308,13 @@ impl super::AppApplication {
         self.resolve_settings_projection(view).await
     }
 
-    /// Applies a settings PATCH from `origin`. Returns the effective
-    /// `wallpaper.source` and consent state before the write with the new projection.
+    /// Applies a settings PATCH from `origin`. Returns the previous effective
+    /// `wallpaper.source`, the new projection, and whether consent could be newly recorded.
     pub(super) async fn update_settings_from(
         &self,
         input: Value,
         origin: WallpaperOrigin,
-    ) -> Result<(Value, (Value, bool)), crate::gateway::GatewayApplicationError> {
+    ) -> Result<(Value, Value, bool), crate::gateway::GatewayApplicationError> {
         let timing = crate::gateway::command_timing::CommandTiming::new("settings_patch");
         let update_guard = self.settings_update_lock.lock().await;
         timing.mark("lock_acquired");
@@ -339,10 +339,9 @@ impl super::AppApplication {
         if prepared.workspace_root.is_none()
             && update::unchanged_preferences(&prepared.patch, &current)
         {
-            return Ok((
-                wallpaper::source(&current),
-                (self.resolve_settings_projection(current).await?, false),
-            ));
+            let previous = wallpaper::source(&current);
+            let projection = self.resolve_settings_projection(current).await?;
+            return Ok((previous, projection, false));
         }
         self.dependencies
             .settings_mutations
@@ -388,7 +387,7 @@ impl super::AppApplication {
         {
             butler_core::diagnostic!("[gateway] Worker settings admission deferred: {error}");
         }
-        Ok((previous, (projection, new_consent)))
+        Ok((previous, projection, new_consent))
     }
 
     async fn persist_settings_update(
