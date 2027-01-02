@@ -640,6 +640,12 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
     return await callBridge<T>(bridge, "registerHostedModel", parseBody(options.body));
   }
   const hostedModelMatch = url.pathname.match(/^\/model-catalog\/registered-models\/([^/]+(?:\/[^/]+)?)$/u);
+  if (method === "PATCH" && hostedModelMatch) {
+    return await callBridge<T>(bridge, "updateHostedModel", {
+      modelRef: decodeURIComponent(hostedModelMatch[1]!),
+      request: parseBody(options.body),
+    });
+  }
   if (method === "DELETE" && hostedModelMatch) {
     return await callBridge<T>(bridge, "deleteHostedModel", {
       modelRef: decodeURIComponent(hostedModelMatch[1]!),

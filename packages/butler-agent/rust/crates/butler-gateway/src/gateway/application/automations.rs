@@ -4,6 +4,7 @@ mod attention;
 mod contracts;
 mod dispatch;
 mod holds;
+pub(super) mod model_edit;
 mod occurrence;
 mod owner;
 pub(super) mod records;

@@ -171,9 +171,8 @@ impl GatewayApplication for AppApplication {
         command: AppModelCatalogCommand,
         cancellation: tokio_util::sync::CancellationToken,
     ) -> ApplicationFuture<serde_json::Value> {
-        self.dependencies
-            .model_catalog
-            .execute(command, cancellation)
+        let this = self.clone_handle();
+        Box::pin(async move { this.model_catalog_owned(command, cancellation).await })
     }
     fn memory_management(
         &self,
