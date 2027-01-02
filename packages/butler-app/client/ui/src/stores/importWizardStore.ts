@@ -297,7 +297,10 @@ export const useImportWizardStore = create<ImportWizard>()((set, get) => {
     },
     cancelUndo() {
       const { undo } = get();
-      if (undo && !undo.pending) set({ view: undo.from, undo: null });
+      if (undo && !undo.pending) {
+        set({ view: undo.from, undo: null });
+        void get().load();
+      }
     },
     async remove() {
       const { undo, server } = get();
@@ -316,6 +319,7 @@ export const useImportWizardStore = create<ImportWizard>()((set, get) => {
     finish(close) {
       if (working(get())) return;
       set({ ...emptyPicks(), run: null, undo: null, needsKeys: [], view: "tools", itemsKey: undefined, open: !close });
+      if (!close) void get().load();
     },
   };
 });

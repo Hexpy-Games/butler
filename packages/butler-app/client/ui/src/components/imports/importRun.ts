@@ -8,6 +8,7 @@ import {
   type SessionImportResult, type SessionImportRun,
 } from "../settings/sessionImportApi";
 import type { Choice } from "./agentItems";
+import { mergeConversationCounts } from "./importRunCounts";
 import type { WizardStep } from "./wizardSteps";
 
 type Status = "waiting" | "running" | "done" | "failed" | "notImported";
@@ -25,14 +26,12 @@ export interface ImportRun {
   parts: Part[];
   steps: WizardStep[];
 }
-
 const pending = (part: Part) => part.status === "waiting" || part.status === "running";
 
 export function createImportRun(set: (state: Partial<ImportWizard>) => void, get: () => ImportWizard, readRun: () => Promise<void>) {
-  let expectedId: string | undefined;
+  let expectedId: string | null | undefined;
   let startingChats = false;
   let stopSent = false;
-  let previousId: string | undefined;
 
   function updateRun(change: Partial<ImportRun>) {
     const run = get().run;
@@ -47,7 +46,7 @@ export function createImportRun(set: (state: Partial<ImportWizard>) => void, get
   function complete() {
     const { run } = get();
     if (!run?.active || run.stopping || run.parts.some(pending)) return;
-    updateRun({ active: false, stopFailed: false, stopped: run.parts.some(part => part.status === "notImported" || (part.kind === "conversations" && Boolean(part.counts?.stopped))) });
+    updateRun({ active: false, stopFailed: false, stopped: run.parts.some(part => part.status === "notImported" || (part.kind === "conversations" && part.status === "done" && part.counts?.stopped)) });
     get().dropList();
     void get().load();
     void get().readKeys();
@@ -58,16 +57,17 @@ export function createImportRun(set: (state: Partial<ImportWizard>) => void, get
     const index = run?.parts.findIndex(part => part.kind === "conversations" && part.status === "running") ?? -1;
     if (index < 0) return false;
     if (server.state === "importing") {
-      expectedId ??= server.run_id;
+      if (expectedId === undefined) expectedId = server.run_id;
       updatePart(index, part => part.kind === "conversations" ? { ...part, done: server.done, total: server.total } : part);
       if (run?.stopped && !run.stopFailed) void stopServer();
     } else if (server.state === "idle" && !startingChats) {
-      const matches = expectedId ? expectedId === server.run_id : previousId !== server.run_id;
-      const counts = matches && server.result?.kind === "import" ? server.result : undefined;
+      const counts = expectedId && expectedId === server.run_id && server.result?.kind === "import" ? server.result : undefined;
       expectedId = undefined;
       stopSent = false;
-      updatePart(index, part => part.kind === "conversations" ? { ...part, counts, status: counts ? "done" : "failed" } : part);
-      if (counts?.stopped) updateRun({ stopped: true });
+      updatePart(index, part => part.kind === "conversations" ? {
+        ...part, counts: counts ? mergeConversationCounts(counts, part.counts) : undefined,
+        status: !counts || (counts.stopped && !run?.stopped && part.ids.length > 0) ? "failed" : "done",
+      } : part);
       complete();
     }
     return true;
@@ -77,7 +77,6 @@ export function createImportRun(set: (state: Partial<ImportWizard>) => void, get
     startingChats = true;
     stopSent = false;
     expectedId = undefined;
-    previousId = get().server?.run_id;
     try {
       const started = await startSessionImport(part.ids);
       expectedId = started.run_id;
@@ -87,6 +86,7 @@ export function createImportRun(set: (state: Partial<ImportWizard>) => void, get
         updatePart(index, current => ({ ...current, status: "failed" }));
         return;
       }
+      expectedId = null; // Follow progress without claiming the result.
       set({ server: null });
     } finally {
       startingChats = false;

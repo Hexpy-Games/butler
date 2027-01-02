@@ -39,7 +39,12 @@ export function wizardSelection(picks: Picks, memoryEnabled: boolean) {
   const chatSource = tools.find(source => source.key === SESSION_IMPORT_SOURCE && source.conversations);
   const chats = chatSource ? [...picks.picks.values()] : [];
   const settings = itemPages(picks).flatMap(source => {
-    const choice = choiceOf(picks, source);
+    const available = allItems(source);
+    const picked = choiceOf(picks, source);
+    const choice = {
+      instructions: picked.instructions && available.instructions,
+      servers: picked.servers.filter(name => available.servers.includes(name)),
+    };
     return countItems(source, choice) > 0 ? [{ source, choice }] : [];
   });
   const memory = memoryEnabled && picks.memoryPicked ? picks.memoryText.trim() : "";

@@ -20,7 +20,12 @@ export function MemoryPage() {
         <Textarea readOnly rows={4} aria-label={text.request} value={prompt} />
         <ButtonContainer size="sm" justify="end">
           <Button size="sm" variant="outline" onClick={async () => {
-            await navigator.clipboard.writeText(prompt).then(() => notifyStatus(text.copied, { tone: "ok" }), () => undefined);
+            try {
+              await navigator.clipboard.writeText(prompt);
+              notifyStatus(text.copied, { tone: "ok" });
+            } catch {
+              notifyStatus(appCopy.conversation.messageActions.copyFailed, { tone: "error" });
+            }
           }}>{text.copy}</Button>
         </ButtonContainer>
       </Stack>

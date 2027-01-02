@@ -1,6 +1,6 @@
 import { appCopy, useAppLocale } from "@/app/copy";
 import {
-  Button, ButtonContainer, CheckCircle2, Circle, IconSlot, KeyValueRow, ListRow, ProgressMeter, Server,
+  AlertCircle, Button, ButtonContainer, CheckCircle2, Circle, IconSlot, KeyValueRow, ListRow, ProgressMeter, Server,
   SetupWizardStepAction, Sparkles, Spinner, Stack, Typo,
 } from "@/butler-ds";
 import { useImportWizardStore } from "@/stores/importWizardStore";
@@ -17,13 +17,14 @@ export function RunPage() {
   const { wizard: text, sessions } = appCopy.settings.agentImport;
   if (!run) return null;
   const { stopped } = run;
+  const chats = run.parts.find(part => part.kind === "conversations");
   const failed = run.parts.some(part => part.status === "failed");
   const added = run.parts.some(part => broughtIn(part) > 0);
   const onlyClose = failed && !added;
   const title = run.active ? text.runningTitle : stopped ? text.stoppedTitle
     : onlyClose ? text.failedTitle : failed ? text.partialTitle : added ? text.doneTitle : text.nothingNew;
-  return <WizardFrame title={title} description={run.active ? text.runningBody : stopped ? text.stoppedBody : undefined}
-    start={!run.active && !onlyClose && server?.state === "idle" && server.undoable
+  return <WizardFrame title={title} description={run.active ? (chats ? text.runningBody : undefined) : stopped ? text.stoppedBody : undefined}
+    start={!run.active && !onlyClose && (chats?.counts?.imported ?? 0) > 0 && server?.state === "idle" && server.undoable
       ? <Button size="lg" variant="ghost" onClick={beginUndo}>{text.undoChats}</Button> : undefined}
     actions={run.active ? <SetupWizardStepAction disabled={run.stopping || run.stopped} onClick={() => void stop()}>{sessions.stop}</SetupWizardStepAction>
       : onlyClose ? <Button size="lg" onClick={() => finish(true)}>{text.close}</Button> : <FinishActions />}>
@@ -37,14 +38,16 @@ function Task({ part }: { part: Part }) {
   const text = appCopy.settings.agentImport.wizard;
   const done = part.status === "done";
   const running = part.status === "running";
+  const failed = part.status === "failed";
   const label = part.kind === "memory" ? text.memory : part.kind === "settings" ? text.partSettings(part.tool.name)
     : text.partChats(part.tool.name, part.counts && !part.counts.stopped ? part.total : part.done, part.total);
   return <Stack align="row" cross="start" gap="md" role="listitem" aria-current={running ? "step" : undefined}>
     <IconSlot size="md" minHeight="line" tone={done || running ? undefined : "tertiary"} aria-hidden="true">
-      {done ? <CheckCircle2 size="md" /> : running ? <Spinner size={16} /> : <Circle size="sm" />}
+      {done ? <CheckCircle2 size="md" /> : running ? <Spinner size={16} /> : failed ? <AlertCircle size="md" /> : <Circle size="sm" />}
     </IconSlot>
     <Stack gap="sm" grow minWidth="0">
       <Typo.Body tone={done || running ? undefined : "secondary"}>{label}</Typo.Body>
+      {failed && broughtIn(part) === 0 && <Typo.Body tone="secondary">{text.notImported}</Typo.Body>}
       {part.kind === "conversations" && running && <ProgressMeter bare value={part.total ? part.done / part.total * 100 : 0}
         ariaLabel={label} />}
     </Stack>
@@ -113,6 +116,7 @@ function toolDetail(parts: Part[], stopped: boolean) {
   const result = chats?.counts;
   const detail = [
     settings && (settings.instructions || settings.servers) ? found(Boolean(settings.instructions), settings.servers, false) : null,
+    settings && settings.instructions_existing + settings.servers_existing > 0 ? sessions.alreadyImported : null,
     result && chats && stopped && result.imported < chats.total ? text.chatsOf(result.imported, chats.total)
       : result?.imported ? text.chatCount(result.imported) : null,
     result?.new_projects ? sessions.newProjects(result.new_projects) : null,
