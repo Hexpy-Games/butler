@@ -1,0 +1,220 @@
+# Started by hand. Builds and installs the ARM64 App on disposable runners and publishes nothing.
+name: Windows ARM64 package check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-11-arm
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [first, candidate]
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/windows-release
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select the exact package version
+        id: version
+        shell: pwsh
+        env:
+          BUILD: ${{ matrix.build }}
+        run: |
+          $version = if ($env:BUILD -eq 'first') { '0.1.0-preview.0' } else { (Get-Content VERSION -Raw).Trim().Split('-')[0] }
+          if ($version -notmatch '^\d+\.\d+\.\d+(-preview\.\d+)?$') { throw 'Expected a package version' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - uses: ./.github/actions/build-windows-agent
+        with:
+          profile: ci-fast
+          cache-key: windows-arm64-package
+          version: ${{ steps.version.outputs.version }}
+          artifact-base-url: https://example.invalid
+      - uses: ./.github/actions/package-windows-app
+        with:
+          version: ${{ steps.version.outputs.version }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-arm64-${{ matrix.build }}
+          path: dist/release/app-windows
+          retention-days: 3
+          if-no-files-found: error
+
+  install:
+    needs: package
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-arm64-first
+          path: dist/release/app-windows-first
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-arm64-candidate
+          path: dist/release/app-windows
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify ARM64 install, update and uninstall
+        shell: pwsh
+        env:
+          BUTLER_WINDOWS_INSTALLER_EVIDENCE: ${{ runner.temp }}/windows-installer-evidence
+          BUTLER_WINDOWS_SMOKE_ARCH: arm64
+          BUTLER_WINDOWS_SMOKE_FROM: '0.1.0-preview.0'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:BUTLER_WINDOWS_SMOKE_TO = (Get-Content VERSION -Raw).Trim().Split('-')[0]
+          $profile = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid())
+          New-Item -ItemType Directory $profile | Out-Null
+          $env:HOME = Join-Path $profile 'home'
+          $env:BUTLER_DATA = Join-Path $profile 'data'
+          New-Item -ItemType Directory $env:HOME,$env:BUTLER_DATA | Out-Null
+          try {
+            bun install --frozen-lockfile --ignore-scripts
+            if ($LASTEXITCODE) { throw 'Dependency installation failed' }
+            bun run packages/butler-app/scripts/windows/installer-smoke.ts dist/release/app-windows-first dist/release/app-windows
+            if ($LASTEXITCODE) { throw 'Installer/update smoke failed' }
+          } finally { . "$env:GITHUB_WORKSPACE/deploy/windows-job-tree.ps1"; Remove-JobTree $profile }
+      - name: Preserve Squirrel setup and update diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-arm64-installer-diagnostics
+          path: |
+            ${{ runner.temp }}/windows-installer-evidence/
+            dist/startup-installer-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+
+  store:
+    needs: package
+    runs-on: windows-11-arm
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-arm64-candidate
+          path: dist/release/app-windows
+      - name: Read candidate package version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim().Split('-')[0]
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - uses: ./.github/actions/windows-store-msix
+        with:
+          version: ${{ steps.version.outputs.version }}
+          output: ${{ runner.temp }}/store-package
+          check-output: ${{ runner.temp }}/store-check
+      - name: WD-03 Refuse a bundled sandbox executable for the other architecture
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $work = Join-Path $env:RUNNER_TEMP ('butler-store-refusal-' + [guid]::NewGuid())
+          $zip = "dist/release/app-windows/butler-app-${env:APP_VERSION}-windows-arm64-portable.zip"
+          Expand-Archive -LiteralPath $zip -DestinationPath $work
+          $app = (Get-ChildItem $work -Recurse -Filter Butler.exe | Select-Object -First 1).DirectoryName
+          $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\makeappx.exe" -ErrorAction SilentlyContinue |
+              Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
+          if (-not $makeappx) { throw 'makeappx.exe not found in the Windows SDK' }
+          $sandbox = Join-Path $app 'resources\bundled-agent\bin\butler-sandbox.exe'
+          Copy-Item -LiteralPath $makeappx.FullName -Destination $sandbox -Force
+          $out = Join-Path $work 'Butler-refused.msix'
+          $output = bun run packages/butler-app/scripts/windows/store/pack-msix.ts --app $app --out $out --app-version $env:APP_VERSION 2>&1
+          $packExit = $LASTEXITCODE
+          $output | Write-Host
+          if ($packExit -eq 0 -or -not ($output -join "`n").Contains("Expected a Windows arm64 executable: $sandbox") -or
+              (Test-Path -LiteralPath $out)) {
+              throw "Expected packaging to refuse $sandbox without writing an MSIX (exit $packExit)"
+          }
+          exit 0
+      - name: Preserve Store package check results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-arm64-store-check
+          path: ${{ runner.temp }}/store-check/
+          if-no-files-found: warn
+          retention-days: 14
+
+  released-x64:
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify published x64 update under emulation
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUTLER_WINDOWS_INSTALLER_EVIDENCE: ${{ runner.temp }}/windows-installer-evidence
+          BUTLER_WINDOWS_SMOKE_ARCH: x64
+          BUTLER_WINDOWS_SMOKE_PUBLISHED: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $profile = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid())
+          New-Item -ItemType Directory $profile | Out-Null
+          $env:HOME = Join-Path $profile 'home'
+          $env:BUTLER_DATA = Join-Path $profile 'data'
+          New-Item -ItemType Directory $env:HOME,$env:BUTLER_DATA | Out-Null
+          try {
+            $tags = @(gh release list --exclude-pre-releases --exclude-drafts --limit 2 --json tagName --jq '.[].tagName')
+            if ($LASTEXITCODE -or $tags.Count -ne 2 -or ($tags -notmatch '^v\d+\.\d+\.\d+$')) { throw 'Expected two stable release tags' }
+            $env:BUTLER_WINDOWS_SMOKE_FROM = $tags[1].Substring(1)
+            $env:BUTLER_WINDOWS_SMOKE_TO = $tags[0].Substring(1)
+            $baseline = Join-Path $profile 'baseline'
+            $candidate = Join-Path $profile 'candidate'
+            gh release download $tags[1] --dir $baseline --pattern 'ButlerSetup-*-x64.exe*'
+            if ($LASTEXITCODE) { throw 'Baseline installer download failed' }
+            gh release download $tags[0] --dir $candidate --pattern 'app-update-manifest.json' --pattern 'RELEASES' --pattern "butler-app-${env:BUTLER_WINDOWS_SMOKE_TO}-full.nupkg"
+            if ($LASTEXITCODE) { throw 'Published update feed download failed' }
+            bun install --frozen-lockfile --ignore-scripts
+            if ($LASTEXITCODE) { throw 'Dependency installation failed' }
+            bun run packages/butler-app/scripts/windows/installer-smoke.ts $baseline $candidate
+            if ($LASTEXITCODE) { throw 'Published update failed' }
+          } finally { . "$env:GITHUB_WORKSPACE/deploy/windows-job-tree.ps1"; Remove-JobTree $profile }
+      - name: Preserve Squirrel setup and update diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-released-x64-on-arm64-installer-diagnostics
+          path: |
+            ${{ runner.temp }}/windows-installer-evidence/
+            dist/startup-installer-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+
+  refusal:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, windows-11-arm]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust-agent-setup
+        with:
+          native-deps: prebuilt-ort
+          cache-key: windows-update-refusal
+          restore-cargo-target: 'false'
+      - name: Refuse update packages for the other architecture
+        shell: pwsh
+        working-directory: packages/butler-agent/rust
+        env:
+          BUTLER_E2E_TIER: stub
+        run: |
+          python ../../../.github/scripts/isolated.py cargo test --locked -p butler-e2e --test e2e_install updates::a_windows_update_package_for_another_architecture_is_refused -- --exact | Tee-Object -Variable result
+          if ($LASTEXITCODE -or !($result -match '^test result: ok\. 1 passed;')) { throw 'Expected one passing Windows architecture refusal test' }

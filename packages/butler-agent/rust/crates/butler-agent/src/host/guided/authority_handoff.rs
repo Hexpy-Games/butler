@@ -405,7 +405,7 @@ impl AppAuthorityHandoff for AuthorityHandoff {
     fn question_origin(
         &self,
         request_ref: String,
-    ) -> ApplicationFuture<Option<ScheduleRunContext>> {
+    ) -> ApplicationFuture<(Option<String>, Option<ScheduleRunContext>)> {
         let authority = self.authority.clone();
         Box::pin(async move {
             authority

@@ -7,12 +7,15 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { electronProfilePage, type ElectronPage } from "../../../../tests/support/electron-page-cdp.ts";
+import { openedSettings } from "../../../../tests/support/electron-settings-window.ts";
 import { FIRST_RUN_CONSENT_VERSION } from "../../client/ui/src/app/onboarding.ts";
 import { freePort } from "../../../../tests/support/native-app-server.ts";
 import { alive, assertShortcuts, bridge, click, ownedProcesses, ownedSurvivors, powershell, preserveInstallerLogs, readJson, removeProfile, shortcutPaths, versionProcesses, waitFor, waitForOwnedExit, type OwnedProcesses } from "./installer-smoke-support.ts";
 import { smokeProviderReply } from "./smoke-provider.ts";
 import { proveReleasedDownloads, releasedDownloadsReply, type DownloadsProof } from "./released-downloads-smoke.ts";
 import { processRoleFileNames } from "../../client/electron/scripts/process-role-names.mjs";
+import { windowsExecutableArchitecture } from "../../client/electron/scripts/windows-executable-architecture.mjs";
+import { windowsPackageAsset } from "../../client/electron/scripts/windows-package-version.mjs";
 import { windowsPowerShellEnvironment } from "../../client/electron/windows-powershell-environment.mjs";
 
 if (process.platform !== "win32" || process.env.GITHUB_ACTIONS !== "true" || process.env.RUNNER_ENVIRONMENT !== "github-hosted") {
@@ -20,6 +23,8 @@ if (process.platform !== "win32" || process.env.GITHUB_ACTIONS !== "true" || pro
 }
 const release = resolve(process.argv[2]);
 const second = resolve(process.argv[3]);
+const arch = process.env.BUTLER_WINDOWS_SMOKE_ARCH ?? "x64";
+assert.ok(arch === "x64" || arch === "arm64", "Expected Windows smoke architecture x64 or arm64");
 const from = process.env.BUTLER_WINDOWS_SMOKE_FROM ?? "0.1.0-preview.90";
 const to = process.env.BUTLER_WINDOWS_SMOKE_TO ?? "0.1.0";
 const publishedBuilds = process.env.BUTLER_WINDOWS_SMOKE_PUBLISHED === "1";
@@ -40,9 +45,10 @@ let uninstalled = false;
 let failed = false;
 let phase = "one-click install";
 const manifest = readJson(join(second, "app-update-manifest.json"))!;
-const artifact = manifest.artifacts.find((item: any) => item.platform === "windows-x64");
+const artifact = manifest.artifacts.find((item: any) => item.platform === `windows-${arch}`);
 assert.equal(artifact?.version, to, "Candidate manifest must describe the exact update version");
 const packageName = artifact.artifact_url.split("/").at(-1);
+assert.equal(packageName, windowsPackageAsset(to, arch));
 const packagePath = join(second, packageName);
 const packageBytes = readFileSync(packagePath);
 const packageEntries: string[] = JSON.parse(powershell(`Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -54,12 +60,22 @@ assert.deepEqual(packageEntries.filter(name => name.startsWith(binPrefix) && nam
   .map(name => name.slice(binPrefix.length)).sort(), ["butler-agent.exe", "butler-sandbox.exe"],
 "Candidate nupkg must contain only the canonical Agent and sandbox helper in bin");
 assert.equal(createHash("sha256").update(packageBytes).digest("hex"), artifact.sha256);
-const feed = readFileSync(join(second, "RELEASES"), "utf8").trim().split(/\s+/u);
-assert.equal(feed.length, 3, "Expected one complete RELEASES entry");
-assert.equal(feed[0].toLowerCase(), createHash("sha1").update(packageBytes).digest("hex"));
-assert.equal(feed[1], packageName);
-assert.equal(Number(feed[2]), packageBytes.length);
-const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: async request => {
+if (arch === "x64") {
+  const feed = readFileSync(join(second, "RELEASES"), "utf8").trim().split(/\s+/u);
+  assert.equal(feed.length, 3, "Expected one complete RELEASES entry");
+  assert.equal(feed[0].toLowerCase(), createHash("sha1").update(packageBytes).digest("hex"));
+  assert.equal(feed[1], packageName);
+  assert.equal(Number(feed[2]), packageBytes.length);
+} else {
+  const x64Package = windowsPackageAsset(to, "x64");
+  assert.ok(!readdirSync(second).some(name => name.startsWith("RELEASES") || name.startsWith(x64Package)),
+    "ARM64 artifacts must omit RELEASES and the x64 package name");
+}
+const otherArch = arch === "x64" ? "arm64" : "x64";
+const otherVersion = "99.0.0";
+const otherPackage = windowsPackageAsset(otherVersion, otherArch);
+let otherPackageRequests = 0;
+const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: async (request): Promise<Response> => {
   const path = new URL(request.url).pathname;
   if (path === "/v1/responses") {
     const body = await request.json();
@@ -75,9 +91,18 @@ const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: async request 
     }, false);
   }
   if (path === `/${packageName}`) return new Response(Bun.file(join(second, packageName)));
-  if (path === "/manifest.json") return Response.json({ ...manifest, artifacts: manifest.artifacts.map((item: any) => ({
-    ...item, artifact_url: `http://127.0.0.1:${server.port}/${packageName}`,
-  })) });
+  if (path === `/${otherPackage}`) {
+    otherPackageRequests++;
+    return new Response(null, { status: 404 });
+  }
+  if (path === "/manifest.json") {
+    const base = `http://127.0.0.1:${server.port}`;
+    return Response.json({ ...manifest, artifacts: [
+      { ...artifact, platform: `windows-${otherArch}`, version: otherVersion,
+        app_version: otherVersion, bundled_agent_version: otherVersion, artifact_url: `${base}/${otherPackage}` },
+      ...manifest.artifacts.map((item: any) => item === artifact ? { ...item, artifact_url: `${base}/${packageName}` } : item),
+    ] });
+  }
   return new Response(null, { status: 404 });
 } });
 const agentPort = await freePort();
@@ -102,7 +127,7 @@ try {
   await oneClickLaunch();
   phase = "silent install";
   const silentStarted = Date.now();
-  run(join(release, `ButlerSetup-${from}-x64.exe`), ["--silent"]);
+  run(join(release, `ButlerSetup-${from}-${arch}.exe`), ["--silent"]);
   console.log(JSON.stringify({ phase, setupDurationMs: Date.now() - silentStarted }));
   await waitFor(() => existsSync(stub) && existsSync(updater), "per-user install");
   await waitFor(() => shortcuts.every(path => existsSync(path)), "Start Menu and Desktop shortcuts");
@@ -149,7 +174,13 @@ try {
   await proveReleasedDownloads(page, env.HOME, downloads);
   phase = "candidate Settings window controls";
   await click(page, "Settings");
-  await settingsWindowControls();
+  const port = Number(devToolsEndpoint!.split("\n")[0]);
+  const settings = await openedSettings(page, port);
+  try {
+    await settingsWindowControls(settings);
+  } finally {
+    if (settings !== page) { try { settings.close(); } catch {} }
+  }
   ownedProcesses(data, owned);
   await page.expression("setTimeout(() => window.butlerApp.quitApp({confirmed:true}), 50); true");
   page.close(); page = null;
@@ -163,9 +194,10 @@ try {
   assert.equal(powershell("[bool](Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run' -ErrorAction SilentlyContinue).'com.squirrel.butler-app.Butler'", env), "False");
   assert.equal(readFileSync(join(data, "sentinel.txt"), "utf8"), "retained");
   assert.ok(existsSync(join(data, "butler.config.json")));
+  assert.equal(otherPackageRequests, 0, "Update must never request the other architecture's package");
   assert.equal(calls.chat, 1); assert.equal(calls.memory, 2);
   assert.deepEqual([...calls.memorySpeakers].sort(), ["assistant", "user"]);
-  console.log(JSON.stringify({ ok: true, from, to, shellIntegration: true, nativeNotification: !publishedBuilds, stubCalls: calls.chat + calls.memory,
+  console.log(JSON.stringify({ ok: true, from, to, arch, shellIntegration: true, nativeNotification: !publishedBuilds, stubCalls: calls.chat + calls.memory,
     chatCalls: calls.chat, memoryCalls: calls.memory,
     normalInstallLaunch: true, windowCloseQuit: true, exactAgent: true, chatPreserved: true, rollbackRetained: true, uninstallPreservesData: true,
     leftoverProcesses: 0, durationMs: Date.now() - started }));
@@ -241,11 +273,11 @@ function readMemoryState() {
 }
 
 async function oneClickLaunch() {
-  const installer = join(release, `ButlerSetup-${from}-x64.exe`);
+  const installer = join(release, `ButlerSetup-${from}-${arch}.exe`);
   assert.equal(digest(installer), readFileSync(installer + ".sha256", "utf8").trim().split(/\s+/u)[0], "Baseline installer checksum");
   run("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
     resolve("packages/butler-agent/rust/crates/butler-platform/scripts/capture-installer.ps1"),
-    "-Setup", join(release, `ButlerSetup-${from}-x64.exe`),
+    "-Setup", installer,
     "-Output", resolve("dist/startup-installer-evidence/install")]);
   const setup = readJson(resolve("dist/startup-installer-evidence/install/capture-process.json"));
   console.log(JSON.stringify({ phase, setupDurationMs: setup?.duration_ms, setupExitCode: setup?.exit_code }));
@@ -278,7 +310,7 @@ function prepare() {
 }
 
 function run(command: string, args: string[]) {
-  if (command === join(release, `ButlerSetup-${from}-x64.exe`)) {
+  if (command === join(release, `ButlerSetup-${from}-${arch}.exe`)) {
     const expected = readFileSync(command + ".sha256", "utf8").trim().split(/\s+/u)[0];
     assert.equal(digest(command), expected, "Baseline installer checksum");
   }
@@ -332,6 +364,8 @@ async function proof(version: string) {
   ownedProcesses(data, owned);
   assert.equal((await bridge(page!, "getAppInfo")).version, version);
   assert.equal((await bridge(page!, "health")).ok, true);
+  assert.equal(windowsExecutableArchitecture(join(versionFolder(version), "Butler.exe")), arch);
+  assert.equal(windowsExecutableArchitecture(agentPath(version)), arch);
   assertRoleLinks(version);
   const agent = spawnSync(agentPath(version), ["--version"], { env, encoding: "utf8" });
   assert.equal(agent.status, 0); assert.ok(agent.stdout.startsWith(`butler ${version} (`));
@@ -424,18 +458,24 @@ async function windowCloseAndRelaunch(sessionId: string) {
 
 async function settingsUpdate() {
   await click(page!, "Settings");
-  await click(page!, "Updates");
-  const row = "document.querySelector('[data-test-id=\"update-component-app\"] button')";
-  const component = "document.querySelector('[data-test-id=\"update-component-app\"]')";
-  const offered = () => page!.expression<boolean>(`${row} && !${row}.disabled`);
-  const text = () => page!.expression<string>(`${component}.innerText`);
-  await waitFor(offered, "Update enabled");
-  assert.match(await text(), candidate);
-  await page!.expression(`(${row}).click(); true`);
+  const port = Number(devToolsEndpoint!.split("\n")[0]);
+  const settings = await openedSettings(page!, port);
+  try {
+    await click(settings, "Updates");
+    const row = "document.querySelector('[data-test-id=\"update-component-app\"] button')";
+    const component = "document.querySelector('[data-test-id=\"update-component-app\"]')";
+    const offered = () => settings.expression<boolean>(`${row} && !${row}.disabled`);
+    const text = () => settings.expression<string>(`${component}.innerText`);
+    await waitFor(offered, "Update enabled");
+    assert.match(await text(), candidate);
+    await settings.expression(`(${row}).click(); true`);
+  } finally {
+    if (settings !== page) { try { settings.close(); } catch {} }
+  }
 }
 
-async function settingsWindowControls() {
-  await waitFor(async () => await page!.expression(`(() => {
+async function settingsWindowControls(settings: ElectronPage) {
+  await waitFor(async () => await settings.expression(`(() => {
     const button = document.querySelector('[data-test-class="app-window-close"]');
     if (!button?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
     const { x, y, width, height } = button.getBoundingClientRect();

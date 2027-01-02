@@ -120,6 +120,15 @@ const STARTED_BY: &str = "SELECT CASE WHEN json_array_length(payload_json,'$.sta
                      FROM app_session_branches WHERE request_id=?3 AND target_session_id=?2
                      AND state='ready' AND json_type(source_json,'$.followUp')='text' LIMIT 1";
 
+/// What a later answer's resolution records: its card, and the turn that asked.
+fn note_answer(persisted: &mut Value, reference: &str, request: &MessageSendRequest) {
+    persisted["message_origin"] = "question_followup".into();
+    persisted["question_ref"] = reference.into();
+    if let Some(started_by) = &request.started_by {
+        persisted["started_by"] = serde_json::json!(started_by);
+    }
+}
+
 /// Generated question replies are still queued messages, but cannot authorize chat settlements.
 pub(super) fn resolve_message(
     db: &rusqlite::Connection,
@@ -145,8 +154,7 @@ pub(super) fn resolve_message(
         now,
     )?;
     if let Some(reference) = answered {
-        resolution.persisted["message_origin"] = "question_followup".into();
-        resolution.persisted["question_ref"] = reference.into();
+        note_answer(&mut resolution.persisted, reference, request);
     }
     if let Some(id) = request.client_message_id.as_ref().and_then(Value::as_str) {
         if origin != InputOrigin::User {

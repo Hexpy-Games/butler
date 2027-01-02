@@ -56,8 +56,9 @@ and set `CMAKE_GENERATOR=Ninja` and `LIBCLANG_PATH` to LLVM's `bin` folder. Then
 `cargo build --locked -p butler-agent --bin butler-agent -p butler-platform --bin butler-sandbox`.
 Lay the result out and run it as in the x64 paragraph above, with `butler-sandbox.exe` next to
 `butler-agent.exe`; without it command isolation is unavailable. The Cargo configuration selects
-`clang-cl` for C and C++ on this target. The build uses the official prebuilt ONNX Runtime; the
-static recipe has no Windows ARM64 target yet.
+`clang-cl` for C and C++ on this target. The build uses the official prebuilt ONNX Runtime.
+The release recipe can also build the static runtime on an ARM64 host; see
+[STATIC_ORT.md](scripts/STATIC_ORT.md).
 
 The executable has passed an isolated source-queue smoke through a local mock provider,
 physical file read, canonical persistence, reply transcript, close, and restart. A further

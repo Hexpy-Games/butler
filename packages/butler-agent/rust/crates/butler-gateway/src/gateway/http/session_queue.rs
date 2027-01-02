@@ -160,6 +160,7 @@ fn strict_create(value: &Value) -> Result<MessageSendRequest, HttpError> {
             "Queued message request is invalid.",
         )?,
         plan_mode: optional_bool_value(object, "plan_mode", "Queued message request is invalid.")?,
+        started_by: None,
     })
 }
 

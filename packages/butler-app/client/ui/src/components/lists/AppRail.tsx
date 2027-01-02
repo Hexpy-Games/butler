@@ -1,7 +1,7 @@
 import { useShallow } from "zustand/react/shallow";
 import { appCopy, useAppLocale } from "@/app/copy";
 import { useLists, type ListSection } from "@/app/lists";
-import { useSessionUnread } from "@/app/space/unread";
+import { sessionWaits, useSessionUnread } from "@/app/space/unread";
 import { useButlerStore } from "@/app/store";
 import type { SessionSummary } from "@/app/types";
 import { Box, Briefcase, Clock3, GeneralChat, Globe2, Library, NavDropTarget, NavRail, NavRailItem, NavRailMark, Settings } from "@/butler-ds";
@@ -12,9 +12,14 @@ import { RailUpdateItem } from "./RailUpdateItem";
 
 /** What waits in these conversations; one that needs the user outranks a new reply. */
 function waiting(sessions: SessionSummary[]): "attention" | "unread" | undefined {
-  const live = sessions.filter(session => !session.archived);
-  if (live.some(session => session.attention_required)) return "attention";
-  return live.some(session => session.unread) ? "unread" : undefined;
+  let waits: ReturnType<typeof sessionWaits>;
+  for (const session of sessions) {
+    if (session.archived) continue;
+    const state = sessionWaits(session);
+    if (state === "attention") return state;
+    if (state) waits = state;
+  }
+  return waits;
 }
 
 /** The app's places. `listed`: which list is on screen; null while the screen stands alone. */

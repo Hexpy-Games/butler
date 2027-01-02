@@ -164,6 +164,7 @@ pub(super) fn apply_current_bindings(persisted: &mut Value, current: Option<&Str
         "message_origin",
         "question_ref",
         "schedule_run",
+        "started_by",
     ] {
         if let Some(value) = current.get(key) {
             object.insert(key.to_owned(), value.clone());

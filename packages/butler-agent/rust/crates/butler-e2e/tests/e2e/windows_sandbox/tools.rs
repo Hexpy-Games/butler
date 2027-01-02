@@ -77,9 +77,14 @@ fn row10_toolchains_unicode_long_path() -> Result<(), HarnessError> {
     assert!(String::from_utf8_lossy(&out.stdout).contains("complete"));
     // The host's build cache must already contain this exact workspace version;
     // the test never downloads dependencies or installs a toolchain.
+    // The workspace lock file keeps the version resolvable after a yank.
     std::fs::write(
         f.root.join("Cargo.toml"),
         "[package]\nname='fixture'\nversion='0.1.0'\nedition='2024'\n[dependencies]\nserde='=1.0.229'\n",
+    )?;
+    std::fs::write(
+        f.root.join("Cargo.lock"),
+        include_str!("../../../../../Cargo.lock"),
     )?;
     f.pass("$env:CARGO_TARGET_DIR='target'; cargo build --offline; exit $LASTEXITCODE");
     let rust = f.pass("cmd /c rustc --version");
