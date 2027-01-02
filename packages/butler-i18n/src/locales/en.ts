@@ -1304,6 +1304,8 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       quote: "Quote",
       selectedText: "Selected text",
       openSource: "Go to the original message",
+      openPage: "Open page",
+      tooLong: "The selected text is too long.",
       remove: "Remove quote",
       sourceUnavailable: "Couldn't find the original message.",
     },

@@ -6,11 +6,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { redesignApp } from "../support/browser-redesign-app";
 import { waitBrowser } from "../support/browser-agent-app";
-import { nativeAligned, shellReady } from "../support/browser-shell-acceptance";
+import { nativeAligned, shellReady, togglePane } from "../support/browser-shell-acceptance";
 const evidence = process.env.BUTLER_BROWSER_EVIDENCE!; assert.ok(evidence); mkdirSync(evidence, { recursive: true });
 const started = Date.now(), app = await redesignApp(evidence);
 async function align() {
-  if (!await app.page.expression("Boolean(document.querySelector('[data-slot=browser-pane]'))")) await app.click(await app.page.expression("document.documentElement.lang.startsWith('ko')?'브라우저 열기':'Show browser'"));
+  if (!await app.page.expression("Boolean(document.querySelector('[data-slot=browser-pane]'))")) await togglePane(app, true);
   await waitBrowser(() => app.page.expression("Boolean(document.querySelector('[data-slot=browser-pane]'))"), "browser pane mounted");
   await nativeAligned(app);
 }
@@ -29,7 +29,7 @@ try {
   const destination = await app.gateway.api<{ session: { id: string } }>("/sessions", { method: "POST", body: JSON.stringify({ kind: "chat", title: "Library destination" }) });
   await app.page.reload(); await shellReady(app, "en"); await app.click(getAppCopy("en-US").lists.butler); await app.call("open");
   const tab = await app.call<string>("create", { owner: "conversation:general", profile: "signed_out", url: app.url });
-  await app.click("Show browser"); await app.call("activate", { id: tab }); await align();
+  await togglePane(app, true); await app.call("activate", { id: tab }); await align();
   await waitBrowser(() => app.main(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(tab)}).title === 'Browser fixture'`), "bookmark source title loaded");
   await app.click("Add bookmark");
   await waitBrowser(async () => (await app.gateway.api<{ items:unknown[] }>("/library?kind=bookmark")).items.length===1, "address star saves bookmark");

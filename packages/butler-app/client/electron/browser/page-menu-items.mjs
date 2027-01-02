@@ -1,7 +1,7 @@
 import { popupPlatform } from "../butler-platform/popup-window.mjs";
 import { loopbackUrl, webUrl } from "./policy.mjs";
 
-export function pageMenuItems(tab, params, copy, browserName) {
+export function pageMenuItems({ tab, url }, params, copy, browserName) {
   const items = [];
   const separator = { separator: true };
   const mac = popupPlatform() === "darwin";
@@ -37,7 +37,8 @@ export function pageMenuItems(tab, params, copy, browserName) {
     if (items.length) items.push(separator);
     const characters = Array.from(selection.replace(/\s+/gu, " "));
     const text = characters.slice(0, 24).join("") + (characters.length > 24 ? "…" : "");
-    items.push(item("copy", copy.copy, true, shortcut("C")), item("search", copy.search(text)));
+    items.push(item("copy", copy.copy, true, shortcut("C")), item("search", copy.search(text)), separator,
+      item("quote", copy.quoteInChat, url?.length <= 8192 && Boolean(webUrl(url)), undefined, true));
   }
   if (!items.length) {
     items.push(item("back", copy.back, tab.canBack, shortcut("[")), item("forward", copy.forward, tab.canForward, shortcut("]")),

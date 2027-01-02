@@ -8,6 +8,7 @@ import { projectSpace } from "@/app/space/projection";
 import { notifyStatus } from "@/app/notifications";
 import { browserCall } from "./browserBridge";
 import { attachElements, scrapElements, type PickedElement } from "./browserElements";
+import { quoteIntoConversation } from "../conversation/quotes";
 import { groupAt, type GroupTarget } from "../library/libraryDrop";
 import { afterScrap, endDwell } from "../library/libraryDrop";
 
@@ -77,7 +78,12 @@ export function connectElementDrag() {
       if (event.op === "scrap") afterScrap(await scrapElements(event.elements));
       else {
         const { activeChatId, navigation } = useButlerStore.getState();
-        await attachElements(activeChatId, event.elements);
+        if (event.op === "quote") {
+          if (!event.quote) return;
+          const { url, title, text } = event.quote;
+          if (!await quoteIntoConversation(activeChatId, { source: { kind: "page", url, title }, text })) return;
+          if (useButlerStore.getState().view.kind === "session") void browserCall("focus-app");
+        } else await attachElements(activeChatId, event.elements);
         const store = useButlerStore.getState();
         if (store.view.kind !== "session") notifyStatus(appCopy.browser.attachedTo(activeChatFromNavigation(navigation, activeChatId).shortTitle));
       }
