@@ -7,8 +7,8 @@ use tokio_util::sync::CancellationToken;
 use crate::host::automation::client::ScheduleClient;
 use butler_core::json::JsonDocument;
 use butler_turn::btcc::{
-    AdapterOutcome, BtccError, EffectAdapter, EffectAdapterError, EffectFailure, EffectFuture,
-    PlanBinding,
+    AdapterOutcome, AuthorityStoredExecution, BtccError, EffectAdapter, EffectAdapterError,
+    EffectFailure, EffectFuture, PlanBinding, RequestDecision,
 };
 
 use super::super::GuidedTools;
@@ -45,23 +45,17 @@ pub(super) async fn prepare(
             "Schedule access exceeds this turn.",
         ));
     }
-    let target = match call.name.as_str() {
+    let id = call.arguments.get("id").and_then(Value::as_str);
+    let name = call.name.as_str();
+    let target = match name {
         "create_automation" => format!(
             "automation:create:{}",
-            call.arguments
-                .get("id")
-                .and_then(Value::as_str)
-                .filter(|value| !value.trim().is_empty())
+            id.filter(|value| !value.trim().is_empty())
                 .unwrap_or(occurrence)
         ),
-        "update_automation" | "delete_automation" => format!(
-            "automation:{}:{}",
-            call.name,
-            call.arguments
-                .get("id")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-        ),
+        "update_automation" | "delete_automation" => {
+            format!("automation:{}:{}", call.name, id.unwrap_or(""))
+        }
         "run_due_automations" => format!(
             "automation:due:{}",
             call.arguments
@@ -78,8 +72,23 @@ pub(super) async fn prepare(
         }
     };
     let mut input = Value::Object(call.arguments.clone());
+    let writes_instruction = matches!(name, "create_automation" | "update_automation");
+    let user_started = !writes_instruction
+        || owner
+            .journal
+            .started_by_user(owner.binding.turn_id.clone())
+            .await?;
+    let reviewed = if call.name == ToolName::CreateAutomation || !user_started {
+        reviewed_execution(owner, occurrence).await?
+    } else {
+        None
+    };
+    let butler_started = !user_started
+        && !reviewed.as_ref().is_some_and(|stored| {
+            stored.decision == RequestDecision::Allowed && stored.exact_input_shown
+        });
     if call.name == ToolName::CreateAutomation {
-        resolve_default(owner, occurrence, &mut input).await?;
+        resolve_default(owner, reviewed, &mut input).await?;
     } else if call.name == ToolName::DeleteAutomation {
         resolve_delete(owner, occurrence, &mut input).await?;
     }
@@ -92,6 +101,7 @@ pub(super) async fn prepare(
             .unwrap_or_else(|| owner.binding.source_session_id.clone()),
         name: call.name.clone(),
         target: target.clone(),
+        butler_started,
     };
     Ok((target, input, Arc::new(adapter)))
 }
@@ -101,6 +111,7 @@ struct AutomationEffect {
     session_id: String,
     name: String,
     target: String,
+    butler_started: bool,
 }
 
 impl EffectAdapter for AutomationEffect {
@@ -157,7 +168,11 @@ impl EffectAdapter for AutomationEffect {
                 .cloned()
                 .ok_or_else(|| policy("automation_input_invalid"))?;
             let result = match ScheduleClient::active(&self.endpoint) {
-                Ok(client) => client.tool(&self.name, args, &self.session_id).await,
+                Ok(client) => {
+                    client
+                        .tool(&self.name, args, &self.session_id, self.butler_started)
+                        .await
+                }
                 Err(error) => Err(error),
             };
             match result {
@@ -203,10 +218,11 @@ fn adapter(code: &str) -> EffectAdapterError {
 
 async fn resolve_default(
     owner: &GuidedTools,
-    occurrence: &str,
+    reviewed: Option<AuthorityStoredExecution>,
     input: &mut Value,
 ) -> Result<(), BtccError> {
-    if restore_reviewed_input(owner, occurrence, input).await? {
+    if let Some(stored) = reviewed {
+        *input = stored.normalized_input;
         return Ok(());
     }
     let client = ScheduleClient::active(&owner.app_endpoint)
@@ -234,26 +250,36 @@ pub(super) async fn restore_reviewed_input(
     input: &mut Value,
 ) -> Result<bool, BtccError> {
     // Keep the reviewed schedule facts on resume, even if the schedule or Settings changed.
-    if super::super::access::resumes(owner, occurrence) {
-        let stored = owner
-            .authority
-            .execution(butler_turn::btcc::AuthorityExecutionInput {
-                owner_session_id: owner.binding.owner_session_id.clone(),
-                request_ref: owner
-                    .binding
-                    .authority_request_ref
-                    .clone()
-                    .unwrap_or_default(),
-                source_session_id: Some(owner.binding.source_session_id.clone()),
-                client_message_id: None,
-                turn_id: owner.binding.turn_id.clone(),
-            })
-            .await
-            .map_err(BtccError::from)?;
+    if let Some(stored) = reviewed_execution(owner, occurrence).await? {
         *input = stored.normalized_input;
         return Ok(true);
     }
     Ok(false)
+}
+
+async fn reviewed_execution(
+    owner: &GuidedTools,
+    occurrence: &str,
+) -> Result<Option<AuthorityStoredExecution>, BtccError> {
+    if !super::super::access::resumes(owner, occurrence) {
+        return Ok(None);
+    }
+    owner
+        .authority
+        .execution(butler_turn::btcc::AuthorityExecutionInput {
+            owner_session_id: owner.binding.owner_session_id.clone(),
+            request_ref: owner
+                .binding
+                .authority_request_ref
+                .clone()
+                .unwrap_or_default(),
+            source_session_id: Some(owner.binding.source_session_id.clone()),
+            client_message_id: None,
+            turn_id: owner.binding.turn_id.clone(),
+        })
+        .await
+        .map(Some)
+        .map_err(BtccError::from)
 }
 
 async fn resolve_delete(

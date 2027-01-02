@@ -22,6 +22,18 @@ pub async fn resolve_quotes(
         let Some(mut quote) = quote.as_object().cloned() else {
             continue;
         };
+        if quote
+            .get("source")
+            .and_then(|source| source.get("kind"))
+            .and_then(Value::as_str)
+            == Some("page")
+        {
+            quote.insert("from".into(), "page".into());
+            quote.insert("outside".into(), true.into());
+            quote.remove("sent_at");
+            resolved.push(Value::Object(quote));
+            continue;
+        }
         let source = quote
             .get("source")
             .and_then(|source| source.get("message_id"))
