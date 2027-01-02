@@ -4,8 +4,8 @@ use super::GuidedTools;
 use butler_core::json::JsonDocument;
 use butler_core::tool_protocol::ToolName;
 use butler_turn::btcc::{
-    AccessDecision, GrantUse, GuidedInvocation, ModelRoundToolCall, ToolExecutionError, TurnTaint,
-    outside_request_is_long, web_read_carries_data, web_search_carries_data,
+    GuidedInvocation, ModelRoundToolCall, ToolExecutionError, TurnTaint, outside_request_is_long,
+    web_read_carries_data, web_search_carries_data,
 };
 
 const READ_URLS: &str =
@@ -290,16 +290,7 @@ async fn authorize(
                 super::super::browser::handoff(arguments, "approval_required"),
             ));
         }
-        super::file_observation::gate(
-            owner,
-            call,
-            call_id,
-            arguments,
-            None,
-            None,
-            decision == AccessDecision::Ask(GrantUse::ThisTurn),
-        )
-        .await
+        super::file_observation::gate(owner, call, call_id, arguments, None, None, decision).await
     } else {
         Ok(super::file_observation::Gate::Allowed(None))
     }

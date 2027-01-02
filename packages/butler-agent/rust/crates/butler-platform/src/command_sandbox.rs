@@ -221,6 +221,12 @@ pub const POSIX_SHELL: bool = shell::POSIX;
 /// Whether commands use the Windows shell grammar and native executable names.
 pub const WINDOWS_SHELL: bool = cfg!(windows);
 
+/// Whether an operator inside quotes stays text for the program a command starts.
+/// Windows starts a batch file through cmd, which reads the arguments again.
+pub fn quoted_operators_are_text() -> bool {
+    !cfg!(windows)
+}
+
 /// A program and its arguments.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Invocation {

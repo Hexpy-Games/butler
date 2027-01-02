@@ -126,7 +126,7 @@ pub(in crate::btcc::authority) fn exact_approval(
     if operation.read_folders.is_none()
         && operation.write_folders.is_none()
         && operation.command_folders.is_none()
-        && (!record.reusable || record.reason == "authority.taintReason")
+        && !record.reusable
     {
         operation.allow_conversation = Some(false);
     }

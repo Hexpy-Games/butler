@@ -72,6 +72,31 @@ pub(in super::super) fn assert_counts(
     Ok(())
 }
 
+pub(in super::super) async fn save_command_rule(
+    s: &Scenario,
+    pattern: &str,
+) -> Result<(), HarnessError> {
+    rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?.execute(
+        "INSERT INTO btcc_permission_rules(rule_id,effect,kind,pattern,owner_session_id,created_at)
+         VALUES(?1,'allow','command_prefix',?2,NULL,?3)",
+        rusqlite::params![
+            uuid::Uuid::new_v4().to_string(),
+            pattern,
+            butler_e2e::e2e::fixtures::FIXTURE_TIME
+        ],
+    )?;
+    let listed = s.gw.get("/authority-permissions").await?;
+    assert_eq!(listed.status, 200, "{}", listed.text);
+    assert!(
+        listed.data()["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["target"] == pattern && row["scope"] == "always")
+    );
+    Ok(())
+}
+
 pub(in super::super) async fn outputs(
     s: &Scenario,
     chat: &str,

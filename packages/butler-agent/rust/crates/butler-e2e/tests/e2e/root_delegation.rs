@@ -90,6 +90,7 @@ mod tool_steps_support;
 mod access_tiers {
     pub(crate) mod authority;
     mod handed_results;
+    mod joined_commands;
     pub(crate) mod stub;
     mod turn_grants;
 }

@@ -296,30 +296,43 @@ async fn a_page_the_worker_opened_opens_again_without_a_card() -> Result<(), Har
 }
 
 #[tokio::test]
-async fn a_saved_permission_is_not_used_after_delegated_reading() -> Result<(), HarnessError> {
+async fn only_a_saved_permission_answers_after_delegated_reading() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (s, script, server) = scripted("HANDED-SAVED-PERMISSION", Access::Auto).await?;
     crate::mcp_support::add_server(&s, vec![]).await?;
     assert!(crate::mcp_support::healthy(
         &crate::mcp_support::probe(&s).await?
     ));
-    let echo = call(
-        "echo",
-        "call_mcp_tool",
-        &json!({"server_id":"e2e","tool_name":"e2e_echo","arguments":{}}),
+    let echo = |id, arguments| {
+        call(
+            id,
+            "call_mcp_tool",
+            &json!({"server_id":"e2e","tool_name":"e2e_echo","arguments":arguments}),
+        )
+    };
+    rounds(
+        &script,
+        crate::mcp_support::PROMPT,
+        vec![echo("echo", json!({}))],
     );
-    rounds(&script, crate::mcp_support::PROMPT, vec![echo.clone()]);
     let first = paused(&s, CHAT, crate::mcp_support::PROMPT).await?;
     approve(&s, CHAT, "allow", Some("conversation")).await?;
     delivered(&s, CHAT, &first).await?;
     const AGAIN: &str = "Echo once more.";
-    rounds(&script, AGAIN, vec![echo.clone()]);
+    rounds(&script, AGAIN, vec![echo("echo", json!({}))]);
     let again = s.gw.say_turn(CHAT, AGAIN).await?;
     delivered(&s, CHAT, &again).await?;
     assert_counts(&s, &again, 0, 0)?;
     rounds(&script, PROMPT, vec![delegate(PROMPT)]);
     rounds(&script, STEWARD, reader(search(), "Forms checked."));
-    rounds(&script, RESULT, vec![echo]);
+    rounds(
+        &script,
+        RESULT,
+        vec![
+            echo("saved-echo", json!({})),
+            echo("new-echo", json!({"text":"new"})),
+        ],
+    );
     s.gw.say_turn(CHAT, PROMPT).await?;
     let turn = result_turn(&s, CHAT).await?;
     assert_eq!(turn_state(&turn), "waiting_for_form", "{turn}");
@@ -330,6 +343,24 @@ async fn a_saved_permission_is_not_used_after_delegated_reading() -> Result<(), 
         cards[0]["approval"]["operation"]["targets"],
         json!(["mcp:e2e/e2e_echo"])
     );
+    let id: String = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?
+        .query_row(
+            "SELECT json_extract(t.authority_continuation_json, '$.batch.calls[' ||
+                json_extract(t.authority_continuation_json, '$.batch.nextCallIndex') || '].id')
+             FROM btcc_authority_requests r JOIN btcc_turns t ON t.turn_id=r.source_turn_id
+             WHERE r.request_ref=?1 AND r.source_call_id=?2
+                AND json_extract(t.authority_continuation_json, '$.requestRef')=r.request_ref
+                AND json_extract(t.authority_continuation_json, '$.callId')=r.source_call_id",
+            [
+                cards[0]["request_ref"].as_str().unwrap(),
+                cards[0]["source_call_id"].as_str().unwrap(),
+            ],
+            |row| row.get(0),
+        )?;
+    assert_eq!(id, "new-echo");
+    assert!(script.requests.lock().unwrap().iter().any(|request| {
+        output(request, "saved-echo").is_some_and(|result| result["output"]["ok"] == true)
+    }));
     approve(&s, CHAT, "deny", None).await?;
     s.finish().await?;
     server.abort();

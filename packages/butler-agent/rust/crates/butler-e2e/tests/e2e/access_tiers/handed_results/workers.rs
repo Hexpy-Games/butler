@@ -128,6 +128,18 @@ async fn a_worker_handed_a_reading_siblings_summary_asks() -> Result<(), Harness
 async fn a_steward_continuing_reading_work_asks() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (s, script, server) = scripted("HANDED-PRIOR", Access::Auto).await?;
+    let keep = "Run echo.";
+    let command = |id, line| {
+        call(
+            id,
+            "run_command",
+            &json!({"command":line,"summary":"Run echo","state_effect":"mutation","sandbox":"none"}),
+        )
+    };
+    rounds(&script, keep, vec![command("keep", "echo kept")]);
+    let first = paused(&s, CHAT, keep).await?;
+    approve(&s, CHAT, "allow", Some("conversation")).await?;
+    delivered(&s, CHAT, &first).await?;
     rounds(&script, PROMPT, vec![delegate(PROMPT)]);
     rounds(&script, STEWARD, reader(search(), "Forms checked."));
     s.gw.say_turn(CHAT, PROMPT).await?;
@@ -142,9 +154,25 @@ async fn a_steward_continuing_reading_work_asks() -> Result<(), HarnessError> {
     args["previous_relation_id"] = prior.into();
     continuation["arguments"] = args.to_string().into();
     rounds(&script, prompt, vec![continuation]);
-    rounds(&script, STEWARD, vec![read("outward", DATA)]);
+    let [plan, review] = plan(
+        "direct",
+        &json!([{"action_key":"report","description":"Report findings"}]),
+    );
+    rounds(
+        &script,
+        STEWARD,
+        vec![
+            plan,
+            review,
+            command("kept-more", "echo kept more"),
+            read("outward", DATA),
+        ],
+    );
     s.gw.say_turn(CHAT, prompt).await?;
     web_card(&s, CHAT, DATA).await?;
+    assert!(script.requests.lock().unwrap().iter().any(|request| {
+        output(request, "kept-more").is_some_and(|result| result["output"]["ok"] == true)
+    }));
     approve(&s, CHAT, "deny", None).await?;
     s.finish().await?;
     server.abort();
