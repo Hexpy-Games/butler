@@ -20,6 +20,7 @@ mod lifecycle;
 mod lifecycle_intent;
 mod logs_request_completion;
 mod metric_retention;
+mod model_edit;
 mod monitoring_history;
 mod outbox_identity;
 mod output_blob_index;
