@@ -155,6 +155,7 @@ pub struct AuthorityStoredExecution {
     pub(crate) category: String,
     // Passthrough: tool arguments/results/schemas, shaped by each tool.
     pub normalized_input: Value,
+    pub exact_input_shown: bool,
     pub decision: RequestDecision,
     pub allow_scope: String,
     pub(crate) alternative_input: Option<String>,
