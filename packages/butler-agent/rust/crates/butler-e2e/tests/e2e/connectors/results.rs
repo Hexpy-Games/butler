@@ -210,6 +210,7 @@ async fn work_delegated_by_a_delivery_returns_its_result() -> Result<(), Harness
 async fn a_retried_result_of_delivered_work_still_asks() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (s, id) = source("CONNECTOR-RESULT-RETRY").await?;
+    crate::access_tiers::authority::save_command_rule(&s, "echo outward").await?;
     s.provider()?.set_chat_responder(result_unavailable);
     deliver_delegation(&s, &id).await?;
     let failed = result_turn(&s).await?;
