@@ -37,8 +37,8 @@ async function persist(session: string, items: ElementAttachment[]) {
   if (useElementDraft.getState().session === session) useElementDraft.setState({ items });
 }
 // Serialize commands per destination; late upload/restore cannot overwrite newer chips.
-const writes = new Map<string, Promise<void>>();
-function mutate(session: string, run: () => Promise<void>) {
+const writes = new Map<string, Promise<unknown>>();
+export function mutate<T>(session: string, run: () => Promise<T>) {
   const operation = (writes.get(session) ?? Promise.resolve()).catch(() => {}).then(run);
   writes.set(session, operation);
   void operation.finally(() => { if (writes.get(session) === operation) writes.delete(session); }).catch(() => {});

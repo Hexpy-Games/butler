@@ -48,8 +48,10 @@ export function normalizeComposerDraft(
     typeof draft.text !== "string" ||
     (draft.content_parts !== undefined && !isMessageContent(draft.content_parts)) ||
     (draft.quotes !== undefined && (!Array.isArray(draft.quotes) || !draft.quotes.every(quote =>
-      quote && typeof quote.text === "string" && quote.source?.kind === "message" &&
-      typeof quote.source.message_id === "string" && (quote.code === undefined || typeof quote.code === "boolean")))) ||
+      quote && typeof quote.text === "string" && (quote.code === undefined || typeof quote.code === "boolean") &&
+      ((quote.source?.kind === "message" && typeof quote.source.message_id === "string" && Object.keys(quote.source).length === 2) ||
+       (quote.source?.kind === "page" && typeof quote.source.url === "string" && typeof quote.source.title === "string" &&
+        Object.keys(quote.source).length === 3))))) ||
     typeof draft.updated_at !== "string" ||
     !Number.isFinite(Date.parse(draft.updated_at)) ||
     (draft.element_attachments !== undefined && (!Array.isArray(draft.element_attachments) || !draft.element_attachments.every(item => item && typeof item.id === "string" && typeof item.title === "string" && typeof item.site === "string" && item.file?.file_id && (item.crop === undefined || item.crop?.file_id)))) ||

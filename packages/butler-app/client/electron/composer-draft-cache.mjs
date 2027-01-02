@@ -71,8 +71,10 @@ function normalizeSnapshot(value, expectedSessionId, maxBytes = defaultMaxDraftB
     (value.content_parts !== undefined && !validContent(value.content_parts)) ||
     (value.element_attachments !== undefined && !validElements(value.element_attachments)) ||
     (value.quotes !== undefined && (!Array.isArray(value.quotes) || !value.quotes.every(quote =>
-      quote && typeof quote.text === "string" && quote.source?.kind === "message" &&
-      typeof quote.source.message_id === "string" && (quote.code === undefined || typeof quote.code === "boolean")))) ||
+      quote && typeof quote.text === "string" && (quote.code === undefined || typeof quote.code === "boolean") &&
+      ((quote.source?.kind === "message" && typeof quote.source.message_id === "string" && Object.keys(quote.source).length === 2) ||
+       (quote.source?.kind === "page" && typeof quote.source.url === "string" && typeof quote.source.title === "string" &&
+        Object.keys(quote.source).length === 3))))) ||
     !draftTextWithinBudget(JSON.stringify(value), maxBytes)
   ) return null;
   return {

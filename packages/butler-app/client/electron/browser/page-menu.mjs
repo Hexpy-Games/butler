@@ -10,7 +10,7 @@ import { tabInUse } from "./usage.mjs";
 import { askPrint } from "./user-dialogs.mjs";
 
 const editCommands = ["undo", "redo", "cut", "copy", "paste", "pasteAndMatchStyle", "selectAll"];
-const attachedCommands = [...editCommands, "copy-image", "attach-view", "attach-image", "inspect"];
+const attachedCommands = [...editCommands, "copy-image", "attach-view", "attach-image", "inspect", "quote"];
 
 export async function openPageMenu(browser, tab, params) {
   const contents = tab.view?.webContents;
@@ -23,7 +23,7 @@ export async function openPageMenu(browser, tab, params) {
   closePageMenu(browser);
   const id = randomUUID(), owner = tab.owner;
   const release = browser.nativeCover();
-  const menu = { id, tab, win, owner, contents, params, release };
+  const menu = { id, tab, win, owner, contents, params, release, url: params.pageURL, title: (tab.title ?? "").slice(0, 300).toWellFormed() };
   browser.pageMenu = menu;
   try {
     const [language] = await Promise.all([browser.getLanguage(), browser.capture(tab)]);
@@ -34,7 +34,7 @@ export async function openPageMenu(browser, tab, params) {
       return;
     }
     browser.detach(tab);
-    const items = pageMenuItems(tab, params, nativeContextMenuCopy(language), defaultBrowserName(language));
+    const items = pageMenuItems(menu, params, nativeContextMenuCopy(language), defaultBrowserName(language));
     menu.items = items.map(item => item.needsChat && !browser.pageMenuHasChat ? { ...item, enabled: false } : item);
     if (tab.popupWindow) {
       await popupMenu(win, menu.items.map(item => item.separator ? { type: "separator" } : {
@@ -116,6 +116,10 @@ export async function runPageMenu(browser, menuId, itemId) {
     else if (itemId === "inspect" && loopbackUrl(contents.getURL())) {
       contents.openDevTools({ mode: "detach" });
       contents.inspectElement(params.x, params.y);
+    } else if (itemId === "quote") {
+      browser.getWindow()?.webContents.send("butler-browser:selection-action", {
+        op: "quote", elements: [], quote: { url: menu.url, title: menu.title, text: params.selectionText },
+      });
     } else if (item.needsChat) {
       const scale = tab.bounds?.scale ?? 1;
       const { width, height } = tab.view.getBounds();

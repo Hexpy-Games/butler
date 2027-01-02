@@ -29,7 +29,7 @@ interface BrowserBridge {
   subscribe: (handler: (state: BrowserSnapshot) => void) => () => void;
   onPointer: (handler: (point: { x: number; y: number } | null) => void) => () => void;
   onElementDrag: (handler: (event: ElementDragEvent) => void) => () => void;
-  onSelectionAction: (handler: (event: { op: string; elements: PickedElement[] }) => void) => () => void;
+  onSelectionAction: (handler: (event: { op: string; elements: PickedElement[]; quote?: { url: string; title: string; text: string } }) => void) => () => void;
   onDownload?: (handler: (event: { type: string; session: string; reason?: string }) => void) => () => void;
   onDownloads?: (handler: (items: BrowserDownloadEntry[]) => void) => () => void;
   onHistory?: (handler: () => void) => () => void;
