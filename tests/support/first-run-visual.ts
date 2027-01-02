@@ -5,7 +5,8 @@ import { contrastRatio, flatten, parseColor, type Rgba } from "../../packages/bu
 export async function settleFirstRun(page: Page) {
   await page.waitForFunction(() => {
     const root = document.querySelector("[data-first-run-screen]");
-    return root && !root.querySelector('[data-intro="pending"], [data-intro="play"], [data-morph="run"]')
+    // A leaving question is a copy in an inert layer until it has gone.
+    return root && !root.querySelector('[data-intro="pending"], [data-intro="play"], [data-moving], [inert][aria-hidden="true"] > *')
       && root.getAnimations({ subtree: true }).every((animation) =>
       animation.effect?.getComputedTiming().iterations === Infinity || animation.playState !== "running");
   });
@@ -33,7 +34,6 @@ export async function assertFirstRunContrast(page: Page) {
         const paint = getComputedStyle(ancestor);
         opacity *= Number(paint.opacity);
         backgrounds.push(paint.backgroundColor);
-        if (ancestor.matches('[data-surface="raised-opaque"]')) break;
       }
       if (!opacity) continue;
       result.push({ text: node.textContent.trim(), color: style.color, backgrounds,
@@ -62,17 +62,20 @@ export async function assertFirstRunContrast(page: Page) {
   return { nodes: nodes.length, minimum };
 }
 
+/** The stage has no card: the question and its answers share one left edge and nothing runs off the window. */
 export async function assertFirstRunLayout(page: Page) {
   await settleFirstRun(page);
-  const card = page.locator('[data-surface="raised-opaque"]');
-  if (await card.count() !== 1) throw new Error("Expected one solid content card");
-  const valid = await card.evaluate((node) => {
-    const bounds = node.getBoundingClientRect();
-    const inset = parseFloat(getComputedStyle(node).paddingInlineStart);
-    return [...node.children].every((child) => {
+  const step = page.locator('[data-test-class="setup-wizard-content"]');
+  if (await step.count() !== 1) throw new Error("Expected one question");
+  const valid = await step.evaluate((node) => {
+    const left = node.getBoundingClientRect().left;
+    const right = node.getBoundingClientRect().right;
+    // The footer reaches into the gutter so that Back's label lines up.
+    const rows = [...node.children].filter((child) => !getComputedStyle(child).marginInlineStart.startsWith("-"));
+    return rows.every((child) => {
       const box = child.getBoundingClientRect();
-      return Math.abs(box.left - bounds.left - inset - 1) < 1 && Math.abs(box.right - bounds.right + inset + 1) < 1;
+      return Math.abs(box.left - left) < 1 && box.right <= right + 1;
     }) && document.documentElement.scrollWidth <= innerWidth;
   });
-  if (!valid) throw new Error("Content insets differ or page overflows");
+  if (!valid) throw new Error("Content edges differ or page overflows");
 }

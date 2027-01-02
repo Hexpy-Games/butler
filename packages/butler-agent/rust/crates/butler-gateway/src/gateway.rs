@@ -65,7 +65,7 @@ pub use application::briefing_snapshot::{
 pub use application::removed_computer_sessions::{RemovedComputerMessage, RemovedComputerTurn};
 pub use application::settings::{
     browsing_agent_setting, command_sandbox_enabled, diagnostics_enabled_readonly,
-    producer_log_config, startup_log_config, stored_ui_language_readonly,
+    onboarding_recorded, producer_log_config, startup_log_config, stored_ui_language_readonly,
 };
 pub use application::setup::butler_account::{ButlerAccountRequest, butler_account_disabled};
 pub use application::setup::butler_backup::ButlerBackupRequest;
@@ -199,7 +199,7 @@ mod browser_still_delivery;
 pub use browser_still_delivery::AppBrowserStillCommand;
 
 mod application_port;
-pub use application_port::{GatewayAllowedFolders, GatewayApplication};
+pub use application_port::{GatewayAllowedFolders, GatewayApplication, PlaceLookup};
 
 mod inbound_queue;
 mod message_file_store;

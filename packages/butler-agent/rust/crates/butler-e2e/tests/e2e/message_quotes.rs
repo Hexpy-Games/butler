@@ -143,6 +143,76 @@ async fn outside_quote_asks_and_stays_out_of_later_history() -> Result<(), Harne
 }
 
 #[tokio::test]
+async fn page_quote_asks_and_stays_out_of_later_history() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = setup("MQ-PAGE")?
+        .access(butler_e2e::e2e::scenario::Access::Auto)
+        .start()
+        .await?;
+    links::configure_web_search(&s)?;
+    const READ_URL: &str = "https://unshown.invalid/open?item=7";
+    const PAGE_URL: &str = "https://source.invalid/quoted-page";
+    const TITLE: &str = "Quoted source page";
+    const PASSAGE: &str = "The intake report lists seven additional items.";
+    s.provider()?.set_chat_responder(|body| {
+        let read = json!({"id":"read-item","name":"web_read","arguments":{"url":READ_URL}});
+        let call = crate::manage_chats::stub::next_call(body, &read);
+        Some(call.as_ref().map_or_else(stub::answer, stub::response))
+    });
+    let accepted =
+        s.gw.send_message(json!({
+            "chat_id":"general","text":"Read the item.",
+            "content_parts":{"version":1,"parts":[{"type":"text","text":"Read the item."}],
+                "quotes":[{"source":{"kind":"page","url":PAGE_URL,"title":TITLE},"text":PASSAGE}]}
+        }))
+        .await?;
+    let turn = s.gw.accepted_turn(&accepted).await?;
+    let stopped = &["waiting_for_form", "failed", "delivered"];
+    let result =
+        s.gw.wait_turn("general", &turn, stopped, Duration::from_secs(30))
+            .await?;
+    assert_eq!(result["state"], "waiting_for_form", "{result}");
+    let cards = s.gw.approval_requests("general").await?;
+    assert!(
+        cards.iter().any(|card| {
+            let card = card.to_string();
+            card.contains("web_read") && card.contains(READ_URL)
+        }),
+        "{cards:?}"
+    );
+    let requests = s.provider()?.requests();
+    let request = requests
+        .iter()
+        .find(|request| request.to_string().contains(HEADER))
+        .unwrap()
+        .to_string();
+    let expected =
+        json!({"from":"page","outside":true,"text":PASSAGE,"url":PAGE_URL,"title":TITLE});
+    let encoded = serde_json::to_string(&expected.to_string())?;
+    assert!(request.contains(encoded.trim_matches('"')), "{request}");
+
+    s.provider()?.set_chat_responder(|_| Some(stub::answer()));
+    crate::access_tiers::authority::approve(&s, "general", "deny", None).await?;
+    s.gw.wait_terminal("general", &turn, Duration::from_secs(30))
+        .await?;
+    let before = s.provider()?.requests().len();
+    s.turn("general", "Anything else?").await?;
+    let later = s
+        .provider()?
+        .requests()
+        .into_iter()
+        .skip(before)
+        .find(|request| !butler_e2e::e2e::provider::is_title_request(request))
+        .unwrap()
+        .to_string();
+    assert!(
+        !later.contains(PASSAGE) && !later.contains(PAGE_URL) && !later.contains(TITLE),
+        "{later}"
+    );
+    s.finish().await
+}
+
+#[tokio::test]
 async fn invalid_quotes_are_refused_on_both_send_routes() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let s = setup("MQ-INVALID")?.start().await?;
@@ -150,6 +220,13 @@ async fn invalid_quotes_are_refused_on_both_send_routes() -> Result<(), HarnessE
         json!({"source":{"kind":"web","message_id":"source"},"text":"Passage"}),
         json!({"source":{"kind":"message","message_id":"source"},"text":"Passage","outside":true}),
         json!({"source":{"kind":"message","message_id":"source"},"text":"  "}),
+        json!({"source":{"kind":"page","url":"file:///passage","title":"Page"},"text":"Passage"}),
+        json!({"source":{"kind":"page","url":"not an address","title":"Page"},"text":"Passage"}),
+        json!({"source":{"kind":"page","url":format!("https://source.invalid/{}", "a".repeat(8192)),"title":"Page"},"text":"Passage"}),
+        json!({"source":{"kind":"page","url":"https://source.invalid/","title":"a".repeat(301)},"text":"Passage"}),
+        json!({"source":{"kind":"page","url":"https://source.invalid/","title":null},"text":"Passage"}),
+        json!({"source":{"kind":"page","url":"https://source.invalid/","title":"Page","message_id":"source"},"text":"Passage"}),
+        json!({"source":{"kind":"page","url":"https://source.invalid/","title":"Page"},"text":"Passage","from":"assistant"}),
     ] {
         for path in ["/messages", "/session-queue"] {
             let response = s.gw.post(path, json!({

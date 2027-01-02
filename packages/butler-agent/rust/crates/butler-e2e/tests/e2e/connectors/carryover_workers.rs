@@ -212,6 +212,7 @@ async fn asks(
         .clock_after_daily_jobs("2026-10-27T12:00:00Z")?;
     super::carryover::seed_step(&setup.sandbox.data, DELEGATES_DOWN)?;
     let s = setup.start().await?;
+    crate::access_tiers::authority::save_command_rule(&s, "echo outward").await?;
     arrive(&s).await?;
     s.provider()?.set_chat_responder(responder);
     super::carryover::accept_step(&s).await?;

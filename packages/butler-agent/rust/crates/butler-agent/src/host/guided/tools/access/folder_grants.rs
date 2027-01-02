@@ -1,7 +1,7 @@
 //! Folder grants: each kind covers only its own kind of call.
 use super::GuidedTools;
 use butler_turn::btcc::{
-    AccessDecision, CapabilityKind, CommandSandbox, GrantUse, PermissionRules, TargetScope,
+    AccessDecision, CapabilityKind, CommandSandbox, PermissionRules, TargetScope,
 };
 use butler_turn::workspace::{
     FolderRoots, ScopeRoots, change_folder, change_grant_folders, classify_targets,
@@ -191,7 +191,7 @@ pub(super) fn settle(
     offer: Vec<PathBuf>,
     covering: Vec<PathBuf>,
 ) -> (AccessDecision, Vec<PathBuf>, Vec<PathBuf>) {
-    if decision != AccessDecision::Ask(GrantUse::Honor) {
+    if !decision.honors_grants() {
         return (decision, Vec::new(), Vec::new());
     }
     if !matches!(grant, Some(GrantKind::Write | GrantKind::Command)) {

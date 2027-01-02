@@ -29,6 +29,7 @@ export type SecurityBridgeRoute =
   | "startComputerOauth"
   | "getComputerOauth"
   | "cancelComputerOauth"
+  | "renewButlerVault"
   | "getSecurity"
   | "revealConnectionCode"
   | "rotateConnectionCode"

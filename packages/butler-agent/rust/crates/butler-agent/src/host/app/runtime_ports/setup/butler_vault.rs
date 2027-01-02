@@ -7,16 +7,15 @@ use butler_models::models::{
     FileOverride, SecretStoreFacts, StoreReason, credential_store_policy, vault_uses_system_store,
 };
 use butler_platform::secrets::{
-    SYSTEM_STORE_CHECKS_SIGNATURE, SecretStore, SecretText, sealed_available,
+    SYSTEM_STORE_CHECKS_SIGNATURE, SecretStore, SecretText, quietly, sealed_available,
 };
-use butler_vault::vault::{ItemKind, VaultError, shared};
+use butler_vault::vault::{ItemKind, MIGRATION_MARKER, VaultError, shared};
 use std::{path::PathBuf, sync::Arc};
 
 pub(super) fn view(root: PathBuf) -> ApplicationFuture<ButlerVaultView> {
     Box::pin(async move {
         tokio::task::spawn_blocking(move || {
             let vault = shared(&root);
-            let declined = vault.declined();
             let (state, counts) = match vault.active() {
                 Ok(true) => match vault.item_kinds() {
                     Ok(kinds) => {
@@ -53,9 +52,11 @@ pub(super) fn view(root: PathBuf) -> ApplicationFuture<ButlerVaultView> {
                 .then_some("unsigned_build");
             ButlerVaultView {
                 state,
+                key_missing: (state == "locked").then(|| vault.key_missing()),
+                can_renew: None,
                 available,
                 password_reason,
-                declined,
+                declined: vault.declined() && !available,
                 counts,
                 unlock: vault.unlock_kind(),
                 has_password: vault.has_password(),
@@ -69,8 +70,10 @@ pub(super) fn view(root: PathBuf) -> ApplicationFuture<ButlerVaultView> {
 /// Whether a vault here could open without a password (keychain or sealed).
 fn opens_unattended(root: &std::path::Path) -> bool {
     let facts = SecretStoreFacts::for_data_root(root);
+    // A store that needs to ask still opens without a master password.
     facts.file_override != FileOverride::Honored
-        && ((vault_uses_system_store(root, facts) && SecretStore::system().is_ok())
+        && ((vault_uses_system_store(root, facts)
+            && quietly(|| SecretStore::system().is_ok()).unwrap_or(true))
             || sealed_available())
 }
 
@@ -91,6 +94,57 @@ pub(super) fn enable(
             })?
             .map_err(|failure| password_error(&failure))?;
         view(root).await
+    })
+}
+
+pub(super) fn renew(root: PathBuf, plugins: Arc<Plugins>) -> ApplicationFuture<ButlerVaultView> {
+    Box::pin(async move {
+        let data_root = root.clone();
+        tokio::task::spawn_blocking(move || {
+            let vault = shared(&data_root);
+            let recovering = data_root
+                .join("auth/vault-aside/pending/vault-migration.json")
+                .is_file();
+            drop(
+                vault
+                    .finish_set_aside()
+                    .map_err(|failure| password_error(&failure))?,
+            );
+            if !recovering || data_root.join(MIGRATION_MARKER).is_file() {
+                vault.set_aside().map_err(|failure| {
+                    if matches!(failure, VaultError::Locked) {
+                        GatewayApplicationError::Public {
+                            status: 409,
+                            code: "vault_key_not_missing".into(),
+                            message: "The vault key is not missing.".into(),
+                            source: None,
+                        }
+                    } else {
+                        password_error(&failure)
+                    }
+                })?;
+            }
+            vault_switch::enable(&data_root, &plugins, None)
+                .map_err(|failure| password_error(&failure))
+        })
+        .await
+        .map_err(GatewayApplicationError::internal_from)??;
+        view(root).await
+    })
+}
+
+pub(super) fn turn_on_after_consent(root: PathBuf, plugins: Arc<Plugins>) -> ApplicationFuture<()> {
+    Box::pin(async move {
+        match tokio::task::spawn_blocking(move || {
+            vault_switch::turn_on_quietly(&root, &plugins, false)
+        })
+        .await
+        {
+            Ok(Ok(_)) => {}
+            Ok(Err(error)) => butler_core::diagnostic!("[vault] turn-on failed: {error}"),
+            Err(error) => butler_core::diagnostic!("[vault] turn-on failed: {error}"),
+        }
+        Ok(())
     })
 }
 
@@ -142,20 +196,26 @@ fn password_error(failure: &VaultError) -> GatewayApplicationError {
 pub(super) fn decline(root: PathBuf) -> ApplicationFuture<ButlerVaultView> {
     Box::pin(async move {
         let data_root = root.clone();
-        tokio::task::spawn_blocking(move || shared(&data_root).decline())
-            .await
-            .map_err(|_| {
-                error(
-                    "vault_decline_failed",
-                    "Butler Vault choice could not be saved.",
-                )
-            })?
-            .map_err(|_| {
-                error(
-                    "vault_decline_failed",
-                    "Butler Vault choice could not be saved.",
-                )
-            })?;
+        tokio::task::spawn_blocking(move || {
+            let vault = shared(&data_root);
+            if opens_unattended(&data_root) || matches!(vault.active(), Ok(true)) {
+                return Ok(());
+            }
+            vault.decline()
+        })
+        .await
+        .map_err(|_| {
+            error(
+                "vault_decline_failed",
+                "Butler Vault choice could not be saved.",
+            )
+        })?
+        .map_err(|_| {
+            error(
+                "vault_decline_failed",
+                "Butler Vault choice could not be saved.",
+            )
+        })?;
         view(root).await
     })
 }

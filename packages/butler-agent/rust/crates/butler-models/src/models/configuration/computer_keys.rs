@@ -43,18 +43,19 @@ impl ModelConfiguration {
     ) -> Result<SecretText, CredentialError> {
         let _write = self.configuration_writes.acquire().await;
         let mut homes = read_homes(root).await?;
-        let vault_id = format!("computer_key/{id}");
-        let identity = if let Some(home) = homes.get(id) {
-            if home == "vault" {
+        let stored = match homes.get(id).map(String::as_str) {
+            Some("vault") => {
                 let vault = self
                     .secrets
                     .vault(root)
                     .await?
                     .ok_or(CredentialError::SecretMissing)?;
+                let vault_id = format!("computer_key/{id}");
                 self.secrets
                     .vault_call(move || vault.get(&vault_id))
                     .await?
-            } else {
+            }
+            Some(home) => {
                 let backend =
                     SecretBackend::from_name(home).ok_or(CredentialStoreError::ForeignStore)?;
                 if require_secure_store && backend == SecretBackend::FallbackFile {
@@ -63,48 +64,52 @@ impl ModelConfiguration {
                 let store = self.secrets.holding(root, backend).await?;
                 let key = secret_store::key(root, backend, "computer_key", id)
                     .map_err(CredentialStoreError::from)?;
-                self.secrets.get(&store, &key).await?
+                let stored = self.secrets.get(&store, &key).await?;
+                Some(stored.ok_or(CredentialError::SecretMissing)?)
             }
-            .ok_or(CredentialError::SecretMissing)?
-        } else {
-            let identity = sealed::new_identity();
-            let home = if let Some(vault) = self.secrets.vault(root).await? {
-                let value = SecretText::new(identity.expose().to_owned());
-                self.secrets
-                    .vault_call(move || vault.put(&vault_id, ItemKind::ApiKey, value))
-                    .await?;
-                "vault"
-            } else {
-                let target = self.secrets.target(root).await?;
-                let backend = target.store.backend();
-                if require_secure_store && backend == SecretBackend::FallbackFile {
-                    return Err(CredentialError::ComputerEnvStoreUnavailable);
-                }
-                let key = secret_store::key(root, backend, "computer_key", id)
-                    .map_err(CredentialStoreError::from)?;
-                self.secrets
-                    .put(&target.store, &key, identity.expose())
-                    .await?;
-                backend.as_str()
-            };
-            homes.insert(id.to_owned(), home.to_owned());
-            let folder = root.to_owned();
-            spawn_blocking(move || {
-                secure_fs::create_private_dir_all(&folder.join("auth"))?;
-                secure_fs::replace_private(
-                    &folder.join(HOMES),
-                    |file| Ok(serde_json::to_writer(file, &homes)?),
-                    std::convert::identity,
-                )
-            })
-            .await
-            .map_err(CredentialStoreError::Interrupted)?
-            .map_err(|source| ModelCatalogError::Storage {
-                message: "Could not use the computer key homes file.",
-                source: source.into(),
-            })?;
-            identity
+            None => None,
         };
+        if let Some(identity) = stored {
+            butler_log::register_secret(identity.expose());
+            return Ok(identity);
+        }
+        let identity = sealed::new_identity();
+        let home = if let Some(vault) = self.secrets.vault(root).await? {
+            let vault_id = format!("computer_key/{id}");
+            let value = SecretText::new(identity.expose().to_owned());
+            self.secrets
+                .vault_call(move || vault.put(&vault_id, ItemKind::ApiKey, value))
+                .await?;
+            "vault"
+        } else {
+            let target = self.secrets.target(root).await?;
+            let backend = target.store.backend();
+            if require_secure_store && backend == SecretBackend::FallbackFile {
+                return Err(CredentialError::ComputerEnvStoreUnavailable);
+            }
+            let key = secret_store::key(root, backend, "computer_key", id)
+                .map_err(CredentialStoreError::from)?;
+            self.secrets
+                .put(&target.store, &key, identity.expose())
+                .await?;
+            backend.as_str()
+        };
+        homes.insert(id.to_owned(), home.to_owned());
+        let folder = root.to_owned();
+        spawn_blocking(move || {
+            secure_fs::create_private_dir_all(&folder.join("auth"))?;
+            secure_fs::replace_private(
+                &folder.join(HOMES),
+                |file| Ok(serde_json::to_writer(file, &homes)?),
+                std::convert::identity,
+            )
+        })
+        .await
+        .map_err(CredentialStoreError::Interrupted)?
+        .map_err(|source| ModelCatalogError::Storage {
+            message: "Could not use the computer key homes file.",
+            source: source.into(),
+        })?;
         butler_log::register_secret(identity.expose());
         Ok(identity)
     }

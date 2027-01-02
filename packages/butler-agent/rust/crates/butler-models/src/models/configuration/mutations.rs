@@ -66,25 +66,36 @@ impl ModelConfiguration {
         input: &HostedModelMutation,
         root: Option<&Path>,
     ) -> Result<RegisteredHostedModelConfig, ModelCatalogError> {
+        self.save_hosted_model(None, input, root)
+            .await
+            .map(|(model, _)| model)
+    }
+
+    pub async fn update_hosted_model(
+        &self,
+        lookup: &str,
+        input: &HostedModelMutation,
+        root: Option<&Path>,
+    ) -> Result<(RegisteredHostedModelConfig, String), ModelCatalogError> {
+        self.save_hosted_model(Some(lookup), input, root).await
+    }
+
+    async fn save_hosted_model(
+        &self,
+        lookup: Option<&str>,
+        input: &HostedModelMutation,
+        root: Option<&Path>,
+    ) -> Result<(RegisteredHostedModelConfig, String), ModelCatalogError> {
         let _write = self.configuration_writes.acquire().await;
         let root = root.unwrap_or(&self.data_root);
-        if input.auth_type != ProviderAuthMethod::ApiKey && input.provider_id != "openai" {
-            return Err(error(
-                "Browser OAuth is only supported for OpenAI Codex auth.",
-            ));
-        }
-        let requested = format!("{}/{}", input.provider_id, input.model_id);
+        let path = root.join("butler.config.json");
         let known = self.registration_catalog();
-        let available = known
-            .find_static_model_metadata(Some(&requested))
-            .or_else(|| known.find_static_model_metadata(Some(&input.model_id)))
-            .is_some_and(|model| {
-                model.provider_id == input.provider_id
-                    && model.runtime_supported
-                    && !model.is_image_output()
-            });
-        if !available {
-            return Err(error("Provider model is not available for registration."));
+        let model_ref = available_hosted_ref(input, &known)?;
+        let now = self.clock.now_iso();
+        if lookup.is_some() {
+            let config = super::read_object(&path).await;
+            let current = normalized_registered(&config, &known, &now);
+            hosted_index(&current, lookup, &model_ref)?;
         }
         let mut credential_id = input
             .credential_id
@@ -98,37 +109,34 @@ impl ModelConfiguration {
             );
         }
         let _change = lock_config(root).await?;
-        let mut config = read_object_sync(&root.join("butler.config.json"));
-        let now = self.clock.now_iso();
+        let mut config = read_object_sync(&path);
         let raw = json!({
             "provider_id":input.provider_id, "model_id":input.model_id,
             "auth_type":input.auth_type, "credential_id":credential_id,
             "display_name":input.display_name, "api_base_url":input.api_base_url,
             "auth_profile":input.auth_profile
         });
-        let model = normalize_registered_hosted_model(&raw, &known, &now)
+        let mut model = normalize_registered_hosted_model(&raw, &known, &now)
             .ok_or_else(|| error("Provider model is not available for registration."))?;
         if input.api_base_url.as_deref().and_then(clean).is_some() && model.api_base_url.is_none() {
             return Err(error("Provider API base URL must be a valid http(s) URL."));
         }
         let mut current = normalized_registered(&config, &known, &now);
-        let created = current
-            .iter()
-            .find(|value| value.model_ref == model.model_ref)
-            .map(|value| value.created_at.clone())
-            .unwrap_or_else(|| model.created_at.clone());
-        current.retain(|value| value.model_ref != model.model_ref);
-        let mut model = model;
-        model.created_at = created;
-        current.push(model.clone());
+        let previous_ref = if let Some(index) = hosted_index(&current, lookup, &model.model_ref)? {
+            model.created_at.clone_from(&current[index].created_at);
+            std::mem::replace(&mut current[index], model.clone()).model_ref
+        } else {
+            current.push(model.clone());
+            String::new()
+        };
         set_models_array(
             &mut config,
             "registered",
             serde_json::to_value(current).map_err(json_error)?,
         );
-        write_json(&root.join("butler.config.json"), &config)?;
+        write_json(&path, &config)?;
         self.refresh_quota_configuration().await?;
-        Ok(model)
+        Ok((model, previous_ref))
     }
 
     pub async fn delete_hosted_model(
@@ -257,6 +265,51 @@ impl ModelConfiguration {
             .map_err(catalog_error)?;
         Ok(view.id)
     }
+}
+
+fn hosted_index(
+    current: &[RegisteredHostedModelConfig],
+    lookup: Option<&str>,
+    model_ref: &str,
+) -> Result<Option<usize>, ModelCatalogError> {
+    let matching_ref = current
+        .iter()
+        .position(|value| value.model_ref == model_ref);
+    let Some(lookup) = lookup else {
+        return Ok(matching_ref);
+    };
+    let lookup = butler_core::public_text::trim_js_whitespace(lookup);
+    let index = current
+        .iter()
+        .position(|value| value.model_ref == lookup || value.model_id == lookup)
+        .ok_or_else(|| error("Hosted model is not registered."))?;
+    if matching_ref.is_some_and(|other| other != index) {
+        return Err(error("This model is already registered."));
+    }
+    Ok(Some(index))
+}
+
+fn available_hosted_ref(
+    input: &HostedModelMutation,
+    known: &ModelCatalogSnapshot,
+) -> Result<String, ModelCatalogError> {
+    if input.auth_type != ProviderAuthMethod::ApiKey && input.provider_id != "openai" {
+        return Err(error(
+            "Browser OAuth is only supported for OpenAI Codex auth.",
+        ));
+    }
+    let model_id = butler_core::public_text::trim_js_whitespace(&input.model_id);
+    let requested = format!("{}/{}", input.provider_id, model_id);
+    known
+        .find_static_model_metadata(Some(&requested))
+        .or_else(|| known.find_static_model_metadata(Some(model_id)))
+        .filter(|model| {
+            model.provider_id == input.provider_id
+                && model.runtime_supported
+                && !model.is_image_output()
+        })
+        .map(|model| model.model_ref)
+        .ok_or_else(|| error("Provider model is not available for registration."))
 }
 
 pub(super) fn normalized_registered(

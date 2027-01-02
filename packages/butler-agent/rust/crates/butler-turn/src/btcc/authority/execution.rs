@@ -4,7 +4,7 @@ use super::contracts::{
     AuthorityError, AuthorityExecutionInput, AuthorityOutcomeInput, AuthorityRepository,
     AuthorityResult, AuthorityStoredExecution, OutcomeWrite, RequestDecision,
 };
-use super::{identity, receipt};
+use super::{identity, projection, receipt};
 
 pub(super) fn execution(
     repository: &mut dyn AuthorityRepository,
@@ -53,6 +53,11 @@ pub(super) fn execution(
         })
         .transpose()?;
     Ok(AuthorityStoredExecution {
+        exact_input_shown: projection::exact_input_shown(
+            &record.capability,
+            &record.reason,
+            &normalized_input,
+        ),
         request_ref: record.request_ref,
         source_session_id: record.source_session_id,
         source_turn_id: record.source_turn_id,

@@ -1,7 +1,7 @@
 //! Disposable keychains belong to a fresh test HOME, never the owner's search list.
-use super::SecretKey;
 #[cfg(not(target_os = "macos"))]
 use super::SecretStore;
+use super::{SecretKey, SecretText};
 use crate::secure_fs::{Canonical, is_within, same_path};
 use std::path::Path;
 
@@ -135,6 +135,46 @@ pub fn delete_system_secret_for_test(home: &Path, key: &SecretKey) -> std::io::R
     }
 }
 
+/// Takes an existing item out of the scenario's isolated store.
+pub fn take_system_secret_for_test(home: &Path, key: &SecretKey) -> std::io::Result<SecretText> {
+    require_test_service(key)?;
+    #[cfg(target_os = "macos")]
+    {
+        use security_framework::os::macos::keychain::SecKeychain;
+        let _quiet = SecKeychain::disable_user_interaction()
+            .map_err(|_| std::io::Error::other("test keychain could not disable interaction"))?;
+        let chain = SecKeychain::open(path(home)?)
+            .map_err(|_| std::io::Error::other("test keychain open failed"))?;
+        let (value, _) = chain
+            .find_generic_password(key.service(), key.account())
+            .map_err(|_| std::io::Error::other("test keychain lookup failed"))?;
+        let value = std::str::from_utf8(value.as_ref())
+            .map_err(|_| std::io::Error::other("test keychain item is not text"))?;
+        let secret = SecretText::new(value.to_owned());
+        delete_system_secret_for_test(home, key)?;
+        Ok(secret)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let secret = test_store(home)?
+            .get(key)
+            .map_err(|_| std::io::Error::other("test keychain lookup failed"))?
+            .ok_or_else(|| std::io::Error::other("test keychain item missing"))?;
+        delete_system_secret_for_test(home, key)?;
+        Ok(secret)
+    }
+}
+
+/// Puts an item back in the isolated store, with access for the scenario binaries.
+pub fn put_system_secret_for_test(
+    home: &Path,
+    key: &SecretKey,
+    value: &SecretText,
+    applications: &[&Path],
+) -> std::io::Result<()> {
+    super::seed_system_secret_for_test_apps(home, key, value.expose(), applications)
+}
+
 #[cfg(target_os = "macos")]
 fn query(
     home: &Path,
@@ -202,6 +242,25 @@ pub fn make_system_keychain_unavailable_for_test(home: &Path) -> std::io::Result
         std::fs::rename(&directory, directory.with_extension("unavailable"))?;
     }
     std::fs::write(directory, "unavailable")
+}
+
+/// Restores the disposable credential store made unreachable by the test.
+pub fn restore_system_keychain_for_test(home: &Path) -> std::io::Result<()> {
+    let home = home.canonical()?;
+    let temporary = std::env::temp_dir().canonical()?;
+    if same_path(&home, &temporary) || !is_within(&home, &temporary) {
+        return Err(std::io::Error::other("a temporary test home is required"));
+    }
+    let directory = home
+        .parent()
+        .ok_or_else(|| std::io::Error::other("test home parent missing"))?
+        .join("tmp/test-secrets");
+    std::fs::remove_file(&directory)?;
+    let retained = directory.with_extension("unavailable");
+    if retained.exists() {
+        std::fs::rename(retained, directory)?;
+    }
+    Ok(())
 }
 
 /// Validate the configured fixture-store location even on native-keychain hosts.

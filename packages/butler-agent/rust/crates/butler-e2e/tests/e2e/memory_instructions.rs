@@ -21,7 +21,6 @@ async fn settings_instruction_routes_preserve_profile_separation_and_forget_in_n
 -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let setup = Setup::new("MEM-INSTRUCTIONS")?.fixture(Fixture::Empty);
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     fixtures::scheduler_ran_today(&setup.sandbox.data, "2026-10-03T00:00:00.000Z")?;
     memory_fixture::initialize_empty(&setup.sandbox.data)?;
     let rules = setup.sandbox.data.join("cognition/memory/rules");

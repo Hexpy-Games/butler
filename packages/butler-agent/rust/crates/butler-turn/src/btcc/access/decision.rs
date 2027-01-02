@@ -73,7 +73,7 @@ pub struct AccessRequest {
 pub enum GrantUse {
     Honor,
     Ignore,
-    /// Only a grant given in this turn, after the outside content, for the identical call.
+    /// A saved grant, or one given in this turn for the identical call.
     ThisTurn,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,13 +92,20 @@ pub enum AccessDecision {
     Deny(DenyReason),
 }
 
+impl AccessDecision {
+    /// Whether a saved grant may answer this decision.
+    pub fn honors_grants(self) -> bool {
+        matches!(self, Self::Ask(GrantUse::Honor | GrantUse::ThisTurn))
+    }
+}
+
 /// The one access decision (spec-permission-tiers §1.2). Pure and O(1).
 ///
 /// Auto ("ask only for risky actions") extends Ask first: project edits,
 /// project-sandboxed commands and Butler's own ledger records run without a
-/// card. Network and connector calls always ask; once the turn read external
-/// content, a standing conversation permission no longer covers them (D5).
-/// An identical call the user allowed after the outside read is not asked again in that turn.
+/// card. Network and connector calls always ask. Outside content does not cancel
+/// a saved grant; it makes network commands and web requests that carry data ask
+/// when nothing covers them, and an identical call allowed in the turn is not asked again.
 /// Ask always (모두 확인) skips a card only where the user made a rule: an allowed folder here, a prefix rule in `apply_allow`.
 pub fn decide(mode: &AccessMode, request: AccessRequest) -> AccessDecision {
     use AccessDecision::{Allow, Ask, Deny};
@@ -209,8 +216,7 @@ impl CapabilityKind {
     pub fn persists_beyond_turn(self) -> bool {
         match self {
             Self::Exempt(action) => match action {
-                ApprovalExemptAction::FirstConversationOnboarding
-                | ApprovalExemptAction::MemorySave => true,
+                ApprovalExemptAction::ProfileSummary | ApprovalExemptAction::MemorySave => true,
                 ApprovalExemptAction::AttachedImageAnalysis
                 | ApprovalExemptAction::LibraryOrganize
                 | ApprovalExemptAction::DocumentWrite => false,

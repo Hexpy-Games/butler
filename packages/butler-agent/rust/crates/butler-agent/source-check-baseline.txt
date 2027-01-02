@@ -31,4 +31,4 @@ src/host/memory_jobs/recall_metrics.rs	<RecallMetrics as RecallMetricSink>::reco
 src/host/runtime.rs	AgentRuntime::open	347
 src/host/service/ingress/bind.rs	bind_and_request	132
 src/host/service/ingress/bind.rs	control_request	81
-src/host/service/ingress/bind/policy.rs	upsert_app_binding	202
+src/host/service/ingress/bind/policy.rs	upsert_app_binding	201

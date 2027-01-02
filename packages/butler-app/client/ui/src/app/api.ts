@@ -569,7 +569,7 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
     const signal = options.signal;
     let abort: (() => void) | undefined;
     try {
-      return await callBridge<T>(bridge, "searchPlaces", { query: url.searchParams.get("q") ?? "", onCancel: (cancel: () => void) => {
+      return await callBridge<T>(bridge, "searchPlaces", { query: url.searchParams.get("q") ?? undefined, zone: url.searchParams.get("zone") ?? undefined, onCancel: (cancel: () => void) => {
         abort = cancel;
         if (signal?.aborted) cancel();
         else signal?.addEventListener("abort", cancel, { once: true });
@@ -640,6 +640,12 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
     return await callBridge<T>(bridge, "registerHostedModel", parseBody(options.body));
   }
   const hostedModelMatch = url.pathname.match(/^\/model-catalog\/registered-models\/([^/]+(?:\/[^/]+)?)$/u);
+  if (method === "PATCH" && hostedModelMatch) {
+    return await callBridge<T>(bridge, "updateHostedModel", {
+      modelRef: decodeURIComponent(hostedModelMatch[1]!),
+      request: parseBody(options.body),
+    });
+  }
   if (method === "DELETE" && hostedModelMatch) {
     return await callBridge<T>(bridge, "deleteHostedModel", {
       modelRef: decodeURIComponent(hostedModelMatch[1]!),
@@ -1349,6 +1355,7 @@ function signInBridgeCall(method: string, path: string, body: ApiOptions["body"]
 
 /** Settings → Browser → Payment methods and Profile details: main adds the admin credential. */
 function vaultBridgeCall(method: string, path: string, payload: () => unknown): { action: string; input?: unknown } | null {
+  if (path === "/setup/butler-vault/renew" && method === "POST") return { action: "renewButlerVault" };
   if (path === "/security/vault") return method === "GET" ? { action: "listVault" } : null;
   if (path === "/security/vault/purchase-sites" && method === "POST") return { action: "setPurchaseSite", input: payload() };
   const match = path.match(/^\/security\/vault\/(cards|profiles)(?:\/([0-9a-f-]{36})(?:\/(reveal|sites))?)?$/u);

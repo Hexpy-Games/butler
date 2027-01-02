@@ -1,5 +1,6 @@
 //! Acceptance records the immutable selection under the shared writer lease.
 use super::*;
+use crate::coordination::CognitionWaitClass;
 pub(crate) fn begin(
     (root, paths): (&Path, &CognitionPathEnvironment),
     coordinator: &CognitionWriteCoordinator,
@@ -24,14 +25,15 @@ pub(crate) fn begin(
         return Err(io::Error::other("Inventory changed"));
     }
     let old_generation = old_generation(root, paths, kind)?;
-    let lease = coordinator
-        .try_acquire(&CognitionWriteAcquire::immediate(
-            paths.consolidation_lock(root),
-            "memory_reset_accept",
+    // A short background writer may hold the lease. Compare the revision again after it releases.
+    let lease = tokio::runtime::Handle::current()
+        .block_on(coordinator.acquire(
+            CognitionWriteAcquire::immediate(paths.consolidation_lock(root), "memory_reset_accept"),
+            CognitionWaitClass::Interactive,
         ))
         .map_err(io::Error::other)?
         .ok_or_else(|| io::Error::other("Memory is in use"))?;
-    if coordinator.inventory_revision() != revision.saturating_add(1) {
+    if coordinator.inventory_revision() != revision {
         lease.release(false).map_err(io::Error::other)?;
         return Err(io::Error::other("Inventory changed"));
     }

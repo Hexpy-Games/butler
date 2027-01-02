@@ -45,8 +45,10 @@ impl ProfileService {
                 }
                 Ok(true)
             })
-            .await?;
-        if !found {
+            .await;
+        // Entries may be gone even when the later projection rebuild failed.
+        self.coordinator.invalidate_inventory();
+        if !found? {
             return Ok(());
         }
         let emptied = sqlite::retry_truncate_wal(|| {

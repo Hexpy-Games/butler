@@ -1,10 +1,12 @@
 //! The "About the user" section: roles, interests and ongoing things from
 //! stable entries and onboarding answers, each with the day last mentioned.
 use super::super::contracts::about_user_label;
+use super::super::naming;
 use super::super::storage::StoredEntry;
-use super::super::{naming, onboarding};
-use crate::lenient::Arg;
+use crate::lenient::{self, Arg, Obj};
 use chrono::{DateTime, Utc};
+use serde::Deserialize;
+use serde_json::Value;
 use std::path::Path;
 
 /// Leaves room for the label and the date, so `hints()` never cuts the date.
@@ -16,18 +18,47 @@ pub(super) fn split(entries: Vec<StoredEntry>) -> (Vec<StoredEntry>, Vec<StoredE
         .into_iter()
         .partition(|e| about_user_label(&e.category, e.understanding.facet_text()).is_some())
 }
+
+/// The answers an earlier first-chat onboarding stored. Nothing writes them
+/// now; a field with the wrong type reads as absent.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct StoredAnswers {
+    #[serde(deserialize_with = "lenient::option")]
+    fields: Option<Obj<AnswerFields>>,
+    #[serde(deserialize_with = "lenient::option")]
+    updated_at: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct AnswerFields {
+    #[serde(deserialize_with = "lenient::option")]
+    work: Option<String>,
+    #[serde(deserialize_with = "lenient::option")]
+    interests: Option<String>,
+}
+
 /// The work and interests the user typed during onboarding.
 pub(super) fn stated(data_root: &Path) -> Vec<String> {
-    let state = onboarding::read(data_root, "");
-    let day = parse(&state.updated_at);
+    let Some(stored) = std::fs::read(data_root.join(butler_platform::data_paths::ONBOARDING))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+    else {
+        return Vec::new();
+    };
+    let stored: StoredAnswers = lenient::view(&stored);
+    let fields = stored.fields.map(|fields| fields.0).unwrap_or_default();
+    let day = stored.updated_at.as_deref().and_then(parse);
     [
-        ("Work (user-stated)", state.fields.work),
-        ("Interests (user-stated)", state.fields.interests),
+        ("Work (user-stated)", fields.work),
+        ("Interests (user-stated)", fields.interests),
     ]
     .into_iter()
-    .filter_map(|(label, value)| line(label, &value?, day))
+    .filter_map(|(label, value)| line(label, &naming::bounded(&value?, 1_000), day))
     .collect()
 }
+
 /// Onboarding answers first, then entries, most recently mentioned first.
 pub(super) fn lines(stated: Vec<String>, entries: Vec<StoredEntry>) -> Vec<String> {
     let mut mentioned = entries

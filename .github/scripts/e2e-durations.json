@@ -1,7 +1,6 @@
 {
   "run": 36998968537,
   "seconds": {
-    "e2e_os::access::acc_01_onboarding_saves_without_approval_in_ask_first": 17.695,
     "e2e_os::access::acc_02_memory_save_proceeds_without_approval_in_ask_first": 24.881,
     "e2e_os::access::acc_03_attached_image_reaches_native_vision_in_ask_first": 14.953,
     "e2e_os::access::acc_04_mcp_tool_asks_in_ask_first": 19.657,

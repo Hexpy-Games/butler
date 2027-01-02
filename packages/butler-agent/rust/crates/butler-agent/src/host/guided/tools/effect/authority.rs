@@ -123,7 +123,7 @@ pub(in crate::host::guided::tools) async fn attention_facts(
         owner,
         call,
         &occurrence,
-        (scope, super::Contained::default()),
+        (scope, super::Contained::default(), false),
         &work,
     )
     .await?;
@@ -187,7 +187,7 @@ fn build_admission_input(
         category: (fields.call.name != ToolName::RunCommand).then(|| "reviewed_effect".to_owned()),
         normalized_input: fields.normalized_input,
         folder_offer: fields.folder_offer,
-        honor_standing_permission: honor,
+        honor_standing_permission: fields.decision.honors_grants(),
         turn_action: (fields.decision == AccessDecision::Ask(GrantUse::ThisTurn))
             .then(|| turn_action(fields.call)),
         unattended: owner.unattended(),

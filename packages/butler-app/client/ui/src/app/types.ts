@@ -157,6 +157,8 @@ export type CredentialStorage =
   | "legacy_plaintext";
 
 export interface ButlerVaultView {
+  key_missing?: boolean;
+  can_renew?: boolean;
   unlock?: "keychain" | "sealed" | "password";
   has_password: boolean;
   state: "protected" | "off" | "locked";
@@ -692,6 +694,8 @@ export interface PersonalizationView {
   response_language?: "en" | "ko";
   response_language_explicit?: boolean;
   persona_presets: PersonaPresetView[];
+  /** The preset the persona document is unchanged from. */
+  persona_preset: { id: string; locale: "en" | "ko" } | null;
   profile: PersonalizationProfileView;
   profiling: PersonalizationProfilingView;
 }
@@ -1620,7 +1624,7 @@ export interface NewChatBriefingView {
   description?: string;
   suggestions: NewChatBriefingSuggestion[];
   source: {
-    scope: "general" | "project" | "onboarding";
+    scope: "general" | "project";
     content_origin: "generated" | "heuristic_fallback";
     consolidation_run_id: string | null;
     generated_at: string;

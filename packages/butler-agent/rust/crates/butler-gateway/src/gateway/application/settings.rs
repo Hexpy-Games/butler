@@ -20,6 +20,7 @@ mod conversation_background;
 mod default_model;
 mod model;
 mod onboarding;
+pub use onboarding::onboarding_recorded;
 pub(super) mod persistence;
 mod proactive;
 mod readonly;
@@ -85,8 +86,8 @@ pub(super) fn stored_background_sources(
 }
 
 pub(super) use session::{
-    SessionWorkspaceSettings, session_context_settings, session_controls_view,
-    session_workspace_settings, update_session_controls,
+    SessionWorkspaceSettings, replace_session_model, session_context_settings,
+    session_controls_view, session_workspace_settings, update_session_controls,
 };
 pub(super) use view::ui_language;
 
@@ -307,27 +308,24 @@ impl super::AppApplication {
         self.resolve_settings_projection(view).await
     }
 
-    pub(super) async fn update_settings_owned(
-        &self,
-        input: Value,
-    ) -> Result<Value, crate::gateway::GatewayApplicationError> {
-        let (_, projection) = self
-            .update_settings_from(input, WallpaperOrigin::User)
-            .await?;
-        logging::apply(&projection).await?;
-        Ok(projection)
-    }
-
-    /// Applies a settings PATCH from `origin`. Returns the effective
-    /// `wallpaper.source` before the write and the new projection; a changed
-    /// source also appends `wallpaper.changed`.
+    /// Applies a settings PATCH from `origin`. Returns the previous effective
+    /// `wallpaper.source`, the new projection, and whether consent could be newly recorded.
     pub(super) async fn update_settings_from(
         &self,
         input: Value,
         origin: WallpaperOrigin,
-    ) -> Result<(Value, Value), crate::gateway::GatewayApplicationError> {
+    ) -> Result<(Value, Value, bool), crate::gateway::GatewayApplicationError> {
+        let guard = self.settings_update_lock.lock().await;
+        self.update_settings_holding(guard, input, origin).await
+    }
+
+    pub(super) async fn update_settings_holding(
+        &self,
+        update_guard: tokio::sync::MutexGuard<'_, ()>,
+        input: Value,
+        origin: WallpaperOrigin,
+    ) -> Result<(Value, Value, bool), crate::gateway::GatewayApplicationError> {
         let timing = crate::gateway::command_timing::CommandTiming::new("settings_patch");
-        let update_guard = self.settings_update_lock.lock().await;
         timing.mark("lock_acquired");
         self.dependencies.settings_facts.refresh().await?;
         timing.mark("facts_refreshed");
@@ -342,7 +340,7 @@ impl super::AppApplication {
             .read(move |db| view::read(db, &subscribers, &view_facts, &now, &view_root))
             .await
             .map_err(super::app_error)?;
-
+        let new_consent = onboarding::may_accept(&input, &current);
         let selected = self.resolve_folder_selection(&input).await?;
         let prepared = update::prepare(&input, &current, &facts, &current_root, selected).await?;
         self.validate_wallpaper_patch(&prepared.patch).await?;
@@ -350,10 +348,9 @@ impl super::AppApplication {
         if prepared.workspace_root.is_none()
             && update::unchanged_preferences(&prepared.patch, &current)
         {
-            return Ok((
-                wallpaper::source(&current),
-                self.resolve_settings_projection(current).await?,
-            ));
+            let previous = wallpaper::source(&current);
+            let projection = self.resolve_settings_projection(current).await?;
+            return Ok((previous, projection, false));
         }
         self.dependencies
             .settings_mutations
@@ -399,60 +396,7 @@ impl super::AppApplication {
         {
             butler_core::diagnostic!("[gateway] Worker settings admission deferred: {error}");
         }
-        Ok((previous, projection))
-    }
-
-    async fn persist_settings_update(
-        &self,
-        (mut stored_projection, schedule_mode_chosen): (Value, bool),
-        event_payload: serde_json::Map<String, Value>,
-        wallpaper_event: Option<serde_json::Map<String, Value>>,
-        root: Option<std::path::PathBuf>,
-    ) -> Result<(), crate::gateway::GatewayApplicationError> {
-        let now = self.dependencies.identity_clock.now_iso();
-        let subscribers = self.subscribers.clone();
-        let github_off = stored_projection["github_status_enabled"] != true;
-        self.storage
-            .execute(move |db| {
-                // The view resolves the schedule default (D7); store it only once
-                // the user chose one, so an unsaved default keeps following the
-                // conversation default.
-                let saved = read_json(db, SETTINGS_KEY)?
-                    .is_some_and(|stored| stored.get("schedule_access_mode").is_some());
-                if !schedule_mode_chosen
-                    && !saved
-                    && let Some(fields) = stored_projection.as_object_mut()
-                {
-                    fields.remove("schedule_access_mode");
-                }
-                write_json(db, SETTINGS_KEY, &stored_projection, &now)?;
-                events::append(
-                    db,
-                    &subscribers,
-                    "settings.updated",
-                    None,
-                    event_payload,
-                    &now,
-                )?;
-                if let Some(payload) = wallpaper_event {
-                    events::append(db, &subscribers, wallpapers::CHANGED, None, payload, &now)?;
-                }
-                if let Some(persisted_root) = root {
-                    write_json(
-                        db,
-                        update::DEFAULT_PROJECT_WORKSPACE_SETTING_KEY,
-                        &json!(persisted_root.to_string_lossy()),
-                        &now,
-                    )?;
-                }
-                Ok(())
-            })
-            .await
-            .map_err(super::app_error)?;
-        if github_off {
-            super::canon::git_hosting::stop(self);
-        }
-        Ok(())
+        Ok((previous, projection, new_consent))
     }
 
     async fn resolve_folder_selection(

@@ -62,9 +62,6 @@ def main():
     fixtures = {
         'butler.config.json': dict(user=dict(name='E2E', language='en'),
                                   system=dict(defaultModel='openai/gpt-6-luna'), metrics=dict(enabled=False)),
-        'personalization/onboarding.json': dict(schema='butler.first_chat_onboarding.v1', status='complete',
-                                               gateway='any', fields={}, skipped_fields=[], created_at=now,
-                                               updated_at=now, completed_at=now),
     }
     for job in ['session-sync', 'consolidation-cycle']:
         fixtures[f'state/scheduler/{job}.json'] = dict(lastRunDate=now[:10], lastRunAt=now, status='ok')

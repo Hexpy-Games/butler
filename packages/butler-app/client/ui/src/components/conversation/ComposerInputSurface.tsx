@@ -3,10 +3,10 @@ import { appCopy, useAppLocale } from "@/app/copy.ts";
 import { useButlerStore } from "@/app/store.ts";
 import { sessionFromNavigation } from "@/app/utils";
 import type { RefObject } from "react";
-import { Box, ComposerCardExpandedBody } from "@/butler-ds";
+import { ComposerCardExpandedBody } from "@/butler-ds";
 import { ComposerAttachments } from "./ComposerAttachments";
 import { ComposerFileInput } from "./ComposerFileInput";
-import { MessageQuotes } from "./MessageQuotes";
+import { ComposerQuotes } from "./MessageQuotes";
 import { ComposerTextArea } from "./ComposerTextArea";
 import type { useComposerComputers } from "./hooks/useComposerComputers";
 import { ComposerToolbar } from "./ComposerToolbar";
@@ -57,7 +57,7 @@ export function ComposerInputSurface({
           <ComposerDecisionAttachment testClass="composer-proposal-revision" title={revising.title} label={appCopy.composer.proposalRevise}
             onShowDecision={() => useComposerStore.getState().setRevisingProposal(null)} />
         ) : null}
-        {quotes.length > 0 && <Box paddingX="lg" paddingY="md"><MessageQuotes quotes={quotes} sessionId={sessionId} onRemove={removeQuote} /></Box>}
+        <ComposerQuotes quotes={quotes} sessionId={sessionId} onRemove={removeQuote} />
         <ComposerTextArea placeholder={placeholder} />
         <ComposerAttachments />
       </ComposerCardExpandedBody>

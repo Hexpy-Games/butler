@@ -135,6 +135,9 @@ async fn step(input: &Input) -> CognitionResult<Step> {
                 .map_err(crate::cognition::CognitionError::from)?;
             more
         })();
+        if result.is_ok() {
+            lease.mark_inventory_unchanged();
+        }
         let released = lease
             .release(result.is_ok())
             .map_err(crate::cognition::CognitionError::from);

@@ -35,11 +35,6 @@ fn view(request: AppNewChatBriefingRequest) -> Result<Value, GatewayApplicationE
         locale,
         now,
     } = request;
-    // The onboarding card shows no time of day, so it does not wait
-    // on the local time.
-    if project.is_none() && !profile::first_chat_onboarding_complete(&data_root, &now) {
-        return Ok(fallback("onboarding", &locale, &now, "", None, None, None));
-    }
     let epoch_ms = DateTime::parse_from_rfc3339(&now)
         .map_err(GatewayApplicationError::internal_from)?
         .timestamp_millis();
@@ -65,16 +60,20 @@ fn view(request: AppNewChatBriefingRequest) -> Result<Value, GatewayApplicationE
         return Ok(generated_view(&artifact, &moment, bucket));
     }
     let run_id = cognition::latest_completed_briefing_run_id(&data_root, date.as_deref());
+    let address = match scope {
+        BriefingScope::General => profile::principal_address(&data_root, &locale),
+        BriefingScope::Project => None,
+    };
     Ok(fallback(
         scope.as_str(),
         &locale,
         &now,
         &moment,
-        project.as_ref().map(|project| project.id.as_str()),
         project
             .as_ref()
-            .map(|project| project.display_name.as_str()),
+            .map(|project| (project.id.as_str(), project.display_name.as_str())),
         run_id.as_ref(),
+        address.as_deref(),
     ))
 }
 
@@ -174,32 +173,71 @@ fn fallback(
     locale: &str,
     now: &str,
     moment: &str,
-    project_id: Option<&str>,
-    project_name: Option<&str>,
+    project: Option<(&str, &str)>,
     run_id: Option<&String>,
+    address: Option<&str>,
 ) -> Value {
     let ko = locale == "ko";
+    let (project_id, project_name) = project.unwrap_or_default();
     let (moment, title, description, suggestions) = match scope {
-        "onboarding" if ko => ("시작하기".to_owned(), "반갑습니다. 당신을 모시게 되어 기쁩니다.".to_owned(), "AI 에이전트 집사 버틀러를 선택해주셔서 감사합니다. 시작하기에 앞서 간단하게 당신에 대해 알려주세요.".to_owned(), vec![card("butler-onboarding", "버틀러와 알아가기", "버틀러를 사용하기에 앞서 기본적인 설정을 진행합니다.", "처음 설정을 도와주세요.")]),
-        "onboarding" => ("Getting started".to_owned(), "Pleased to meet you. It will be my honor to serve.".to_owned(), "Thank you for choosing Butler, your AI agent butler. Before we begin, please tell me a little about yourself.".to_owned(), vec![card("butler-onboarding", "Get acquainted with Butler", "Set up the basics before using Butler.", "Help me set up the basics.")]),
         "project" => {
-            let name = project_name.unwrap_or_default();
-            if ko { ("프로젝트".into(), format!("{name}에서 이어갈 일을 살펴볼까요"), format!("{name}에서 열어볼 만한 시작점 몇 가지가 있습니다."), project_cards_ko(name)) }
-            else { ("Project".into(), format!("What should we continue in {name}?"), format!("A few {name} starting points are ready."), project_cards_en(name)) }
+            let name = project_name;
+            if ko {
+                (
+                    "프로젝트".into(),
+                    format!("{name}에서 이어갈 일을 살펴볼까요"),
+                    Some(format!("{name}에서 열어볼 만한 시작점 몇 가지가 있습니다.")),
+                    project_cards_ko(name),
+                )
+            } else {
+                (
+                    "Project".into(),
+                    format!("What should we continue in {name}?"),
+                    Some(format!("A few {name} starting points are ready.")),
+                    project_cards_en(name),
+                )
+            }
         }
-        _ if ko => (moment.to_owned(), "오늘의 일을 같이 펼쳐볼까요".into(), "짧게 열어볼 만한 시작점 몇 가지가 있습니다.".into(), general_cards_ko()),
-        _ => (moment.to_owned(), "What should we open today?".into(), "A few simple starting points are ready.".into(), general_cards_en()),
+        _ if ko => (
+            moment.to_owned(),
+            address.map_or_else(
+                || "무엇부터 맡기시겠습니까?".into(),
+                |address| format!("{address}, 무엇부터 맡기시겠습니까?"),
+            ),
+            None,
+            general_cards_ko(),
+        ),
+        _ => (
+            moment.to_owned(),
+            address.map_or_else(
+                || "What should I start on?".into(),
+                |address| format!("What should I start on, {address}?"),
+            ),
+            None,
+            general_cards_en(),
+        ),
     };
     let mut source = json!({"scope":scope, "content_origin":"heuristic_fallback", "consolidation_run_id":run_id, "generated_at":now, "locale":locale, "persona_applied":false, "profile_projection_applied":false});
     if scope == "project" {
-        source["project_id"] = project_id.unwrap_or_default().into();
-        source["project_name"] = project_name.unwrap_or_default().into();
+        source["project_id"] = project_id.into();
+        source["project_name"] = project_name.into();
     }
-    json!({"moment":moment, "title":title, "description":description, "suggestions":suggestions, "source":source, "raw_text_included":false})
+    let mut view = json!({"moment":moment, "title":title, "suggestions":suggestions, "source":source, "raw_text_included":false});
+    if let Some(description) = description {
+        view["description"] = description.into();
+    }
+    view
 }
 
 fn card(id: &str, title: &str, description: &str, text: &str) -> Value {
     json!({"id":id,"title":title,"description":description,"text":text})
+}
+
+/// A card whose text the user finishes: it fills the composer instead of sending.
+fn template_card(id: &str, title: &str, description: &str, text: &str) -> Value {
+    let mut card = card(id, title, description, text);
+    card["template"] = true.into();
+    card
 }
 
 fn general_cards_en() -> Vec<Value> {
@@ -210,13 +248,13 @@ fn general_cards_en() -> Vec<Value> {
             "Butler checks files on this computer and asks before moving them.",
             "Sort my Downloads folder by type. Show me the plan before moving anything.",
         ),
-        card(
+        template_card(
             "summarize-document",
             "Document summary",
             "Attach or paste a document to get the key points.",
             "Summarize this in a few key points: ",
         ),
-        card(
+        template_card(
             "draft-reply",
             "Reply draft",
             "Turn a short note into a clear reply.",
@@ -238,13 +276,13 @@ fn general_cards_ko() -> Vec<Value> {
             "이 컴퓨터의 파일을 살펴보고 옮기기 전에 묻습니다.",
             "다운로드 폴더를 종류별로 정리해줘. 옮기기 전에 계획부터 보여줘.",
         ),
-        card(
+        template_card(
             "summarize-document",
             "문서 요약하기",
             "첨부하거나 붙여 넣은 문서의 핵심을 정리합니다.",
             "이 내용을 핵심만 요약해줘: ",
         ),
-        card(
+        template_card(
             "draft-reply",
             "답장 초안 쓰기",
             "짧은 메모를 바탕으로 답장 초안을 씁니다.",

@@ -19,10 +19,10 @@ export type WallpaperIntroMode = "full" | "still";
 /** How the reveal began: the GL reveal, the dried still (reduced motion, software GL, re-run) or the no-WebGL fallback. */
 export type WallpaperIntroStart = "full" | "still" | "fallback";
 
-/** Client CSS px: the card (the ink keep-out) and the centre of its 64 px mark slot (the glide target). */
+/** Client CSS px: the card (the ink keep-out) and the centre and size of its mark slot (the glide target). */
 export interface WallpaperIntroLayout {
   card: WallpaperContentRect;
-  slot: { x: number; y: number } | null;
+  slot: { x: number; y: number; size: number } | null;
 }
 
 export type WallpaperIntroEvent =
@@ -62,7 +62,7 @@ function endOf(kind: WallpaperIntroStart | null): number {
 function sameLayout(a: WallpaperIntroLayout, b: WallpaperIntroLayout): boolean {
   const near = (x: number, y: number) => Math.abs(x - y) < 0.5;
   const card = near(a.card.x, b.card.x) && near(a.card.y, b.card.y) && near(a.card.width, b.card.width) && near(a.card.height, b.card.height);
-  const slot = a.slot && b.slot ? near(a.slot.x, b.slot.x) && near(a.slot.y, b.slot.y) : a.slot === b.slot;
+  const slot = a.slot && b.slot ? near(a.slot.x, b.slot.x) && near(a.slot.size, b.slot.size) && near(a.slot.y, b.slot.y) : a.slot === b.slot;
   return card && slot;
 }
 

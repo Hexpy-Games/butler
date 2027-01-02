@@ -11,14 +11,19 @@ const ROW_GROUP = "data-setup-rows";
 const present = (animation: Animation | null): animation is Animation => animation !== null;
 const ms = (seconds: number) => Math.round(seconds * 1000);
 
-/** The text lines in reading order: the row holding the mark gives its other children, a row group its children. */
+/**
+ * The text lines in reading order: the row holding the mark gives its other children, a row group (nested ones too) its
+ * children. An inert element (a copy of leaving content) gives no lines.
+ */
 function introRows(card: Element, mark: Element | null): Element[] {
   const column = card.firstElementChild;
   if (!column) return [];
-  return [...column.children].flatMap((row) => {
+  const rows = (row: Element): Element[] => {
+    if (row.hasAttribute("inert")) return [];
     if (mark && row.contains(mark)) return [...row.children].filter((child) => !child.contains(mark));
-    return row.hasAttribute(ROW_GROUP) ? [...row.children] : [row];
-  });
+    return row.hasAttribute(ROW_GROUP) ? [...row.children].flatMap(rows) : [row];
+  };
+  return [...column.children].flatMap(rows);
 }
 
 /** The card surface fades in from 97% around the mark (the mark never moves), then the lines rise in 70 ms apart. */

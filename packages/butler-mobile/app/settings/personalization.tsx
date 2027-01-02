@@ -70,7 +70,7 @@ function ResponseStyle({ draft, setDraft, saving, personalization }: DraftProps 
       options={[{ value: "en", label: S.options.english }, { value: "ko", label: S.options.korean }]}
       onSelect={responseLanguage => setDraft(current => current && ({ ...current, responseLanguage }))} />
     <SelectRow title={S.fields.personaPreset} value={draft.personaPreset} disabled={saving}
-      options={[{ value: "custom", label: S.options.customPersona }, ...personalization.persona_presets.map(p => ({ value: p.name, label: p.label, description: p.preview }))]}
+      options={[{ value: "custom", label: S.options.customPersona }, ...personalization.persona_presets.map(p => ({ value: p.name, label: S.personaPresetNames[p.name] ?? p.label, description: p.preview }))]}
       onSelect={preset => setDraft(current => current && selectPersonaPreset(current, personalization, preset))} />
   </ListGroup>;
 }

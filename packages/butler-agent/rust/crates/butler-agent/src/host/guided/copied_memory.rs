@@ -44,9 +44,11 @@ impl ProfilePromptPort for CopiedProfile {
         remote_memory::copy().map(|copy| copy.settings.clone())
     }
 
+    /// The main rendered it in its own reply language.
     fn naming_profile<'a>(
         &'a self,
         _: &'a PromptProjectionInput<'a>,
+        _: &'a str,
     ) -> ContextFuture<'a, Option<String>> {
         Box::pin(async { Ok(remote_memory::copy().and_then(|copy| copy.naming_profile.clone())) })
     }
@@ -55,14 +57,6 @@ impl ProfilePromptPort for CopiedProfile {
         _: &'a PromptProjectionInput<'a>,
     ) -> ContextFuture<'a, Option<String>> {
         Box::pin(async { Ok(remote_memory::copy().and_then(|copy| copy.runtime_profile.clone())) })
-    }
-    /// The profile is learned on the main only.
-    fn first_chat_onboarding<'a>(
-        &'a self,
-        _: &'a PromptProjectionInput<'a>,
-        _: &'a str,
-    ) -> ContextFuture<'a, Option<String>> {
-        Box::pin(async { Ok(None) })
     }
 }
 

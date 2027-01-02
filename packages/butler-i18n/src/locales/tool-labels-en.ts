@@ -62,7 +62,6 @@ export const additionalToolLabels = {
   recall_memory: "Find a saved memory",
   query_memory: "Search saved memories",
   summarize_user_profile: "Get to know you",
-  update_onboarding_profile: "Update your profile",
   read_conversation_context: "Review conversation context",
   list_conversation_sessions: "Find a conversation",
   read_conversation_session: "Review a conversation",

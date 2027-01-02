@@ -303,10 +303,6 @@ function prepare() {
   // Published older Apps still read the preview choice; off keeps them on releases/latest.
   writeFileSync(join(data, "butler.config.json"), JSON.stringify({ update: { previews: false }, user: { name: "E2E", language: "en" },
     metrics: { enabled: false }, system: { defaultModel: "openai/gpt-6-luna" } }));
-  const now = new Date().toISOString();
-  mkdirSync(join(data, "personalization"), { recursive: true });
-  writeFileSync(join(data, "personalization/onboarding.json"), JSON.stringify({ schema: "butler.first_chat_onboarding.v1",
-    status: "complete", gateway: "any", fields: {}, skipped_fields: [], created_at: now, updated_at: now, completed_at: now }));
 }
 
 function run(command: string, args: string[]) {

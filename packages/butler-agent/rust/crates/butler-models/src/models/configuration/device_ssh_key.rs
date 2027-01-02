@@ -59,33 +59,8 @@ impl ModelConfiguration {
         create: Option<DeviceSshKey>,
     ) -> Result<Option<DeviceSshKey>, CredentialError> {
         let write = self.configuration_writes.acquire_owned().await;
-        let folder = root.to_owned();
-        let record = spawn_blocking(move || KeyRecord::read(&folder))
-            .await
-            .map_err(CredentialStoreError::Interrupted)?
-            .map_err(record_error)?;
-        if let Some(record) = record {
-            let private = if record.home == "vault" {
-                let vault = self
-                    .secrets
-                    .vault(root)
-                    .await?
-                    .ok_or(CredentialError::SecretMissing)?;
-                self.secrets.vault_call(move || vault.get(KEY)).await?
-            } else {
-                let backend = SecretBackend::from_name(&record.home)
-                    .ok_or(CredentialStoreError::ForeignStore)?;
-                let store = self.secrets.holding(root, backend).await?;
-                let key = secret_store::key(root, backend, KEY, ID)
-                    .map_err(CredentialStoreError::from)?;
-                self.secrets.get(&store, &key).await?
-            }
-            .ok_or(CredentialError::SecretMissing)?;
-            butler_log::register_secret(private.expose());
-            return Ok(Some(DeviceSshKey {
-                private,
-                public: record.public_key,
-            }));
+        if let Some(key) = self.read_device_ssh_key(root).await? {
+            return Ok(Some(key));
         }
         let Some(key) = create else {
             return Ok(None);
@@ -125,5 +100,50 @@ impl ModelConfiguration {
         .map_err(CredentialStoreError::Interrupted)?
         .map_err(record_error)?;
         Ok(Some(key))
+    }
+
+    async fn read_device_ssh_key(
+        &self,
+        root: &Path,
+    ) -> Result<Option<DeviceSshKey>, CredentialError> {
+        let folder = root.to_owned();
+        let record = spawn_blocking(move || KeyRecord::read(&folder))
+            .await
+            .map_err(CredentialStoreError::Interrupted)?
+            .map_err(record_error)?;
+        let Some(record) = record else {
+            return Ok(None);
+        };
+        let private = if record.home == "vault" {
+            let vault = self
+                .secrets
+                .vault(root)
+                .await?
+                .ok_or(CredentialError::SecretMissing)?;
+            let Some(private) = self.secrets.vault_call(move || vault.get(KEY)).await? else {
+                let path = root.join(RECORD);
+                spawn_blocking(move || fs::remove_file(path))
+                    .await
+                    .map_err(CredentialStoreError::Interrupted)?
+                    .map_err(record_error)?;
+                return Ok(None);
+            };
+            private
+        } else {
+            let backend =
+                SecretBackend::from_name(&record.home).ok_or(CredentialStoreError::ForeignStore)?;
+            let store = self.secrets.holding(root, backend).await?;
+            let key =
+                secret_store::key(root, backend, KEY, ID).map_err(CredentialStoreError::from)?;
+            self.secrets
+                .get(&store, &key)
+                .await?
+                .ok_or(CredentialError::SecretMissing)?
+        };
+        butler_log::register_secret(private.expose());
+        Ok(Some(DeviceSshKey {
+            private,
+            public: record.public_key,
+        }))
     }
 }

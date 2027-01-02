@@ -427,6 +427,7 @@ def vendored_components():
         ("LobeHub provider logos", "1.95.1", "MIT", "packages/butler-app/client/ui/src/libs/design-system/components/ProviderLogo/logos/NOTICE"),
         ("JavaScriptCore V8 Date.parse adaptation", "2026-09-19", "BSD-2-Clause", "packages/butler-agent/rust/crates/butler-core/src/js_date/parse/LICENSE.txt"),
         ("Unicode CLDR timezone names", "ICU 78.1 / TZ 2026e", "Unicode-3.0", "packages/butler-agent/rust/crates/butler-agent/resources/timezones/LICENSE-UNICODE.txt"),
+        ("IANA time zone database zone.tab", "2026f", "LicenseRef-Public-Domain", "packages/butler-agent/rust/crates/butler-runtime/data/LICENSE-TZDATA.txt"),
     ]
     windows_artifacts = [artifact for target, artifact in TARGETS.items() if target.endswith("-pc-windows-msvc")]
     return [record("vendored", name, version, license_id, path,

@@ -1,3 +1,4 @@
+use butler_core::tool_protocol::ToolName;
 use serde_json::{Map, Value};
 
 use crate::btcc::{AccessMode, TurnOptions, TurnRecord};
@@ -208,7 +209,11 @@ impl GuidedExecutionPolicy {
             access_mode,
             tracking_mode: string(policy, "trackingMode")?,
             required_profiles: strings(policy, "requiredNativeToolProfiles"),
-            required_tools: strings(policy, "requiredNativeTools"),
+            // A turn stored by an earlier version may require a tool this one no longer has.
+            required_tools: strings(policy, "requiredNativeTools")
+                .into_iter()
+                .filter(|name| ToolName::parse(name).is_some())
+                .collect(),
             workspace_path: string(policy, "workspacePath")?,
             project_id,
             chat_session,

@@ -140,6 +140,7 @@ pub trait GatewayMutationCommands: Send + Sync + 'static {
         _id: String,
         _current_session_id: String,
         _action: String,
+        _unasked: bool,
     ) -> ApplicationFuture<bool> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }

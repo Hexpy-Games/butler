@@ -37,3 +37,9 @@ pub(super) fn developer_id_signed() -> bool {
         .and_then(|code| code.check_validity(Flags::NONE, &requirement))
         .is_ok()
 }
+
+pub(super) fn quietly<T>(f: impl FnOnce() -> T) -> Option<T> {
+    let _guard =
+        security_framework::os::macos::keychain::SecKeychain::disable_user_interaction().ok()?;
+    Some(f())
+}
