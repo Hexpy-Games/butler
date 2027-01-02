@@ -65,7 +65,7 @@ export function createImportRun(set: (state: Partial<ImportWizard>) => void, get
       expectedId = undefined;
       stopSent = false;
       updatePart(index, part => part.kind === "conversations" ? {
-        ...part, counts: counts ? mergeConversationCounts(counts, part.counts) : undefined,
+        ...part, counts: counts ? mergeConversationCounts(counts, part.counts) : part.counts,
         status: !counts || (counts.stopped && !run?.stopped && part.ids.length > 0) ? "failed" : "done",
       } : part);
       complete();

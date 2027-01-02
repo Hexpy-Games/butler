@@ -24,7 +24,8 @@ export function RunPage() {
   const title = run.active ? text.runningTitle : stopped ? text.stoppedTitle
     : onlyClose ? text.failedTitle : failed ? text.partialTitle : added ? text.doneTitle : text.nothingNew;
   return <WizardFrame title={title} description={run.active ? (chats ? text.runningBody : undefined) : stopped ? text.stoppedBody : undefined}
-    start={!run.active && !onlyClose && (chats?.counts?.imported ?? 0) > 0 && server?.state === "idle" && server.undoable
+    start={!run.active && !onlyClose && server?.state === "idle" && server.undoable
+      && server.result?.kind === "import" && server.result.imported > 0 && server.result.imported === chats?.counts?.imported
       ? <Button size="lg" variant="ghost" onClick={beginUndo}>{text.undoChats}</Button> : undefined}
     actions={run.active ? <SetupWizardStepAction disabled={run.stopping || run.stopped} onClick={() => void stop()}>{sessions.stop}</SetupWizardStepAction>
       : onlyClose ? <Button size="lg" onClick={() => finish(true)}>{text.close}</Button> : <FinishActions />}>
@@ -116,7 +117,8 @@ function toolDetail(parts: Part[], stopped: boolean) {
   const result = chats?.counts;
   const detail = [
     settings && (settings.instructions || settings.servers) ? found(Boolean(settings.instructions), settings.servers, false) : null,
-    settings && settings.instructions_existing + settings.servers_existing > 0 ? sessions.alreadyImported : null,
+    settings && settings.instructions + settings.servers === 0 && settings.instructions_existing + settings.servers_existing > 0
+      ? sessions.alreadyImported : null,
     result && chats && stopped && result.imported < chats.total ? text.chatsOf(result.imported, chats.total)
       : result?.imported ? text.chatCount(result.imported) : null,
     result?.new_projects ? sessions.newProjects(result.new_projects) : null,
