@@ -4,7 +4,7 @@ use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use rusqlite::Connection;
@@ -53,6 +53,7 @@ pub struct CognitionWriteLease {
     registration_id: String,
     owner: LockInfo,
     connection: Option<butler_platform::sqlite::Connection>,
+    inventory_unchanged: AtomicBool,
 }
 
 impl CognitionWriteCoordinator {
@@ -64,6 +65,9 @@ impl CognitionWriteCoordinator {
     pub fn new(host: Arc<dyn CognitionCoordinationHost>) -> CoordinationResult<Self> {
         let pid = host.process_id();
         let hostname = host.hostname()?;
+        // A revision confirmed before a restart must never equal one from this process.
+        // Epoch milliseconds stay far below 2^53 because clients read the revision as a JavaScript number.
+        let inventory_revision = u64::try_from(host.now_epoch_millis()).unwrap_or(0);
         Ok(Self {
             inner: Arc::new(CoordinatorInner {
                 host,
@@ -72,7 +76,7 @@ impl CognitionWriteCoordinator {
                 local: Mutex::new(HashMap::new()),
                 gate: Mutex::new(()),
                 released: Notify::new(),
-                inventory_revision: AtomicU64::new(0),
+                inventory_revision: AtomicU64::new(inventory_revision),
             }),
         })
     }
@@ -228,13 +232,13 @@ impl CoordinatorInner {
                 owner: owner.clone(),
             },
         );
-        self.inventory_revision.fetch_add(1, Ordering::AcqRel);
         Ok(Some(CognitionWriteLease {
             inner: self.clone(),
             lock_path: request.lock_path.clone(),
             registration_id,
             owner,
             connection: Some(connection),
+            inventory_unchanged: AtomicBool::new(false),
         }))
     }
 
@@ -356,6 +360,11 @@ impl CognitionWriteLease {
         Ok(())
     }
 
+    /// Call only when this lease added, removed, or modified no memory content.
+    pub(crate) fn mark_inventory_unchanged(&self) {
+        self.inventory_unchanged.store(true, Ordering::Release);
+    }
+
     /// Releases the lock; `commit` records whether the writer finished its work.
     pub fn release(mut self, commit: bool) -> CoordinationResult<()> {
         self.finish(commit)
@@ -366,7 +375,9 @@ impl CognitionWriteLease {
             return Ok(());
         };
         // Even a failed writer may have changed a sibling file before rollback.
-        self.inner.inventory_revision.fetch_add(1, Ordering::AcqRel);
+        if !self.inventory_unchanged.load(Ordering::Acquire) {
+            self.inner.inventory_revision.fetch_add(1, Ordering::AcqRel);
+        }
         let completion = connection.execute_batch(if commit { "COMMIT" } else { "ROLLBACK" });
         let completion_error = completion.err();
         if completion_error.is_some() && commit {

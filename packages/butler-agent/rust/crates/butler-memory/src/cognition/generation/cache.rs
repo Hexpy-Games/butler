@@ -28,7 +28,7 @@ use crate::cognition::{
     MemoryGenerationHandle, MemoryGenerationTarget, assert_conversation_source_current,
     assert_mutation_authority, ensure_data_authority, resolve_generation,
 };
-use crate::coordination::CognitionWriteCoordinator;
+use crate::coordination::{CognitionWriteCoordinator, CognitionWriteLease};
 use butler_turn::conversation::ConversationSourceReader;
 
 /// Progress from cache refresh or bounded FTS maintenance.
@@ -118,10 +118,7 @@ struct CacheStep {
 }
 
 impl CacheStep {
-    fn run(
-        self,
-        lease: &crate::coordination::CognitionWriteLease,
-    ) -> CognitionResult<CacheAdvance> {
+    fn run(self, lease: &CognitionWriteLease) -> CognitionResult<CacheAdvance> {
         lease
             .assert_for_path(&self.lock)
             .map_err(|source| error(CognitionCode::MemoryWriteBusy).with_source(source))?;
@@ -130,11 +127,15 @@ impl CacheStep {
         }
         let current = resolve_generation(&self.data_root, &self.environment, &self.target)?;
         assert_mutation_authority(&self.data_root, &self.environment, &self.target, &current)?;
-        run_claimed(&self, &current)
+        run_claimed(&self, &current, lease)
     }
 }
 
-fn run_claimed(step: &CacheStep, handle: &MemoryGenerationHandle) -> CognitionResult<CacheAdvance> {
+fn run_claimed(
+    step: &CacheStep,
+    handle: &MemoryGenerationHandle,
+    lease: &CognitionWriteLease,
+) -> CognitionResult<CacheAdvance> {
     let mut graph = GraphRepository::open(&handle.graph_path)?;
     // Older serving graphs may lack the source tables used by FTS triggers.
     // Migrate once on the leased work path before the index build; a failed
@@ -148,6 +149,7 @@ fn run_claimed(step: &CacheStep, handle: &MemoryGenerationHandle) -> CognitionRe
     let job = graph.claim_cache_job(now)?;
     let Some(job) = job else {
         graph.close()?;
+        lease.mark_inventory_unchanged();
         return Ok(CacheAdvance { processed: indexed });
     };
     let writer = JobWriter {
