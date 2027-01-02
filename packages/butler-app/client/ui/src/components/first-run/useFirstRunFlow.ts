@@ -22,7 +22,8 @@ import { useWelcomeConsent } from "./useWelcomeConsent";
 export type FirstRunMode = "first-run" | "consent" | "rerun";
 
 function initialLanguage(mode: FirstRunMode): FirstRunLanguage {
-  if (mode !== "first-run") return useButlerStore.getState().settings.language;
+  // A saved connection means the language was already chosen.
+  if (mode !== "first-run" || savedConnection(true)) return useButlerStore.getState().settings.language;
   return detectFirstRunLanguage(typeof navigator === "undefined" ? [] : navigator.languages);
 }
 

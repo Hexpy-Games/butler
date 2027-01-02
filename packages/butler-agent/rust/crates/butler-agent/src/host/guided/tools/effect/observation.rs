@@ -106,7 +106,7 @@ async fn approve(
         input,
         access.fresh_reason(),
         offer,
-        false,
+        access.decision,
     )
     .await?
     {

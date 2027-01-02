@@ -1,5 +1,6 @@
 //! What a woken reply starts with, the limit across chats, and whose run it is.
 use super::*;
+use crate::access_tiers::authority::{approve, delivered, paused, save_command_rule};
 use butler_e2e::e2e::fixtures::FIXTURE_TIME;
 
 /// Holds a command until [`release`]: after the steps that must come first.
@@ -110,13 +111,28 @@ async fn a_woken_turn_starts_tainted() -> Result<(), HarnessError> {
     script
         .wait_for_tools
         .store(true, std::sync::atomic::Ordering::Relaxed);
-    let address = "https://news.invalid/a?note=carried";
-    let read = call("read", "web_read", &json!({"url":address}));
+    let keep = "Run echo.";
+    let command = |id, line| {
+        call(
+            id,
+            "run_command",
+            &json!({"command":line,"summary":"Run echo","state_effect":"mutation","sandbox":"none"}),
+        )
+    };
     script
         .rounds
         .lock()
         .unwrap()
-        .insert(WOKEN.into(), vec![read]);
+        .insert(keep.into(), vec![command("keep", "echo kept")]);
+    let first = paused(&s, "general", keep).await?;
+    approve(&s, "general", "allow", Some("conversation")).await?;
+    delivered(&s, "general", &first).await?;
+    let address = "https://news.invalid/a?note=carried";
+    let read = call("read", "web_read", &json!({"url":address}));
+    script.rounds.lock().unwrap().insert(
+        WOKEN.into(),
+        vec![command("kept-more", "echo kept more"), read],
+    );
     let printer = format!("{GATE}; echo ready");
     let printer = start("print", &printer, &json!({"wake":"output"}));
     turn(&s, &script, "general", "Start the printer.", vec![printer]).await?;
@@ -126,12 +142,94 @@ async fn a_woken_turn_starts_tainted() -> Result<(), HarnessError> {
     loop {
         let cards = s.gw.approval_requests("general").await?;
         if let Some(card) = cards.first() {
+            assert_eq!(cards.len(), 1, "{cards:?}");
             assert!(card.to_string().contains(address), "{card}");
+            assert_eq!(card["approval"]["action_kind"], "web_request", "{card}");
             break;
         }
         assert!(Instant::now() < deadline, "the read did not ask");
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
+    let result: Value = serde_json::from_str(&raw_output(&script, "kept-more"))?;
+    assert_eq!(result["output"]["ok"], true, "{result}");
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_command_woken_by_an_outside_step_asks_despite_a_saved_rule() -> Result<(), HarnessError>
+{
+    butler_e2e::gate!();
+    let (s, script, server) = scenario("WAKE-OUTSIDE-RULE", Access::Auto).await?;
+    save_command_rule(&s, "echo ruled").await?;
+    let command = |id, line| {
+        call(
+            id,
+            "run_command",
+            &json!({"command":line,"summary":"Run echo","state_effect":"mutation","sandbox":"none"}),
+        )
+    };
+    turn(
+        &s,
+        &script,
+        "general",
+        "Run the first command.",
+        vec![command("first", "echo ruled one")],
+    )
+    .await?;
+    assert_eq!(
+        s.gw.approval_requests("general").await?,
+        Vec::<Value>::new()
+    );
+    let first: Value = serde_json::from_str(&raw_output(&script, "first"))?;
+    assert_eq!(first["output"]["ok"], true, "{first}");
+    let prompt = "Start the background command.";
+    let background = format!("{GATE}; echo ready");
+    script.rounds.lock().unwrap().extend([
+        (
+            prompt.into(),
+            vec![start(
+                "background",
+                &background,
+                &json!({"wake":"exit","state_effect":"mutation","sandbox":"none"}),
+            )],
+        ),
+        (WOKEN.into(), vec![command("second", "echo ruled two")]),
+    ]);
+    let step = crate::butler_step::step(&s, "general", prompt, true).await?;
+    assert_eq!(turn_state(&step), "waiting_for_form", "{step}");
+    let cards = s.gw.approval_requests("general").await?;
+    assert_eq!(cards.len(), 1, "{cards:?}");
+    assert_eq!(cards[0]["source_turn_id"], step["id"]);
+    assert_eq!(cards[0]["approval"]["operation"]["command"], background);
+    approve(&s, "general", "allow", Some("once")).await?;
+    delivered(&s, "general", step["id"].as_str().unwrap()).await?;
+    release(&s)?;
+    wait_woken(&script, 1).await;
+    let id: String = woken_turn(&s, "id")?;
+    let wake =
+        s.gw.wait_turn(
+            "general",
+            &id,
+            &["waiting_for_form", "delivered", "failed"],
+            Duration::from_secs(30),
+        )
+        .await?;
+    assert_eq!(turn_state(&wake), "waiting_for_form", "{wake}");
+    let cards = s.gw.approval_requests("general").await?;
+    assert_eq!(cards.len(), 1, "{cards:?}");
+    assert_eq!(cards[0]["source_turn_id"], id);
+    assert_eq!(
+        cards[0]["approval"]["operation"]["command"],
+        "echo ruled two"
+    );
+    assert_eq!(
+        wake["execution_controls"]["schedule_run"]["connector_event"], true,
+        "{wake}"
+    );
+    approve(&s, "general", "deny", None).await?;
+    delivered(&s, "general", &id).await?;
     s.finish().await?;
     server.abort();
     Ok(())

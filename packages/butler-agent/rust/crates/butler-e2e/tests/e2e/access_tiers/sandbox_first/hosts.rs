@@ -76,7 +76,7 @@ async fn remote_command_after_external_content_asks() -> Result<(), HarnessError
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     };
     assert_eq!(card["reason"], "authority.taintReason", "{card}");
-    assert_eq!(
+    assert_ne!(
         card["approval"]["operation"]["allow_conversation"], false,
         "{card}"
     );

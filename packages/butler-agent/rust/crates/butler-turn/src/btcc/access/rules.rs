@@ -1,4 +1,4 @@
-use super::{AccessDecision, GrantUse, TargetScope};
+use super::{AccessDecision, TargetScope};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,6 +96,73 @@ pub fn rule_verdict(command: &str, rules: &[CommandRule]) -> RuleVerdict {
     }
 }
 
+/// Redirections that join streams or drop output; they write no file.
+const STREAM_ONLY: [&str; 6] = [
+    "2>&1",
+    "1>&2",
+    ">&2",
+    ">/dev/null",
+    "1>/dev/null",
+    "2>/dev/null",
+];
+
+/// Whether a shell that runs our commands (bash, sh, PowerShell) could read more than one
+/// plain command in `line`: a second command, a substitution, or a redirection to a file.
+/// An operator counts as text only inside quotes that all of them read alike; any
+/// spelling that could move a quote's end in one of them counts as joined. With
+/// `quoted_text` false, the operators cmd reads count inside quotes too.
+pub fn joins_commands(line: &str, quoted_text: bool) -> bool {
+    // Other whitespace stays part of a word, so it must stay visible here.
+    let line = line.trim_matches([' ', '\t', '\n']);
+    // PowerShell's call operator. A line that starts with `&` is an error in bash.
+    let line = line.strip_prefix('&').unwrap_or(line);
+    // `@{` is a PowerShell hash literal: its values are statements.
+    let ambiguous = ["$(", "${", "$[", "$'", "\\'", "\\\"", "@{"];
+    let dash = |c: char| matches!(c, '-' | '\u{2013}'..='\u{2015}');
+    let chars: Vec<char> = line.chars().collect();
+    if ambiguous.iter().any(|text| line.contains(text))
+        || chars.iter().any(|&c| {
+            c == '`' || (c.is_control() && c != '\t') || matches!(c, '\u{2018}'..='\u{201f}')
+        })
+        // PowerShell's stop-parsing token.
+        || chars.windows(3).any(|window| {
+            matches!(window, [first, second, '%'] if dash(*first) && dash(*second))
+        })
+    {
+        return true;
+    }
+    // An indexed variable can pass an operator the line does not show.
+    if !quoted_text
+        && line
+            .split_once('$')
+            .is_some_and(|(_, rest)| rest.contains('['))
+    {
+        return true;
+    }
+    let blank = |c: char| c == ' ' || c == '\t';
+    let (mut rest, mut quote, mut starts_word) = (line, None, true);
+    while let Some(c) = rest.chars().next() {
+        if quote.is_none() && starts_word {
+            let word = rest.split(blank).next().unwrap_or_default();
+            if STREAM_ONLY.contains(&word) {
+                rest = &rest[word.len()..];
+                starts_word = false;
+                continue;
+            }
+        }
+        match quote {
+            Some(open) if c == open => quote = None,
+            Some(_) if !quoted_text && matches!(c, '&' | '|' | '<' | '>') => return true,
+            None if matches!(c, '\'' | '"') => quote = Some(c),
+            None if matches!(c, ';' | '&' | '|' | '<' | '>' | '(' | ')') => return true,
+            Some(_) | None => {}
+        }
+        starts_word = blank(c);
+        rest = &rest[c.len_utf8()..];
+    }
+    quote.is_some()
+}
+
 /// The prefix a card saves for `command`: its first word, and the second
 /// unless that is an option.
 pub(crate) fn rule_prefix_of(command: &str) -> String {
@@ -154,8 +221,7 @@ pub fn apply_allow(
         scope,
         TargetScope::ProjectFolder | TargetScope::AllowedFolder
     );
-    if verdict == RuleVerdict::Allow && in_scope && decision == AccessDecision::Ask(GrantUse::Honor)
-    {
+    if verdict == RuleVerdict::Allow && in_scope && decision.honors_grants() {
         AccessDecision::Allow
     } else {
         decision

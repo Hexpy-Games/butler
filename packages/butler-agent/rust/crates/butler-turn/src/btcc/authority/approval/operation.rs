@@ -135,10 +135,9 @@ pub(in crate::btcc::authority) fn exact_operation(facts: ApprovalFacts<'_>) -> A
             .then(|| serde_json::from_value(input.clone()).ok())
             .flatten(),
         command,
-        // R5 web requests are never covered by a standing permission.
         allow_conversation: matches!(
             facts.capability,
-            "web_read" | "web_search" | "generate_image" | "edit_image" | "propose_permission_rule"
+            "generate_image" | "edit_image" | "propose_permission_rule"
         )
         .then_some(false),
         allow_site: facts.input["allow_site"].as_str().map(str::to_owned),

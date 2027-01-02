@@ -1,4 +1,5 @@
 //! R5: tainted data-bearing requests gate before any web provider can see data.
+use super::authority::save_command_rule;
 use super::stub::{self, call};
 use super::{approve, assert_counts, delivered, outputs, paused};
 use butler_e2e::e2e::{
@@ -146,9 +147,16 @@ async fn unattended(
         prompt.into(),
         vec![
             call("research", "web_search", &json!({"query":"research"})),
+            call(
+                "nightly",
+                "run_command",
+                &json!({"command":"echo nightly report","sandbox":"none",
+                    "state_effect":"mutation","summary":"Print nightly report"}),
+            ),
             call("send", "web_search", &json!({"query":query})),
         ],
     );
+    save_command_rule(s, "echo nightly").await?;
     let created =
         s.gw.post(
             "/automations",
@@ -178,11 +186,25 @@ async fn unattended(
             delivered(s, "general", turn).await?;
             assert_counts(s, turn, 0, 0)?;
             let results = outputs(s, "general", turn, script, prompt).await?;
-            assert!(
-                results
+            let requests = script.requests_for(prompt);
+            let inputs = requests.last().unwrap()["input"].as_array().unwrap();
+            let output = |id: &str| {
+                inputs
                     .iter()
-                    .any(|value| value.contains("schedule_permission_required")
-                        && value.contains("read outside content")),
+                    .rev()
+                    .find(|item| item["type"] == "function_call_output" && item["call_id"] == id)
+                    .and_then(|item| item["output"].as_str())
+                    .unwrap()
+            };
+            let command: serde_json::Value = serde_json::from_str(output("nightly"))?;
+            assert_eq!(command["output"]["ok"], true, "{command}");
+            let stdout = command["output"]["stdout"].as_str().unwrap();
+            assert!(stdout.contains("nightly"), "{command}");
+            let send = output("send");
+            assert!(
+                send.contains("schedule_permission_required")
+                    && send.contains("read outside content")
+                    && send.contains("a permission the user saved"),
                 "{results:?}"
             );
             break;
