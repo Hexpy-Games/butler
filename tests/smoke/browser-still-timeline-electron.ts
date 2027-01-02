@@ -1,3 +1,4 @@
+import { openListRow } from "../support/electron-list-row";
 import { captureCells } from "../support/smoke-capture.ts";
 import { appLocaleFromLanguage, getAppCopy } from "../../packages/butler-i18n/src/index";
 import { strict as assert } from "node:assert";
@@ -101,9 +102,9 @@ try {
       if (phase === "pending") {
       await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language, appearance_theme: theme }) });
       await app.page.reload();
-      await app.page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="app-sidebar"]')));
+      await app.page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="rail-butler"]')));
       await shellReady(app, language);
-      await app.page.clickText(sessionTitle, '[data-test-class="app-sidebar"] button, [data-test-class="app-sidebar"] [role="button"]');
+      await openListRow(app.page, sessionTitle);
       await app.page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="browser-step-still"]')));
       }
       facts.push(await app.page.expression(`(()=>{const nodes=[...document.querySelectorAll('[data-test-class=browser-step-still] [data-slot=media-frame]')];return {phase:${JSON.stringify(phase)},language:${JSON.stringify(language)},theme:${JSON.stringify(theme)},frames:nodes.map(node=>({width:node.getBoundingClientRect().width,height:node.getBoundingClientRect().height,state:node.getAttribute('data-fit')}))}})()`));

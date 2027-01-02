@@ -5,7 +5,6 @@ use super::*;
 async fn agent_import_selects_items_and_undoes_only_selected_items() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let setup = Setup::new("AGENT-IMPORT-SELECTION")?.fixture(Fixture::Empty);
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     memory_fixture::initialize_empty(&setup.sandbox.data)?;
     agent_homes(&setup.sandbox.home);
     let s = setup.start().await?;
@@ -122,7 +121,6 @@ async fn agent_import_selects_items_and_undoes_only_selected_items() -> Result<(
 async fn agent_import_rejects_invalid_selection_before_writing() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let setup = Setup::new("AGENT-IMPORT-INVALID-SELECTION")?.fixture(Fixture::Empty);
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     memory_fixture::initialize_empty(&setup.sandbox.data)?;
     agent_homes(&setup.sandbox.home);
     let s = setup.start().await?;

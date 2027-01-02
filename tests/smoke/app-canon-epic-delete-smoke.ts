@@ -10,6 +10,7 @@ import { captureDeleteCards, captureDeleteMenu, type DeleteTool } from "../suppo
 import { closeCanonAside } from "../support/canon-board-aside.ts";
 import { openPlan, showCanonSidebar } from "../support/canon-sidebar-scenarios.ts";
 import type { CanonOverview, EpicDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";
+import { chatRow } from "../support/app-lists.ts";
 
 const baseline = process.env.BUTLER_SMOKE_BASELINE === "1";
 const shots = process.env.BUTLER_SMOKE_SCREENSHOTS ?? "/tmp/canon-epic-delete-screenshots";
@@ -113,7 +114,7 @@ try {
       await card.waitFor({ state: "hidden" });
       await detail.waitFor({ state: "hidden" });
       await showCanonSidebar(page);
-      await page.locator(`[data-tree-item="s:${chat}"]`).waitFor();
+      await chatRow(page, chat).waitFor();
       const session = await server.api<{ session: { id: string } }>(`/session-view?session_id=${chat}`);
       assert(session, "linked conversation stays");
       if (smokeCapture) await page.screenshot({ path: join(shots, `${name}-after.png`), animations: "disabled" });

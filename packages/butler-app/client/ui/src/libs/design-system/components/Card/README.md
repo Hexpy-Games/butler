@@ -29,6 +29,13 @@ running card shows the accent border with the green ring. Pair it with a
 `LoadingIndicator` in the card's IconSlot; the ring is a cue, not the only
 signal. Do not use it for selection, hover or errors.
 
+## Surface
+
+`surface="message"` is the fill of cards in the conversation and its session
+details: no outline, nearly opaque over a blur, so text holds on a wallpaper.
+Build a card with a header and body with `MessageCard`. Everywhere else keep
+the default, `raised`.
+
 ## Clickable cards
 
 `<Card interactive onClick={open} aria-label={title}>` is a keyboard-operable

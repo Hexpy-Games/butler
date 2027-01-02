@@ -1,5 +1,5 @@
 import { appCopy } from "@/app/copy";
-import { CheckCard, CheckCardList, EmptyLine, Inline, SetupWizardStepAction, Spinner, Tooltip, Typo } from "@/butler-ds";
+import { CheckCard, CheckCardList, Inline, SetupWizardStepAction, Spinner, Tooltip, Typo } from "@/butler-ds";
 import { AgentGlyph } from "./AgentGlyph";
 import { FirstRunAgentItems } from "./FirstRunAgentItems";
 import { FirstRunAgentResult } from "./FirstRunAgentResult";
@@ -17,20 +17,19 @@ export function FirstRunAgentStep({ flow }: { flow: FirstRunFlow }) {
   if (flow.agentsDone) return <FirstRunAgentResult flow={flow} />;
   if (picks.current) return <FirstRunAgentItems flow={flow} source={picks.current} />;
   const chosen = picks.chosen;
-  const empty = pick.sources !== null && !pick.error && !pick.sources.some(importable);
-  const next = <SetupWizardStepAction forward disabled={!empty && picks.tools.length === 0}
-    onClick={() => (empty ? flow.finishImport() : picks.open(0))}>{text.next}</SetupWizardStepAction>;
+  // With nothing to import the screen moves on by itself.
+  const next = <SetupWizardStepAction forward disabled={picks.tools.length === 0} onClick={() => picks.open(0)}>{text.next}</SetupWizardStepAction>;
   return (
     <FirstRunStepCard flow={flow} contentKey="agents" title={text.agentsTitle}
       titleId="first-run-agents-title" description={text.agentsBody} onBack={flow.backFromImport}
-      actions={empty ? next : <>
+      actions={<>
         <SetupWizardStepAction onClick={flow.finishImport}>{text.skip}</SetupWizardStepAction>
         <Tooltip label={picks.tools.length === 0 ? text.pickOne : undefined}>{next}</Tooltip>
       </>}
     >
       {pick.sources === null ? (
         <Inline role="status"><Spinner size={14} /><Typo.Caption tone="secondary">{text.searching}</Typo.Caption></Inline>
-      ) : empty ? <EmptyLine message={text.agentsEmpty} /> : (
+      ) : (
         <CheckCardList aria-labelledby="first-run-agents-title">
           {pick.sources.map((source) => (
             <CheckCard key={source.key} data-agent-import-source={source.key} checked={importable(source) && chosen.includes(source.key)}

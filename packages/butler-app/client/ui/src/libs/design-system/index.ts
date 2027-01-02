@@ -88,6 +88,9 @@ export * from "./components/GlyphToggle";
 // Blocks
 export * from "./blocks/AdaptiveShell";
 export * from "./blocks/NavRow";
+export * from "./blocks/NavRail";
+export * from "./blocks/MessageCard";
+export * from "./blocks/NavList";
 export * from "./blocks/NavDropTarget";
 export * from "./blocks/SplitButton";
 export * from "./blocks/NavSection";
@@ -145,6 +148,7 @@ export * from "./blocks/UsageSummaryRows";
 export * from "./blocks/UsageBars";
 export * from "./blocks/SetupWizardShell";
 export * from "./blocks/SetupWizardStepCard";
+export * from "./blocks/SetupStage";
 export * from "./blocks/TodoProgressPanel";
 export * from "./blocks/WorkerActivityPanel";
 export * from "./blocks/WorkerActivityRow";

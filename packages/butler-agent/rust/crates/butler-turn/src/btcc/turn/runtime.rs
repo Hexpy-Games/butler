@@ -55,6 +55,9 @@ impl TurnRuntime {
         let timing = super::super::agent_loop::command_timing::CommandTiming::new("turn_load");
         let (mut turn, fresh) = self.store.load_or_admit(prepared).await?;
         timing.mark("loaded");
+        if let Some(read_only) = super::conversation_outside(&turn.context) {
+            conversation.mark_outside(read_only).await?;
+        }
         if fresh && prepared.is_fresh && turn.semantic_state != TurnSemanticState::Cancelled {
             self.publish(conversation, &turn, &destination, ProgressEvent::Started)
                 .await?;

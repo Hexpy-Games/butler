@@ -24,7 +24,7 @@ interface IconButtonProps extends DsBaseProps<React.ButtonHTMLAttributes<HTMLBut
    * `top-end`: shift the button so its icon (not its hit area) lines up with
    * the top-end corner of the row, e.g. card header actions beside a title.
    */
-  opticalAlign?: "top-end";
+  opticalAlign?: "top-end" | /** The glyph ends at the row's end, on the row's own line. */ "end" | /** The glyph starts at the row's start, on the row's own line. */ "start";
   tone?: IconButtonTone;
   /** A small riso dot at the top-end corner: Butler is acting on something this button shows. */
   indicator?: boolean;

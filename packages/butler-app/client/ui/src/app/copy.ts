@@ -1,8 +1,8 @@
-import { getAppCopy, appLocaleFromLanguage, getInterfaceProgressLabel, formatInterfaceText, type InterfaceContentReferences, type AppCopy, type AppLocale } from "../../../../../butler-i18n/src/index.ts";
+import { getAppCopy, appLocaleFromLanguage, defaultAddress, getInterfaceProgressLabel, formatInterfaceText, type InterfaceContentReferences, type AppCopy, type AppLocale } from "../../../../../butler-i18n/src/index.ts";
 import type { ProgressRow } from "./types.ts";
 import { useSyncExternalStore } from "react";
 
-export { getAppCopy, appLocaleFromLanguage };
+export { getAppCopy, appLocaleFromLanguage, defaultAddress };
 export type { AppCopy, AppLocale };
 
 let activeAppLocale: AppLocale = "en-US";

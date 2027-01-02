@@ -11,6 +11,7 @@ import { seedOrderPlan, requestOrder, waitOrder, stopOrderTurn, readOrder, order
 import { getAppCopy } from "../../packages/butler-app/client/ui/src/app/copy";
 import type { ArchiveListView, SessionView } from "../../packages/butler-app/client/ui/src/app/types";
 import { LEGACY_FIRST_RUN_STORAGE_KEY, legacyFirstRunCompleteRecord } from "../../packages/butler-app/client/ui/src/app/onboarding";
+import { openGeneralChat, showChats } from "../support/app-lists.ts";
 
 const copy = getAppCopy("ko-KR");
 const shots = process.env.BUTLER_CLEAR_CHAT_SHOTS;
@@ -25,21 +26,12 @@ async function shot(page: Page, cell: string, screen: string) {
   await page.screenshot({ path, animations: "disabled" });
   saved.push(path);
 }
-async function sidebar(page: Page) {
-  const panel = page.locator('[data-test-class="app-sidebar"]');
-  await panel.waitFor({ state: "attached" });
-  const row = page.locator('[data-tree-item="s:general"]').first();
-  if (await panel.getAttribute("data-collapsed") === "true") await page.getByRole("button", { name: copy.titlebar.showLeftPanel, exact: true }).click();
-  await row.waitFor({ state: "visible" });
-  return row;
-}
-async function rowMenu(page: Page) {
-  const row = await sidebar(page);
-  await row.locator('[data-test-class~="tree-row"]').first().click({ button: "right" });
+/** The general conversation's menu is in its title bar. */
+async function generalMenu(page: Page) {
+  await page.getByRole("button", { name: copy.space.rowMenu(copy.lists.butler), exact: true }).click();
   await page.getByRole("menuitem", { name: copy.space.reference, exact: true }).waitFor();
 }
 async function archives(page: Page) {
-  await sidebar(page);
   if (before) {
     await page.keyboard.press("ControlOrMeta+k");
     const palette = page.getByRole("dialog", { name: copy.commandPalette.label });
@@ -47,7 +39,8 @@ async function archives(page: Page) {
     await palette.getByRole("option").filter({ hasText: copy.space.archives }).first().click();
     return;
   }
-  await page.getByRole("button", { name: copy.space.menu, exact: true }).click();
+  await showChats(page);
+  await page.locator('[data-test-class="list-more"]').click();
   await page.getByRole("menuitem", { name: new RegExp(copy.space.archives) }).click();
 }
 async function desktopBridge(page: Page, server: NativeAppServerHandle) {
@@ -100,10 +93,9 @@ async function capture(width: number, theme: "light" | "dark") {
     });
     await page.goto(server.url);
 
-    const row = await sidebar(page);
-    await row.locator('[data-test-class~="tree-row"]').first().click();
+    await openGeneralChat(page);
     await page.getByText("비우기 전 대화입니다.", { exact: true }).waitFor();
-    await rowMenu(page);
+    await generalMenu(page);
     if (before) {
       assert.equal(await page.getByRole("menuitem", { name: copy.clearChat.title }).count(), 0);
       await shot(page, cell, "row-menu");
@@ -129,8 +121,8 @@ async function capture(width: number, theme: "light" | "dark") {
     const unchanged = await server.api<SessionView>("/session-view?session_id=general");
     assert(unchanged.messages.length >= 2, "Manage memory must preserve history");
     await page.keyboard.press("Escape");
-    await (await sidebar(page)).locator('[data-test-class~="tree-row"]').first().click();
-    await rowMenu(page);
+    await openGeneralChat(page);
+    await generalMenu(page);
     await clearItem.click();
     await page.evaluate("window.installClearSmokePreload()");
     await dialog.getByRole("button", { name: copy.clearChat.clear, exact: true }).click();
@@ -148,8 +140,8 @@ async function capture(width: number, theme: "light" | "dark") {
     await page.locator('[data-test-class="titlebar-title"]').filter({ hasText: archived.title }).waitFor();
     assert.equal(await page.locator('[data-test-class="titlebar-title"]').innerText(), archived.title);
     await shot(page, cell, "opened-archive");
-    await (await sidebar(page)).locator('[data-test-class~="tree-row"]').first().click();
-    await rowMenu(page);
+    await openGeneralChat(page);
+    await generalMenu(page);
     await clearItem.click();
     const response = page.waitForResponse(reply => reply.url().endsWith("/sessions/general/clear") && reply.request().method() === "POST");
     await page.evaluate("window.installClearSmokePreload()");
@@ -188,14 +180,13 @@ async function clearDropsSessionInfo() {
       key: LEGACY_FIRST_RUN_STORAGE_KEY, value: legacyFirstRunCompleteRecord(),
     });
     await page.goto(server.url);
-    const row = await sidebar(page);
-    await row.locator('[data-test-class~="tree-row"]').first().click();
+    await openGeneralChat(page);
 
     await page.locator('[data-test-class="session-info-toggle"]').click();
     await page.getByRole("complementary", { name: copy.sessionInfo.title, exact: true }).waitFor();
     await page.locator('[data-session-section="order"]').waitFor({ state: "visible" });
 
-    await rowMenu(page);
+    await generalMenu(page);
     await page.getByRole("menuitem", { name: copy.clearChat.title, exact: true }).click();
     const dialog = page.getByRole("dialog");
     await page.evaluate("window.installClearSmokePreload()");
@@ -214,7 +205,7 @@ async function clearDropsSessionInfo() {
     };
     await send("비울 때 진행 중인 요청입니다.");
     await page.getByText("확인하고 있습니다.").first().waitFor();
-    await rowMenu(page);
+    await generalMenu(page);
     await page.getByRole("menuitem", { name: copy.clearChat.title, exact: true }).click();
     await dialog.getByRole("button", { name: copy.clearChat.clear, exact: true }).click();
     await dialog.waitFor({ state: "hidden" });

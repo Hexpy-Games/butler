@@ -58,7 +58,8 @@ export function useSidebarPeek(rootRef: RefObject<HTMLElement | null>, { enabled
     // Chrome that sits over the peeked card (the sidebar toggle) is part of its hover area.
     const companions = Array.from(rootRef.current?.querySelectorAll<HTMLElement>("[data-peek-companion]") ?? []);
     const inPeek = (target: Node) => sidebar.contains(target) || companions.some((companion) => companion.contains(target));
-    const onPress = (event: PointerEvent) => { if (!inPeek(event.target as Node)) controller.close("press-outside"); };
+    // A menu or dialog opened from the peek is portalled outside the shell: pressing it keeps the peek.
+    const onPress = (event: PointerEvent) => { if (!inPeek(event.target as Node) && rootRef.current?.contains(event.target as Node)) controller.close("press-outside"); };
     const listeners: Array<[EventTarget, string, EventListener, boolean]> = [
       [sidebar, "pointerenter", controller.pointerEnter as EventListener, false],
       [sidebar, "pointerleave", controller.pointerLeave as EventListener, false],

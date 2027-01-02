@@ -14,12 +14,16 @@ import {
   AdaptiveShellSidebar,
   AdaptiveShellWorkspace,
   AdaptiveShellPeekEdge,
+  AdaptiveShellRail,
   useSidebarPeek,
   useAdaptiveDrawer,
   Stack,
   Spinner,
 } from "@/butler-ds";
 import { WindowChromeLayer } from "@/components/layout/Chrome.tsx";
+import { AppRail } from "@/components/lists/AppRail";
+import { useListPlace, useListReturn } from "@/components/lists/useListPlace";
+import { openSection, useLists, type ListSection } from "@/app/lists";
 import { Sidebar } from "@/components/layout/Sidebar.tsx";
 import { useOrganizationNotice } from "@/components/space/hooks/useOrganizationNotice";
 import { Titlebar } from "@/components/layout/Titlebar.tsx";
@@ -31,7 +35,6 @@ import { CardDragPreview } from "@/components/library/CardDragPreview";
 import { HistoryPage } from "@/components/browser/HistoryPage";
 import { LibraryPage } from "@/components/browser/LibraryPage";
 import { useBrowserShell } from "@/components/browser/useBrowserShell";
-import { activeChatWallpaper } from "@/components/conversation/mainScreenTheme.ts";
 import { ElementDragPreview } from "@/components/browser/ElementDragPreview";
 import { useElementDrag } from "@/components/browser/elementDrag";
 import { TabDragPreview } from "@/components/browser/TabDragPreview";
@@ -51,7 +54,7 @@ import { ButlerVaultPrompt } from "@/components/vault/ButlerVaultPrompt.tsx";
 import { ImageViewerHost } from "@/components/media/ImageViewerHost";
 import { chromeEnvironment } from "@/app/chromeEnvironment.ts";
 import { nativePlatform } from "@/app/nativeNotifications.ts";
-import { appShellTheme, isDraftChatId } from "@/app/utils.ts";
+import { appShellTheme } from "@/app/utils.ts";
 import {
   selectIsSettingsView,
   useButlerStore,
@@ -60,20 +63,20 @@ import { useAppBootstrap } from "@/hooks/useAppBootstrap.ts";
 import { useAgentRuntimeState } from "@/hooks/useAgentRuntimeState.ts";
 import { useTextSize } from "@/hooks/useTextSize";
 import { useNativeAppearanceTheme } from "@/hooks/useNativeAppearanceTheme.ts";
-import { useNativeShellPreferences } from "@/hooks/useNativeShellPreferences.ts";
 import { usePortalThemeClasses } from "@/hooks/usePortalThemeClasses.ts";
 import { useSystemThemePreference } from "@/hooks/useSystemThemePreference.ts";
-import { useWallpaperAppearance } from "@/hooks/useWallpaperAppearance.ts";
-import { useAppearanceTheme } from "@/stores/appearanceStore.ts";
 import {
   LEFT_PANEL_MAX_WIDTH,
   LEFT_PANEL_MIN_WIDTH,
   usePanelResize,
 } from "@/hooks/usePanelResize.ts";
-import { useBrowserChromeThemeColor } from "@/hooks/useBrowserChromeThemeColor.ts";
+import { useWorkspaceTheme } from "@/hooks/useWorkspaceTheme";
+import { useSettingsWindowHost } from "@/components/settings/window/useSettingsWindowHost";
 import { FirstRunSetup } from "@/components/first-run/FirstRunSetup.tsx";
 import { useOnboardingGate } from "@/hooks/useOnboardingGate.ts";
 import { useOnboardingStore } from "@/stores/onboardingStore.ts";
+import { landFirstRun } from "./landFirstRun.ts";
+import { useNewChatStore } from "@/stores/newChatStore.ts";
 import { LegacyDataRecovery } from "@/components/first-run/LegacyDataRecovery.tsx";
 
 export function AppShell() {
@@ -101,10 +104,15 @@ function AppOnboardingShell() {
             key={mode}
             mode={mode}
             onCancel={closeRerun}
-            onComplete={(result) => {
-              if (result) useOnboardingStore.getState().setConnected(result.cardId);
-              markComplete();
-              closeRerun();
+            onComplete={() => {
+              const enter = () => {
+                markComplete();
+                closeRerun();
+              };
+              if (mode === "first-run") return void landFirstRun(enter);
+              // Setup run again may have changed the names or the tone the remembered title carries.
+              useNewChatStore.setState({ last: null });
+              enter();
             }}
           />
         </ErrorBoundary>
@@ -128,16 +136,6 @@ function AppBootState() {
   );
 }
 
-/** After a first run, open a new chat. The connect step already showed the connection. */
-function useFirstRunLanding() {
-  const connectedCardId = useOnboardingStore((state) => state.connectedCardId);
-  useEffect(() => {
-    if (!connectedCardId) return;
-    useOnboardingStore.getState().setConnected(null);
-    useButlerStore.getState().openNewChat();
-  }, [connectedCardId]);
-}
-
 /** First-run renders outside the themed workspace, so theme the portal root. */
 function FirstRunTheme() {
   const settings = useButlerStore((state) => state.settings);
@@ -147,40 +145,21 @@ function FirstRunTheme() {
   return null;
 }
 
-function useWorkspaceTheme() {
-  const settings = useButlerStore((state) => state.settings);
-  const navigation = useButlerStore((state) => state.navigation);
-  const view = useButlerStore((state) => state.view);
-  const activeChatId = useButlerStore((state) => state.activeChatId);
-  const systemPrefersDark = useSystemThemePreference();
-  // A real-time wallpaper may set light/dark (its scene tone) over the setting.
-  useWallpaperAppearance();
-  const appearance = useAppearanceTheme();
-  const themeSettings = appearance === settings.appearance_theme ? settings : { ...settings, appearance_theme: appearance };
-  useNativeAppearanceTheme(appearance);
-  useNativeShellPreferences(settings);
-  usePortalThemeClasses(themeSettings, systemPrefersDark);
-  const newChatActive = view.kind === "session" && isDraftChatId(activeChatId);
-  useBrowserChromeThemeColor({ active: newChatActive,
-    dark: appearance === "dark" || (appearance === "system" && systemPrefersDark),
-    enabled: chromeEnvironment() === "browser" });
-  return { theme: appShellTheme(themeSettings, systemPrefersDark),
-    transparentWorkspace: newChatActive && activeChatWallpaper(settings, navigation, activeChatId).source.kind !== "none" };
-}
-
 function useWorkspacePanels() {
   const leftOpen = useButlerStore((state) => state.leftOpen);
   const setLeftOpen = useButlerStore((state) => state.setLeftOpen);
   const isSettingsView = useButlerStore(selectIsSettingsView);
   const resize = usePanelResize({ leftOpen, setLeftOpen: (value) => setLeftOpen(value) });
-  const browser = useBrowserShell(resize.shellRef, resize.leftPanelWidth);
+  const place = useListPlace();
+  const browser = useBrowserShell(resize.shellRef, resize.leftPanelWidth + RAIL_WIDTH, place);
   const drawer = useAdaptiveDrawer(chromeEnvironment());
-  const effectiveLeftOpen = leftOpen && (drawer || !browser.autoCollapsed);
-  useDrawerSidebarState({ leftOpen: effectiveLeftOpen, setLeftOpen });
+  const effectiveLeftOpen = leftOpen && (drawer || (place !== null && !browser.autoCollapsed));
+  useDrawerSidebarState({ leftOpen, setLeftOpen });
   const peek = useSidebarPeek(resize.shellRef, {
     enabled: !drawer && !effectiveLeftOpen && !isSettingsView,
-    open: browser.peek, onOpenChange: browser.setPeek,
+    open: browser.peek, onOpenChange: browser.setPeek, dismissMs: browser.pinned ? Infinity : undefined,
   });
+  useListReturn(peek.open);
   useEffect(() => window.butlerBrowser?.onPointer((point) => {
     if (point) peek.pointerAt(point);
     else peek.pointerOutside();
@@ -188,15 +167,42 @@ function useWorkspacePanels() {
   useEffect(() => useElementDrag.subscribe(({ tab, x, y }) => {
     if (tab && x !== undefined && y !== undefined) peek.carriedAt({ x, y });
   }), [peek.carriedAt]);
-  return { resize, browser, peek, drawer, effectiveLeftOpen,
+  const section = useLists(s => s.section);
+  const listed = effectiveLeftOpen || peek.open ? section : place;
+  return { resize, browser, peek, drawer, effectiveLeftOpen, place, listed,
     isSettingsView, setLeftOpen };
+}
+
+/** The icon rail beside the list column (AdaptiveShell `rail`, --shell-rail-width). */
+const RAIL_WIDTH = 68;
+
+/** Pressing 대화 or 프로젝트: go there with its list beside it, or float the list where it cannot stand. */
+function pressSection(panels: WorkspacePanels, section: ListSection) {
+  const { drawer, browser, effectiveLeftOpen, place, setLeftOpen } = panels;
+  const lists = useLists.getState();
+  const shown = lists.section === section && (effectiveLeftOpen || browser.pinned);
+  if (drawer) { lists.show(section); setLeftOpen(true); return; }
+  if (effectiveLeftOpen || (place === null && useButlerStore.getState().leftOpen && !browser.autoCollapsed)) {
+    if (shown) lists.show(section); else openSection(section);
+    return;
+  }
+  if (!shown && lists.section !== section) lists.show(section);
+  if (shown) browser.setPeek(false); else browser.pinPeek();
+}
+
+/** Resting on 대화 or 프로젝트 while the list is folded floats it, until the pointer leaves. */
+function restOnSection({ browser, peek }: WorkspacePanels, section: ListSection) {
+  if (browser.pinned) return;
+  const lists = useLists.getState();
+  if (lists.section !== section) lists.show(section);
+  peek.show();
 }
 
 type WorkspacePanels = ReturnType<typeof useWorkspacePanels>;
 
 function AppWorkspaceShell() {
   useAppBootstrap();
-  useFirstRunLanding();
+  useSettingsWindowHost();
   useAgentRuntimeState();
   useOrganizationNotice();
   useCommandPaletteHotkey();
@@ -207,24 +213,24 @@ function AppWorkspaceShell() {
   return (
     <AdaptiveShell frame="cards" ref={resize.shellRef} {...theme}
       chromeEnvironment={chromeEnvironment()} data-test-class="mac-window"
-      leftOpen={effectiveLeftOpen} leftPeek={peek.open} splitOpen={browser.paneOpen || editingImage}
+      leftOpen={effectiveLeftOpen} leftPeek={peek.open} rail splitOpen={browser.paneOpen || editingImage}
       compactSidebarFullWidth platform={nativePlatform()} resizing={Boolean(resize.resizingPanel)}
       rightOpen={false} settingsActive={isSettingsView} UNSAFE_style={resize.panelStyle}>
-      <AppWorkspaceContent leftOpen={effectiveLeftOpen} pane={browser.pane} chatWidth={browser.chatWidth} />
+      <AppWorkspaceContent leftOpen={effectiveLeftOpen} floating={peek.open || panels.drawer} onListPress={peek.open ? browser.pinPeek : undefined} pane={browser.pane} chatWidth={browser.chatWidth} />
       <AppWorkspaceControls panels={panels} />
       <AppWorkspaceDialogs />
     </AdaptiveShell>
   );
 }
 
-function AppWorkspaceContent({ leftOpen, pane, chatWidth }: { leftOpen: boolean; pane: RightSlotPane; chatWidth: number }) {
+function AppWorkspaceContent({ leftOpen, floating, onListPress, pane, chatWidth }: { leftOpen: boolean; floating: boolean; onListPress?: () => void; pane: RightSlotPane; chatWidth: number }) {
   const view = useButlerStore((state) => state.view);
   const activeChatId = useButlerStore((state) => state.activeChatId);
   const isSettingsView = useButlerStore(selectIsSettingsView);
   if (isSettingsView) return <ErrorBoundary scope="settings"><SettingsView isActive={isSettingsView} /></ErrorBoundary>;
   return <>
-    <AdaptiveShellSidebar data-test-class="sidebar-slot" id="butler-left-sidebar" open={leftOpen}>
-      <Sidebar />
+    <AdaptiveShellSidebar data-test-class="sidebar-slot" id="butler-left-sidebar" open={leftOpen} onPointerDown={onListPress}>
+      <Sidebar floating={floating} />
     </AdaptiveShellSidebar>
     <AdaptiveShellWorkspace data-test-class="workspace">
       <AdaptiveShellTitle><Titlebar sidebarOpen={leftOpen} splitChatWidth={pane ? chatWidth : undefined} /></AdaptiveShellTitle>
@@ -250,9 +256,13 @@ function AppWorkspaceContent({ leftOpen, pane, chatWidth }: { leftOpen: boolean;
 
 function AppWorkspaceControls({ panels }: { panels: WorkspacePanels }) {
   const { resize, browser, peek, drawer, effectiveLeftOpen,
-    isSettingsView, setLeftOpen } = panels;
+    isSettingsView, place, listed, setLeftOpen } = panels;
   if (isSettingsView) return null;
   return <>
+    <AdaptiveShellRail>
+      <AppRail listed={listed} onSection={section => pressSection(panels, section)}
+        onRest={drawer || effectiveLeftOpen ? undefined : section => restOnSection(panels, section)} onLeave={() => { if (drawer) setLeftOpen(false); else browser.setPeek(false); }} />
+    </AdaptiveShellRail>
     {!drawer && !effectiveLeftOpen && <AdaptiveShellPeekEdge onPeek={peek.show} />}
     {effectiveLeftOpen && <AdaptivePanelResizeHandle
       aria-label={appCopy.titlebar.resizeLeftPanel} hint={appCopy.titlebar.dragToResize}
@@ -266,8 +276,9 @@ function AppWorkspaceControls({ panels }: { panels: WorkspacePanels }) {
       onDismiss={() => setLeftOpen(false)} />
     <AdaptiveShellChrome>
       <WindowChromeLayer leftOpen={effectiveLeftOpen} onToggle={() => {
-        if (browser.autoCollapsed && !drawer) browser.setPeek(!browser.peek);
-        else setLeftOpen((value) => !value);
+        if (drawer || (!browser.autoCollapsed && place !== null)) setLeftOpen((value) => !value);
+        else if (peek.open) browser.setPeek(false);
+        else browser.pinPeek();
       }} />
     </AdaptiveShellChrome>
   </>;

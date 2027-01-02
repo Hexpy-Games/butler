@@ -32,7 +32,7 @@ export function QuestionOptions({ model: m, labels }: { model: ReturnType<typeof
       const other = index === q.options.length;
       const selected = other ? Boolean(m.answer.other.trim()) : m.answer.selected.includes(index);
       const editing = other && m.otherOpen;
-      const content = <Inline cross="start" wrap={false} grow>
+      const content = <Inline className={dsClass(styles.line)} cross="start" wrap={false} grow>
         <IconSlot size="lg" minHeight="line" tone="tertiary"><Typo.Caption tone="tertiary">{index + 1}</Typo.Caption></IconSlot>
         <Stack grow minWidth="0" gap="none">
           <Inline gap="xs">{editing ? <Textarea variant="underline" textSize="label" autoFocus aria-label={labels.other} placeholder={q.placeholder ?? labels.other}

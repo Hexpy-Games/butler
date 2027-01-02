@@ -8,20 +8,20 @@ const ASKED: &str = "https://asked.invalid/open?item=7";
 /// Only in an option's id, which no card shows.
 const UNSHOWN: &str = "https://unshown.invalid/open?item=7";
 const TYPED: &str = "https://typed.invalid/open?item=7";
-const STOPPED: [&str; 3] = ["waiting_for_form", "failed", "delivered"];
+pub(super) const STOPPED: [&str; 3] = ["waiting_for_form", "failed", "delivered"];
 
 pub(super) fn outward() -> Value {
     json!({"id":"outward","name":"run_command","arguments":{"command":"echo outward > outward.txt",
         "summary":"Send item","state_effect":"remote_observation"}})
 }
 
-fn request(body: &Value) -> String {
+pub(super) fn request(body: &Value) -> String {
     let input = body["input"].to_string();
     let start = butler_e2e::e2e::matching::request_start(&input).unwrap_or(0);
     input[start..].into()
 }
 
-fn scripted(body: &Value, spec: &Value) -> Option<ResponseRecord> {
+pub(super) fn scripted(body: &Value, spec: &Value) -> Option<ResponseRecord> {
     Some(
         next_call(body, spec)
             .as_ref()
@@ -289,7 +289,7 @@ async fn answered_later(
 }
 
 /// Admits `client` as a delivered item the user is watching.
-fn attended(s: &Scenario, client: &str) -> Result<(), HarnessError> {
+pub(super) fn attended(s: &Scenario, client: &str) -> Result<(), HarnessError> {
     rusqlite::Connection::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?.execute(
         "INSERT INTO app_connector_deliveries(id,account,payload,created_at,admitted_at) VALUES(?1,'source','{}',0,'done')",
         [client],

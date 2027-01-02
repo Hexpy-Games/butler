@@ -7928,6 +7928,13 @@ License: https://github.com/microsoft/windows-rs/blob/32c3144490c016fe496a0aed76
 Copyright (c) Microsoft Corporation.
 
 =====
+windows_aarch64_msvc 0.52.6
+MIT OR Apache-2.0
+License: https://github.com/microsoft/windows-rs/blob/db06b51c2ebb743efb544d40e3064efa49f28d38/crates/targets/aarch64_msvc/license-apache-2.0
+License: https://github.com/microsoft/windows-rs/blob/db06b51c2ebb743efb544d40e3064efa49f28d38/crates/targets/aarch64_msvc/license-mit
+Copyright (c) Microsoft Corporation.
+
+=====
 windows_x86_64_msvc 0.52.6
 MIT OR Apache-2.0
 License: https://github.com/microsoft/windows-rs/blob/db06b51c2ebb743efb544d40e3064efa49f28d38/crates/targets/x86_64_msvc/license-apache-2.0
@@ -8224,6 +8231,11 @@ GeoNames cities15000
 CC-BY-4.0
 License: https://download.geonames.org/export/dump/readme.txt
 Data from GeoNames, filtered with localized labels and rounded coordinates.
+
+=====
+IANA time zone database zone.tab 2026f
+LicenseRef-Public-Domain
+License: https://www.iana.org/time-zones
 
 =====
 IBM Plex Mono 2.5.0

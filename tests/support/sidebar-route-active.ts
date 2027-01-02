@@ -3,27 +3,19 @@ import { type browserAgentApp, waitBrowser } from "./browser-agent-app";
 
 type App = Awaited<ReturnType<typeof browserAgentApp>>;
 
-export async function sidebarRouteActive(app: App) {
-  return app.page.expression<{ rows: string[]; sessions: string[]; browser: boolean; library: boolean }>(`(() => {
-    const sidebar = document.querySelector('[data-slot=adaptive-shell-sidebar]');
-    const active = '[aria-current="page"]';
+/** The rail's place and the list's row that carry the screen's highlight. */
+async function sidebarRouteActive(app: App) {
+  return app.page.expression<{ places: string[]; rows: string[] }>(`(() => {
     const label = node => (node.getAttribute('aria-label') || node.textContent || '').trim();
-    const entry = name => Boolean(sidebar?.querySelector('[data-test-class="' + name + '"]' + active + ', [data-test-class="' + name + '"] ' + active));
-    return {
-      rows: [...(sidebar?.querySelectorAll(active) || [])].map(label),
-      sessions: [...(sidebar?.querySelectorAll('[data-test-class=tree-row]' + active) || [])].map(label),
-      browser: entry('browser-entry'), library: entry('library-entry'),
-    };
+    const active = slot => [...document.querySelectorAll(slot + ' [aria-current="page"]')].map(label);
+    return { places: active('[data-slot=adaptive-shell-rail]'), rows: active('[data-slot=adaptive-shell-sidebar]') };
   })()`);
 }
 
-export async function assertSidebarRouteActive(app: App, destination: "session" | "browser" | "library", label: string) {
+/** Exactly one place is highlighted, with one row of its list only when a conversation is open there. */
+export async function assertSidebarRouteActive(app: App, place: string, row?: string) {
+  const expected = { places: [place], rows: row ? [row] : [] };
   let actual = await sidebarRouteActive(app);
-  const matches = () => actual.rows.length === 1 && actual.rows[0] === label
-    && actual.sessions.length === (destination === "session" ? 1 : 0)
-    && actual.browser === (destination === "browser") && actual.library === (destination === "library");
-  await waitBrowser(async () => { actual = await sidebarRouteActive(app); return matches(); },
-    `sidebar route ${destination}: expected only ${JSON.stringify(label)} active; no stale session highlight`)
-    .catch(() => assert.fail(`Sidebar route ${destination}: expected only ${JSON.stringify(label)} active; actual ${JSON.stringify(actual)}`));
-  assert.ok(matches(), `Sidebar follows ${destination} route`);
+  await waitBrowser(async () => { actual = await sidebarRouteActive(app); return Bun.deepEquals(actual, expected); }, `sidebar route ${place}`)
+    .catch(() => assert.deepEqual(actual, expected, `sidebar follows ${place}; no stale highlight`));
 }

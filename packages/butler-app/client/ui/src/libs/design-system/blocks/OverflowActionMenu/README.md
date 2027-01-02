@@ -33,6 +33,9 @@ import { OverflowActionMenu } from "@/butler-ds";
 />
 ```
 
+Items show their label only; a list of verbs reads faster without a column of
+glyphs.
+
 ## Accessibility
 
 - Trigger has accessible label

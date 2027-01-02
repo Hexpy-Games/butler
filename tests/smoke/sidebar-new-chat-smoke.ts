@@ -1,5 +1,4 @@
-// Sidebar new-chat entry points: the Space header's new-chat button (beside the
-// folder menu), "새 대화" first in project and group menus, a group draft that
+// New-chat entry points: the conversation list's new-chat button, "새 대화" first in project and group menus, a group draft that
 // names its target in the titlebar, the session landing in that group once the
 // first message is sent, and the default channel labelled "대화".
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
@@ -9,6 +8,7 @@ import { join, resolve } from "node:path";
 import type { Locator, Page } from "playwright";
 import { createNativeAppServer } from "../support/native-app-server.ts";
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
+import { list, openNewChat, projectRow, showChats, showProject, showProjects, sortChats } from "../support/app-lists.ts";
 
 const output = process.env.BUTLER_SMOKE_SCREENSHOTS;
 assert(output, "Set BUTLER_SMOKE_SCREENSHOTS to a temporary screenshot directory");
@@ -42,11 +42,10 @@ async function shot(page: Page, name: string) {
   screenshots.push(path);
 }
 
-const sidebar = (page: Page) => page.locator('[data-test-class="app-sidebar"]');
-const folderButton = (page: Page) => sidebar(page).getByRole("button", { name: "스페이스 메뉴", exact: true });
-const newChatButton = (page: Page) => folderButton(page).locator("xpath=preceding-sibling::button[1]");
+const newChatButton = (page: Page) => list(page).locator('[data-test-class="list-new-chat"]');
+const moreButton = (page: Page) => list(page).locator('[data-test-class="list-more"]');
 // The nearest tree row around the title (a group row also contains its children).
-const row = (page: Page, title: string) => sidebar(page).getByText(title, { exact: true }).first()
+const row = (page: Page, title: string) => list(page).getByText(title, { exact: true }).first()
   .locator('xpath=ancestor::*[contains(concat(" ", @data-test-class, " "), " tree-row ")][1]');
 
 async function open(page: Page, width: number, theme: string) {
@@ -54,25 +53,23 @@ async function open(page: Page, width: number, theme: string) {
   await server.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "ko", appearance_theme: theme }) });
   await page.goto(server.url);
   await page.locator('[data-test-class="composer-card"]').waitFor();
-  const show = page.getByRole("button", { name: "사이드바 보기", exact: true });
-  if (await show.isVisible()) await show.click();
-  await folderButton(page).waitFor();
+  await sortChats(page, "group");
 }
 
 async function checkHeader(page: Page, prefix: string) {
   assert.equal(await newChatButton(page).getAttribute("aria-label"), "새 대화");
-  const [chat, folder] = [await newChatButton(page).boundingBox(), await folderButton(page).boundingBox()];
-  assert(chat && folder && chat.width === folder.width && chat.height === folder.height, "header buttons share one size");
-  assert(chat.x + chat.width <= folder.x, "new-chat button sits left of the folder menu");
-  assert(await sidebar(page).getByText("대화", { exact: true }).first().isVisible(), "default channel reads 대화");
-  assert.equal(await sidebar(page).getByText("일반", { exact: true }).count(), 0);
+  const [chat, more] = [await newChatButton(page).boundingBox(), await moreButton(page).boundingBox()];
+  assert(chat && more && chat.width === more.width && chat.height === more.height, "header buttons share one size");
+  assert(chat.x >= more.x + more.width, "new-chat button ends the header");
+  assert.equal(await page.locator('[data-test-class="rail-butler"]').getAttribute("aria-label"), "버틀러", "the default channel is Butler on the rail");
+  assert.equal(await list(page).getByText("일반", { exact: true }).count(), 0);
   await page.mouse.move(0, 0);
   await shot(page, `${prefix}-header`);
   await newChatButton(page).hover();
   await page.getByRole("tooltip", { name: "새 대화", exact: true }).waitFor();
   await shot(page, `${prefix}-hover-new-chat`);
-  await folderButton(page).hover();
-  await shot(page, `${prefix}-hover-folder`);
+  await moreButton(page).hover();
+  await shot(page, `${prefix}-hover-more`);
 }
 
 async function menuFirst(page: Page, target: Locator, viaContext: boolean) {
@@ -117,28 +114,24 @@ try {
     await checkHeader(page, `after-${width}-${theme}`);
   }
 
-  // English names the action "New chat" in the header button and the top-left entry alike.
   await page.setViewportSize({ width: 1280, height: 900 });
   await server.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "en" }) });
   await page.goto(server.url);
-  const english = sidebar(page).getByRole("button", { name: "Space menu", exact: true });
-  await english.waitFor();
-  assert.equal(await english.locator("xpath=preceding-sibling::button[1]").getAttribute("aria-label"), "New chat");
-  assert.deepEqual((await page.getByRole("navigation", { name: "Start and search conversations", exact: true })
-    .locator('[data-slot="nav-row-label"]').allTextContents()).slice(0, 1), ["New chat"]);
-  await sidebar(page).getByText("Chats", { exact: true }).first().waitFor({ state: "visible" });
+  await showChats(page);
+  assert.equal(await newChatButton(page).getAttribute("aria-label"), "New chat");
+  await list(page).getByText("Chats", { exact: true }).first().waitFor({ state: "visible" });
 
   await open(page, 1280, "light");
-  await newChatButton(page).click();
-  const current = page.getByRole("navigation", { name: "대화 시작과 검색", exact: true }).locator('[aria-current="page"]');
-  assert.equal((await current.innerText()).trim(), "새 대화", "the header button opens the same draft as the top-left 새 대화");
+  await openNewChat(page);
+  await page.locator('[data-test-class="titlebar-title"]').filter({ hasText: "새 대화" }).waitFor();
   for (const theme of captureCells(["light", "dark"])) {
     await open(page, 1280, theme);
-    await menuFirst(page, row(page, "버틀러 앱"), true);
-    await shot(page, `after-1280-${theme}-project-menu`);
-    await page.keyboard.press("Escape");
     await menuFirst(page, row(page, "디자인 리뷰"), false);
     await shot(page, `after-1280-${theme}-group-menu`);
+    await page.keyboard.press("Escape");
+    await showProjects(page);
+    await menuFirst(page, projectRow(page, "버틀러 앱"), true);
+    await shot(page, `after-1280-${theme}-project-menu`);
     await page.keyboard.press("Escape");
   }
 
@@ -147,9 +140,10 @@ try {
   await page.getByRole("menuitem", { name: "새 대화", exact: true }).click();
   await shot(page, "after-1280-light-group-draft");
   const chat = await sendInDraft(page, "그룹에서 시작한 대화", "디자인 리뷰", `g:${design}`);
-  await sidebar(page).locator('[data-test-class~="tree-row"][aria-current="page"]').waitFor();
+  await list(page).locator('[data-test-class~="tree-row"][aria-current="page"]').waitFor();
   await shot(page, "after-1280-light-group-chat-created");
 
+  await showProject(page, "버틀러 앱");
   await menuFirst(page, row(page, "출시 준비"), true);
   await page.getByRole("menuitem", { name: "새 대화", exact: true }).click();
   const projectChat = await sendInDraft(page, "출시 체크리스트", "버틀러 앱 › 출시 준비", `g:${release}`);

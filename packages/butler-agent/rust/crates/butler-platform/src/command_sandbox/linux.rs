@@ -42,6 +42,7 @@ struct Policy {
     extra: Vec<PathBuf>,
     writable: Vec<PathBuf>,
     write_denied: Vec<PathBuf>,
+    /// The host probe found a mount tier. Only project policies are masked.
     #[serde(default)]
     mountns: bool,
     #[serde(default)]
@@ -232,7 +233,7 @@ pub(super) fn read_only_contained(
         extra: Vec::new(),
         writable: Vec::new(),
         write_denied: Vec::new(),
-        mountns: false,
+        mountns: mountns::available(),
         mountns_plus: false,
         secrets: Vec::new(),
         mask_scopes: Vec::new(),
@@ -330,7 +331,7 @@ pub(super) fn trampoline() -> Result<(), Error> {
     let mut timing = timing::Timing::new();
     let mut arguments = std::env::args().skip(1);
     match arguments.next().as_deref() {
-        Some("--probe-seccomp") => return seccomp::apply(false),
+        Some("--probe-seccomp") => return seccomp::apply(seccomp::Metadata::Denied),
         Some("--probe-mountns-child") => return mountns::probe_child(),
         Some("--probe-mountns") => {
             match mountns::tier() {
@@ -347,17 +348,19 @@ pub(super) fn trampoline() -> Result<(), Error> {
     let files = data_reads::attachment_arguments(&mut arguments)?;
     let program = arguments.next().ok_or("missing program")?;
     timing.mark("policy_parse");
+    let refuse_locked = !policy.mountns;
     if let Some(root) = &policy.project {
         // The parent sends only denials the walk cannot rediscover; resolve
         // those fully, and discovered entries only where they are symlinks.
         let mut secrets = Vec::new();
         for root in std::iter::once(root).chain(policy.extra.iter().filter(|path| *path != root)) {
-            secrets.extend(complement::entry_aliases(discover_project_secrets(root)?)?);
+            let entries = discover_project_secrets(root)?;
+            secrets.extend(complement::entry_aliases(entries, refuse_locked)?);
         }
         timing.mark("project_secrets");
-        policy.denied = complement::aliases(&policy.denied)?;
-        policy.write_denied = complement::aliases(&policy.write_denied)?;
-        policy.credentials = complement::aliases(&policy.credentials)?;
+        policy.denied = complement::aliases(&policy.denied, refuse_locked)?;
+        policy.write_denied = complement::aliases(&policy.write_denied, refuse_locked)?;
+        policy.credentials = complement::aliases(&policy.credentials, refuse_locked)?;
         policy.denied.extend(secrets.iter().cloned());
         policy.write_denied.extend(secrets.iter().cloned());
         policy.secrets = secrets;
@@ -366,8 +369,8 @@ pub(super) fn trampoline() -> Result<(), Error> {
             policy.denied.extend(complement::project_secrets(root)?);
         }
         timing.mark("project_secrets");
-        policy.denied = complement::aliases(&policy.denied)?;
-        policy.credentials = complement::aliases(&policy.credentials)?;
+        policy.denied = complement::aliases(&policy.denied, refuse_locked)?;
+        policy.credentials = complement::aliases(&policy.credentials, refuse_locked)?;
     }
     timing.mark("credential_aliases");
     mountns::expand_views(&mut policy)?;
@@ -416,7 +419,7 @@ fn install_policy(
     let sealed = masked
         .flatten()
         .is_some_and(|sealing| sealing.seal(&policy.views).is_ok());
-    if policy.mountns {
+    if policy.mountns && policy.project.is_some() {
         // The old cwd may name the unmasked mount below new ones, even after
         // a partial mask that fell back to Tier L.
         nix::unistd::chdir(&cwd)?;
@@ -452,7 +455,15 @@ fn install_policy(
     if status.ruleset != RulesetStatus::FullyEnforced || !status.no_new_privs {
         return Err("Landlock was not fully enforced".into());
     }
-    seccomp::apply(sealed)?;
+    // A contained command can cause masking to fail, so deny metadata on that fallback.
+    let metadata = if sealed {
+        seccomp::Metadata::Open
+    } else if policy.project.is_some() && !policy.mountns {
+        seccomp::Metadata::Modes
+    } else {
+        seccomp::Metadata::Denied
+    };
+    seccomp::apply(metadata)?;
     timing.mark("seccomp");
     Ok(match (mounted, sealed) {
         (true, true) => mountns::Tier::MPlus,

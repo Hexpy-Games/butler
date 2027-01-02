@@ -12,7 +12,8 @@ interface SettingsSidebarProps {
   sectionGroups: SettingsSectionGroupDescriptor[];
   activeSection: SettingsSectionId;
   backLabel: string;
-  onClose: () => void;
+  /** Absent where the window itself closes settings. */
+  onClose?: () => void;
   onSectionChange: (section: SettingsSectionId) => void;
   isActive?: boolean;
 }
@@ -60,7 +61,7 @@ export function SettingsSidebar({
 
   return (
     <Stack fill gap="md" data-active={isActive ? "true" : undefined}>
-      <Stack
+      {onClose ? <Stack
         as="header"
         align="row"
         cross="center"
@@ -72,7 +73,7 @@ export function SettingsSidebar({
           label={backLabel}
           onClick={onClose}
         />
-      </Stack>
+      </Stack> : null}
       <Stack role="search" gap="none">
         <Input
           id="settings-navigation-search"

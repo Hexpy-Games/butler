@@ -11,7 +11,6 @@ async fn general_clear_extent_is_atomic_and_does_not_capture_reused_rowids()
 -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let setup = Setup::new("GENERAL-CLEAR-EXTENT")?.fixture(Fixture::Empty);
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     fixtures::scheduler_ran_today(&setup.sandbox.data, fixtures::FIXTURE_TIME)?;
     let mut s = setup.start().await?;
     s.agent.terminate().await?;

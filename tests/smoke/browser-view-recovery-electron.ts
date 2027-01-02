@@ -94,7 +94,7 @@ try {
     if (sequence === "pane") {
       if (process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE) await app.shot("pane");
       await app.call("move", { tabId: id, toGroupId: "conversation:general", index: 0 });
-      await app.page.clickText(getAppCopy("en-US").space.general, '[data-test-class="app-sidebar"] button, [data-test-class="app-sidebar"] [role="button"]');
+      await app.page.clickText(getAppCopy("en-US").lists.butler, '[data-test-class="rail-butler"]');
       await togglePane(app, true); await app.call("activate", { id });
     } else await app.main(`(async()=>{
       const b=globalThis.browserAgentSubject,t=${tab},w=${app.win};

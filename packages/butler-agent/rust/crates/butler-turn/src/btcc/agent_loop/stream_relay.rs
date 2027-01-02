@@ -12,6 +12,7 @@ mod partial;
 use butler_core::tool_protocol::ToolCallStreamEvent;
 use parking_lot::Mutex;
 use std::collections::HashSet;
+use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -166,6 +167,26 @@ impl ProviderStreamObserver for RelayObserver {
         self.calls.lock().clear();
         let _ = self.sender.send(Relayed::Discard { rejected: true });
     }
+}
+
+pub(super) async fn run_with_relay<T>(
+    relay: Option<StreamRelay>,
+    progress: &dyn AgentLoopProgress,
+    looped: impl Future<Output = T>,
+) -> T {
+    let Some(relay) = relay else {
+        return looped.await;
+    };
+    let done = CancellationToken::new();
+    let (result, ()) = tokio::join!(
+        async {
+            let result = looped.await;
+            done.cancel();
+            result
+        },
+        relay.publish(progress, done.clone())
+    );
+    result
 }
 
 impl Default for StreamRelay {

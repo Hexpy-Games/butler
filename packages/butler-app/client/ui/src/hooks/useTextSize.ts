@@ -7,6 +7,8 @@ import type { SettingsView } from "@/app/types";
 export function useTextSize(value: SettingsView["text_size"]): void {
   useEffect(() => {
     if (!window.butlerApp?.setTextSize) return;
+    // Open settings hold this window and set the size for the whole app; here the change arrives late.
+    if (document.body.inert) return;
     document.documentElement.style.setProperty("--ui-scale", String(textSizeFactor(value)));
     void window.butlerApp.setTextSize(value).catch(() => undefined);
   }, [value]);

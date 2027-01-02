@@ -109,7 +109,7 @@ def check_shared_rust_setup_initializes_msvc_before_sdk_and_snapshot_selection()
     initialization = setup.index('uses: ilammy/msvc-dev-cmd@v1')
     step = setup[initialization:setup.index('    - uses:', initialization)]
     assert "if: runner.os == 'Windows'" in step
-    assert 'arch: x64' in step
+    assert "arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}" in step
     assert initialization < setup.index('name: Prepare pinned protoc')
     assert initialization < setup.index('name: Fingerprint static ONNX Runtime')
     assert initialization < setup.index('cargo-artifact-cache.py')

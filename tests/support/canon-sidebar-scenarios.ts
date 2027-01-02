@@ -3,6 +3,7 @@ import type { Page } from "playwright";
 import type { NativeAppServerHandle } from "./native-app-server.ts";
 import type { CanonOverview, CanonSidebar, CanonConversation, EpicDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";
 import { seedCanonBoard, waitToast } from "./canon-board-scenarios.ts";
+import { filterList, projectRow, showProject, showProjects } from "./app-lists.ts";
 export async function seedCanonSidebar(server: NativeAppServerHandle) {
   const seed = await seedCanonBoard(server);
   const canon = await server.api<CanonOverview>(`/projects/${seed.projectId}/canon`);
@@ -15,12 +16,7 @@ export async function seedCanonSidebar(server: NativeAppServerHandle) {
   return seed;
 }
 export async function showCanonSidebar(page: Page) {
-  // The visibility checks below are instantaneous; wait until the chrome has rendered its sidebar toggle.
-  await page.getByRole("button", { name: /^사이드바 (보기|숨기기)$/u }).first().waitFor();
-  const show = page.getByRole("button", { name: "사이드바 보기", exact: true });
-  if (await show.isVisible()) await show.click();
-  const project = page.locator('[data-tree-item^="p:"] [data-test-class="tree-row"]').filter({ hasText: "캐논 보드" });
-  if (await project.getAttribute("aria-expanded") === "false") await project.click();
+  await showProject(page, "캐논 보드");
   await page.locator('[data-canon-group]').first().waitFor();
 }
 export async function openPlan(page: Page, planId: string | null) {
@@ -42,7 +38,16 @@ export async function showEpicInspector(page: Page) {
 }
 export async function createFromSidebar(page: Page, projectId: string, planId: string): Promise<CanonConversation> {
   await showCanonSidebar(page);
-  await page.locator(`[data-canon-group="${planId}"]`).getByRole("button", { name: "프리뷰 14에 새 과제", exact: true }).click();
+  const plan = page.locator(`[data-canon-group="${planId}"] [data-test-class="canon-sidebar-group"]`);
+  if (page.viewportSize()!.width > 640) {
+    // The plan's row shows its progress at rest and its actions under the pointer.
+    await plan.hover();
+    await plan.getByRole("button", { name: "프리뷰 14에 새 과제", exact: true }).click();
+  } else {
+    // A phone has no hover: the row's menu holds the same action.
+    await plan.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "새 과제", exact: true }).click();
+  }
   const dialog = page.getByRole("dialog");
   const create = dialog.getByRole("button", { name: "만들기", exact: true });
   assert(await create.isDisabled());
@@ -60,17 +65,16 @@ export async function createFromSidebar(page: Page, projectId: string, planId: s
   await page.locator('[data-test-class="titlebar-title"]').filter({ hasText: "사이드바에서 만든 과제" }).waitFor();
   await showCanonSidebar(page);
   const row = page.locator(`[data-canon-group="${planId}"] [data-canon-epic="${result.work.id}"]`);
-  await row.waitFor(); assert.equal(await row.getByRole("img", { name: "나", exact: true }).count(), 1);
-  assert.equal(await page.locator(`[data-tree-item="s:${result.session_id}"]`).count(), 0, "Linked Epic is absent from the plain tree");
-  await page.getByRole("radio", { name: "최신", exact: true }).click();
-  await page.locator(`[data-tree-item="s:${result.session_id}"]`).waitFor();
-  await page.getByRole("radio", { name: "전체보기", exact: true }).click();
+  await row.waitFor();
+  assert.equal(await row.getByRole("img", { name: "나", exact: true }).count(), 0, "The list names only other people's work");
+  assert.equal(await page.locator(`[data-tree-item="s:${result.session_id}"]`).count(), 0, "A work's conversation is not listed again among the project's conversations");
   return result;
 }
 export async function verifySidebarOrder(page: Page, server: NativeAppServerHandle, projectId: string, planId: string) {
   const path = `/projects/${projectId}/canon`;
   const before = await server.api<CanonOverview>(path);
   await showCanonSidebar(page);
+  await filterList(page, "전체"); // Finished work is left out at first.
   const rows = page.locator(`[data-canon-group="${planId}"] [data-canon-epic]`);
   const ids = await rows.evaluateAll(rows => rows.map(row => row.getAttribute("data-canon-epic")!));
   const saved = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === `${path}/sidebar-order`);
@@ -86,7 +90,7 @@ export async function verifySidebarOrder(page: Page, server: NativeAppServerHand
   const personal = sidebar.groups.find(group => group.key === planId)!.rows.map(row => row.id);
   assert.notDeepEqual(personal, ids);
   assert.deepEqual((await server.api<CanonOverview>(path)).plans[0]!.works.map(row => row.id), before.plans[0]!.works.map(row => row.id));
-  await page.reload(); await showCanonSidebar(page);
+  await page.reload(); await showCanonSidebar(page); await filterList(page, "전체");
   assert.deepEqual(await rows.evaluateAll(rows => rows.map(row => row.getAttribute("data-canon-epic")!)), personal);
   await openPlan(page, planId);
   const handle = page.locator('[data-test-class="canon-plan-epics"] [data-sortable-handle]').first();
@@ -166,7 +170,10 @@ export async function verifySidebarLongPress(page: Page, planId: string) {
 export async function verifySidebarRightClick(page: Page, planId: string) {
   const group = page.locator(`[data-canon-group="${planId}"]`);
   const overview = page.getByRole("menuitem", { name: "계획 개요", exact: true });
-  await group.getByRole("button", { name: "프리뷰 14에 새 과제", exact: true }).click({ button: "right" });
+  // The pointer over the plan brings its own buttons up; a phone has none.
+  await group.locator('[data-test-class="canon-sidebar-group"]').hover();
+  await (page.viewportSize()!.width > 640 ? group.getByRole("button", { name: "프리뷰 14에 새 과제", exact: true })
+    : group.locator('[data-test-class="canon-sidebar-group"]')).click({ button: "right" });
   await overview.waitFor();
   await overview.hover();
   await page.mouse.down({ button: "right" });
@@ -181,18 +188,20 @@ export async function verifySidebarRightClick(page: Page, planId: string) {
   assert.equal(await page.getByRole("menu").getAttribute("data-state"), "open", "The release of a right-click selects nothing");
   await page.keyboard.press("Escape");
   await page.getByRole("menu").waitFor({ state: "hidden" });
-  const unlinked = group.locator("[data-canon-epic]").filter({ hasNot: page.getByRole("button", { name: /메뉴$/u }) }).first();
-  await unlinked.click({ button: "right" });
-  assert.equal(await page.getByRole("menu").count(), 0, "A row without a menu opens none");
+  await group.locator("[data-canon-epic]").first().click({ button: "right" });
+  await page.getByRole("menu").waitFor();
+  assert.equal(await overview.count(), 0, "A 과제 opens only its own menu");
+  await page.keyboard.press("Escape");
+  await page.getByRole("menu").waitFor({ state: "hidden" });
 }
 /** Archiving a project asks first: cancelling sends nothing, confirming sends one request. */
 export async function verifyProjectArchiveConfirm(page: Page, projectId: string) {
-  await showCanonSidebar(page);
+  await showProjects(page);
   const sent: string[] = [];
   page.on("request", request => {
     if (request.method() === "POST" && new URL(request.url()).pathname.endsWith(`/projects/${projectId}/archive`)) sent.push(request.url());
   });
-  const project = page.locator('[data-tree-item^="p:"] [data-test-class="tree-row"]').filter({ hasText: "캐논 보드" });
+  const project = projectRow(page, "캐논 보드");
   const dialog = page.getByRole("alertdialog");
   const answer = async (name: string) => {
     await project.click({ button: "right" });
@@ -223,7 +232,7 @@ export async function verifyEmptyEpicConversation(page: Page, server: NativeAppS
 
 /** Verify the actual text and assigned Avatar, rather than the drag handle. */
 export async function verifyEpicLabel(row: import("playwright").Locator) {
-  const title = row.locator('[data-test-class="canon-epic-title"]');
+  const title = row.locator('[data-test-class="canon-epic-title"], [data-slot="nav-list-title"]');
   const text = await title.evaluate(element => {
     const style = getComputedStyle(element), box = element.getBoundingClientRect();
     return { ellipsis: style.textOverflow, overflow: style.overflow, width: box.width, contentWidth: element.scrollWidth };

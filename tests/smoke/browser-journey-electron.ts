@@ -83,14 +83,14 @@ try {
   await app.main(`(()=>{const b=globalThis.browserAgentSubject;b.tabs.get(${JSON.stringify(tab.id)}).url='https://fixture.test/browser-journey';b.publish()})()`);
   for (const language of captureCells(["ko", "en"])) for (const theme of captureCells(["light", "dark"])) for (const width of captureCells([1440, 1100])) {
     await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language, appearance_theme: theme }) });
-    await app.page.reload(); await app.page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="app-sidebar"]')));
+    await app.page.reload(); await app.page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="rail-butler"]')));
     await app.main(`${app.win}.setContentSize(${width},900)`);
     await app.call("activate", { id: tab.id }); await app.click(language === "ko" ? "브라우저" : "Browser");
     await app.call("control", { id: tab.id, holder: "agent" });
     await waitBrowser(() => app.page.expression("!document.querySelector('[data-test-class=browser-agent-control]')"), "released tab presentation");
     assert.equal(await app.page.expression("Boolean(document.querySelector('[data-test-class=browser-agent-control]'))"), false);
     await app.shot(`${language}-${theme}-${width}-released`);
-    await app.click(getAppCopy(appLocaleFromLanguage(language)).space.general);
+    await app.click(getAppCopy(appLocaleFromLanguage(language)).lists.butler);
     if (!await app.page.expression("Boolean(document.querySelector('[data-slot=browser-pane]'))")) await togglePane(app, true);
     await app.call("control", { id: tab.id, holder: "agent" });
     assert.equal(await app.page.expression("Boolean(document.querySelector('[data-test-class=browser-agent-control]'))"), false);

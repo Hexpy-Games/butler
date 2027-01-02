@@ -258,11 +258,12 @@ fn standalone_layout(executable: &Path) -> Option<(&Path, PathBuf)> {
 
 /// Platforms a standalone installation (`butler.native-agent-install.v1`) may
 /// target, named as Node names them (`process.platform`, `process.arch`).
-const INSTALL_PLATFORMS: [(&str, &str); 4] = [
+const INSTALL_PLATFORMS: [(&str, &str); 5] = [
     ("darwin", "arm64"),
     ("linux", "x64"),
     ("linux", "arm64"),
     ("win32", "x64"),
+    ("win32", "arm64"),
 ];
 
 /// The standalone installation's own fields: platform, version, launcher and digests.

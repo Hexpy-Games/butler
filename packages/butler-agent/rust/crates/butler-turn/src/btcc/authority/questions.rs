@@ -6,6 +6,11 @@ use super::contracts::*;
 use super::{identity, projection};
 use crate::btcc::ScheduleRunContext;
 
+mod answer_text;
+pub(in crate::btcc) use answer_text::{
+    answer_text, question_followup_answer, question_followup_text,
+};
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UserQuestions {
@@ -217,24 +222,6 @@ impl UserQuestions {
         Ok(())
     }
 }
-pub(in crate::btcc) fn question_followup_text(message: &str, include_question: bool) -> String {
-    let mut lines = message.lines().rev();
-    let answers = match serde_json::from_str(lines.next().unwrap_or_default()) {
-        Ok(UserQuestionResponse::Answered { answers }) => answers,
-        _ => Vec::new(),
-    };
-    if include_question
-        && let Ok(questions) = serde_json::from_str(lines.next().unwrap_or_default())
-    {
-        return UserQuestions::shown_text(&questions, &answers);
-    }
-    answers
-        .into_iter()
-        .filter_map(|answer| answer.custom)
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 fn text(s: &str, max: usize) -> bool {
     !s.trim().is_empty() && s.chars().count() <= max
 }
@@ -488,7 +475,7 @@ impl PrincipalAuthority {
     pub async fn question_origin(
         &self,
         request_ref: String,
-    ) -> AuthorityResult<Option<ScheduleRunContext>> {
+    ) -> AuthorityResult<(Option<String>, Option<ScheduleRunContext>)> {
         self.in_lane(move |repo| repo.question_origin(&request_ref))
             .await
     }

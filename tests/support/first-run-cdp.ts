@@ -60,6 +60,22 @@ export async function connectToElectronPage(
   );
 }
 
+/** Settings is the App's second window. */
+export async function connectToSettingsWindow(debugPort: number): Promise<CdpClient> {
+  for (const deadline = Date.now() + 30_000; Date.now() < deadline;) {
+    const targets = (await fetch(`http://127.0.0.1:${debugPort}/json/list`).then((response) => response.json())) as CdpTarget[];
+    const url = targets.find((item) => item.type === "page" && item.url?.includes("window=settings"))?.webSocketDebuggerUrl;
+    if (url) {
+      const client = await connectCdp(url);
+      await client.send("Runtime.enable");
+      await client.send("Page.enable");
+      return client;
+    }
+    await new Promise((resolveWait) => setTimeout(resolveWait, 150));
+  }
+  throw new Error("The settings window did not open.");
+}
+
 export async function connectCdp(url: string): Promise<CdpClient> {
   const socket = new WebSocket(url);
   const pending = new Map<number, {
@@ -170,13 +186,13 @@ export async function evaluateString(
 }
 
 /**
- * A control the user can reach: not in an inert copy of the previous step and
- * not under a running setup morph, which takes no clicks until it ends.
+ * A control the user can reach: not in the inert copy of the question that is leaving and not in one that can't be
+ * seen yet, which takes no pointer.
  */
-const REACHABLE = "((element) => !element.closest('[inert],[data-morph]'))";
+const REACHABLE = "((element) => !element.closest('[inert],[data-unseen]'))";
 
 export async function clickButton(client: CdpClient, label: string): Promise<void> {
-  const find = `Array.from(document.querySelectorAll("button,[role=button]")).find((candidate) => candidate.textContent?.trim() === ${JSON.stringify(label)} && !candidate.disabled && ${REACHABLE}(candidate))`;
+  const find = `Array.from(document.querySelectorAll("button,[role=button]")).find((candidate) => (candidate.textContent?.trim() || candidate.getAttribute("aria-label")) === ${JSON.stringify(label)} && !candidate.disabled && ${REACHABLE}(candidate))`;
   await waitForExpression(client, `Boolean(${find})`, `button ${label}`);
   const clicked = await evaluateBoolean(
     client,
@@ -188,6 +204,13 @@ export async function clickButton(client: CdpClient, label: string): Promise<voi
     })()`,
   );
   assert(clicked, `button click failed: ${label}`);
+}
+
+/** Presses an answer card, or the button, whose words begin with `title` on the question on show. */
+export async function clickAnswer(client: CdpClient, title: string): Promise<void> {
+  const find = `Array.from(document.querySelectorAll('[data-first-run-screen] [data-answer], [data-first-run-screen] button')).find((candidate) => candidate.textContent?.trim().startsWith(${JSON.stringify(title)}) && ${REACHABLE}(candidate))`;
+  await waitForExpression(client, `Boolean(${find})`, `answer ${title}`);
+  assert(await evaluateBoolean(client, `(() => { const answer = ${find}; answer?.click(); return Boolean(answer); })()`), `answer click failed: ${title}`);
 }
 
 export async function fillInput(

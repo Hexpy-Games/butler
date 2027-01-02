@@ -21,8 +21,10 @@ stable timeline row positioning.
 ## How to use this component
 
 Wrap `ConversationScroll` around either an empty state or `MessageListSurface`.
-Use `masked={false}` for first-screen compositions that should not fade at the
-scroll edges, and `scrollable={false}` for first screens whose inner rail owns
+The message list has no edge fade: a mask would cut off the backdrop the
+conversation's cards blur. Messages pass under the title row and the composer
+instead. The jump button keeps 13px above the composer (20px on a phone), at
+every height of the composer. Use `scrollable={false}` for first screens whose inner rail owns
 overflow. Use `virtualized` and pass a measured `height` for long timelines.
 Product containers still own message data and submission.
 The shell supplies the named `conversation` inline-size container for empty-state
@@ -96,8 +98,9 @@ ComposerCard reads.
 
 `aside` puts content in the conversation's right margin (session details:
 open requests, the task, results, attachments, environment). The shell owns
-where it sits and scrolls it in a scroller of its own (the shared edge fade,
-a scrollbar lane only while a classic scrollbar is drawn):
+where it sits and scrolls it in a scroller of its own as tall as the pane (no
+edge fade while docked, a scrollbar lane only while a classic scrollbar is
+drawn):
 
 - Docked (a 960px shell or wider; a floating aside docks again from 992px, so a
   width on the line never flaps): flat on the shell's background, 272px
@@ -113,7 +116,7 @@ a scrollbar lane only while a classic scrollbar is drawn):
   `asideFloatOpen`. The column does not move.
 
 Pass a function to get the layout (`"docked" | "floating"`), and drop your own
-cards on glass: margin variant B is one flat `Card` per section, 12px apart
+cards on glass: docked, each section is one `Card surface="message"`, 12px apart
 (`Stack gap="md"`), docked; the same sections bare on the glass. The aside
 element carries `data-layout` and the shell `data-aside`. Each layout enters
 and leaves with the DS Presence fade, so opening, closing and a docked/floating

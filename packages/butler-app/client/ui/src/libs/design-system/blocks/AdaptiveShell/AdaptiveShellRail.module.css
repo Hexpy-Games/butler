@@ -1,0 +1,185 @@
+/* AdaptiveShell `rail`: a column of icons at the leading edge. The root keeps
+   its room as padding, so the grid tracks, the sidebar's track motion and the
+   product's panel geometry work inside it unchanged. */
+.root {
+  --shell-list-bg: color-mix(in srgb, var(--shell-card-bg) 74%, transparent);
+}
+
+.root[data-rail]:not([data-settings-active="true"]) {
+  --shell-rail-width: 68px;
+  /* Centred over the rail where no window controls stand there. */
+  --chrome-floating-toggle-left: max(
+    calc(var(--traffic-controls-width) + var(--chrome-toggle-inset)),
+    calc((var(--shell-rail-width) - var(--chrome-floating-toggle-size)) / 2)
+  );
+  /* Where a list's icons start: its edge, a row's margin and inset. Its title
+     starts there too, or one icon and gap further in, where the toggle stands
+     over that column. */
+  --shell-list-inset: calc(
+    var(--border-hairline) + var(--space-sm) + var(--space-lg)
+  );
+  --sidebar-titlebar-leading: max(
+    var(--shell-list-inset),
+    calc(
+      var(--chrome-floating-toggle-left) +
+        (
+          var(--chrome-floating-toggle-size) +
+            var(--chrome-floating-toggle-icon-size)
+        ) /
+        2 + var(--space-sm) - var(--shell-rail-width)
+    )
+  );
+}
+
+.rail {
+  /* The rail stands on the shell like the sidebar: the shell's text tones
+     and row fills. */
+  --text-secondary: var(--sidebar-text-secondary);
+  --nav-hover-bg: var(--sidebar-hover-bg);
+  --nav-selected-bg: var(--sidebar-selected-bg);
+
+  position: absolute;
+  z-index: 32;
+  top: calc(var(--titlebar-safe-area-top) + var(--space-xs));
+  bottom: var(--space-md);
+  left: 0;
+  display: flex;
+  width: var(--shell-rail-width);
+}
+
+/* macOS draws the window's edge 1.5px into it: the icons are centred in what
+   is left. */
+.root[data-chrome-environment="electron"][data-platform="darwin"] .rail {
+  padding-left: 1.5px;
+}
+
+.root[data-rail][data-panel-layout="docked"]:not(
+    [data-settings-active="true"]
+  ) {
+  --titlebar-collapsed-left-padding: max(
+    var(--space-lg),
+    calc(
+      var(--chrome-floating-toggle-left) + var(--chrome-floating-toggle-size) +
+        var(--space-md) - var(--shell-rail-width)
+    )
+  );
+
+  padding-left: calc(
+    var(--shell-rail-width) + var(--app-window-frame-inset, 0px)
+  );
+}
+
+.root[data-rail][data-panel-layout="docked"]::after {
+  left: calc(var(--shell-rail-width) + var(--adaptive-left-track));
+}
+
+.root[data-rail][data-panel-layout="docked"]
+  > [role="separator"][data-side="left"] {
+  left: calc(var(--shell-rail-width) + var(--sidebar-width) - 4px);
+}
+
+/* A drag opens the list anywhere over the rail; a pointer only at the window's
+   edge, so the rail keeps its presses. */
+.root[data-rail] > [data-slot="adaptive-shell-peek-edge"] {
+  width: var(--shell-rail-width);
+  pointer-events: none;
+
+  &::before {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: var(--space-sm);
+    content: "";
+    pointer-events: auto;
+    app-region: no-drag;
+    -webkit-app-region: no-drag;
+  }
+}
+
+/* The list slides in from behind the rail, which is see-through: it fades
+   while it is under it. */
+.root[data-rail][data-panel-layout="docked"]
+  > [data-slot="adaptive-shell-sidebar"] {
+  transition:
+    transform var(--adaptive-panel-duration) var(--adaptive-panel-easing),
+    opacity var(--adaptive-panel-duration) var(--adaptive-panel-easing),
+    visibility 0s var(--motion-ease-linear);
+}
+
+.root[data-rail][data-panel-layout="docked"]
+  > [data-slot="adaptive-shell-sidebar"][data-open="false"] {
+  opacity: 0;
+  transition:
+    transform var(--adaptive-panel-duration) var(--adaptive-panel-easing),
+    opacity var(--motion-fast) var(--motion-ease-standard),
+    visibility 0s var(--motion-ease-linear) var(--adaptive-panel-duration);
+}
+
+.root[data-rail][data-panel-layout="docked"][data-resizing="true"]
+  > [data-slot="adaptive-shell-sidebar"] {
+  transition: none;
+}
+
+/* Floating where it stands when docked, short of a conversation's browser pane. */
+.root[data-rail][data-panel-layout="docked"][data-left-peek="true"]
+  > [data-slot="adaptive-shell-sidebar"][data-open="false"] {
+  /* Under the window's own row: its controls and the toggle stay in reach. */
+  top: var(--titlebar-safe-area-top);
+  left: var(--shell-rail-width);
+  width: min(var(--sidebar-width), 344px);
+  opacity: 1;
+  transition: none;
+}
+
+/* The list and the content are one sheet: the content card's leading corners
+   are square where they meet, and its edge is the divider. */
+.root[data-rail][data-frame="cards"][data-panel-layout="docked"][data-left-track="true"]
+  :is(
+    [data-slot="adaptive-shell-card"],
+    [data-slot="adaptive-shell-split-chat"]
+  ) {
+  --workspace-left-radius: 0px;
+
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+/* Drawer: the rail comes in with the list. */
+.root[data-rail][data-panel-layout="drawer"] {
+  --adaptive-drawer-width: min(400px, calc(100vw - var(--space-3xl)));
+
+  .rail {
+    position: fixed;
+    z-index: calc(var(--z-drawer) + 1);
+    transform: translateX(calc(-1 * var(--adaptive-drawer-width)));
+    visibility: hidden;
+    transition:
+      transform var(--adaptive-panel-duration) var(--adaptive-panel-easing),
+      visibility 0s var(--motion-ease-linear) var(--adaptive-panel-duration);
+  }
+
+  &[data-left-open="true"] .rail {
+    transform: none;
+    transition-delay: 0s;
+    visibility: visible;
+  }
+
+  > [data-slot="adaptive-shell-sidebar"] {
+    padding-left: var(--shell-rail-width);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root[data-rail]
+    > [data-slot="adaptive-shell-sidebar"][data-slot="adaptive-shell-sidebar"][data-open] {
+    transition: opacity var(--motion-fast) var(--motion-ease-standard);
+  }
+
+  .root[data-rail][data-panel-layout="drawer"] .rail {
+    transition: none;
+  }
+}
+
+/* Into Butler's first screen (landFromSetup). */
+html[data-setup-landing] .rail {
+  view-transition-name: butler-sidebar;
+}

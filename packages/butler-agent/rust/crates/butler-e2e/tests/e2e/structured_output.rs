@@ -62,7 +62,6 @@ async fn provider_without_json_schema_still_extracts_memory() -> Result<(), Harn
         .fixture(Fixture::Empty)
         .env("BUTLER_DEEPSEEK_BASE_URL", &base);
     fixtures::scheduler_ran_today(&setup.sandbox.data, fixtures::FIXTURE_TIME)?;
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     std::fs::write(setup.sandbox.data.join("butler.config.json"),
         json!({"models":{"registered":[{"provider_id":"deepseek","model_id":"deepseek-flash","auth_type":"api_key","credential_id":"deepseek-e2e"}]}}).to_string())?;
     std::fs::create_dir_all(setup.sandbox.data.join("auth"))?;

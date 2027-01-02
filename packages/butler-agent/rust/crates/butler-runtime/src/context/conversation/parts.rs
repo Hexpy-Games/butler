@@ -41,6 +41,7 @@ pub(crate) fn to_context_message(
             },
         ),
         parts,
+        card_answer: message.message.is_card_answer(),
     }
 }
 pub(crate) fn to_context_summary(summary: &ConversationSummary) -> ConversationContextSummary {

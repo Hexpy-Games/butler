@@ -12,8 +12,8 @@ interface FirstRunCopy {
   welcomeTitle: string;
   welcomeLede: string;
   start: string;
-  steps: { welcome: string; consent: string; memory: string; vault: string; connect: string; ready: string };
-  consentTitle: string;
+  /** `address` is the form of address, "" when there is none. */
+  consentTitle: (address: string) => string;
   consentItems: Array<{ body: string; caption?: string }>;
   consentProviderLink: string;
   consentClause: string;
@@ -43,8 +43,6 @@ interface FirstRunCopy {
     off: string;
     offDescription: string;
     /** Download size beside the memory-model choice. */
-    size: (sizeMB: number) => string;
-    continue: string;
     saveFailed: string;
   };
   memoryModel: {
@@ -106,12 +104,48 @@ interface FirstRunCopy {
   next: string;
   /** Tooltip on ② Next while it waits for the connection. */
   connectFirst: string;
-  replyTitle: string;
-  replyBody: string;
-  doneTitle: string;
-  doneBody: string;
+  /** The name screen: its question and the line under it. */
+  nameTitle: string;
+  nameBody: string;
+  nameLabel: string;
+  namePlaceholder: string;
+  addressLabel: string;
+  addressPlaceholder: string;
+  /** Tooltip on the name screen's Next while there is no name. */
+  nameFirst: string;
+  /** Accessible name of the three dots. */
+  part: (part: number) => string;
+  /** 알아가기: profile building, asked with two answers. */
+  learnTitle: string;
+  learnBody: string;
+  learnYes: string;
+  learnNo: string;
+  /** The city of the morning briefing. */
+  placeAsk: (city: string) => string;
+  placeTitle: string;
+  placeBody: string;
+  placeYes: string;
+  placeOther: string;
+  placeLater: string;
+  placeNote: string;
+  placeLabel: string;
+  placeEmpty: string;
+  forkTitle: (address: string) => string;
+  forkSetUp: { title: string; description: string };
+  forkSkip: { title: string; description: string };
+  toneTitle: string;
+  botLabel: string;
+  toneLabel: string;
+  /** The tone that is saved now and matches no preset: its card and its line. */
+  currentTone: string;
+  currentToneLine: string;
+  toneRow: string;
+  replyRow: string;
+  briefingRow: string;
+  briefingValue: (day: "today" | "tomorrow", time: string, city: string) => string;
+  readyStart: string;
   import: {
-    agentsTitle: string; agentsBody: string; agentsEmpty: string;
+    agentsTitle: string; agentsBody: string;
     importAction: string; importing: string; searching: string; skip: string;
     /** Tooltip on a disabled Next or Import while nothing is picked. */
     pickOne: string;
@@ -131,12 +165,10 @@ interface FirstRunCopy {
     itemFileTooLarge: string;
   };
   summary: {
-    rowAi: string; rowReply: string; rowAgents: string;
+    rowAi: string; rowAgents: string;
     /** Only the nonzero counts ("MCP 서버 2개"); the row is hidden when both are zero. */
     agentCounts: (instructions: number, servers: number) => string;
   };
-  replyLanguage: string;
-  finish: string;
   finishFailed: string;
   /** Other ②: models on this computer and a typed server, on one screen. */
   otherTitle: string;
@@ -168,7 +200,7 @@ export interface NewChatBriefingSuggestion {
   template?: boolean;
 }
 
-export interface BriefingFallbackCopy { title: string; description: string; suggestions: NewChatBriefingSuggestion[]; }
+export interface BriefingFallbackCopy { suggestions: NewChatBriefingSuggestion[]; }
 
 type CountFormatter = (count: number) => string;
 
@@ -280,6 +312,7 @@ interface ConversationCopy {
     dailyAt: (time: string) => string; weekdaysAt: (time: string) => string;
     unopened: (count: number) => string;
     action: (frequency: string, title: string, date?: string) => string;
+    timing: (frequency: string, date?: string) => string;
   };
   quotes: {
     quote: string;
@@ -627,7 +660,7 @@ export interface AppCopy {
     signedOut: string;
     revokeUnconfirmed: string;
   };
-  shell: { footerNav: string; update: { downloading: string; working: string; ready: string; failed: string; restart: string } };
+  shell: { update: { downloading: string; working: string; ready: string; failed: string; restart: string } };
   publishing: typeof import("./locales/publishing.ts").PUBLISHING_COPY["en-US"];
   sessionInfo: typeof import("./locales/session-info.ts").SESSION_INFO_COPY["en-US"];
   computers: typeof import("./locales/computers.ts").COMPUTERS_COPY["en-US"];
@@ -796,7 +829,7 @@ export interface AppCopy {
     skills: string;
   };
   progress: { operations: Record<string, string>; fallback: string; storageRecovery: string; reconnecting: string; stopping: string; };
-  briefing: { general: BriefingFallbackCopy; onboarding: BriefingFallbackCopy; projectSuggestions: (name: string) => NewChatBriefingSuggestion[]; onboardingMoment: string; projectMoment: string; projectTitle: (name: string) => string; projectDescription: (name: string) => string; };
+  briefing: { general: BriefingFallbackCopy; mailSuggestion: { title: string; description: string }; projectSuggestions: (name: string) => NewChatBriefingSuggestion[]; projectMoment: string; projectTitle: (name: string) => string; projectDescription: (name: string) => string; };
   interfaceTemplates: {
     relativeAge: (seconds: number) => string;
     workedFor: (duration: string) => string;
@@ -1077,11 +1110,8 @@ export interface AppCopy {
     navigation: string;
     undo: string;
     conversationList: string;
-    primaryActions: string;
     search: string;
     favorites: string;
-    favoritesHint: string;
-    allFavorites: string;
     working: string;
     attention: string;
     /** A finished reply the owner has not read; the sidebar dot's name. */
@@ -1122,6 +1152,15 @@ export interface AppCopy {
     rowMenu: (title: string) => string;
     organized: (title: string) => string;
     relocationDescription: (source: string, target: string) => string;
+  };
+  /** The desktop rail and the list column beside it. */
+  lists: {
+    places: string; butler: string; chats: string; projects: string; allProjects: string; switchProject: string;
+    filter: string; all: string; running: string; attention: string; pinned: string; open: string; done: string; more: string; sort: string; byRecent: string; byGroup: string;
+    today: string; yesterday: string; week: string; month: string; older: string; recent: string;
+    empty: string; noProjects: string; plans: string; add: string; dashboard: string;
+    chatCount: (count: number) => string;
+    plan: (title: string, done: number, total: number) => string;
   };
   interfaceStatus: {
     thinking: string;
@@ -2227,20 +2266,6 @@ export interface AppCopy {
       invalidHost: string;
       sameHost: string;
     };
-    workStatus: {
-      title: string;
-      description: string;
-      loading: string;
-      empty: string;
-      unavailable: string;
-      details: string;
-      latestReport: string;
-      recentArtifacts: string;
-      actions: (completed: number, total: number) => string;
-      effects: (count: number) => string;
-      states: Record<"running" | "completed" | "attention" | "operational_action" | "operational_interruption", string>;
-      stages: Record<"conception" | "planning" | "execution" | "review" | "validation" | "reporting", string>;
-    };
     systemEventLabels: {
       titles: {
         consolidation: string;
@@ -2296,6 +2321,13 @@ export interface AppCopy {
       updateRestarting: string;
       updateApplying: string;
     };
+    /** Names of the bundled persona presets, by preset id. */
+    personaPresetNames: Record<string, string>;
+    /**
+     * What Butler says in each bundled preset, by preset id: an example line on the tone screen and the title of
+     * the last first-run screen. `me` is Butler's name, `address` the form of address or "".
+     */
+    personaPresetSpeech: Record<string, { line: (me: string, address: string) => string; done: (address: string) => string }>;
     placeholders: {
       butlerNickname: string;
       principalName: string;

@@ -12,6 +12,7 @@ import { installPendingAskEvents, installSessionBrowser, replaySession } from ".
 import { assertContinues, assertTravels, CHAT, chatRect, edges, PANE, placeOf, readingText, readRest, SCROLL, SEPARATOR, settled, TOGGLE, watch } from "../support/split-motion-frames.ts";
 import { verifyNativeHold } from "../support/split-motion-native.ts";
 import type { SessionView } from "../../packages/butler-app/client/ui/src/app/types.ts";
+import { list } from "../support/app-lists.ts";
 
 const CHAT_WIDTH = 400;
 const TALL_MARK = "문단 ";
@@ -216,9 +217,9 @@ try {
 
   // Another conversation: its own closed pane comes up at once, and so does the open one on the way back.
   await page.evaluate(() => { (window as unknown as { __splitMotion: string[] }).__splitMotion.length = 0; });
-  await page.locator('[data-test-class="app-sidebar"]').getByText("둘째 대화", { exact: true }).click();
+  await list(page).getByText("둘째 대화", { exact: true }).click();
   await page.waitForFunction((pane) => !document.querySelector(pane), PANE);
-  await page.locator('[data-test-class="app-sidebar"]').getByText("첫 대화", { exact: true }).click();
+  await list(page).getByText("첫 대화", { exact: true }).click();
   await page.locator(PANE).waitFor();
   await page.waitForTimeout(300);
   assert.deepEqual(await page.evaluate(() => (window as unknown as { __splitMotion: string[] }).__splitMotion), [], "another conversation: nothing moves");
@@ -257,7 +258,6 @@ try {
   await page.waitForTimeout(300);
   // From the tall row's start, up through rows last measured at the wide width.
   await wheelUntil(page, -600, () => placeOf(page, `${TALL_MARK}100:`).then((place) => place !== null));
-  await page.mouse.move(400, 400);
   const WHEEL = 300;
   const shifts: number[] = [];
   const rowInView = (index: number) => page.evaluate(({ scroll, index }) => {
@@ -283,7 +283,8 @@ try {
   await page.locator(TOGGLE).click();
   await page.locator(PANE).waitFor({ state: "detached" });
   await settled(page);
-  await page.setViewportSize({ width: 1100, height: 900 });
+  const narrow = 1100;
+  await page.setViewportSize({ width: narrow, height: 900 });
   await page.waitForTimeout(200);
   const narrowClosed = await chatRect(page);
   await page.locator(TOGGLE).click();
@@ -291,7 +292,7 @@ try {
   await settled(page);
   assert.equal((await chatRect(page)).width, restored, "narrow open: the chat ends at its width");
   const paneEnd = await page.locator(PANE).evaluate((node) => node.getBoundingClientRect().right);
-  assert(paneEnd <= 1100, `narrow open: the pane ends in the window (${paneEnd})`);
+  assert(paneEnd <= narrow, `narrow open: the pane ends in the window (${paneEnd})`);
   assert.equal(await page.locator('[data-test-class="mac-window"]').getAttribute("data-left-open"), "false", "narrow open: the sidebar stepped aside");
   await page.locator(TOGGLE).click();
   await page.locator(PANE).waitFor({ state: "detached" });

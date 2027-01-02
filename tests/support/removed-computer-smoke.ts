@@ -7,6 +7,7 @@ import type { Browser, Page } from "playwright";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 import { computerFixtures } from "./computers-fixtures.ts";
 import { createNativeAppServer, type NativeAppServerHandle } from "./native-app-server.ts";
+import { showChats } from "./app-lists.ts";
 
 const fixtures = [
   { file: "removed-computer-transfer.ndjson", title: "지난 대화", question: "작업 폴더를 확인해 주세요.", answer: "작업 폴더를 확인했습니다.", tools: false },
@@ -135,8 +136,7 @@ async function captureConversation(
     await page.screenshot({ path, animations: "disabled" });
     console.log(path);
   };
-  const showSidebar = button(copy.titlebar.showLeftPanel);
-  if (width === 375) await showSidebar.click();
+  await showChats(page);
   const row = page.locator('[data-test-class="tree-row"]').filter({ hasText: title });
   await row.getByText(copy.computers.removedComputer, { exact: true }).waitFor();
   if (!tools) await shot("R1-list-after-delete");

@@ -1,3 +1,4 @@
+import { useAdaptiveDrawer } from "@/libs/design-system/responsive";
 import { initialDocumentView } from "@/app/documentRoute";
 import { useDrawerSidebarState } from "@/hooks/useDrawerSidebarState.ts";
 import { useSessionAttentionNotifications } from "@/hooks/live-session/useSessionAttentionNotifications";
@@ -8,6 +9,7 @@ import {
   AdaptivePanelResizeHandle,
   AdaptiveShell,
   AdaptiveShellChrome,
+  AdaptiveShellRail,
   AdaptiveShellScrim,
   AdaptiveShellSidebar,
   AdaptiveShellWorkspace,
@@ -15,6 +17,8 @@ import {
 } from "@/butler-ds";
 import { WindowChromeLayer } from "@/components/layout/Chrome.tsx";
 import { Sidebar } from "@/components/layout/Sidebar.tsx";
+import { AppRail } from "@/components/lists/AppRail";
+import { useListPlace } from "@/components/lists/useListPlace";
 import { Titlebar } from "@/components/layout/Titlebar.tsx";
 import { LibraryPage } from "@/components/browser/LibraryPage";
 import { Conversation } from "@/components/conversation/Conversation.tsx";
@@ -45,6 +49,7 @@ import {
   HARNESS_SS03_OBSERVER_VIEW,
   HARNESS_SUMMARY,
 } from "@/app/fixtures.ts";
+import { openSection, useLists } from "@/app/lists";
 import { appShellTheme, isDraftChatId, projectDraftId } from "@/app/utils.ts";
 import type { ModelCatalogView, WorkerProfile } from "@/app/types.ts";
 import { useButlerStore } from "@/app/store.ts";
@@ -239,6 +244,9 @@ export function VisualHarness() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [ss03Surface]);
+  const place = useListPlace();
+  const drawer = useAdaptiveDrawer(chromeEnvironment());
+  const section = useLists((state) => state.section);
   return (
     <AdaptiveShell
       ref={shellRef}
@@ -247,6 +255,7 @@ export function VisualHarness() {
       data-test-class="mac-window visual-harness"
       leftOpen={leftOpen}
       platform={nativePlatform()}
+      rail
       resizing={Boolean(resizingPanel)}
       rightOpen={false}
       settingsActive={isSettingsView}
@@ -261,6 +270,11 @@ export function VisualHarness() {
           />
         </AdaptiveShellChrome>
       )}
+      {!isSettingsView && (
+        <AdaptiveShellRail>
+          <AppRail listed={drawer && leftOpen ? section : place} onSection={(section) => { if (drawer) useLists.getState().show(section); else openSection(section); setLeftOpen(true); }} onLeave={() => undefined} />
+        </AdaptiveShellRail>
+      )}
       {isSettingsView ? (
         <SettingsView
           initialSection="general"
@@ -274,7 +288,7 @@ export function VisualHarness() {
             id="butler-left-sidebar"
             open={leftOpen}
           >
-            <Sidebar />
+            <Sidebar floating={drawer} />
           </AdaptiveShellSidebar>
           <AdaptiveShellWorkspace
             data-test-class="workspace"

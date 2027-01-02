@@ -62,9 +62,6 @@ pub(super) async fn post(
             origin: InputOrigin::System,
             chat_id,
             request: crate::gateway::MessageSendRequest {
-                image_edit: None,
-                expected_project_id: None,
-                content_parts: None,
                 chat_id: None,
                 text: Some(text.into()),
                 client_message_id: Some(client.into()),
@@ -84,6 +81,7 @@ pub(super) async fn post(
                     safe_title,
                 }),
                 schedule_run,
+                ..Default::default()
             },
         },
     )

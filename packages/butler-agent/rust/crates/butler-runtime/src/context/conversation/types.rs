@@ -27,6 +27,9 @@ pub(crate) struct ConversationContextMessage {
     pub role: ConversationRole,
     pub text: String,
     pub parts: Vec<ConversationContextPart>,
+    /// The message holds the answer given on a question card.
+    #[serde(skip)]
+    pub card_answer: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

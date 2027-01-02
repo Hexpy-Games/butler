@@ -11,6 +11,7 @@ import { createNativeAppServer, type NativeAppServerHandle } from "../support/na
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser.ts";
 import { registerSecondModel } from "../support/second-stub-model.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
+import { list, showChats } from "../support/app-lists.ts";
 
 const CELLS = ["deleted", "error", "unusable"].flatMap(state => captureCells(["light", "dark"]).map(theme => `${state}-${theme}`));
 const UNUSABLE = "openai/gpt-6-luna";
@@ -96,7 +97,8 @@ async function errorCase(page: Page, server: NativeAppServerHandle, theme: strin
     route.request().method() === "GET" ? route.abort("connectionrefused") : route.fallback());
   await page.reload();
   const failedRead = page.waitForEvent("requestfailed", (request) => request.url().endsWith("/controls"));
-  await page.locator('[data-test-class="app-sidebar"]').getByText("Reply to seed", { exact: true }).click();
+  await showChats(page);
+  await list(page).getByText("Reply to seed", { exact: true }).click();
   await failedRead;
   await modelButton(page);
   await capture(page, `error-${theme}`);

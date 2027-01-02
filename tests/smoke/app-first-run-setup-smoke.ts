@@ -1,6 +1,6 @@
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
-import { chooseReplyLanguage, verifyReplyLanguageSaved } from "../support/first-run-reply-language";
-import { connectToElectronPage, waitForExpression, evaluateBoolean, evaluateString, clickButton, fillInput, waitForHeading, waitForText, type CdpClient } from "../support/first-run-cdp";
+import { chooseReplyLanguage, verifyReplyLanguageSaved, walkToReady } from "../support/first-run-reply-language";
+import { connectToElectronPage, connectToSettingsWindow, waitForExpression, evaluateBoolean, evaluateString, clickButton, fillInput, waitForHeading, waitForText, type CdpClient } from "../support/first-run-cdp";
 import { spawnElectron, stopElectronChild } from "../support/electron-child";
 import { smokeElectronArgs } from "../support/smoke-browser.ts";
 import { freeGatewayPort } from "../support/native-app-server.ts";
@@ -58,7 +58,7 @@ let stubModelPort = 0;
 
 let electronProcess: ChildProcess | null = null;
 let appServerPort: number | null = null;
-let cdp: CdpClient | null = null;
+let cdp: CdpClient | null = null, electronDebugPort = 0;
 let ownedListenerPids = new Set<number>();
 const output: string[] = [];
 
@@ -199,7 +199,7 @@ async function main(): Promise<void> {
   await startStubModelServer();
   const serverPort = await freeGatewayPort();
   appServerPort = serverPort;
-  const debugPort = await freePort();
+  const debugPort = electronDebugPort = await freePort();
   assertPortAvailable(serverPort);
   assertPortAvailable(debugPort);
   // Unpackaged Electron resolves the native Agent from an absolute
@@ -299,12 +299,13 @@ function reportFirstRun(serverPort: number): void {
       "welcome-then-pick-an-ai",
       "no-language-safety-install-screens",
       "no-normal-gateway-selector",
-      "no-personal-onboarding-copy",
+      "no-internal-names-copy",
       "top-provider-cards",
       "no-jargon-in-ai-list",
       "openai-compatible-server-models",
       "workspace-gate-opens-after-connection",
-      "reply-backend-preselection-resume-nondefault-choice",
+      "lands-in-butler-conversation",
+      "reply-ui-language-preselection-resume-nondefault-choice",
       "reply-explicit-persistence-ui-language-independence-ask-once",
       "reply-six-responsive-widths",
     ],
@@ -312,10 +313,10 @@ function reportFirstRun(serverPort: number): void {
   }));
 }
 
+const welcomeTitle = "반갑습니다", consentTitle = "시작하기 전에 확인해 주세요", nameTitle = "안녕하세요, 어떻게 불러드리면 될까요?";
 async function verifyFirstRun(cdp: CdpClient): Promise<void> {
-  // Welcome: language comes from the system, consent is one screen, and the
-  // agent prepares in the background (no language, safety or install screen).
-  await waitForHeading(cdp, "반갑습니다");
+  // Welcome: the system's language, no safety or install screen; the agent prepares in the background.
+  await waitForHeading(cdp, welcomeTitle);
   await expectNoForbiddenCopy(cdp);
   assert(await evaluateBoolean(cdp, "Boolean(document.querySelector('[data-setup-mark]')) && !document.querySelector('[data-first-run-screen] [data-test-class=\"butler-thinking-mark\"]')"), "intro uses the plain still mark");
   const selectedLanguage = await evaluateString(
@@ -347,12 +348,16 @@ async function verifyFirstRun(cdp: CdpClient): Promise<void> {
   await cdp.send("Emulation.setEmulatedMedia", { features: [] });
 
   await clickButton(cdp, "시작하기");
-  await waitForHeading(cdp, "시작하기 전에 확인해 주세요");
+  await waitForHeading(cdp, consentTitle);
   await clickButton(cdp, "동의하지 않음");
-  await waitForHeading(cdp, "반갑습니다");
+  await waitForHeading(cdp, welcomeTitle);
   assert(await evaluateBoolean(cdp, "document.activeElement?.id === 'first-run-start'"), "Decline focuses Start");
   await clickButton(cdp, "시작하기");
   await clickButton(cdp, "동의하고 계속");
+  await waitForHeading(cdp, nameTitle);
+  await expectNoForbiddenCopy(cdp, new Set(["이름"]));
+  await fillInput(cdp, "#first-run-name", "지수");
+  await clickButton(cdp, "다음");
   await verifyMemoryStep(cdp);
   await waitForHeading(cdp, "어떤 AI와 일할까요?");
   await expectNoForbiddenCopy(cdp);
@@ -398,14 +403,11 @@ async function waitForVisualSettle(client: CdpClient): Promise<void> {
 
 /** The memory step needs a choice; off never downloads and is saved for Settings → Memory. */
 async function verifyMemoryStep(client: CdpClient): Promise<void> {
-  await waitForHeading(client, "대화를 어떻게 기억할까요?");
-  const continueDisabled = `Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.trim() === '계속')?.disabled === true`;
-  assert(await evaluateBoolean(client, continueDisabled), "Continue waits for a memory choice");
+  await waitForHeading(client, "지난 대화를 어떻게 찾을까요?");
+  assert(await evaluateBoolean(client, "!document.querySelector('[data-memory-choice][aria-checked=true]')"), "no memory choice is preselected");
   await waitForExpression(client, "Boolean(document.querySelector('[data-memory-choice=on]')?.textContent?.includes('MB'))", "download size on the choice");
   await captureThemes(client, "first-run-memory-step");
   await evaluateBoolean(client, "(() => { document.querySelector('[data-memory-choice=off]')?.click(); return true; })()");
-  await waitForExpression(client, continueDisabled.replace("=== true", "=== false"), "Continue after a choice");
-  await clickButton(client, "계속");
   // A fresh install offers Butler Vault next. 사용 안 함 asks once more; 취소 keeps the step, and 계속 turns it on.
   await waitForHeading(client, "버틀러 금고");
   await clickButton(client, "사용 안 함");
@@ -431,12 +433,13 @@ async function verifyMemoryStep(client: CdpClient): Promise<void> {
 }
 
 /** Settings → Memory carries the same switch, off after the first-run choice. */
-async function verifyMemorySettings(client: CdpClient): Promise<void> {
-  await clickButton(client, "설정");
+async function verifyMemorySettings(main: CdpClient): Promise<void> {
+  await clickButton(main, "설정");
+  const client = await connectToSettingsWindow(electronDebugPort);
   await clickButton(client, "기억");
   await waitForExpression(client, "document.querySelector('[data-settings-section-id=memory-model] [role=switch]')?.getAttribute('aria-checked') === 'false'", "memory model switch off");
   await evaluateBoolean(client, "(() => { document.querySelector('[data-settings-section-id=memory-model]')?.scrollIntoView({ block: 'center' }); return true; })()");
-  await captureThemes(client, "settings-memory-model-switch");
+  await captureThemes(client, "settings-memory-model-switch"); client.close();
 }
 
 async function verifyConnection(cdp: CdpClient): Promise<void> {
@@ -457,24 +460,22 @@ async function verifyConnection(cdp: CdpClient): Promise<void> {
   await waitForText(cdp, stubModelId);
   await clickButton(cdp, "다음");
   // The stub's /v1/models reports no context size, so the model registers without one.
+  // The isolated HOME has no AI tool data, so the import screen never shows.
   const failed = "document.body.innerText.includes('연결을 마치지 못했습니다')";
-  await waitForExpression(cdp, `document.querySelector('#first-run-reply-language')?.disabled === false || ${failed}`, "reply language choice");
+  await waitForExpression(cdp, `document.querySelector('[data-first-run-screen=learn]') !== null || ${failed}`, "profile building after the connection");
   assert(!(await evaluateBoolean(cdp, failed)), "OpenAI-compatible server connection failed");
   assert(await evaluateBoolean(cdp, `window.butlerApp.getModelCatalog().then((result) => { if (result?.ok !== true) throw new Error("getModelCatalog failed: " + result?.error?.code); const catalog = result.data; return [...(catalog.models ?? []), ...catalog.providers.flatMap((provider) => provider.models)].some((model) => model.model_id === ${JSON.stringify(stubModelId)} && model.context_window_tokens == null); })`),
     "OpenAI-compatible model registers without a context size");
-  const replyLanguage = await chooseReplyLanguage(cdp);
-  await clickButton(cdp, "다음");
-  await waitForHeading(cdp, "다른 AI에서 가져오기");
-  // Empty imports advance with Next since 58a5a00fb; the isolated HOME has no AI tool data.
-  await waitForText(cdp, "가져올 AI 도구 없음");
-  await clickButton(cdp, "다음");
-  await waitForHeading(cdp, "준비를 마쳤습니다");
+  await walkToReady(cdp);
+  const replyLanguage = await chooseReplyLanguage(cdp, () => walkToReady(cdp));
   await clickButton(cdp, "시작하기");
   await waitForExpression(
     cdp,
     `document.querySelector(${JSON.stringify(firstRunSelector)}) === null && document.querySelector('[data-test-class="workspace"]') !== null`,
     "workspace after first-run completion",
   );
+  assert(await evaluateBoolean(cdp, "document.querySelector('[data-test-class~=rail-butler]')?.getAttribute('aria-current') === 'page' && document.querySelector('[data-test-class=mac-window]')?.getAttribute('data-left-open') === 'false'"),
+    "the first run ends in the 버틀러 conversation with the list column hidden");
   // The connect step already showed the connection: no late toast greets the workspace.
   await waitForVisualSettle(cdp);
   await captureThemes(cdp, "first-run-landing");
@@ -482,7 +483,6 @@ async function verifyConnection(cdp: CdpClient): Promise<void> {
     "no connected toast after first-run");
   await verifyReplyLanguageSaved(cdp, replyLanguage);
   await verifyMemorySettings(cdp);
-
 }
 
 try {

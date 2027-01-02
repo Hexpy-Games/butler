@@ -39,6 +39,19 @@ export async function registerHostedModel(
   );
 }
 
+export async function updateHostedModel(
+  modelRef: string,
+  request: HostedModelRegistrationRequest,
+): Promise<HostedModelRegistrationResult> {
+  return await api<HostedModelRegistrationResult>(
+    `/model-catalog/registered-models/${encodeURIComponent(modelRef)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(request),
+    },
+  );
+}
+
 export async function deleteRegisteredModel(
   model: AppModelSummary,
 ): Promise<HostedModelDeletionResult | LocalModelDeletionResult> {

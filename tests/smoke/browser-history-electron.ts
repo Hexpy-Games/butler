@@ -4,6 +4,7 @@ import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { browserAgentApp, waitBrowser } from "../support/browser-agent-app";
+import { closeSettingsWindow, settingsWindowPage } from "../support/electron-settings-window";
 import { shellReady } from "../support/browser-shell-acceptance";
 const evidence = process.env.BUTLER_BROWSER_EVIDENCE!; assert.ok(evidence); mkdirSync(evidence, { recursive: true });
 type SuggestionFrame = { open: boolean; state: string | null; expanded: string | null; rect: { left: number; top: number; width: number } | null; moving: boolean };
@@ -96,7 +97,7 @@ try {
   assert.equal((await rows()).items[0]!.butlerDriven, true);
   await a.call("activate", { id: tab });
   // The existing browser menu is the public history entry.
-  await a.click("More"); await a.page.clickText("History", "[role=menuitem]");
+  await a.page.clickSelector('[data-slot=browser-pane] button[aria-label="More"]'); await a.page.clickText("History", "[role=menuitem]");
   await waitBrowser(() => a.page.expression("document.querySelectorAll('[data-row-id]').length===5"), "history page loaded");
   await a.page.clickRole("switch", "Visited by Butler");
   await waitBrowser(() => a.page.expression("document.querySelectorAll('[data-row-id]').length===1"), "Butler filter applied");
@@ -141,15 +142,21 @@ try {
     await a.page.press("ArrowDown"); assert.equal(await a.page.expression("document.querySelector('#address-suggestion-0').getAttribute('aria-selected')"), "true");
     await a.shot(`${language}-${theme}-1440-suggestions`, true); await a.page.press("Escape");
     await a.main(`${a.win}.webContents.loadURL('app://butler/?settings=browser')`);
-    await waitBrowser(() => a.page.expression("Boolean(document.querySelector('[data-settings-section-id=browser-history]'))"), "Settings history entry");
-    await a.shot(`${language}-${theme}-1440-settings`);
-    await a.page.clickText(ko ? "보기" : "View", "[data-settings-section-id=browser-history] button");
-    await waitBrowser(() => a.page.expression("Boolean(document.querySelector('[data-test-class=history-page]'))"), "Settings opens history");
+    const entry = "Boolean(document.querySelector('[data-settings-section-id=browser-history]'))";
+    let settings = await settingsWindowPage(a.debug);
+    await waitBrowser(() => settings.expression(entry), "Settings history entry");
+    if (smokeCapture) writeFileSync(join(evidence, `${language}-${theme}-settings.png`), await settings.screenshot());
+    await settings.clickText(ko ? "보기" : "View", "[data-settings-section-id=browser-history] button");
+    await waitBrowser(() => a.page.expression("Boolean(document.querySelector('[data-test-class=history-page]'))"), "Settings opens history in the main window");
+    settings.close();
+    await waitBrowser(() => a.page.expression("!document.body.inert"), "main window answers again");
     await a.page.clickSelector('[data-test-class="titlebar-back"]');
-    await waitBrowser(() => a.page.expression("Boolean(document.querySelector('[data-settings-section-id=browser-history]'))"), "History back returns to Settings");
-    await a.page.clickText(ko ? "지우기" : "Clear", "[data-settings-section-id=browser-history] button");
-    await waitBrowser(() => a.page.expression("Boolean(document.querySelector('[role=dialog]'))"), "Settings clear dialog");
-    await a.page.press("Escape");
+    settings = await settingsWindowPage(a.debug);
+    await waitBrowser(() => settings.expression(entry), "History back returns to Settings");
+    await settings.clickText(ko ? "지우기" : "Clear", "[data-settings-section-id=browser-history] button");
+    await waitBrowser(() => settings.expression("Boolean(document.querySelector('[role=dialog]'))"), "Settings clear dialog");
+    await settings.press("Escape");
+    await closeSettingsWindow(a.debug, settings);
     await a.main(`${a.win}.webContents.loadURL('app://butler/')`); await shellReady(a, language); await a.call("open"); await a.click(ko ? "브라우저" : "Browser");
   }
   // Shift+Delete removes both a bookmark suggestion and its visit data.

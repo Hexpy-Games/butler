@@ -12,7 +12,7 @@ import { selectActiveAuthorityApprovals, useButlerStore } from "@/app/store.ts";
 import { isServerBackedSessionId } from "@/app/sessionIds.ts";
 import { useAppearanceTheme } from "@/stores/appearanceStore.ts";
 import { useConversationWallpaper } from "./hooks/useConversationWallpaper";
-import { EmptyState } from "./EmptyState";
+import { EmptyState, useShowsEmptyState } from "./EmptyState";
 import { ConversationWaiting } from "./ConversationWaiting";
 import { BranchProjectContext } from "./AssistantBranchActions";
 import { useConversationMessages } from "./useConversationMessages.ts";
@@ -98,7 +98,7 @@ export function Conversation() {
     summary?.latest_progress?.safe_progress_rows?.length,
   );
   const showMessageList = hasTranscript || Boolean(pendingQuestions?.length || approvals.length) || hasDurableActivity || Boolean(summary?.branch_seed || summary?.imported);
-  const showEmptyState = !showMessageList && !messageLoadPending;
+  const showEmptyState = useShowsEmptyState(showMessageList, messageLoadPending);
   const wallpaper = useConversationWallpaper(showEmptyState, isActiveChatSending);
   const composerLarge = true;
   const newChatTitleIconSize = showEmptyState

@@ -114,7 +114,6 @@ pub(super) async fn start(
         .env("BUTLER_OLLAMA_BASE_URL", server.base_url.clone())
         .env("BUTLER_LM_STUDIO_BASE_URL", &closed)
         .env("BUTLER_REMOTE_RELEASE_BASE", &closed);
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     fixtures::scheduler_ran_today(&setup.sandbox.data, fixtures::FIXTURE_TIME)?;
     let s = setup.start().await?;
     use_local_model(&s, &server.base_url).await?;

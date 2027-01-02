@@ -5,7 +5,8 @@
   min-width: 0;
 }
 
-/* Page-wide actions stay reachable at the bottom of the detail scroll area. */
+/* A page shown outside a SettingsShell keeps its page-wide actions in reach here;
+   the shell has its own footer bar. */
 .footer {
   position: sticky;
   z-index: 2;

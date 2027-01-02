@@ -14,6 +14,7 @@ import { assertAssigneeLayout, mcpFocusAudit, runMcpMatrix } from "../support/ca
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 import type { CanonGrant } from "../../packages/butler-app/client/ui/src/app/canonTrust.ts";
 import type { EpicDetail, PlanDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";
+import { openProjectDashboard, showProject } from "../support/app-lists.ts";
 const cases = captureCells([1440, 390]).flatMap(w => captureCells(["light", "dark"]).flatMap(t => captureCells(["plain", "wallpaper"]).flatMap(s => (process.env.BUTLER_SMOKE_CROPS === "1" ? ["completed"] : ["pending", "completed"]).map(o => `${w}-${t}-${s}-${o}`))));
 if (await runMcpMatrix(cases, "BUTLER_CANON_MCP_CASE", import.meta.path)) process.exit(0);
 const [widthText, theme, surface, onboarding] = process.env.BUTLER_CANON_MCP_CASE!.split("-");
@@ -30,7 +31,7 @@ const delegated = <T>(path: string, init: RequestInit = {}) => server.api<T>(pat
 const grants = () => server.api<{ grants: CanonGrant[] }>("/canon/mcp-grants");
 try {
   if (onboarding === "pending") {
-    // Enter the workspace while leaving first-chat personalization pending.
+    // Setup is not marked complete yet; do it to enter the workspace.
     const settings = await server.api<SettingsView>("/settings");
     const now = new Date().toISOString();
     await server.api("/settings", { method: "PATCH", body: JSON.stringify(onboardingCompletedPatch(settings.onboarding, now, now)) });
@@ -111,9 +112,7 @@ try {
     await page.goto(server.url);
     await page.locator('[data-test-class~="mac-window"]').waitFor();
     await page.waitForFunction(() => document.documentElement.lang.startsWith("ko"));
-    const sidebar = page.getByRole("button", { name: "사이드바 보기", exact: true });
-    if (await sidebar.isVisible()) await sidebar.click();
-    await page.getByRole("button", { name: "캐논 보드 프로젝트 대시보드", exact: true }).click();
+    await openProjectDashboard(page, "캐논 보드");
     await page.getByRole("tab", { name: "보드", exact: true }).click();
     const card = page.locator(`[data-kanban-item="${epic.id}"]`);
     await card.waitFor();
@@ -144,12 +143,10 @@ try {
       const arbitraryGrant = (await grants()).grants.find(item => item.client_title === "Local Tool"); assert(arbitraryGrant);
       await server.api(`/canon/mcp-grants/${arbitraryGrant.id}/revoke`, post({}));
     }
-    if (crops && Number(widthText) < 600 && await sidebar.isVisible()) await sidebar.click();
+    await showProject(page, "캐논 보드");
     if (!before) await focus.audit(page.locator(`[data-canon-epic="${epic.id}"]`));
     await capture("sidebar-row", [page.locator(`[data-canon-epic="${epic.id}"]`)]);
     const planGroup = page.locator(`[data-canon-group="${plan.id}"] [data-test-class="canon-sidebar-group"]`);
-    const showSidebar = page.getByRole("button", { name: "사이드바 보기", exact: true });
-    if (await showSidebar.isVisible()) await showSidebar.click();
     await planGroup.click({ button: "right" });
     await page.getByRole("menuitem", { name: "계획 개요", exact: true }).click();
     const overview = page.locator('[data-test-class="canon-plan-overview"]');
@@ -158,8 +155,7 @@ try {
     await page.getByRole("menuitem", { name: "계획 개요", exact: true }).waitFor({ state: "detached" });
     if (!before) await focus.audit(overview);
     await capture("plan-overview", [overview.locator('[data-test-class="canon-plan-epics"]')]);
-    if (await showSidebar.isVisible()) await showSidebar.click();
-    await page.getByRole("button", { name: "캐논 보드 프로젝트 대시보드", exact: true }).click();
+    await openProjectDashboard(page, "캐논 보드");
     await page.getByRole("tab", { name: "보드", exact: true }).click();
     await card.getByRole("button").first().click();
     const detail = page.locator('[data-test-class="canon-epic-detail"]');

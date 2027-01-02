@@ -13,6 +13,24 @@
     inset 0 1px 0 var(--composer-glass-highlight);
 }
 
+.plain {
+  padding: 0;
+  border: 0;
+}
+
+.plain .item {
+  gap: var(--space-sm);
+  padding-inline: 0;
+}
+
+.plain .item:hover {
+  background: transparent;
+}
+
+.plain .icon {
+  width: var(--icon-size-md);
+}
+
 .item {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

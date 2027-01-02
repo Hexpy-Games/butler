@@ -2,6 +2,7 @@ import { canOpenHandoffTab } from "@/components/browser/browserHandoff";
 import { sessionDisplayTitle } from "@/app/sessionTitle.ts";
 import { useEffect, useRef } from "react";
 import { useButlerStore } from "@/app/store.ts";
+import { isSettingsWindow } from "@/app/settingsWindow";
 import { appCopy } from "@/app/copy.ts";
 import { showDesktopNotification } from "@/app/nativeNotifications.ts";
 import { notifyStatus, dismissNotification } from "@/app/notifications.ts";
@@ -25,6 +26,7 @@ export function useSessionAttentionNotifications(): void {
   const navigation = useButlerStore(state => state.navigation);
   const waiting = useRef(new Set<string>());
   useEffect(() => {
+    if (isSettingsWindow()) return; // The main window tells it.
     const sessions = [...navigation.chats, ...navigation.projects.flatMap(project => project.sessions ?? [])];
     const next = new Set<string>();
     for (const session of sessions) {

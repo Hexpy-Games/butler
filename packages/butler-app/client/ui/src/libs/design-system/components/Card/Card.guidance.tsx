@@ -49,9 +49,11 @@ export const guidance: ShowcaseGuidance = {
     "A suggestion or briefing entry with its own action",
     "A running task in a task graph (activity=\"running\")",
     "A card as wide as the conversation column (radius=\"lg\")",
+    "A card in the conversation or its session details (surface=\"message\")",
   ],
   whenNotToUse: [
     { when: "Only padding or a background", use: "Box" },
+    { when: "A card in the conversation with a header and body", use: "MessageCard" },
     { when: "A document or artifact tile with actions", use: "DocumentTile" },
     { when: "A row in a list", use: "ListRow" },
   ],
@@ -71,6 +73,7 @@ export const guidance: ShowcaseGuidance = {
     },
   ],
   content: [
+    "surface=\"message\" is the conversation's fill: no outline, nearly opaque over a blur, so it holds on a wallpaper. Everywhere else keep the default, raised.",
     "Title in two lines at most (lineClamp=2); secondary facts go in a caption.",
     "Keep the default radius for items in a grid or list; radius=\"lg\" only for a card as wide as the conversation column.",
   ],
@@ -78,5 +81,5 @@ export const guidance: ShowcaseGuidance = {
     "Interactive cards need aria-label; nested buttons stop propagation.",
     "activity=\"running\" is visual only: say the state in text (a status Tag) and in aria-label.",
   ],
-  tokens: ["--surface-raised", "--radius-control", "--radius-popover", "--radius-panel", "--shadow-card", "--selection", "--focus-ring", "--worker-active", "--pulse-duration", "--motion-loop-count"],
+  tokens: ["--surface-raised", "--message-card-bg", "--message-card-hover", "--message-card-filter", "--radius-control", "--radius-popover", "--radius-panel", "--shadow-card", "--selection", "--focus-ring", "--worker-active", "--pulse-duration", "--motion-loop-count"],
 };

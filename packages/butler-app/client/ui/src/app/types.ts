@@ -692,6 +692,8 @@ export interface PersonalizationView {
   response_language?: "en" | "ko";
   response_language_explicit?: boolean;
   persona_presets: PersonaPresetView[];
+  /** The preset the persona document is unchanged from. */
+  persona_preset: { id: string; locale: "en" | "ko" } | null;
   profile: PersonalizationProfileView;
   profiling: PersonalizationProfilingView;
 }
@@ -1621,7 +1623,7 @@ export interface NewChatBriefingView {
   description?: string;
   suggestions: NewChatBriefingSuggestion[];
   source: {
-    scope: "general" | "project" | "onboarding";
+    scope: "general" | "project";
     content_origin: "generated" | "heuristic_fallback";
     consolidation_run_id: string | null;
     generated_at: string;
@@ -1857,32 +1859,6 @@ export interface TimelineEvent {
     target_session_id?: string;
     safe_error_code?: string;
   };
-}
-
-export type WorkStatusState =
-  | "running"
-  | "completed"
-  | "attention"
-  | "operational_action"
-  | "operational_interruption";
-
-export interface WorkStatusItemView {
-  session_id: string;
-  safe_title: string;
-  safe_summary: string;
-  state: WorkStatusState;
-  stage?: "conception" | "planning" | "execution" | "review" | "validation" | "reporting";
-  completed_actions: number;
-  total_actions: number;
-  effect_count: number;
-  latest_report_summary?: string;
-  recent_artifacts?: string[];
-  updated_at: string;
-}
-
-export interface WorkStatusView {
-  items: WorkStatusItemView[];
-  counts: Record<WorkStatusState, number>;
 }
 
 /** A Library (서랍) kind; scraps and bookmarks have groups (bookmark groups are its folders). */

@@ -13,6 +13,8 @@ import { chromium, type Browser, type Page } from "playwright";
 import { createNativeAppServer, type NativeAppServerHandle, type StubModelRequest } from "../support/native-app-server.ts";
 import { smokeBrowserArgs } from "../support/smoke-browser.ts";
 import type { NavigationView, SessionSummary } from "../../packages/butler-app/client/ui/src/app/types.ts";
+import type { CanonConversation, EpicDetail, PlanDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";
+import { list, projectRow, showChats, showProject, showProjects, sortChats } from "../support/app-lists.ts";
 
 const UNREAD = "읽지 않음";
 const HOLD = "[keep running]";
@@ -42,7 +44,8 @@ async function say(server: NativeAppServerHandle, id: string, text: string): Pro
 
 async function summary(server: NativeAppServerHandle, id: string): Promise<SessionSummary> {
   const navigation = await server.api<NavigationView>("/navigation");
-  const found = navigation.chats.find((session) => session.id === id);
+  const found = navigation.chats.find((session) => session.id === id)
+    ?? navigation.projects.flatMap(project => project.sessions ?? []).find(session => session.id === id);
   assert(found, `${id} is in navigation`);
   return found;
 }
@@ -82,10 +85,10 @@ async function seed(server: NativeAppServerHandle): Promise<Chats> {
 }
 
 const row = (page: Page, title: string) =>
-  page.locator(`[data-test-class="app-sidebar"] [data-test-class="tree-row"][aria-label="${title}"]`).last();
+  page.locator(`[data-test-class="app-sidebar"] [data-test-class~="tree-row"][aria-label="${title}"]`).last();
 const dot = (page: Page, title: string) => row(page, title).locator('[data-slot="unread-dot"]');
 const groupRow = (page: Page) =>
-  page.locator('[data-test-class="app-sidebar"] [data-test-class="tree-row"][aria-expanded]', { hasText: "Research" });
+  page.locator('[data-test-class="app-sidebar"] [data-test-class~="tree-row"][aria-expanded]', { hasText: "Research" });
 
 async function open(browser: Browser, server: NativeAppServerHandle, width: number, title: string): Promise<Page> {
   const context = await browser.newContext({ viewport: { width, height: 820 } });
@@ -93,14 +96,14 @@ async function open(browser: Browser, server: NativeAppServerHandle, width: numb
   page.on("pageerror", (error) => console.error("pageerror", error.message));
   await server.signIn(page);
   await page.goto(server.url);
-  await showSidebar(page);
+  await sortChats(page, "group");
   await row(page, title).click();
   await rest(page);
   // Phones close the sidebar drawer when a chat opens; reopen it to see the rows.
   if (width < 640) {
     await page.locator('[data-test-class="app-sidebar"][data-collapsed="true"]').waitFor({ state: "attached" });
     await settle(page);
-    await showSidebar(page);
+    await showChats(page);
     await settle(page);
   }
   return page;
@@ -117,15 +120,6 @@ async function settle(page: Page): Promise<void> {
 async function rest(page: Page): Promise<void> {
   const viewport = page.viewportSize()!;
   await page.mouse.move(viewport.width - 8, viewport.height - 8);
-}
-
-async function showSidebar(page: Page): Promise<void> {
-  const target = row(page, "Planning notes");
-  const toggle = page.getByRole("button", { name: /^(사이드바 보기|Show sidebar)$/u }).first();
-  for (const deadline = Date.now() + 30_000; !await target.isVisible(); await page.waitForTimeout(200)) {
-    assert(Date.now() < deadline, "the sidebar opens");
-    if (await toggle.isVisible()) await toggle.click();
-  }
 }
 
 async function capture(page: Page, name: string): Promise<void> {
@@ -151,7 +145,6 @@ async function captureMatrix(browser: Browser, server: NativeAppServerHandle): P
       assert.equal(await dot(page, "Long task").count(), 0, "running shows the spinner, not the dot");
       await dot(page, "Pinned digest").waitFor();
       await dot(page, "Background reply").waitFor();
-      assert.equal(await dot(page, "Background reply").getAttribute("aria-label"), UNREAD);
       assert.equal(await row(page, "Background reply").getAttribute("aria-description"), UNREAD);
       assert.equal(await dot(page, "Planning notes").count(), 0, "a chat without replies is read");
       await capture(page, `sidebar-${width >= 640 ? "desktop" : "mobile"}-${theme}`);
@@ -181,21 +174,18 @@ async function readFlow(browser: Browser, server: NativeAppServerHandle, chats: 
   await second.context().close();
 }
 
-/** Spinner → dot at turn end in one slot; the dot scales in, and reduced motion drops the transition. */
-async function motionFlow(browser: Browser, server: NativeAppServerHandle, chats: Chats): Promise<void> {
+/** At turn end the spinner leaves the row's trailing slot and the unread dot shows in its gutter. */
+async function turnEndFlow(browser: Browser, server: NativeAppServerHandle, chats: Chats): Promise<void> {
   const page = await open(browser, server, 1280, "Planning notes");
   const slot = (selector: string) => row(page, "Long task").locator(selector).first();
   await slot('[data-slot="spinner"]').waitFor();
-  const before = await slot('[data-slot="icon-slot"]:has([data-slot="spinner"])').boundingBox();
   hold.release?.();
   await waitUnread(server, chats.running, true);
   await dot(page, "Long task").waitFor();
-  const after = await dot(page, "Long task").boundingBox();
-  assert(before && after, "both marks measured");
-  for (const key of ["x", "y", "width", "height"] as const) {
-    assert(Math.abs(before[key] - after[key]) < 3, `spinner → dot keeps the slot ${key}: ${before[key]} vs ${after[key]}`);
-  }
-  const transition = () => dot(page, "Long task").locator("span").evaluate((node) => {
+  assert.equal(await slot('[data-slot="spinner"]').count(), 0, "one mark at a time");
+  const box = await row(page, "Long task").boundingBox(), mark = await dot(page, "Long task").boundingBox();
+  assert(box && mark && mark.x >= box.x && mark.x + mark.width <= box.x + 14, `the dot stands in the row's gutter: ${JSON.stringify({ box, mark })}`);
+  const transition = () => dot(page, "Long task").evaluate((node) => {
     const style = getComputedStyle(node);
     return { property: style.transitionProperty, duration: style.transitionDuration };
   });
@@ -207,13 +197,64 @@ async function motionFlow(browser: Browser, server: NativeAppServerHandle, chats
   await page.context().close();
 }
 
+async function projectTrail(browser: Browser, server: NativeAppServerHandle): Promise<void> {
+  const title = "Project trail";
+  const { project } = await server.api<{ project: { id: string } }>("/projects", {
+    method: "POST", body: JSON.stringify({ source: "scratch", display_name: title }),
+  });
+  const prefix = `/projects/${project.id}/canon`;
+  const plan = await server.api<PlanDetail>(`${prefix}/plans`, {
+    method: "POST", body: JSON.stringify({ title: "Trail plan" }),
+  });
+  const work = await server.api<EpicDetail>(`${prefix}/epics`, {
+    method: "POST", body: JSON.stringify({ title: "Trail work", plan_id: plan.id, assignee: "app-user" }),
+  });
+  const path = `/canon/epics/${work.id}`;
+  const { session_id } = await server.api<CanonConversation>(`${path}/conversation`, { method: "POST", body: "{}" });
+  await say(server, session_id, "Summarize the project.");
+  await waitUnread(server, session_id, true);
+  const current = await server.api<EpicDetail>(path);
+  await server.api(path, { method: "PATCH", body: JSON.stringify({ expected_revision: current.revision, status: "done" }) });
+
+  const page = await open(browser, server, 1280, "Planning notes");
+  const rail = page.locator('[data-test-class="rail-projects"]');
+  const projectDot = projectRow(page, title).locator('[data-slot="unread-dot"]');
+  assert.equal(await rail.getAttribute("aria-description"), UNREAD);
+  await showProjects(page);
+  await projectDot.waitFor();
+  await capture(page, "trail-list");
+
+  await showProject(page, title);
+  await rest(page);
+  const group = list(page).locator(`[data-canon-group="${plan.id}"]`);
+  const header = group.locator('[data-test-class="canon-sidebar-group"]');
+  await header.locator('[data-slot="unread-dot"]').waitFor();
+  assert.equal(await header.getAttribute("aria-expanded"), "false");
+  assert.equal(await header.getAttribute("aria-description"), UNREAD);
+  await capture(page, "trail-folded");
+
+  await header.click();
+  await rest(page);
+  const workRow = group.locator(`[data-canon-epic="${work.id}"] [data-test-class~="canon-epic-row"]`);
+  await workRow.locator('[data-slot="unread-dot"]').waitFor();
+  await capture(page, "trail-open");
+  await workRow.click();
+  await waitUnread(server, session_id, false);
+  await page.locator('[data-test-class="rail-projects"]:not([aria-description])').waitFor();
+  await showProjects(page);
+  await projectRow(page, title).waitFor();
+  await projectDot.waitFor({ state: "detached" });
+  await page.context().close();
+}
+
 const browser = await chromium.launch({ headless: true, args: smokeBrowserArgs() });
 let server = await start();
 try {
   const chats = await seed(server);
   await captureMatrix(browser, server);
   await readFlow(browser, server, chats);
-  await motionFlow(browser, server, chats);
+  await turnEndFlow(browser, server, chats);
+  await projectTrail(browser, server);
   await server.stop();
   server = await start();
   const page = await open(browser, server, 1280, "Planning notes");
@@ -226,7 +267,7 @@ try {
   const db = new Database(join(data, "app-server/butler-client.sqlite"), { readonly: true });
   const reads = db.query("SELECT COUNT(*) AS n FROM events WHERE type='session.read'").get() as { n: number };
   db.close();
-  assert.equal(reads.n, 2, "one write per read: opening two chats wrote two read events");
+  assert.equal(reads.n, 3, "one write per read: opening three chats wrote three read events");
   console.log(JSON.stringify({ ok: true, captures: output ?? null, readEvents: reads.n }));
 } finally {
   await browser.close();

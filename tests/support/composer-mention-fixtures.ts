@@ -24,14 +24,14 @@ export const MENTION_TITLES: Record<MentionLocale, Titles> = {
     prompt: "프롬프트 실험", imeQuery: "프",
     home: "홈페이지 문구 다듬기", interview: "사용자 인터뷰 정리", landing: "랜딩 페이지 리디자인", composer: "컴포저 디자인 검토",
     preview: "첨부 미리보기 시안", design: "디자인 시스템 정리", current: "오늘 할 일",
-    query: "디자인", projectQuery: "리서치", landingQuery: "랜딩", generalTitle: "대화",
+    query: "디자인", projectQuery: "리서치", landingQuery: "랜딩", generalTitle: "버틀러",
   },
   en: {
     projects: { butler: "butler", research: "Design research", site: "butler-site", prototype: "Prototype kit", archived: "Archived design" },
     prompt: "Prompt lab", imeQuery: "p",
     home: "Homepage copy polish", interview: "Interview notes", landing: "Landing page redesign", composer: "Composer design review",
     preview: "Attachment preview draft", design: "Design system cleanup", current: "Today's tasks",
-    query: "design", projectQuery: "research", landingQuery: "landing", generalTitle: "Chats",
+    query: "design", projectQuery: "research", landingQuery: "landing", generalTitle: "Butler",
   },
 };
 

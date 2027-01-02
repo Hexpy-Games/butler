@@ -1135,7 +1135,6 @@ const butlerApp = Object.freeze({
     const query = params.toString();
     return requestJson(query ? `/project-sessions?${query}` : "/project-sessions");
   },
-  getWorkStatus: () => requestJson("/work-status"),
   listMessages: ({ chatId = "general", cursor = 0 } = {}) => {
     const params = new URLSearchParams({
       chat_id: chatId,
@@ -1370,10 +1369,11 @@ const butlerApp = Object.freeze({
   getLoginSettings: () => ipcRenderer.invoke("butler:get-login-settings"),
   setLoginSettings: (input) => ipcRenderer.invoke("butler:set-login-settings", input),
   getSettings: () => requestJson("/settings"),
-  searchPlaces: ({ query, onCancel }) => {
+  searchPlaces: ({ query, zone, onCancel }) => {
     const controller = new AbortController();
     onCancel(() => controller.abort());
-    return requestJson(`/places?q=${encodeURIComponent(query)}`, { signal: controller.signal });
+    const search = zone === undefined ? `q=${encodeURIComponent(query ?? "")}` : `zone=${encodeURIComponent(zone)}`;
+    return requestJson(`/places?${search}`, { signal: controller.signal });
   },
   showDesktopNotification: ({ kind, title, body, sessionId } = {}) =>
     ipcRenderer.invoke("butler:show-desktop-notification", {
@@ -1404,7 +1404,11 @@ const butlerApp = Object.freeze({
     if (typeof handler !== "function") return () => {};
     const listener = (_event, request) => handler(request);
     ipcRenderer.on("butler:native-navigation", listener);
-    return () => ipcRenderer.removeListener("butler:native-navigation", listener);
+    ipcRenderer.send("butler:native-navigation-ready", true);
+    return () => {
+      ipcRenderer.removeListener("butler:native-navigation", listener);
+      ipcRenderer.send("butler:native-navigation-ready", false);
+    };
   },
   onWindowClosedToTray: (handler) => {
     if (typeof handler !== "function") return () => {};
@@ -1508,6 +1512,10 @@ const butlerApp = Object.freeze({
   }),
   registerHostedModel: (request) => requestJson("/model-catalog/registered-models", {
     method: "POST",
+    body: JSON.stringify(request ?? {}),
+  }),
+  updateHostedModel: ({ modelRef, request } = {}) => requestBridgeResult(`/model-catalog/registered-models/${encodeURIComponent(modelRef ?? "")}`, {
+    method: "PATCH",
     body: JSON.stringify(request ?? {}),
   }),
   deleteHostedModel: ({ modelRef } = {}) => requestJson(`/model-catalog/registered-models/${encodeURIComponent(modelRef ?? "")}`, {
@@ -1857,6 +1865,21 @@ const butlerApp = Object.freeze({
 });
 
 contextBridge.exposeInMainWorld("butlerApp", butlerApp);
+
+const settingsWindowEvent = (channel) => (handler) => {
+  const listener = (_event, value) => handler(value);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+};
+contextBridge.exposeInMainWorld("butlerSettingsWindow", {
+  open: (request) => ipcRenderer.invoke("butler:settings-window-open", request),
+  request: () => ipcRenderer.invoke("butler:settings-window-request"),
+  leave: (place) => ipcRenderer.invoke("butler:settings-window-leave", place),
+  held: () => ipcRenderer.invoke("butler:settings-window-held"),
+  onRequest: settingsWindowEvent("butler:settings-window-request"),
+  onLeft: settingsWindowEvent("butler:settings-window-left"),
+  onHeld: settingsWindowEvent("butler:settings-window-state"),
+});
 
 function requestCanonWrite(path, method, body) {
   return requestBridgeResult(path, { method, body: JSON.stringify(body) });

@@ -1,5 +1,8 @@
 .surface {
   --composer-panel-inset: var(--space-lg);
+  --composer-panel-text: calc(
+    var(--composer-panel-inset) + var(--icon-size-sm) + var(--space-sm)
+  );
   --composer-panel-body-inset: var(--space-sm);
   --composer-panel-actions-inset: var(--space-sm);
   --composer-panel-button-radius: var(--adaptive-composer-radius);
@@ -9,12 +12,14 @@
   border-radius: var(--adaptive-composer-radius);
 }
 
-/* In the conversation the panel sits in a flat Card radius="lg": a 12px
-   content inset like a Card padding="md", and control-radius buttons. */
+/* In the conversation the panel is a card like the others there: its icon
+   column, its text edge, and the buttons right under the text. */
 .surface[data-placement="conversation"] {
-  --composer-panel-inset: var(--space-md);
-  --composer-panel-body-inset: var(--space-xs);
-  --composer-panel-actions-inset: var(--space-md);
+  --composer-panel-inset: var(--message-card-inset);
+  --composer-panel-text: var(--message-card-text);
+  --composer-panel-body-inset: 0px;
+  --composer-panel-actions-inset: var(--space-md) var(--message-card-inset)
+    var(--message-card-inset);
   --composer-panel-button-radius: var(--radius-control);
 }
 
@@ -92,4 +97,62 @@
 /* Panels remove an idle mask without changing shell scrollbar gutters. */
 .surface [data-scroll-fade][data-overflowing="false"] {
   mask-image: none;
+}
+
+.surface[data-placement="conversation"] .subject {
+  gap: var(--message-card-gap);
+  padding-block: var(--space-md) 0;
+}
+.surface[data-placement="conversation"] .subject[data-tabbed="true"] {
+  padding-block-start: 0;
+}
+
+.surface[data-placement="conversation"] .icon {
+  width: var(--icon-size-lg);
+  font-size: var(--typo-body-size);
+  line-height: var(--typo-body-line-height);
+}
+.surface[data-placement="conversation"] .icon > svg {
+  width: var(--icon-size-lg);
+  height: var(--icon-size-lg);
+}
+.surface[data-placement="conversation"] .subject [data-slot="clickable"] > * {
+  font-size: var(--typo-body-size);
+  line-height: var(--typo-body-line-height);
+}
+.surface[data-placement="conversation"] .singleContent {
+  padding-block: 0;
+}
+/* The field draws its focus ring outside itself. */
+.surface[data-placement="conversation"]
+  .body[data-content="field"]
+  .singleContent {
+  padding-block: var(--focus-ring-room);
+}
+.surface[data-placement="conversation"] .scrollContent {
+  padding: 0;
+}
+.surface[data-placement="conversation"]
+  [data-slot="composer-decision-details"] {
+  padding: 0 var(--message-card-inset) 0 var(--message-card-text);
+}
+
+/* Rows in the panel: their fill stays off the card's edges while a number
+   sits in the icon column and a label on the title's text edge. */
+.surface[data-placement="conversation"] .body[data-content] {
+  --scroll-area-max-height-xs: var(--scroll-area-max-height-sm);
+}
+.surface[data-placement="conversation"] .body[data-content="options"] {
+  padding: var(--space-sm) var(--space-sm) 0;
+}
+.surface[data-placement="conversation"] .body[data-content="rows"] {
+  padding: var(--space-sm) var(--space-sm) 0
+    calc(var(--message-card-text) - var(--space-sm));
+}
+.surface[data-placement="conversation"] .body[data-content="field"] {
+  margin-block: calc(-1 * var(--focus-ring-room));
+  padding: var(--space-sm) var(--message-card-inset) 0 var(--message-card-text);
+}
+.surface[data-placement="conversation"] .actions {
+  border-top: 0;
 }

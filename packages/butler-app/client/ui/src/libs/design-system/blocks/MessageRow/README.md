@@ -72,7 +72,9 @@ answer layout.
 User and Butler bubbles, and the document and in-chat cards around them, use
 `--radius-popover` (12px).
 
-The optional `footer` slot renders metadata outside the message bubble. Footer icon actions are 26px circles, `--space-xs` apart. User
+The optional `footer` slot renders metadata outside the message bubble. Footer icon actions are 26px circles, `--space-xs` apart. Under an answer the time
+comes first and always shows; its actions appear when the row is pointed at or
+holds focus, and always show on touch screens. User
 messages use this slot for their sent date/time and full-text copy action.
 Long user text is folded by the conversation container at five rendered lines;
 attachments remain outside the folded text. Neither folding nor copying changes

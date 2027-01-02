@@ -1,7 +1,7 @@
 import { smokeCapture } from "../support/smoke-capture.ts";
 import { verifyContextCompactLayout } from "../support/context-compact-layout.ts";
 import { assertWallpaperPaint } from "../support/wallpaper-paint.ts";
-import { assertSidebarFirstRowBaseline } from "../support/sidebar-baseline.ts";
+import { assertSidebarBaseline } from "../support/sidebar-baseline.ts";
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
 import {
   armPanelSlideCapture,
@@ -25,6 +25,7 @@ import {
   legacyFirstRunCompleteRecord,
 } from "../../packages/butler-app/client/ui/src/app/onboarding.ts";
 import type { ProjectSummary, SessionSummaryView } from "../../packages/butler-app/client/ui/src/app/types.ts";
+import { list, openNewChat, openProjectDashboard, projectRow, showChats, showProject, showProjects } from "../support/app-lists.ts";
 
 const root = process.cwd();
 // tests/support/native-app-server.ts registers one Custom model ("Stub",
@@ -41,15 +42,17 @@ const sessionInfoToggleSelector = '[data-test-class~="session-info-toggle"]';
 const turnActivityTimeoutMs = 5_000;
 // #924 (dcbd58d68): suggestion cards hug their ordinal and copy (no empty art
 // slot); the height of this smoke's first card at the 1440px desktop width.
-const NEW_CHAT_CARD_HEIGHT_PX = 186;
+const NEW_CHAT_CARD_HEIGHT_PX = 194;
 const testClass = (name: string) => `[data-test-class~="${name}"]`;
 const testClasses = (...names: string[]) => names.map(testClass).join("");
 /**
  * Visible sidebar width: the docked sidebar keeps its full width and slides
- * out with a transform, so collapsed means its right edge is at the frame edge.
+ * out with a transform behind the icon rail, so collapsed means its right edge
+ * is at the rail's.
  */
+const RAIL_WIDTH = 68;
 const sidebarVisibleWidth = (box: { x: number; width: number } | null) =>
-  box ? Math.max(0, box.x + box.width) : 0;
+  box ? Math.max(0, box.x + box.width - RAIL_WIDTH) : 0;
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -232,11 +235,8 @@ async function clickConversationAwayFromMenus(page: Page): Promise<void> {
 }
 
 async function openSmokeProjectRowMenu(page: Page, title: string): Promise<void> {
-  const row = page
-    .locator(`${testClass("app-sidebar")} ${testClass("tree-row")}`)
-    .filter({ has: page.getByText(title, { exact: true }) })
-    .filter({ has: page.getByRole("button", { name: appCopy.space.dashboard, exact: false }) })
-    .first();
+  await showProjects(page);
+  const row = projectRow(page, title);
   await row.hover();
   await row.locator('button[aria-haspopup="menu"]').first().click();
 }
@@ -534,44 +534,36 @@ try {
     composerBox.y + composerBox.height <= 890,
     "composer must remain visible inside the viewport",
   );
+  // The composer is Liquid Glass: a bending lens over the conversation, its light rim
+  // drawn from one nine-cut image, and on a light screen a fine edge line of its own.
   const composerGlass = await page
     .locator(testClass("composer-card"))
     .evaluate((element) => {
       const style = window.getComputedStyle(element);
+      const rim = window.getComputedStyle(element, "::after");
       return {
-        backdrop:
-          style.backdropFilter ||
-          style.getPropertyValue("-webkit-backdrop-filter"),
+        backdrop: style.backdropFilter,
         background: style.backgroundColor,
-        backgroundImage: style.backgroundImage,
-        backgroundSize: style.backgroundSize,
-        borderColor: style.borderTopColor,
+        rim: rim.borderImageSource,
+        rimSlice: rim.borderImageSlice,
         shadow: style.boxShadow,
       };
     });
   assert(
-    composerGlass.backdrop.includes("blur"),
-    `composer must use backdrop blur, got ${composerGlass.backdrop}`,
+    /url\("#liquid-glass-/u.test(composerGlass.backdrop),
+    `composer must bend the conversation behind it, got ${composerGlass.backdrop}`,
   );
   assert(
     /rgba\([^)]*,\s*0\.\d+/u.test(composerGlass.background),
-    `composer must use translucent rgba background, got ${composerGlass.background}`,
+    `composer must use a translucent tint, got ${composerGlass.background}`,
   );
   assert(
-    composerGlass.shadow !== "none",
-    "composer must keep glass depth shadow",
+    composerGlass.rim !== "none" && !composerGlass.rimSlice.startsWith("100%"),
+    `composer rim light must be cut in nine so its corners never stretch: ${JSON.stringify(composerGlass)}`,
   );
   assert(
-    (composerGlass.backgroundImage.match(/linear-gradient/gu)?.length ?? 0) >=
-      3 && composerGlass.backgroundSize.includes("20px"),
-    `composer must use tinted glass fixed-edge gradients, got ${JSON.stringify({
-      backgroundImage: composerGlass.backgroundImage,
-      backgroundSize: composerGlass.backgroundSize,
-    })}`,
-  );
-  assert(
-    composerGlass.borderColor === "rgba(255, 255, 255, 0.65)",
-    `light composer glass should use white translucent hairline: ${composerGlass.borderColor}`,
+    composerGlass.shadow.includes("0px 0px 0px 1px"),
+    `light composer must have an edge line on a white screen: ${composerGlass.shadow}`,
   );
   const composerToolbarSurface = await page
     .locator(testClass("composer-toolbar"))
@@ -763,8 +755,8 @@ try {
       };
     });
   assert(
-    contextPopoverGlass.background === composerGlass.background &&
-      contextPopoverGlass.borderColor === composerGlass.borderColor &&
+    /rgba\([^)]*,\s*0\.\d+/u.test(contextPopoverGlass.background) &&
+      contextPopoverGlass.borderColor === "rgba(0, 0, 0, 0.12)" &&
       contextPopoverGlass.backdrop.includes("blur"),
     `popover-liquid-glass-tokenized failed: ${JSON.stringify(contextPopoverGlass)}`,
   );
@@ -827,11 +819,12 @@ try {
       browserChromeState.trafficControlsWidth === "0px",
     `browser chrome should not reserve native traffic-light space: ${JSON.stringify(browserChromeState)}`,
   );
-  // Without traffic lights the toggle starts at the sidebar content inset (14px) and is centered in the 48px row.
+  // Without traffic lights the toggle stands over the icon rail, centered in the 48px row.
+  const railBox = await page.locator('[data-slot="adaptive-shell-rail"]').boundingBox();
   assert(
-    Math.abs(toggleBox.x - 14) <= 1 &&
+    railBox && Math.abs(toggleBox.x + toggleBox.width / 2 - railBox.x - railBox.width / 2) <= 1 &&
       Math.abs(toggleBox.y + toggleBox.height / 2 - 24) <= 1,
-    `browser left sidebar toggle should sit at the sidebar inset, centered in the titlebar row, got ${JSON.stringify(toggleBox)}`,
+    `browser left sidebar toggle should be centered over the rail in the titlebar row, got ${JSON.stringify(toggleBox)}`,
   );
   assert(
     toggleBox.y > 8 && toggleBox.y < 34,
@@ -883,87 +876,66 @@ try {
     .waitFor({ state: "visible" });
   await page.mouse.move(260, 120);
 
-  // The Space sidebar keeps primary actions (search, new chat) in a header that
-  // scrolls with the tree and pins the browse tabs as a sticky header; the old
-  // fixed-header/section layout is gone (see tests/smoke/sidebar-*.ts).
-  const searchButton = page.getByRole("button", {
+  // The smoke session belongs to a project: its list shows what the project holds,
+  // with the list's own tools in the title row and its rows scrolling below.
+  await showProject(page, "butler");
+  const searchButton = list(page).getByRole("button", {
     name: appCopy.space.search,
     exact: true,
   });
-  const headerButtonBox = await searchButton.boundingBox();
-  const sidebarShellBox = await page
-    .locator(testClass("app-sidebar"))
-    .boundingBox();
-  const scrollFrameBox = await page
-    .locator(testClass("sidebar-scroll-frame"))
-    .boundingBox();
+  const listBoxes = await list(page).evaluate((element) => {
+    const box = (node: Element | null) => node?.getBoundingClientRect().toJSON() as DOMRect | undefined;
+    return {
+      frame: box(element.querySelector('[data-test-class="sidebar-scroll-frame"]')),
+      search: box(element.querySelector('[data-test-class="list-more"]')),
+      shell: box(element),
+    };
+  });
   assert(
-    sidebarShellBox &&
-      scrollFrameBox &&
-      scrollFrameBox.x >= sidebarShellBox.x &&
-      scrollFrameBox.x + scrollFrameBox.width <=
-        sidebarShellBox.x + sidebarShellBox.width,
-    `sidebar scroll frame must stay inside the sidebar shell: shell=${JSON.stringify(sidebarShellBox)} frame=${JSON.stringify(scrollFrameBox)}`,
+    listBoxes.shell && listBoxes.frame && listBoxes.search &&
+      listBoxes.frame.x >= listBoxes.shell.x &&
+      listBoxes.frame.right <= listBoxes.shell.right &&
+      listBoxes.frame.y >= listBoxes.search.bottom,
+    `the list scrolls inside its column, below its tools: ${JSON.stringify(listBoxes)}`,
   );
-  assert(
-    headerButtonBox &&
-      scrollFrameBox &&
-      scrollFrameBox.x + scrollFrameBox.width >
-        headerButtonBox.x + headerButtonBox.width + 6,
-    `sidebar scrollbar lane should sit to the right of content: header=${JSON.stringify(headerButtonBox)} frame=${JSON.stringify(scrollFrameBox)}`,
-  );
-  const sidebarScrollStyle = await page
+  const sidebarScrollStyle = await list(page)
     .locator(testClass("sidebar-scroll"))
     .evaluate((element) => {
       const style = getComputedStyle(element);
       return {
-        maskImage: style.maskImage,
-        maskSize: style.maskSize,
         overflowY: style.overflowY,
-        scrollbarColor: style.scrollbarColor,
         scrollbarWidth: style.scrollbarWidth,
         sharedScrollbar: element.hasAttribute("data-scrollbar"),
       };
     });
   assert(
     sidebarScrollStyle.overflowY === "auto" &&
-      sidebarScrollStyle.sharedScrollbar && sidebarScrollStyle.scrollbarWidth === "auto" &&
-      sidebarScrollStyle.maskImage !== "none" &&
-      sidebarScrollStyle.maskSize.includes("10px"),
-    `sidebar fade mask should preserve the scrollbar gutter: ${JSON.stringify(sidebarScrollStyle)}`,
+      sidebarScrollStyle.sharedScrollbar && sidebarScrollStyle.scrollbarWidth === "auto",
+    `the list should use the shared scrollbar: ${JSON.stringify(sidebarScrollStyle)}`,
   );
   const searchBgBefore = await searchButton.evaluate(
-    (node) => getComputedStyle(node).backgroundColor,
+    (node) => getComputedStyle(node).background,
   );
   await searchButton.hover();
   const searchBgAfter = await searchButton.evaluate(
     async (node) => {
       // Reading style starts the hover transition. Sample its settled value;
       // an 80ms wall-clock delay can precede the first paint on a busy runner.
-      void getComputedStyle(node).backgroundColor;
+      void getComputedStyle(node).background;
       await Promise.all(node.getAnimations().map(animation => animation.finished.catch(() => {})));
-      return getComputedStyle(node).backgroundColor;
+      return getComputedStyle(node).background;
     },
   );
   assert(
     searchBgBefore !== searchBgAfter,
     `sidebar-hover-highlight failed: ${searchBgBefore} -> ${searchBgAfter}`,
   );
-  // The project that owns the smoke session is the last tree row exposing a
-  // dashboard action (favorites render the same action above the tree).
-  const projectDashboardButton = page
-    .locator(testClass("app-sidebar"))
-    .getByRole("button", { name: ` ${appCopy.space.dashboard}` })
-    .last();
-  await projectDashboardButton.hover();
-  await projectDashboardButton.click();
+  await openProjectDashboard(page, "butler");
   // The ?visual=components fixture project has no server-backed dashboard, so
   // Project Ledger tiles are unavailable here; exercise dialog layering with
-  // the Space "Create group" dialog instead of a ledger document modal.
-  await page
-    .locator(testClass("app-sidebar"))
-    .getByRole("button", { name: appCopy.space.menu, exact: true })
-    .click();
+  // the "Create group" dialog instead of a ledger document modal.
+  await showChats(page);
+  await list(page).locator(testClass("list-more")).click();
   await page.getByRole("menuitem", { name: appCopy.space.newGroup, exact: true }).click();
   await page.locator("[role='dialog']").waitFor({ state: "visible" });
   const dialogTopState = await page
@@ -1047,6 +1019,7 @@ try {
   await screenshot(page, "narrow-project-dashboard.png");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForTimeout(240);
+  await showProject(page, "butler");
   await page.locator(smokeSessionRowSelector).first().click();
   await page.locator(testClass("conversation")).waitFor({ state: "visible" });
 
@@ -1119,6 +1092,7 @@ try {
   await page.waitForFunction(() => document.querySelector('[data-slot="conversation-aside"]')?.getAttribute("data-layout") === "floating");
   // On phones the open navigation drawer covers the conversation. Close it
   // before measuring the floating aside over the visible conversation.
+  await waitForMotionToSettle(page);
   const hideNavigation = page.getByRole("button", { name: "Hide sidebar", exact: true });
   if (await hideNavigation.isVisible()) await hideNavigation.click();
   await page.waitForFunction(() => (document.querySelector('[data-test-class~="workspace"]')?.clientWidth ?? 0) >= 389);
@@ -1258,38 +1232,20 @@ try {
   const workspaceBehindSidebar = await page
     .locator(testClass("workspace"))
     .boundingBox();
-  const firstCompactNavRow = page
-    .locator(testClass("sidebar-slot"))
-    .locator('[data-slot="clickable"]')
-    .first();
+  const firstCompactNavRow = page.locator(smokeSessionRowSelector).first();
   const firstCompactNavRowBox = await firstCompactNavRow.boundingBox();
-  const firstCompactNavMetrics = await firstCompactNavRow.evaluate((element) => {
-    const icon = element.querySelector("svg")?.getBoundingClientRect();
-    const label = element.querySelector<HTMLElement>(
-      '[data-slot="nav-row-label"]',
-    );
-    return {
-      iconHeight: icon?.height ?? 0,
-      iconWidth: icon?.width ?? 0,
-      labelFontSize: label
-        ? Number.parseFloat(getComputedStyle(label).fontSize)
-        : 0,
-    };
-  });
+  const firstCompactLabelSize = await firstCompactNavRow.evaluate((element) =>
+    Number.parseFloat(getComputedStyle(element.querySelector('[data-slot="nav-list-title"]')!).fontSize));
   assert(
     narrowSidebarBox?.width &&
-      narrowSidebarBox.width >= 300 &&
+      narrowSidebarBox.width >= 240 &&
       workspaceBehindSidebar?.width &&
       workspaceBehindSidebar.width >= 389 &&
-      workspaceBehindSidebar.x >= narrowSidebarBox.width - 1 &&
-      // Space sidebar phone density: 44px hit-target rows and 20px icons
-      // (SpaceSidebar.module.css), below the brand titlebar row.
+      workspaceBehindSidebar.x >= narrowSidebarBox.x + narrowSidebarBox.width - 1 &&
       firstCompactNavRowBox &&
       firstCompactNavRowBox.height >= 44 &&
-      firstCompactNavMetrics.iconWidth >= 20 &&
-      firstCompactNavMetrics.iconHeight >= 20 &&
-      firstCompactNavMetrics.labelFontSize >= 17,
-    `narrow sidebar must push the full workspace with comfortable navigation density: ${JSON.stringify({ firstCompactNavMetrics, firstCompactNavRowBox, narrowSidebarBox, workspaceBehindSidebar })}`,
+      firstCompactLabelSize >= 15,
+    `narrow sidebar must push the full workspace with comfortable navigation density: ${JSON.stringify({ firstCompactLabelSize, firstCompactNavRowBox, narrowSidebarBox, workspaceBehindSidebar })}`,
   );
   const compactProjectSession = page
     .locator(smokeSessionRowSelector)
@@ -2516,8 +2472,8 @@ try {
       };
     });
   assert(
-    settingsSelectGlass.background === composerGlass.background &&
-      settingsSelectGlass.borderColor === composerGlass.borderColor &&
+    settingsSelectGlass.background === contextPopoverGlass.background &&
+      settingsSelectGlass.borderColor === contextPopoverGlass.borderColor &&
       settingsSelectGlass.backdrop.includes("blur"),
     `select-liquid-glass-tokenized failed: ${JSON.stringify(settingsSelectGlass)}`,
   );
@@ -2545,7 +2501,7 @@ try {
           titleColor: "",
           titleControlColor: "",
           userColor: "",
-          composerBorder: "",
+          composerShadow: "",
         };
       }
       const styleFor = (key: keyof typeof selectors) =>
@@ -2564,7 +2520,7 @@ try {
         titleColor: styleFor("titlebarTitle").color,
         titleControlColor: styleFor("titlebarControl").color,
         userColor: userBubbleStyle.color,
-        composerBorder: styleFor("composer").borderTopColor,
+        composerShadow: styleFor("composer").boxShadow,
       };
     },
     {
@@ -2612,8 +2568,8 @@ try {
     `dark user text should not inherit light color: ${darkSurfaces.userColor}`,
   );
   assert(
-    darkSurfaces.composerBorder === "rgba(0, 0, 0, 0.08)",
-    `dark composer glass should use black translucent hairline: ${darkSurfaces.composerBorder}`,
+    !/rgba?\((?!0, 0, 0, 0\))[^)]*\) 0px 0px 0px 1px/u.test(darkSurfaces.composerShadow),
+    `dark composer glass has its rim light, not an edge line: ${darkSurfaces.composerShadow}`,
   );
   await page.locator(`${testClass("composer-card")} ${composerEditor}`).focus();
   await page
@@ -2653,7 +2609,7 @@ try {
     });
   assert(
     !darkTooltipSurface.background.includes("255, 255, 255") &&
-      darkTooltipSurface.borderColor === "rgba(0, 0, 0, 0.08)" &&
+      darkTooltipSurface.borderColor === "rgba(255, 255, 255, 0.14)" &&
       darkTooltipSurface.backdrop.includes("blur"),
     `tooltip-theme-tokenized failed: ${JSON.stringify(darkTooltipSurface)}`,
   );
@@ -2771,7 +2727,7 @@ try {
   // widths; measure the settled layout, not the opening transition.
   await page.locator(testClass("app-sidebar")).waitFor({ state: "visible" });
   await page.waitForTimeout(400);
-  await assertSidebarFirstRowBaseline(page, testClass("mac-window"));
+  await assertSidebarBaseline(page, testClass("mac-window"));
   await assertWallpaperPaint(page, testClass("new-chat-fluid-gradient"), "butler.riso-print");
   assert(await page.locator('[data-slot="conversation-background"] [data-test-class~="conversation-wallpaper"]').count() === 1, "One conversation wallpaper layer");
   const emptyStateLayout = await page
@@ -2962,8 +2918,11 @@ try {
           : false,
         workspaceLeftRadiusPreserved: radiusStyle
           ? (cardsFrame
-              ? radiusStyle.borderTopLeftRadius === "12px" &&
-                radiusStyle.borderBottomLeftRadius === "12px"
+              // The list and the content are one sheet: square where they meet.
+              ? radiusStyle.borderTopLeftRadius === "0px" &&
+                radiusStyle.borderBottomLeftRadius === "0px" &&
+                radiusStyle.borderTopRightRadius === "12px" &&
+                radiusStyle.borderBottomRightRadius === "12px"
               : Number.parseFloat(radiusStyle.borderTopLeftRadius) > 0 &&
                 Number.parseFloat(radiusStyle.borderBottomLeftRadius) > 0)
           : false,
@@ -3000,8 +2959,8 @@ try {
       emptyStateLayout.titleGutterFitsIcon &&
       emptyStateLayout.titleGutterFitsExtraIcon &&
       emptyStateLayout.titleAboveCards &&
-      emptyStateLayout.fluidTopLeftRadius > 0 &&
-      emptyStateLayout.fluidBottomLeftRadius > 0 &&
+      emptyStateLayout.fluidTopLeftRadius === 0 &&
+      emptyStateLayout.fluidBottomLeftRadius === 0 &&
       emptyStateLayout.scrollMaskNone &&
       emptyStateLayout.titlebarTransparent &&
       emptyStateLayout.workspaceTransparent &&
@@ -3296,17 +3255,16 @@ try {
   const draftProjectSession = page
     .locator(smokeSessionRowSelector)
     .first();
+  await showProject(page, smokeProject.display_name);
   await draftProjectSession.click();
   await replaceDraft(composerInput, "synthetic draft for project session");
-  await page
-    .getByRole("button", { name: appCopy.space.newChat, exact: true })
-    .first()
-    .click();
+  await openNewChat(page);
   await expectInputValue(
     composerInput,
     "synthetic draft for new chat",
     "new-chat draft should be isolated from the project session",
   );
+  await showProject(page, smokeProject.display_name);
   await draftProjectSession.click();
   await expectInputValue(
     composerInput,
@@ -3329,10 +3287,7 @@ try {
   if (await showSidebarAfterDraftReload.isVisible().catch(() => false)) {
     await showSidebarAfterDraftReload.click();
   }
-  await page
-    .getByRole("button", { name: appCopy.space.newChat, exact: true })
-    .first()
-    .click();
+  await openNewChat(page);
   await expectInputValue(
     composerInput,
     "synthetic draft for new chat",
@@ -3486,8 +3441,8 @@ try {
       };
     });
   assert(
-    messageContextMenuGlass.background === composerGlass.background &&
-      messageContextMenuGlass.borderColor === composerGlass.borderColor &&
+    messageContextMenuGlass.background === contextPopoverGlass.background &&
+      messageContextMenuGlass.borderColor === contextPopoverGlass.borderColor &&
       messageContextMenuGlass.backdrop.includes("blur"),
     `conversation-context-menu-liquid-glass-tokenized failed: ${JSON.stringify(messageContextMenuGlass)}`,
   );
@@ -3523,6 +3478,7 @@ try {
     "Space project row menu should close on outside click",
   );
   await closeBlockingOverlays(page);
+  await showProject(page, smokeProject.display_name);
   await page
     .locator(smokeSessionRowSelector)
     .first()
@@ -3549,8 +3505,8 @@ try {
       };
     });
   assert(
-    sessionRowMenuGlass.background === composerGlass.background &&
-      sessionRowMenuGlass.borderColor === composerGlass.borderColor &&
+    sessionRowMenuGlass.background === contextPopoverGlass.background &&
+      sessionRowMenuGlass.borderColor === contextPopoverGlass.borderColor &&
       sessionRowMenuGlass.backdrop.includes("blur"),
     `session-row-context-menu-liquid-glass-tokenized failed: ${JSON.stringify(sessionRowMenuGlass)}`,
   );
@@ -3576,6 +3532,8 @@ try {
     .waitFor({ state: "hidden" });
   await screenshot(page, "project-rename-real-app.png");
 
+  await showProject(page, "butler smoke");
+  await page.locator(smokeSessionRowSelector).first().click();
   await page
     .locator(testClass("custom-titlebar"))
     .getByRole("button", { name: appCopy.sessionActions.menuLabel })
@@ -3602,8 +3560,8 @@ try {
       };
     });
   assert(
-    sessionMenuGlass.background === composerGlass.background &&
-      sessionMenuGlass.borderColor === composerGlass.borderColor &&
+    sessionMenuGlass.background === contextPopoverGlass.background &&
+      sessionMenuGlass.borderColor === contextPopoverGlass.borderColor &&
       sessionMenuGlass.backdrop.includes("blur"),
     `titlebar-session-menu-liquid-glass-tokenized failed: ${JSON.stringify(sessionMenuGlass)}`,
   );
@@ -3661,7 +3619,8 @@ try {
         "assistant-message-full-width",
         "conversation-end-near-composer",
         "composer-liquid-glass-surface",
-        "composer-fixed-edge-gradient",
+        "composer-nine-cut-rim",
+        "composer-light-edge-line",
         "composer-toolbar-subtle-divider",
         "worker-panel-inside-composer-card",
         "worker-panel-identity-fixed",

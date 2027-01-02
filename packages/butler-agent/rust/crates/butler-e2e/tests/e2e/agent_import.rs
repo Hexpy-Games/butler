@@ -14,7 +14,7 @@ mod state;
 
 use super::memory_fixture;
 use butler_e2e::e2e::{
-    HarnessError, fixtures,
+    HarnessError,
     scenario::{Fixture, Scenario, Setup},
     security::AdminClient,
 };
@@ -188,7 +188,6 @@ async fn agent_import_detects_imports_dedupes_strips_secrets_and_undoes() -> Res
 {
     butler_e2e::gate!();
     let setup = Setup::new("AGENT-IMPORT")?.fixture(Fixture::Empty);
-    fixtures::onboarding_complete(&setup.sandbox.data)?;
     memory_fixture::initialize_empty(&setup.sandbox.data)?;
     let s = setup.start().await?;
     let admin = AdminClient::new(s.gw.clone(), s.agent.launch.admin_credential().unwrap());

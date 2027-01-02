@@ -29,7 +29,7 @@ export const guidance: ShowcaseGuidance = {
   purpose: "A menu of actions (and radio or checkbox choices) anchored to a trigger.",
   whenToUse: ["Several actions for one item behind a More button", "A view menu with radio and checkbox items"],
   whenNotToUse: [
-    { when: "A row's overflow menu with icon items", use: "OverflowActionMenu" },
+    { when: "A row's overflow menu", use: "OverflowActionMenu" },
     { when: "Right-click actions on content", use: "ContextMenu" },
     { when: "Picking a value for a form", use: "Select" },
     { when: "A composer chooser with descriptions", use: "OptionMenu" },
@@ -44,7 +44,7 @@ export const guidance: ShowcaseGuidance = {
       },
     },
   ],
-  content: ["DropdownMenuContent takes theme for the portalled surface (it renders outside the themed shell).", "Items start with a verb; keep them to two or three words.", "presentation=\"auto\" opens it as a BottomSheet below 768px (\"sheet\" always); the app-wide default is \"popover\"."],
+  content: ["One item is highlighted at a time, by pointer or keyboard: a solid fill with everything on it white.", "DropdownMenuContent takes theme for the portalled surface (it renders outside the themed shell).", "Items start with a verb; keep them to two or three words.", "presentation=\"auto\" opens it as a BottomSheet below 768px (\"sheet\" always); the app-wide default is \"popover\"."],
   accessibility: ["Triggers set aria-haspopup (IconButton then skips its tooltip); typeahead and arrows are instant."],
-  tokens: ["--menu-item-height", "--radius-popover", "--motion-enter-menu", "--motion-ease-enter", "--motion-exit-menu", "--motion-scale-menu", "--z-popover"],
+  tokens: ["--menu-item-height", "--menu-highlight-bg", "--menu-highlight-fg", "--radius-item", "--radius-popover", "--motion-enter-menu", "--motion-ease-enter", "--motion-exit-menu", "--motion-scale-menu", "--z-popover"],
 };

@@ -20,6 +20,12 @@ pub trait GatewaySessionImports {
     }
 }
 
+/// What a place lookup is given.
+pub enum PlaceLookup {
+    Name(String),
+    Zone(String),
+}
+
 pub trait GatewayApplication:
     GatewaySessionImports
     + GatewayMutationCommands
@@ -212,7 +218,8 @@ pub trait GatewayApplication:
             "Route not found.",
         ))
     }
-    fn search_places(&self, query: String) -> ApplicationFuture<serde_json::Value>;
+    /// Places that match a name, or the one place a time zone is named after.
+    fn places(&self, lookup: PlaceLookup) -> ApplicationFuture<serde_json::Value>;
     fn read_settings(&self) -> ApplicationFuture<serde_json::Value>;
     fn update_settings(&self, input: serde_json::Value) -> ApplicationFuture<serde_json::Value> {
         let _ = input;

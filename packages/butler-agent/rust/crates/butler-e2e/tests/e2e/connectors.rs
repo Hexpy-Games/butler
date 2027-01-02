@@ -5,12 +5,15 @@
     clippy::panic,
     reason = "test assertions"
 )]
+mod card_answers;
 mod carryover;
 mod carryover_memory;
 mod carryover_work;
 mod carryover_workers;
 mod icons;
 mod intake;
+mod late_answer_delegation;
+mod late_answers;
 mod lifecycle;
 mod links;
 #[path = "message_quotes.rs"]

@@ -9,7 +9,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout};
 use tokio_util::sync::CancellationToken;
 
-use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccError};
+use crate::btcc::{AgentLoopError, BtccError};
 
 use super::super::ports::propagated;
 use super::claude_exit::ClaudeExits;
@@ -21,15 +21,9 @@ use super::cli_path::CliProgram;
 use super::cli_status::{CLAUDE_MIN_VERSION, meets_min_version};
 use super::shared::{
     AnswerCheck, ExternalContext, ExternalLaunchConfig, ExternalToolHandler, LoopStep,
-    PromptOutcome, SessionRefStore, StreamAccumulator, check_unless_stopped, claude_may_run,
-    io_err, next_child_event, printable_tool_name, spawn_unless_stopped,
+    PromptOutcome, check_unless_stopped, claude_may_run, io_err, next_child_event,
+    printable_tool_name, spawn_unless_stopped, stop_code,
 };
-
-enum ClaudeTerminal {
-    Answer(String),
-    RuntimeFailure(String),
-    ForeignTool(String),
-}
 
 pub(super) struct ClaudeClient {
     child: Child,
@@ -106,6 +100,7 @@ impl ClaudeClient {
                         && launch.stored_session.take().is_some() =>
                 {
                     client.kill().await;
+                    context.stream.discard();
                 }
                 Ok(outcome) => {
                     drop(client.stdin.take());
@@ -172,23 +167,6 @@ impl ClaudeClient {
         following: &[&str],
         context: &mut ExternalContext<'_, H>,
     ) -> Result<PromptOutcome, AgentLoopError> {
-        let mut stream = StreamAccumulator::new();
-        let outcome = self.exchange(prompt, following, &mut stream, context).await;
-        // A failed run leaves no answer behind. A stopped one keeps what was
-        // said since the last tool call, as a direct model does.
-        if outcome.is_err() && !context.cancellation.is_cancelled() {
-            stream.discard(context.progress).await;
-        }
-        outcome
-    }
-
-    async fn exchange<H: ExternalToolHandler>(
-        &mut self,
-        prompt: &str,
-        following: &[&str],
-        stream: &mut StreamAccumulator,
-        context: &mut ExternalContext<'_, H>,
-    ) -> Result<PromptOutcome, AgentLoopError> {
         let message = user_message(prompt, following);
         match self.send_prompt(&message, context.cancellation).await {
             Err(AgentLoopError::Propagate(BtccError::Relayed {
@@ -210,11 +188,10 @@ impl ClaudeClient {
                     return Err(turn_cancelled());
                 }
                 LoopStep::Suspended(continuation) => {
-                    self.abandon(stream, context.progress).await;
+                    self.kill().await;
                     return Ok(PromptOutcome::Suspend(continuation));
                 }
                 LoopStep::Line(None) => {
-                    stream.discard(context.progress).await;
                     return Ok(PromptOutcome::RuntimeFailure(
                         "Claude CLI closed stdout before returning a result.".to_owned(),
                     ));
@@ -226,19 +203,11 @@ impl ClaudeClient {
                     if let Some(id) = reply_id(&parsed)
                         && context.handler.reply_started(Some(id))
                     {
-                        self.abandon(stream, context.progress).await;
+                        self.kill().await;
                         return Ok(PromptOutcome::Waiting);
                     }
-                    let terminal = self
-                        .handle_message(
-                            &parsed,
-                            stream,
-                            context.progress,
-                            &mut context.session_refs,
-                        )
-                        .await?;
-                    if let Some(terminal) = terminal
-                        && let Some(outcome) = self.settle(terminal, stream, context).await?
+                    if let Some(terminal) = self.handle_message(&parsed, context).await?
+                        && let Some(outcome) = self.settle(terminal, context).await?
                     {
                         return Ok(outcome);
                     }
@@ -261,126 +230,125 @@ impl ClaudeClient {
         }
     }
 
-    /// What the program's `result` or a tool of its own means for the turn.
     /// `None`: the same process was asked to go on.
     async fn settle<H: ExternalToolHandler>(
         &mut self,
-        terminal: ClaudeTerminal,
-        stream: &mut StreamAccumulator,
+        terminal: PromptOutcome,
         context: &mut ExternalContext<'_, H>,
     ) -> Result<Option<PromptOutcome>, AgentLoopError> {
-        let answer = match terminal {
-            ClaudeTerminal::Answer(answer) => answer,
-            ClaudeTerminal::RuntimeFailure(message) => {
-                stream.discard(context.progress).await;
-                return Ok(Some(PromptOutcome::RuntimeFailure(message)));
+        context
+            .stream
+            .save_thinking(context.progress, context.model_ref)
+            .await;
+        let PromptOutcome::Answer(answer) = terminal else {
+            if matches!(&terminal, PromptOutcome::ForeignTool(_)) {
+                self.kill().await;
             }
-            ClaudeTerminal::ForeignTool(name) => {
-                self.abandon(stream, context.progress).await;
-                return Ok(Some(PromptOutcome::ForeignTool(name)));
-            }
+            return Ok(Some(terminal));
         };
         match check_unless_stopped(context, &answer).await? {
-            AnswerCheck::Accepted(content) => {
-                stream.complete(context.progress).await;
-                Ok(Some(PromptOutcome::Answer(content)))
-            }
+            AnswerCheck::Accepted(content) => Ok(Some(PromptOutcome::Answer(content))),
             AnswerCheck::Continue(prompt) => {
-                stream.reject(context.progress).await;
-                *stream = StreamAccumulator::new();
+                context.stream.reject();
                 self.send_prompt(&user_message(&prompt, &[]), context.cancellation)
                     .await?;
                 Ok(None)
             }
             // The process ends by itself, as after an answer, and saves its session.
-            AnswerCheck::Wait => {
-                stream.discard(context.progress).await;
-                Ok(Some(PromptOutcome::Waiting))
-            }
+            AnswerCheck::Wait => Ok(Some(PromptOutcome::Waiting)),
         }
     }
 
-    /// Ends the process and drops what it streamed: the turn goes on later.
-    async fn abandon(&mut self, stream: &StreamAccumulator, progress: &dyn AgentLoopProgress) {
-        self.kill().await;
-        stream.discard(progress).await;
-    }
-
-    async fn handle_message(
+    async fn handle_message<H: ExternalToolHandler>(
         &mut self,
         message: &Value,
-        stream: &mut StreamAccumulator,
-        progress: &dyn AgentLoopProgress,
-        session_refs: &mut SessionRefStore<'_>,
-    ) -> Result<Option<ClaudeTerminal>, AgentLoopError> {
-        let Some(kind) = message.get("type").and_then(Value::as_str) else {
-            return Ok(None);
-        };
-        match kind {
-            "system" => {
-                if message.get("subtype").and_then(Value::as_str) != Some("init") {
-                    return Ok(None);
-                }
+        context: &mut ExternalContext<'_, H>,
+    ) -> Result<Option<PromptOutcome>, AgentLoopError> {
+        match message["type"].as_str() {
+            Some("system") if message["subtype"] == "init" => {
                 // An older CLI ignores `onFailure`, so its hook would fail open.
                 let version = message["claude_code_version"].as_str().unwrap_or_default();
                 if !meets_min_version(version, CLAUDE_MIN_VERSION) {
                     self.kill().await;
-                    return Ok(Some(ClaudeTerminal::RuntimeFailure(version_required())));
+                    return Ok(Some(PromptOutcome::RuntimeFailure(version_required())));
                 }
                 if let Some(session_id) = non_empty_str(message.get("session_id")) {
-                    session_refs.persist(&session_id).await?;
+                    context.session_refs.persist(&session_id).await?;
                 }
                 self.opened = true;
-                Ok(None)
             }
-            "assistant" => {
-                self.observe_assistant(message, stream, progress).await;
-                Ok(None)
+            Some("stream_event") if message["parent_tool_use_id"].is_null() => {
+                observe_stream_event(&message["event"], context).await;
             }
-            "user" => Ok(self.observe_user(message).map(ClaudeTerminal::ForeignTool)),
-            "result" => {
+            Some("assistant") if message["error"].is_null() => {
+                self.observe_assistant(message, context).await;
+            }
+            Some("user") => return Ok(self.observe_user(message).map(PromptOutcome::ForeignTool)),
+            Some("result") => {
                 if self.opened
                     && let Some(session_id) = non_empty_str(message.get("session_id"))
                 {
-                    session_refs.persist(&session_id).await?;
+                    context.session_refs.persist(&session_id).await?;
                 }
-                let text = message
-                    .get("result")
-                    .and_then(Value::as_str)
-                    .map_or_else(|| stream.text.clone(), str::to_owned);
-                let is_error = message
-                    .get("is_error")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false);
-                if is_error {
-                    Ok(Some(ClaudeTerminal::RuntimeFailure(text)))
+                if message["is_error"] == true && context.stream.is_cut() {
+                    return Ok(Some(PromptOutcome::Stopped("provider_output_truncated")));
+                }
+                if let Some(code) = stop_code(&message["stop_reason"]) {
+                    return Ok(Some(PromptOutcome::Stopped(code)));
+                }
+                let text = message["result"]
+                    .as_str()
+                    .unwrap_or_else(|| context.stream.last_text());
+                return Ok(Some(if message["is_error"] == true {
+                    PromptOutcome::RuntimeFailure(text.to_owned())
                 } else {
-                    Ok(Some(ClaudeTerminal::Answer(text)))
-                }
+                    PromptOutcome::Answer(context.stream.answer(text))
+                }));
             }
-            _ => Ok(None),
+            _ => {}
         }
+        Ok(None)
     }
 
-    async fn observe_assistant(
+    async fn observe_assistant<H: ExternalToolHandler>(
         &mut self,
         message: &Value,
-        stream: &mut StreamAccumulator,
-        progress: &dyn AgentLoopProgress,
+        context: &mut ExternalContext<'_, H>,
     ) {
         let Some(blocks) = content_blocks(message) else {
             return;
         };
+        let stream = &mut context.stream;
+        stream
+            .next_reply(reply_id(message), context.progress, context.model_ref)
+            .await;
         for block in blocks {
-            match block.get("type").and_then(Value::as_str) {
+            match block["type"].as_str() {
                 Some("text") => {
-                    if let Some(text) = block.get("text").and_then(Value::as_str) {
-                        stream.push_delta(text, progress).await;
+                    if let Some(text) = block["text"].as_str() {
+                        if !text.is_empty() {
+                            stream
+                                .save_thinking(context.progress, context.model_ref)
+                                .await;
+                        }
+                        stream.whole_text(text);
+                    }
+                }
+                Some("thinking") => {
+                    if let Some(text) = block["thinking"].as_str() {
+                        stream.whole_thinking(text);
                     }
                 }
                 Some("tool_use") => {
-                    // What was said before a tool call is no part of the answer.
-                    stream.end_round(progress).await;
+                    if let Some(name) = block["name"].as_str() {
+                        stream.stdout_call(
+                            name.strip_prefix("mcp__butler__").unwrap_or(name),
+                            block["input"].as_object(),
+                        );
+                        stream
+                            .save_thinking(context.progress, context.model_ref)
+                            .await;
+                    }
                     self.observe_tool_use(block);
                 }
                 _ => {}
@@ -444,6 +412,48 @@ impl ClaudeClient {
     }
 }
 
+async fn observe_stream_event<H>(event: &Value, context: &mut ExternalContext<'_, H>) {
+    let stream = &mut context.stream;
+    match event["type"].as_str() {
+        Some("message_start") => {
+            stream
+                .next_reply(
+                    event.pointer("/message/id").and_then(Value::as_str),
+                    context.progress,
+                    context.model_ref,
+                )
+                .await;
+        }
+        Some("content_block_start") => stream.reset_block(),
+        Some("message_delta")
+            if event.pointer("/delta/stop_reason").and_then(Value::as_str)
+                == Some("max_tokens") =>
+        {
+            stream.cut();
+        }
+        Some("content_block_delta") => {
+            let delta = &event["delta"];
+            match delta["type"].as_str() {
+                Some("text_delta") => {
+                    if let Some(text) = delta["text"].as_str().filter(|text| !text.is_empty()) {
+                        stream
+                            .save_thinking(context.progress, context.model_ref)
+                            .await;
+                        stream.text(text);
+                    }
+                }
+                Some("thinking_delta") => {
+                    if let Some(text) = delta["thinking"].as_str() {
+                        stream.thinking(text);
+                    }
+                }
+                _ => {}
+            }
+        }
+        _ => {}
+    }
+}
+
 /// The stdin line of one user message: the prompt, then the blocks after it.
 fn user_message(prompt: &str, following: &[&str]) -> Value {
     let content = if following.is_empty() {
@@ -457,12 +467,19 @@ fn user_message(prompt: &str, following: &[&str]) -> Value {
     json!({ "type": "user", "message": { "role": "user", "content": content } })
 }
 
-/// The id of the model reply an `assistant` line belongs to; one reply arrives
-/// as several lines with the same id.
+/// One model reply arrives as several lines with the same id.
 fn reply_id(message: &Value) -> Option<&str> {
-    (message["type"] == "assistant")
-        .then(|| message.pointer("/message/id")?.as_str())
-        .flatten()
+    match message["type"].as_str() {
+        Some("assistant") if message["error"].is_null() => message.pointer("/message/id")?.as_str(),
+        Some("stream_event")
+            if message["parent_tool_use_id"].is_null()
+                && message.pointer("/event/type").and_then(Value::as_str)
+                    == Some("message_start") =>
+        {
+            message.pointer("/event/message/id")?.as_str()
+        }
+        _ => None,
+    }
 }
 
 fn content_blocks(message: &Value) -> Option<&[Value]> {

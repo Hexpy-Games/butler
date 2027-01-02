@@ -36,7 +36,7 @@ export async function browserAgentApp(evidence: string, stubToolCall: (request: 
       BUTLER_APP_SERVER_URL: gateway.url, BUTLER_APP_SERVER_PORT: String(gateway.port), BUTLER_APP_DISABLE_SHELL_REGISTRATION: "1", BUTLER_E2E_TIER: "stub" },
   });
   const module = `process.getBuiltinModule('module').createRequire(${JSON.stringify(join(electronRoot, "package.json"))})`;
-  const win = `${module}('electron').BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith('app://butler/'))`;
+  const win = `${module}('electron').BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith('app://butler/') && !w.webContents.getURL().includes('window=settings'))`;
   let lastExpression = "";
   let inspectorClient: ReturnType<typeof connectElectronMain> | undefined;
   const main = async <T>(expression: string, timeoutMs?: number): Promise<T> => {
@@ -113,7 +113,8 @@ export async function browserAgentApp(evidence: string, stubToolCall: (request: 
       await waitBrowser(async () => {
         const state = await sample(`const node=${target};
           if(!node || node.disabled || node.getAttribute('aria-disabled')==='true') return "missing";
-          const shell=node.closest('[data-test-class="app-sidebar"]') && node.closest('[data-left-open]');
+          // The icon rail stays beside a docked shell; on a phone it opens with the sidebar.
+          const shell=node.closest('[data-test-class="app-sidebar"],[data-left-open]:not([data-panel-layout="docked"]) [data-slot="adaptive-shell-rail"]') && node.closest('[data-left-open]');
           if(shell && shell.getAttribute('data-left-open')!=='true' && shell.getAttribute('data-left-peek')!=='true') return "closed";
           const r=JSON.parse(box(node) ?? "null");
           return r && r.width>0 && r.left>=0 && r.right<=innerWidth ? "ready:"+[r.x,r.y,r.width,r.height].join() : "moving";`);

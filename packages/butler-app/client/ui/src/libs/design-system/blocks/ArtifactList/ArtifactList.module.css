@@ -1,17 +1,21 @@
 .list {
+  --secondary: var(--message-card-control);
+  --secondary-border: transparent;
+
   container: artifact-list / inline-size;
   width: 100%;
   overflow: hidden;
-  border: 1px solid var(--line);
   border-radius: var(--radius-popover);
-  background: var(--surface-raised);
+  background: var(--message-card-bg);
+  -webkit-backdrop-filter: var(--message-card-filter);
+  backdrop-filter: var(--message-card-filter);
 }
 
 /* Actions share the name's row while the name keeps a readable width; on a
    narrower card they wrap to their own row, still at the right edge. */
 .row {
-  --artifact-icon-size: 40px;
-  --artifact-gap: var(--space-md);
+  --artifact-icon-size: var(--icon-size-lg);
+  --artifact-gap: var(--message-card-gap);
   --artifact-name-min: calc(var(--space-4xl) * 3);
 
   display: flex;
@@ -19,8 +23,8 @@
   gap: var(--space-sm) var(--artifact-gap);
   align-items: center;
   width: 100%;
-  min-height: 68px;
-  padding: var(--space-sm) var(--space-md);
+  padding: var(--space-md) var(--message-card-inset) var(--space-md)
+    var(--message-card-inset);
   border: 0;
   background: transparent;
   color: inherit;
@@ -65,8 +69,6 @@
   width: var(--artifact-icon-size);
   height: var(--artifact-icon-size);
   place-items: center;
-  border-radius: var(--radius-control);
-  background: var(--surface);
   color: var(--text-secondary);
 }
 
@@ -78,7 +80,6 @@
       100% - var(--artifact-icon-size) - var(--artifact-gap)
     );
   min-width: 0;
-  gap: var(--space-1);
 }
 
 .title {
@@ -113,11 +114,4 @@
   display: inline-flex;
   align-items: center;
   line-height: 1;
-}
-
-@container artifact-list (width <= 25rem) {
-  .row {
-    --artifact-icon-size: 32px;
-    --artifact-gap: var(--space-sm);
-  }
 }

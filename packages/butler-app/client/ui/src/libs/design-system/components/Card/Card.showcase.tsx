@@ -114,6 +114,15 @@ export const stories: ShowcaseStory[] = [
       </Grid>
     ),
   },
+  {
+    // surface="message": a card in the conversation, over whatever is behind it.
+    name: "Message surface",
+    states: ["hover"],
+    render: (context) => <Stack gap="sm">
+      <Card surface="message"><Typo.Body>{text(context).seed}</Typo.Body></Card>
+      <Card surface="message" interactive aria-label={text(context).suggestion} onClick={() => undefined}><Typo.Body>{text(context).suggestion}</Typo.Body></Card>
+    </Stack>,
+  },
   // radius="lg": a card as wide as the conversation column (an epic draft Butler proposes).
   { name: "Radius lg · conversation column", widths: ["375", "app"], render: (context) => <RadiusStory {...context} /> },
   {

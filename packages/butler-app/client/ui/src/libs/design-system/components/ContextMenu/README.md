@@ -21,6 +21,11 @@ import { ContextMenu } from "@/butler-ds";
 
 Prefer token-backed spacing and responsive composition. Check its showcase and usage guidance in the DS Viewer before using it in a domain flow.
 
+## Highlight
+The highlighted item (pointer or keyboard, always one) is a solid accent fill
+with white text, icon and badge; items are 26px high at 13px. Do not colour an
+item's icon or text: the fill takes them all white.
+
 ## Who can use this component
 Product engineers, design-system maintainers, and coding agents can use it when building Butler client UI. Design-system maintainers own changes to its API and visual contract.
 

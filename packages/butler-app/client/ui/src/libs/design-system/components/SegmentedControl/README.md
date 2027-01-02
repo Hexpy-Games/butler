@@ -3,7 +3,7 @@
 ## What is this component
 SegmentedControl is a compact single-choice radiogroup for a secondary choice inside a page: a period (7/30/90 days), a dataset (Work/Task), a view mode (Types/Changes) or a list filter (All/Recent/Running).
 
-It is flat: a hairline `--line` border on `--surface`, and the selected option is a `--selection` fill. There is no raised thumb and no shadow; the track matches the default `Tabs` list.
+A recessed track (`--segmented-track`) holds one raised thumb (`--segmented-thumb`) under the selected option. Every option has the primary text colour; the thumb and a semibold label mark the selected one.
 
 ## Props
 
@@ -12,7 +12,7 @@ It is flat: a hairline `--line` border on `--surface`, and the selected option i
 | `options` | `{ value, label, icon?, disabled? }[]`; `icon` is a leading glyph that supports the label |
 | `value`, `onValueChange` | controlled selection |
 | `ariaLabel` | accessible group name |
-| `size` | `default` (30px options inset 4px: a 40px track), `sm` (24px options inset 2px: a 28px track, `--control-height-sm`); on touch and at phone width each default option is 44px tall |
+| `size` | `default` (28px options, `--control-height-sm`, inset 2px), `sm` (24px options inset 2px: a 28px track, `--control-height-sm`); on touch and at phone width each default option is 44px tall |
 | `stretch` | fill the container's width; the options share it equally |
 
 ## How to use this component

@@ -8,7 +8,24 @@ use std::{
     process::Command,
 };
 
+/// Visual Studio component, compiler architecture and Cargo target of the
+/// Agent's own architecture.
+const NATIVE: (&str, &str, &str) = if cfg!(target_arch = "aarch64") {
+    (
+        "Microsoft.VisualStudio.Component.VC.Tools.ARM64",
+        "arm64",
+        "aarch64-pc-windows-msvc",
+    )
+} else {
+    (
+        "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+        "x64",
+        "x86_64-pc-windows-msvc",
+    )
+};
+
 pub(super) fn discover(env: &BTreeMap<String, String>, input: &mut Discovery) -> Result<(), Error> {
+    let (component, architecture, triple) = NATIVE;
     let Some(pf) = environment::get(env, "PROGRAMFILES(X86)") else {
         return Ok(());
     };
@@ -22,7 +39,7 @@ pub(super) fn discover(env: &BTreeMap<String, String>, input: &mut Discovery) ->
             "-products",
             "*",
             "-requires",
-            "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+            component,
             "-property",
             "installationPath",
         ])
@@ -67,12 +84,7 @@ pub(super) fn discover(env: &BTreeMap<String, String>, input: &mut Discovery) ->
         return Ok(());
     };
     let root = PathBuf::from(root).join("Lib");
-    let latest = fs::read_dir(&root)?
-        .filter_map(Result::ok)
-        .filter(|e| e.path().is_dir())
-        .map(|e| e.path())
-        .max();
-    let Some(latest) = latest else {
+    let Some(latest) = newest_sdk(&root, architecture)? else {
         return Ok(());
     };
     let kits_lib = physical(&latest)?;
@@ -82,8 +94,23 @@ pub(super) fn discover(env: &BTreeMap<String, String>, input: &mut Discovery) ->
     input.msvc = Some(Msvc {
         tools,
         kits_lib,
-        architecture: "x64".into(),
-        triple: "x86_64-pc-windows-msvc".into(),
+        architecture: architecture.into(),
+        triple: triple.into(),
     });
     Ok(())
+}
+
+/// The newest SDK with libraries for `architecture`; Lib also holds driver kit folders.
+fn newest_sdk(lib: &Path, architecture: &str) -> Result<Option<PathBuf>, Error> {
+    Ok(fs::read_dir(lib)?
+        .filter_map(Result::ok)
+        .filter(|e| {
+            e.path()
+                .join("um")
+                .join(architecture)
+                .join("kernel32.lib")
+                .is_file()
+        })
+        .map(|e| e.path())
+        .max())
 }

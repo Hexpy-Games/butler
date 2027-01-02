@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::outside_run;
+use super::{outside_run, read_outside_answer};
 use crate::btcc::authority::questions::question_followup_text;
 use crate::btcc::{
     AcceptedWorkResult, AdmittedModelSelection, AlreadyDeliveredOutcome, AuthorityLoopContinuation,
@@ -99,7 +99,7 @@ impl TurnRecord {
     pub fn text_unless_outside(&self) -> String {
         let origin = self.context.get("messageOrigin").and_then(Value::as_str);
         if origin == Some("question_followup") {
-            if outside_run(&self.context).is_some() {
+            if outside_run(&self.context).is_some() || read_outside_answer(&self.context) {
                 return self.question_followup_typed_text();
             }
             return question_followup_text(&self.original_message, true);

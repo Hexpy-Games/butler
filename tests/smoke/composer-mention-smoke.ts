@@ -13,6 +13,7 @@ import type { Browser, CDPSession, Locator, Page, Request } from "playwright";
 import { createNativeAppServer, type NativeAppServerHandle } from "../support/native-app-server.ts";
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
 import { MENTION_TITLES, mentionRecency, seedMentions, type MentionLocale, type MentionSeed } from "../support/composer-mention-fixtures.ts";
+import { chatRow, openChat } from "../support/app-lists.ts";
 
 const shots = process.env.BUTLER_MENTION_SHOTS;
 const dirs: string[] = [];
@@ -36,11 +37,8 @@ async function openApp(browser: Browser, server: NativeAppServerHandle, seed: Me
   await server.signIn(page);
   await page.goto(server.url);
   await page.locator('[data-test-class~="composer-card"]').waitFor();
-  const show = page.getByRole("button", { name: /^(사이드바 보기|Show sidebar)$/u });
-  if (await show.isVisible()) await show.click();
-  const row = page.locator(`[data-tree-item="s:${seed.sessions.current}"] [data-test-class~="tree-row"]`).first();
-  await row.click();
-  await page.locator(`[data-tree-item="s:${seed.sessions.current}"] [aria-current="page"]`).first().waitFor({ state: "attached" });
+  await openChat(page, seed.sessions.current);
+  await chatRow(page, seed.sessions.current).and(page.locator('[aria-current="page"]')).waitFor({ state: "attached" });
   if (viewport.width < 640) {
     const hide = page.locator('[data-test-class~="chrome-floating-toggle-layer"]').getByRole("button", { name: /^(사이드바 숨기기|Hide sidebar)$/u });
     if (await hide.isVisible()) await hide.click();

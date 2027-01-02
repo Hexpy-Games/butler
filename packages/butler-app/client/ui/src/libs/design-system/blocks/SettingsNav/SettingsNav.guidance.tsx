@@ -31,7 +31,7 @@ export const guidance: ShowcaseGuidance = {
   ],
   content: [
     "Section names match the page titles exactly.",
-    "Row fills follow the surface (see NavRow): in the cards frame a tinted light shell gives the white family; elsewhere the shades.",
+    "Row fills follow the surface (see NavRow): the shell's ink tint in the cards frame and in a settings window, the shades elsewhere.",
   ],
   accessibility: ["Active items set aria-current; badges are text (a number), not color only."],
   tokens: ["--sidebar-row-height", "--selection-strong", "--sidebar-selected-bg", "--sidebar-hover-bg", "--typo-section-title-size"],

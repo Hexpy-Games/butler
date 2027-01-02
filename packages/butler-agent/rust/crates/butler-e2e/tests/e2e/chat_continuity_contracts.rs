@@ -30,6 +30,7 @@ fn summary_input_keeps_the_full_previous_summary_and_terminal_status() -> Result
             status: "complete".into(),
             user: "A fact".into(),
             hook_context: String::new(),
+            card_answers: String::new(),
             answer: "An answer".into(),
             tools: vec!["read_file".into()],
         },
@@ -39,6 +40,7 @@ fn summary_input_keeps_the_full_previous_summary_and_terminal_status() -> Result
             status: "cancelled".into(),
             user: "A correction".into(),
             hook_context: String::new(),
+            card_answers: String::new(),
             answer: String::new(),
             tools: vec![],
         },
@@ -58,6 +60,7 @@ fn summary_input_keeps_the_full_previous_summary_and_terminal_status() -> Result
             status: status.into(),
             user: "Request".into(),
             hook_context: String::new(),
+            card_answers: String::new(),
             answer: "Unestablished answer".into(),
             tools: vec![],
         };

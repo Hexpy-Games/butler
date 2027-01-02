@@ -83,12 +83,16 @@ def toolset_version(tools):
          "or _MSVC_STL_UPDATE/_MSVC_STL_VERSION in yvals_core.h is required")
 
 
-def visual_studio_identity():
+def visual_studio_identity(target):
     """Fingerprint the selected developer environment, never a newer installation."""
+    # MSVC library folder names match our target architectures.
+    msvc_lib = target.removeprefix("windows-")
     required = ("VCToolsInstallDir", "UCRTVersion", "UniversalCRTSdkDir")
     if any(not os.environ.get(name) for name in required):
         missing = ", ".join(name for name in required if not os.environ.get(name))
         fail(f"Static Windows SDK selection requires an initialized MSVC developer environment: {missing}")
+    if os.environ.get("VSCMD_ARG_TGT_ARCH", msvc_lib) != msvc_lib:
+        fail(f"The {target} SDK needs a Visual Studio developer environment that targets {msvc_lib}")
     tools = pathlib.Path(os.environ["VCToolsInstallDir"])
     compiler = shutil.which("cl")
     if not compiler or not pathlib.Path(compiler).resolve().is_relative_to(tools.resolve()):
@@ -99,14 +103,14 @@ def visual_studio_identity():
     files = {
         "stl_header": tools / "include/yvals_core.h",
         "crt_header": tools / "include/vcruntime.h",
-        "stl_static": tools / "lib/x64/libcpmt.lib",
-        "stl_import": tools / "lib/x64/msvcprt.lib",
-        "crt_static": tools / "lib/x64/libcmt.lib",
-        "vcruntime_static": tools / "lib/x64/libvcruntime.lib",
-        "crt_import": tools / "lib/x64/vcruntime.lib",
+        "stl_static": tools / f"lib/{msvc_lib}/libcpmt.lib",
+        "stl_import": tools / f"lib/{msvc_lib}/msvcprt.lib",
+        "crt_static": tools / f"lib/{msvc_lib}/libcmt.lib",
+        "vcruntime_static": tools / f"lib/{msvc_lib}/libvcruntime.lib",
+        "crt_import": tools / f"lib/{msvc_lib}/vcruntime.lib",
         "ucrt_header": ucrt / f"Include/{version}/ucrt/corecrt.h",
-        "ucrt_static": ucrt / f"Lib/{version}/ucrt/x64/libucrt.lib",
-        "ucrt_import": ucrt / f"Lib/{version}/ucrt/x64/ucrt.lib",
+        "ucrt_static": ucrt / f"Lib/{version}/ucrt/{msvc_lib}/libucrt.lib",
+        "ucrt_import": ucrt / f"Lib/{version}/ucrt/{msvc_lib}/ucrt.lib",
     }
     identity = {
         "vc_tools_version": vc_version,
@@ -151,6 +155,6 @@ def host_identity(target, rust_target):
     else:
         identity.update({
             "system": platform.version(),
-            "msvc": visual_studio_identity(),
+            "msvc": visual_studio_identity(target),
         })
     return identity

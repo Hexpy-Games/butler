@@ -8,6 +8,28 @@ fn failed_reply(request: &Value) -> Option<ResponseRecord> {
     }
 }
 
+/// A time zone suggests the city it is named after, under old zone names too,
+/// and suggesting one chooses nothing.
+async fn zones_suggest_places(s: &Scenario) -> Result<(), HarnessError> {
+    for (zone, suggestion) in [
+        ("Asia/Seoul", Some(("Seoul", "KR"))),
+        ("Asia/Calcutta", Some(("Kolkata", "IN"))),
+        ("Etc/UTC", None),
+    ] {
+        let reply = s.gw.get(&format!("/places?zone={zone}")).await?;
+        expect_status(&reply, 200, "suggest a place")?;
+        let places = reply.data()["places"].as_array().unwrap();
+        assert_eq!(places.len(), usize::from(suggestion.is_some()), "{zone}");
+        if let Some(expected) = suggestion {
+            let id = places[0]["id"].as_str().unwrap();
+            let found = butler_runtime::almanac::find(id)?.unwrap();
+            assert_eq!((found.en.name.as_str(), found.country.as_str()), expected);
+        }
+    }
+    assert_eq!(s.gw.settings().await?["briefing_place"], Value::Null);
+    Ok(())
+}
+
 async fn wait_for_requests(s: &Scenario, count: usize) -> Result<(), HarnessError> {
     tokio::time::timeout(WAIT, async {
         while requests(s)?.len() < count {
@@ -43,6 +65,7 @@ async fn briefing_retries_and_carries_over() -> Result<(), HarnessError> {
     let (mut s, address) = setup("BRIEFING-RETRY", START, json!({
         "timezone":"UTC","language":"ko","briefing_place":null,"briefing_times":["08:00","13:00","18:00","20:00"]
     }), weather.clone(), false).await?;
+    zones_suggest_places(&s).await?;
     let live = LiveEvents::subscribe(&s.gw, 0).await?;
     advance(&address, "2026-10-05T07:15:00.000Z").await?;
     let morning_chat = chat(&s, "Morning review").await?;
@@ -265,15 +288,13 @@ async fn briefing_today() -> Result<(), HarnessError> {
     assert_eq!(items[2]["condition"], "clear");
     assert_eq!(items[2]["state"], "4° / 13°");
     assert_eq!(items[2]["text"], place.en.name);
+    let health = s.gw.get("/health").await?;
+    let version = health.data()["agent_version"].as_str().unwrap();
     {
         let recorded = weather.requests.lock().unwrap();
         assert_eq!(recorded.len(), 4);
         let (query, agent) = &recorded[3];
-        let version = include_str!("../../../../../../../../VERSION").trim();
-        let (product, contact) = agent.split_once(' ').unwrap();
-        let suffix = product.strip_prefix(&format!("Butler/{version}")).unwrap();
-        assert!(suffix.is_empty() || suffix.starts_with(['-', '+']));
-        assert_eq!(contact, "https://butler-agent.com");
+        assert_eq!(agent, &format!("Butler/{version} https://butler-agent.com"));
         assert_eq!(query, &format!("lat={:.2}&lon={:.2}", place.lat, place.lon));
     }
     let calls = requests(&s)?;

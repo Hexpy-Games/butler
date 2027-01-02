@@ -6,6 +6,9 @@ use tokio_util::sync::CancellationToken;
 
 use crate::gateway::ApplicationFuture;
 
+#[path = "model_edits.rs"]
+mod model_edits;
+
 pub enum AppModelCatalogCommand {
     Read,
     ReadImageModel,
@@ -15,6 +18,7 @@ pub enum AppModelCatalogCommand {
     UnregisterImageModel(String),
     UpsertCredential(Value),
     RegisterHosted(Value),
+    UpdateHosted { lookup: String, input: Value },
     DeleteHosted(String),
     DiscoverLocal(Value),
     RegisterLocal(Value),

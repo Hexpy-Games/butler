@@ -169,7 +169,9 @@ pub(super) fn safe_config_string(value: &str) -> String {
     .to_owned()
 }
 
-pub(super) fn resolve_language(
+/// The reply language, "ko" or "en": the overrides, then the configured one,
+/// then the persona's.
+pub fn resolve_language(
     explicit: Option<&str>,
     environment: Option<&str>,
     config: &Value,
