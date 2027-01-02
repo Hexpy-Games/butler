@@ -19,6 +19,7 @@ const browser = await launchSmokeBrowser();
 const section = (page: Page, id: string) => page.locator(`[data-settings-section-id="${id}"]`);
 const rows = (page: Page) => section(page, "grants").locator('[data-test-class="grant-row"]');
 const screenshots: string[] = [];
+const renewClipping: string[] = [];
 
 async function screenshot(page: Page, key: string, id: string) {
   if (!smokeCapture) return;
@@ -123,7 +124,7 @@ async function runLocale(locale: "ko" | "en") {
       assert(existsSync(startupCycle), "startup consolidation must finish before Settings interactions");
       // The scheduled startup briefing is intentional (#1242); Settings must add no model calls.
       const modelCallsBeforeSettings = server.stubModelCalls.length;
-      for (const theme of captureCells(["light", "dark"])) for (const width of captureCells([1280, 375])) {
+      for (const theme of captureCells(["light", "dark"])) for (const width of [1280, 375]) {
         await freshPage(width);
         await server.api("/settings", { method: "PATCH", headers: adminHeaders, body: JSON.stringify({ appearance_theme: theme }) });
         const key = `${locale}-${theme}-${width}`;
@@ -193,6 +194,31 @@ async function runLocale(locale: "ko" | "en") {
             await dialog.getByText(detail, { exact: true }).waitFor();
           }
           await dialog.getByText(appCopy.butlerVault.renewNote, { exact: true }).waitFor();
+          await page.evaluate(async () => {
+            await document.fonts.ready;
+            await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+          });
+          for (const [label, copy] of [
+            ["last detail", appCopy.butlerVault.renewDetails.at(-1)!],
+            ["note", appCopy.butlerVault.renewNote],
+          ]) {
+            const { overflow, scrollTop, scrollLeft } = await dialog.getByText(copy, { exact: true }).evaluate(node => {
+              const scroll = node.closest<HTMLElement>('[data-scroll-fade="y"]');
+              if (!scroll || !scroll.closest('[role="alertdialog"]')) throw new Error("Renew dialog scroll area not found");
+              const bounds = scroll.getBoundingClientRect();
+              const content = node.getBoundingClientRect();
+              const style = getComputedStyle(scroll);
+              const fade = (edge: "start" | "end") => style.maskImage === "none" ? 0 : Math.max(0,
+                parseFloat(style.getPropertyValue(`--scroll-fade-${edge}`))
+                - parseFloat(style.getPropertyValue("--scroll-fade-ring-room")));
+              const overflow = Math.max(0, bounds.top + fade("start") - content.top,
+                content.bottom - (bounds.bottom - fade("end")),
+                bounds.left - content.left, content.right - bounds.right);
+              return { overflow, scrollTop: scroll.scrollTop, scrollLeft: scroll.scrollLeft };
+            });
+            assert(scrollTop === 0 && scrollLeft === 0, `${key} renew dialog scrolled`);
+            if (overflow > 0) renewClipping.push(`${key} renew dialog ${label} clipped by ${overflow.toFixed(2)} px`);
+          }
           await screenshot(page, `${key}-renew`, "butler-vault");
           await dialog.getByRole("button", { name: appCopy.butlerVault.renew, exact: true }).click();
           await page.getByText(appCopy.butlerVault.renewed, { exact: true }).waitFor();
@@ -381,6 +407,7 @@ try {
     });
     assert(sentAdmin, "Vault renewal must carry the app admin header");
   }
-  for (const locale of captureCells(["ko", "en"] as const)) await runLocale(locale);
+  for (const locale of ["ko", "en"] as const) await runLocale(locale);
+  assert.equal(renewClipping.length, 0, renewClipping.join("\n"));
   console.log(JSON.stringify({ ok: true, before, locales: ["ko", "en"], widths: [375, 1280], screenshots: screenshots.length, settingsModelCalls: 0 }));
 } finally { await browser.close(); }
