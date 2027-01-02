@@ -137,7 +137,6 @@ impl ScheduleClient {
         session: &str,
         butler_started: bool,
     ) -> Result<Value, ScheduleError> {
-        args.remove("butler_started");
         let id = args.get("id").and_then(Value::as_str).unwrap_or("");
         if matches!(name, "update_automation" | "delete_automation") && !safe_id(id) {
             return Err(ScheduleError {
