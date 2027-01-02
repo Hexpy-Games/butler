@@ -8,6 +8,7 @@ import { type Page, type Route } from "playwright";
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
 import { createNativeAppServer } from "../support/native-app-server.ts";
 import { seedApprovalFixture } from "../support/authority-grant-fixture.ts";
+import { APP_ADMIN_HEADER, requestSecurityRoute } from "../../packages/butler-app/client/electron/app-security-admin.mjs";
 import { appCopy, setAppCopyLanguage } from "../../packages/butler-app/client/ui/src/app/copy.ts";
 import type { GrantRecord } from "../../packages/butler-protocol/src/permission-grants.ts";
 
@@ -18,6 +19,7 @@ const browser = await launchSmokeBrowser();
 const section = (page: Page, id: string) => page.locator(`[data-settings-section-id="${id}"]`);
 const rows = (page: Page) => section(page, "grants").locator('[data-test-class="grant-row"]');
 const screenshots: string[] = [];
+const renewClipping: string[] = [];
 
 async function screenshot(page: Page, key: string, id: string) {
   if (!smokeCapture) return;
@@ -122,7 +124,7 @@ async function runLocale(locale: "ko" | "en") {
       assert(existsSync(startupCycle), "startup consolidation must finish before Settings interactions");
       // The scheduled startup briefing is intentional (#1242); Settings must add no model calls.
       const modelCallsBeforeSettings = server.stubModelCalls.length;
-      for (const theme of captureCells(["light", "dark"])) for (const width of captureCells([1280, 375])) {
+      for (const theme of captureCells(["light", "dark"])) for (const width of [1280, 375]) {
         await freshPage(width);
         await server.api("/settings", { method: "PATCH", headers: adminHeaders, body: JSON.stringify({ appearance_theme: theme }) });
         const key = `${locale}-${theme}-${width}`;
@@ -136,6 +138,7 @@ async function runLocale(locale: "ko" | "en") {
           await Promise.all([page.waitForResponse(response => response.url().endsWith("/settings") && response.request().method() === "PATCH"), toggle.click()]);
           assert.equal((await server.api<{ plan_mode_default: boolean }>("/settings")).plan_mode_default, !previous);
           await page.getByText(appCopy.settings.saved, { exact: true }).waitFor({ state: "visible" });
+          await page.mouse.move(0, 0);
           await page.getByText(appCopy.settings.saved, { exact: true }).waitFor({ state: "hidden" });
         }
         await screenshot(page, key, "conversation-input");
@@ -145,6 +148,20 @@ async function runLocale(locale: "ko" | "en") {
         await screenshot(page, key, "butler-model");
         await screenshot(page, key, "saved-keys");
         if (before) await screenshot(page, key, "permissions");
+        let renewCalls = 0;
+        let canRenew = false;
+        if (!before) {
+          const vault = { unlock: "keychain", has_password: false, available: true, declined: false };
+          await page.route(`${server.url}setup/butler-vault`, async route => {
+            if (route.request().method() !== "GET") return await route.fallback();
+            await route.fulfill({ json: { data: { ...vault, state: "locked", key_missing: true, can_renew: canRenew } } });
+          });
+          await page.route(`${server.url}setup/butler-vault/renew`, async route => {
+            if (route.request().method() !== "POST") return await route.fallback();
+            renewCalls++;
+            await route.fulfill({ json: { data: { ...vault, state: "protected" } } });
+          });
+        }
         await open(page, server.url, appCopy.settings.sections.security, width);
         if (!before) {
           await page.getByRole("button", { name: fixture.command, exact: true }).waitFor();
@@ -153,6 +170,66 @@ async function runLocale(locale: "ko" | "en") {
           await section(page, "butler-vault").waitFor();
           assert.deepEqual(await sectionIds(page), ["butler-vault", "command-isolation", "allowed-folders", "grants"]);
           assert.equal(await section(page, "grants").getByText(appCopy.settings.grants.conversations(2), { exact: false }).count(), 1);
+          const renewRow = section(page, "butler-vault").locator("[data-settings-field]").filter({
+            hasText: appCopy.butlerVault.renewLabel,
+          });
+          const renew = renewRow.getByRole("button", { name: appCopy.butlerVault.renew, exact: true });
+          const dialog = page.getByRole("alertdialog");
+          await renew.waitFor();
+          assert(await renew.isDisabled());
+          await renew.evaluate((button: HTMLButtonElement) => button.click());
+          assert.equal(await dialog.count(), 0);
+          assert.equal(renewCalls, 0);
+          await screenshot(page, `${key}-disabled`, "butler-vault");
+          await renew.hover();
+          const disabledReason = page.getByRole("tooltip").filter({ hasText: appCopy.settings.security.hostOnly });
+          await disabledReason.waitFor({ state: "visible" });
+          assert(await disabledReason.evaluate(node => node.scrollWidth <= node.clientWidth
+            && node.scrollHeight <= node.clientHeight), `${key} renew tooltip text overflows`);
+          canRenew = true;
+          await page.goto(new URL("?settings=security", server.url).href, { waitUntil: "domcontentloaded" });
+          await renew.waitFor();
+          assert(await renew.isEnabled());
+          await screenshot(page, key, "butler-vault");
+          await renew.click();
+          await dialog.getByRole("button", { name: appCopy.common.cancel, exact: true }).click();
+          assert.equal(renewCalls, 0);
+          await renew.click();
+          await dialog.getByText(appCopy.butlerVault.renewMessage, { exact: true }).waitFor();
+          for (const detail of appCopy.butlerVault.renewDetails) {
+            await dialog.getByText(detail, { exact: true }).waitFor();
+          }
+          await dialog.getByText(appCopy.butlerVault.renewNote, { exact: true }).waitFor();
+          await page.evaluate(async () => {
+            await document.fonts.ready;
+            await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+          });
+          for (const [label, copy] of [
+            ["last detail", appCopy.butlerVault.renewDetails.at(-1)!],
+            ["note", appCopy.butlerVault.renewNote],
+          ]) {
+            const { overflow, scrollTop, scrollLeft } = await dialog.getByText(copy, { exact: true }).evaluate(node => {
+              const scroll = node.closest<HTMLElement>('[data-scroll-fade="y"]');
+              if (!scroll || !scroll.closest('[role="alertdialog"]')) throw new Error("Renew dialog scroll area not found");
+              const bounds = scroll.getBoundingClientRect();
+              const content = node.getBoundingClientRect();
+              const style = getComputedStyle(scroll);
+              const fade = (edge: "start" | "end") => style.maskImage === "none" ? 0 : Math.max(0,
+                parseFloat(style.getPropertyValue(`--scroll-fade-${edge}`))
+                - parseFloat(style.getPropertyValue("--scroll-fade-ring-room")));
+              const overflow = Math.max(0, bounds.top + fade("start") - content.top,
+                content.bottom - (bounds.bottom - fade("end")),
+                bounds.left - content.left, content.right - bounds.right);
+              return { overflow, scrollTop: scroll.scrollTop, scrollLeft: scroll.scrollLeft };
+            });
+            assert(scrollTop === 0 && scrollLeft === 0, `${key} renew dialog scrolled`);
+            if (overflow > 0) renewClipping.push(`${key} renew dialog ${label} clipped by ${overflow.toFixed(2)} px`);
+          }
+          await screenshot(page, `${key}-renew`, "butler-vault");
+          await dialog.getByRole("button", { name: appCopy.butlerVault.renew, exact: true }).click();
+          await page.getByText(appCopy.butlerVault.renewed, { exact: true }).waitFor();
+          await renewRow.waitFor({ state: "detached" });
+          assert.equal(renewCalls, 1);
           await screenshot(page, key, "grants");
           const overflow = await section(page, "grants").evaluate(node => node.scrollWidth > node.clientWidth + 1);
           assert.equal(overflow, false, key);
@@ -321,6 +398,22 @@ async function runLocale(locale: "ko" | "en") {
     finally { releaseLoading(); try { await page.unrouteAll({ behavior: "ignoreErrors" }); await page.goto("about:blank", { waitUntil: "commit" }); await page.close(); } finally { await server.stop(); } }
 }
 try {
-  for (const locale of captureCells(["ko", "en"] as const)) await runLocale(locale);
+  if (!before) {
+    const adminCredential = "stub-admin";
+    let sentAdmin = false;
+    await requestSecurityRoute({ route: "renewButlerVault" }, {
+      ensureReady: async () => {},
+      serverUrl: "http://127.0.0.1",
+      authHeaders: () => ({}),
+      adminCredential,
+      fetch: async (_url, init) => {
+        sentAdmin = new Headers(init.headers).get(APP_ADMIN_HEADER) === adminCredential;
+        return Response.json({ protocol_version: "butler.app.v1", data: {} });
+      },
+    });
+    assert(sentAdmin, "Vault renewal must carry the app admin header");
+  }
+  for (const locale of ["ko", "en"] as const) await runLocale(locale);
+  assert.equal(renewClipping.length, 0, renewClipping.join("\n"));
   console.log(JSON.stringify({ ok: true, before, locales: ["ko", "en"], widths: [375, 1280], screenshots: screenshots.length, settingsModelCalls: 0 }));
 } finally { await browser.close(); }

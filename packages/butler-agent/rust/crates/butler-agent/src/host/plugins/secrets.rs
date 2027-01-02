@@ -1,5 +1,5 @@
 use super::{Plugins, Result, error, storage};
-use butler_platform::secrets::{SecretKey, SecretStore, SecretText};
+use butler_platform::secrets::{SecretKey, SecretStore, SecretText, quietly};
 use butler_vault::vault::{ItemKind, LegacyItem, LegacySource, ProductVault, shared};
 use std::{path::Path, sync::Arc};
 
@@ -49,9 +49,17 @@ impl Secrets {
 
     pub(super) fn delete(&self, key: &SecretKey) -> std::result::Result<bool, ()> {
         match self {
-            Self::Vault(vault) => vault
-                .delete(&format!("plugin/{}", key.account()))
-                .map_err(|_| ()),
+            Self::Vault(vault) => {
+                let deleted = vault
+                    .delete(&format!("plugin/{}", key.account()))
+                    .map_err(|_| ())?;
+                quietly(|| {
+                    if let Ok(store) = SecretStore::system() {
+                        let _ = store.delete(key);
+                    }
+                });
+                Ok(deleted)
+            }
             Self::System(store) => store.delete(key).map_err(|_| ()),
         }
     }

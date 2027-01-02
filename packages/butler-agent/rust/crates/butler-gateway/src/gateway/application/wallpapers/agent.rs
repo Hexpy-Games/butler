@@ -69,7 +69,7 @@ impl AppApplication {
             None => {
                 let patch = json!({"wallpaper": {"source": next}});
                 let written = self.update_settings_from(patch, WallpaperOrigin::Agent);
-                written.await.map(|(previous, _)| previous)
+                written.await.map(|(previous, _, _)| previous)
             }
             Some(id) => {
                 let written = self.set_project_wallpaper(id, &next, WallpaperOrigin::Agent);

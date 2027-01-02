@@ -5,7 +5,7 @@
 //! Secrets are `SecretText` (wiped on drop) and never enter logs or results.
 use super::browser_import::password_undo::BACKUP_PREFIX;
 use super::{HttpError, HttpState};
-use butler_platform::secrets::{SecretKey, SecretStore, SecretText};
+use butler_platform::secrets::{SecretKey, SecretStore, SecretText, quietly};
 use butler_vault::vault::{ItemKind, ProductVault, shared};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -231,7 +231,31 @@ pub(super) async fn delete_in(
 ) -> Result<bool, HttpError> {
     if let Some(vault) = vault(state).await? {
         let (id, _) = vault_item(base, entry);
-        return blocking(state, move || vault.delete(&id)).await;
+        let deleted = blocking(state, move || vault.delete(&id)).await?;
+        let root = root(state).ok_or_else(unavailable)?;
+        let base = base.to_owned();
+        let entry = entry.to_owned();
+        let _ = blocking(state, move || {
+            let facts = butler_models::models::SecretStoreFacts::for_data_root(&root);
+            if butler_models::models::credential_store_policy(&root, facts).store == "system" {
+                quietly(|| {
+                    if let Ok(store) = SecretStore::system() {
+                        if let Ok(key) = SecretKey::new(&service_in(&root, &base), &entry) {
+                            let _ = store.delete(&key);
+                        }
+                        if base == AUTOFILL_SERVICE
+                            && let Ok(key) =
+                                SecretKey::new(&service_in(&root, LEGACY_TRAVELER_SERVICE), &entry)
+                        {
+                            let _ = store.delete(&key);
+                        }
+                    }
+                });
+            }
+            Ok::<(), butler_platform::secrets::SecretError>(())
+        })
+        .await;
+        return Ok(deleted);
     }
     if base == AUTOFILL_SERVICE {
         get_in(state, base, entry).await?;

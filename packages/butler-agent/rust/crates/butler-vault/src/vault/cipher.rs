@@ -99,6 +99,15 @@ pub(super) fn open_with(
     read_all(reader, sealed.len())
 }
 
+pub(super) fn sealed_for_another_key(identity: &x25519::Identity, sealed: &[u8]) -> bool {
+    decryptor(sealed).is_ok_and(|header| {
+        matches!(
+            header.decrypt(iter::once(identity as &dyn Identity)),
+            Err(DecryptError::NoMatchingKeys)
+        )
+    })
+}
+
 /// Opens a password-protected file. A file for recipients, or one with changed
 /// bytes past the password check, is [`VaultError::Refused`]. age's password
 /// stanza cannot tell a wrong password from a changed stanza, so either is

@@ -107,6 +107,7 @@ const SECURITY_ROUTES = Object.freeze({
   startSessionImport: { method: "POST", path: "/security/agent-import/sessions/start", payload: true },
   stopSessionImport: { method: "POST", path: "/security/agent-import/sessions/stop" },
   undoSessionImport: { method: "POST", path: "/security/agent-import/sessions/undo", payload: true },
+  renewButlerVault: { method: "POST", path: "/setup/butler-vault/renew" },
   // Payment methods and autofill details: card and identity numbers pass through main to the Agent's keychain store only.
   listVault: { method: "GET", path: "/security/vault" },
   addCard: { method: "POST", path: "/security/vault/cards", payload: true },

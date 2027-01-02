@@ -1615,6 +1615,7 @@ const butlerApp = Object.freeze({
   // Payment methods and autofill details (host only). Card and identity numbers
   // go to main, then to the Agent's keychain store; only a card reveal, after
   // the operating system verifies the user, answers a number.
+  renewButlerVault: () => requestSecurity("renewButlerVault"),
   listVault: () => requestSecurity("listVault"),
   addCard: (payload) => requestSecurity("addCard", { payload }),
   addProfile: (payload) => requestSecurity("addProfile", { payload }),

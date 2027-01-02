@@ -194,6 +194,9 @@ impl MemoryManagement {
                 inventory::measure(&root, &paths, epoch, now, &health, &cancellation)
             });
             let unchanged = coordinator.inventory_revision() == epoch;
+            if unchanged && measured.is_ok() {
+                lease.mark_inventory_unchanged();
+            }
             let released = lease.release(false).map_err(io::Error::other);
             released?;
             if !unchanged {
@@ -203,9 +206,7 @@ impl MemoryManagement {
         })
         .await
         .map_err(io::Error::other)??;
-        let mut value = value;
-        value.revision = epoch.saturating_add(1);
-        if self.coordinator.inventory_revision() != value.revision {
+        if self.coordinator.inventory_revision() != epoch {
             return Err(io::Error::other("Memory changed; check again"));
         }
         *self.cache.lock() = Some(value.clone());
