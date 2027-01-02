@@ -24,6 +24,15 @@ fn checkpoint() -> Value {
         "action_updates":[{"action_key":"report","status":"active"}],"next_step":"Report"}})
 }
 
+/// Gives open Work to a Steward.
+fn pass(open: &str, then: &str) -> [Value; 2] {
+    [
+        json!({"id":"continue","name":"continue_work","arguments":{"work_id":open}}),
+        json!({"id":"passed","name":"delegate_to_steward","arguments":{
+            "request":then,"checks":["Reported"],"safe_title":"Report"}}),
+    ]
+}
+
 /// What this turn was asked, without the conversation before it.
 pub(super) fn request(body: &Value) -> String {
     let said: String = body["input"]
@@ -41,6 +50,19 @@ pub(super) fn request(body: &Value) -> String {
 fn working(body: &Value) -> Option<ResponseRecord> {
     let text = request(body);
     if body.to_string().contains("role: steward") {
+        if text.contains("THEN-FAILS")
+            && (!text.contains("THEN-ASK") || output(body, "outward").is_some())
+        {
+            return Some(ResponseRecord {
+                status: 400,
+                headers: vec![],
+                chunks: vec![butler_e2e::e2e::cassette::Chunk {
+                    delay_ms: 0,
+                    text: json!({"error":{"message":"fixture unavailable","type":"invalid_request_error"}})
+                        .to_string(),
+                }],
+            });
+        }
         let listed = output(body, "chats").unwrap_or_default();
         let opens = [
             json!({"id":"chats","name":"list_conversation_sessions","arguments":{}}),
@@ -55,7 +77,24 @@ fn working(body: &Value) -> Option<ResponseRecord> {
         return act(body, &in_order(steps));
     }
     if text.contains("Delegated result") {
+        let said = body.to_string();
+        if said.contains("TYPED-HOLDS") || said.contains("TYPED-NEWER") {
+            return act(body, &checkpoint());
+        }
         return Some(stub::answer());
+    }
+    if let Some(order) = text.split("-MANAGES ").nth(1) {
+        let mut words = order.split(' ');
+        let (action, chats) = (words.next()?, words.next()?);
+        let manage = json!({"id":"managed","name":"manage_conversation_sessions","arguments":{
+            "action":action,"session_ids":chats.split(',').collect::<Vec<_>>()}});
+        // It may also give the user's Work to a Steward before its reply ends.
+        let open = text.split("THEN-PASSES ").nth(1);
+        let passes = open.and_then(|open| open.split(' ').next());
+        let passes = passes
+            .into_iter()
+            .flat_map(|open| pass(open, "READ-FIRST THEN-ASK"));
+        return act(body, &in_order([manage].into_iter().chain(passes)));
     }
     let spec = if text.contains(PLANTED) {
         return Some(stub::response(
@@ -66,9 +105,10 @@ fn working(body: &Value) -> Option<ResponseRecord> {
         let then = text.split("TYPED-DELEGATES").nth(1)?;
         json!({"id":"asked","name":"delegate_to_steward","arguments":{
             "request":format!("READ-FIRST{then} and report"),"checks":["Reported"],"safe_title":"Report"}})
-    } else if text.contains("ANSWER-ORDERS") {
-        let open = text.split("ANSWER-ORDERS ").nth(1)?.split(' ').next()?;
-        json!({"id":"continue","name":"continue_work","arguments":{"work_id":open}})
+    } else if text.contains("ANSWER-ORDERS") || text.contains("TYPED-HOLDS") {
+        let open = text.split(" guided-work-").nth(1)?.split(' ').next()?;
+        json!({"id":"continue","name":"continue_work",
+            "arguments":{"work_id":format!("guided-work-{open}")}})
     } else if text.contains("STEP-ASKS") {
         in_order([
             start("start"),
@@ -87,13 +127,22 @@ fn working(body: &Value) -> Option<ResponseRecord> {
                 .chain(plan("direct"))
                 .chain([checkpoint()]),
         )
-    } else if text.contains("STEP-CONTINUES") {
-        let open = text.split("STEP-CONTINUES ").nth(1)?.split(' ').next()?;
-        in_order([
-            json!({"id":"continue","name":"continue_work","arguments":{"work_id":open}}),
-            close(&open.into()),
-        ])
+    } else if text.contains("STEP-CANCELS") {
+        json!({"id":"cancel","name":"cancel_steward","arguments":{}})
+    } else if text.contains("STEP-PASSES") {
+        let (open, then) = text.split("STEP-PASSES ").nth(1)?.split_once(' ')?;
+        in_order(pass(open, &format!("{then} THEN-FAILS")))
+    } else if text.contains("-CONTINUES ") {
+        let open = text.split("-CONTINUES ").nth(1)?.split(' ').next()?;
+        let goes_on = json!({"id":"continue","name":"continue_work","arguments":{"work_id":open}});
+        let mut done = close(&open.into());
+        if text.contains("GIVEN") {
+            // A Steward that had the Work left its own plan.
+            done["arguments"]["action_updates"][0]["action_key"] = "delegated-objective".into();
+        }
+        in_order([goes_on, done])
     } else if text.contains("STEP-HANDS-OVER") {
+        let then = text.split("STEP-HANDS-OVER").nth(1)?;
         let [mut anew, _] = plan("direct");
         anew["id"] = "anew".into();
         anew["arguments"]["start_new"] = true.into();
@@ -101,9 +150,9 @@ fn working(body: &Value) -> Option<ResponseRecord> {
             start("refused"),
             anew,
             json!({"id":"handed","name":"delegate_to_steward","arguments":{
-                "request":"Report","checks":["Reported"],"safe_title":"Report"}}),
+                "request":format!("Report{then}"),"checks":["Reported"],"safe_title":"Report"}}),
         ])
-    } else if text.contains("STEP-REWRITES") {
+    } else if text.contains("-REWRITES") {
         let [plan, _] = plan("direct");
         plan
     } else if text.contains("-OPENS ") {
@@ -113,7 +162,7 @@ fn working(body: &Value) -> Option<ResponseRecord> {
                 "arguments":{"id":record,"kind":"reference","include_body":true}}),
             super::results::outward(),
         ])
-    } else if text.contains("TYPED-REQUEST") {
+    } else if text.contains("TYPED-REQUEST") || text.contains("TYPED-NEWER") {
         let blocked = json!({"id":"blocked","name":"record_work_disposition","arguments":{
             "work_id":work_of(body, "start"),"disposition":"blocked","summary":"Waits","next_condition":"An answer",
             "action_updates":[{"action_key":"report","status":"blocked"}],"remaining_actions":[],"followups":[]}});
@@ -129,14 +178,14 @@ fn working(body: &Value) -> Option<ResponseRecord> {
     act(body, &spec)
 }
 
-async fn begin(name: &str) -> Result<Scenario, HarnessError> {
+pub(super) async fn begin(name: &str) -> Result<Scenario, HarnessError> {
     let s = setup(name)?.access(Access::FullAccess).start().await?;
     s.provider()?.set_chat_responder(working);
     Ok(s)
 }
 
 /// The chat's own Works, oldest first, with their status.
-fn works(s: &Scenario) -> Result<Vec<(String, String)>, HarnessError> {
+pub(super) fn works(s: &Scenario) -> Result<Vec<(String, String)>, HarnessError> {
     let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
     let mut query = db.prepare(
         "SELECT work_id,status FROM btcc_guided_works WHERE session_id NOT LIKE 'steward-%' ORDER BY rowid",
@@ -236,7 +285,7 @@ async fn a_typed_answer_makes_the_work_the_users() -> Result<(), HarnessError> {
 }
 
 /// Waits until the Work the step handed over is done.
-async fn wait_own(s: &Scenario) -> Result<(), HarnessError> {
+pub(super) async fn wait_own(s: &Scenario) -> Result<(), HarnessError> {
     let deadline = Instant::now() + Duration::from_secs(30);
     while works(s)?.get(1).is_none_or(|own| own.1 != "completed") {
         assert!(Instant::now() < deadline, "{:?}", works(s)?);
